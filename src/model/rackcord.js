@@ -1,0 +1,300 @@
+// Every connector has one logical joint. The remote end stays on the frame.
+// Only the cabinet owns these long runs. The short service leads are retained
+// for the unplugged, stand-alone workstation and for the wiring close-ups.
+const rackLinks=[
+ ...[1,2,3,4].map(n=>({id:'ac'+n,type:'ac',owner:'psu-'+n,name:'AC '+n,port:'PSU '+n,far:'PDU '+(n<3?'A':'B')+' · '+([1,4].includes(n)?12:13),nearKey:'ac/'+n,colour:0x26282e,r:4.75})),
+ ...[1,2].map(n=>({id:'lan'+n,type:'lan',owner:'riser-1',name:'LAN '+n,port:'万兆电口 '+n,far:'U40 · '+(2*n-1)+' 口',nearKey:'riser-1/plug'+n,colour:n===1?0x286fbd:0x148695,r:2.79})),
+ ...[1,2].map(n=>({id:'lc'+n,type:'lc',owner:'ocp-1',name:'LC '+n,port:'SFP28 · P'+n,far:'U41 · '+(43+2*n)+' 口',nearKey:'ocp-1/plug'+n,colour:n===1?0x23beba:0x47ccc8,r:1})),
+ {id:'ib',type:'ib',owner:'nic-1',name:'IB DAC',port:'CX-7 · OSFP',far:'U42 · 1 号笼',nearKey:'nic-1/plug',colour:0x25272e,r:3.6}
+];
+for(const item of rackLinks){
+ item.farKey='patch/'+item.id+'/far';
+ item.n=Number(item.id.at(-1))||1;
+}
+const rackLinkById=id=>rackLinks.find(x=>x.id===id);
+function rackItem(s){
+ if(!s.patch||!s.rack||s.step!==null||s.exploded||s.solo)return;
+ const [id,side]=s.patch.split('/'),item=rackLinkById(id);
+ if(item?.owner!==s.selected)return;
+ const near=side==='near',key=near?item.nearKey:item.farKey;
+ return {item,near,key,off:!!s.flags[key],side};
+}
+function rackAct(s){
+ const value=rackItem(s);if(!value)return;
+ const {item:d,near,key,off,side}=value;
+ const label=(off?'接回':'拔出')+(near?d.port:d.far);
+ return {key:'patch/'+d.id+'/'+side,flags:{[key]:+!off,...(near&&d.type!=='ac'?{[key.replace('/plug','/tab')]:0}:{}),...(!near&&d.type==='ac'?{['isolated/'+d.n]:+!off}:{})},safety:true,patch:true,label,title:label,part:d.owner,remove:!off};
+}
+// A tab or plug can also be operated from the card panel. Once the
+// module itself is disturbed, finish it there before patching at the rack.
+function plugOnly(s,item){
+ return item.type!=='ac'&&(s.cursor[item.owner]||0)<=(item.type==='lan'?4:2);
+}
+function rackBlock(s){
+ const v=rackItem(s);if(!v)return null;
+ const {item,near,off}=v;
+ if(!near)return null;
+ if(s.extended||s.railStage)return '先盖好上盖，沿导轨将机箱推至两侧机耳贴合，再操作服务器端。';
+ if(s.removed.has(item.owner))return '请先装回'+Dn(item.owner)+'。';
+ if(item.type==='lc'&&s.flags['ocp-1/optic'+item.n])return '请先将 P'+item.n+' 的光模块插入笼中。';
+ if(off&&s.cursor[item.owner]&&!plugOnly(s,item))
+  return '该部件尚在拆装中。请先在部件面板复原接口。';
+ return null;
+}
+// A lead already removed at the rack must not be released a second time
+// when the corresponding card is subsequently opened from the inventory.
+function serviceOperation(s,pr){
+ if(!pr)return;
+ let i=s.cursor[s.selected]||0;
+ const id=s.selected;
+ if(id==='nic-1'||id==='ocp-1'||id==='riser-1'){
+  while(i<pr.split){
+   const act=pr.ops[i],p=act.key.replace('/tab','/plug');
+   if(!/\/plug[12]?$/.test(p)||!s.flags[p]&&!s.flags[act.key])break;
+   i++;
+  }
+ }
+ return pr.ops[i];
+}
+function freeRackAdvance(state,next,id){
+ if(!state.rack||!(state.extended||state.railStage)||state.step!==null||state.patch||!['nic-1','riser-1','ocp-1'].includes(id))return;
+ const pr=procedures.get(id);
+ for(let index=next.cursor[id];index>=pr.split;index=next.cursor[id]){
+  const a=pr.ops[index];
+  if(!/\/(jack[12]|port)$/.test(a.key))break;
+  next.cursor[id]=(index+1)%pr.ops.length;
+ }
+}
+function rackLinkCamera(s,box){
+ const {item,near,off,side}=rackItem(s),key='patch/'+item.id+'/'+side;
+ const mark=targets.get(key),v=mark.g.localToWorld(mark.point.clone()),face=mark.face;
+ const ib=item.type==='ib',ac=item.type==='ac',lc=item.type==='lc';
+ let yaw=near?ib?216:ac?156:lc?158:138:ib?154:ac?204:164;
+ let tilt=near?ib?18:ac?34:lc?43:27:ib?31:ac?29:42;
+ if(near&&item.type==='lan'&&item.n===1)yaw=222;
+ if(!near&&lc){yaw=189;tilt=13}
+ if(!near&&ib){yaw=209;tilt=-13}
+ if(near&&ac&&item.n>2)yaw=204;
+ if(near&&off&&ac){tilt=5;yaw=180}
+ if(near&&off&&item.type==='lan'){yaw=item.n===1?175:185;tilt=5}
+ if(!near&&ac&&item.n>2)yaw=156;
+ if(!near&&ac&&(item.n===2||item.n===3)){yaw=item.n===2?158:202;tilt=19}
+ if(!near&&off&&ac){yaw=[204,165,190,156][item.n-1];tilt=35}
+ if(!near&&off&&lc){yaw=188;tilt=25}
+ if(!near&&off&&ib){yaw=235;tilt=-20}
+ const w=ib?123:ac?96:lc?64:62,h=ib?78:ac?65:43,d=ib?135:ac?98:73;
+ const bounds=new ln().setFromCenterAndSize(v,new I(w,h,d));
+ if(!s.blocked||!near)bounds.expandByPoint(face);
+ box.copy(bounds);
+ return {yaw:on(yaw),tilt:on(tilt)};
+}
+function rackLinksPanel(s){
+ const {item,near,off}=rackItem(s),a=rackAct(s),where=near?'服务器端':item.type==='ac'?'PDU 端':'交换机端';
+ const a11y=(side,flag)=>`<small>${side} · ${flag?'已拔':'已接'}</small>`;
+ const note=item.type==='ac'?'本例上游已隔离。握住绝缘壳体，沿轴线操作。PDU 侧是 C14 公头，电源模块侧是 C13 母头。':
+  item.type==='lan'?'握住水晶头护套。拔线时先压下弹片，插入时沿导向平推至弹片回弹。':
+  item.type==='lc'?'双芯 LC 的两个插芯同时进退。压住双联弹片拔出，接回前确认极性和端面清洁。勿直视光口。':
+  '交换机端为带散热鳍片的双口 OSFP。平顶分支接单口 CX-7，另一股带防尘保护。先拉解锁带，再沿轴线拔出。';
+ const focus=off?'已断开':'已接入';
+ return `<div class="panel-head"><button id="back">${Te('back')}部件清单</button><span class="status ${off?'out':''}">${focus}</span></div>
+ <div class="panel-scroll patch-scroll">
+ <h2>机柜线缆</h2><div class="patch-picker">${rackLinks.map(d=>`<button data-plug="${d.id}/${near?'near':'far'}" aria-pressed="${item===d}"><i style="background:#${d.colour.toString(16).padStart(6,'0')}"></i>${d.name}</button>`).join('')}</div>
+ <div class="patch-ends">${['near','far'].map((side,j)=>`<button data-plug="${item.id}/${side}" aria-pressed="${near!==!!j}">${a11y(j?(item.type==='ac'?'PDU':'交换机'):'服务器',s.flags[j?item.farKey:item.nearKey])}<b>${j?item.far:item.port}</b></button>`).join('')}</div>
+ <section class="live-op"><h3>${item.name} · ${where}</h3><p>${note}</p></section></div>
+ <div class="actions">${s.blocked?`<p class="warning">${Te('info')}${s.blocked}</p>`:''}<div><button class="secondary" id="focus">${Te('focus')}定位</button><button id="toggle" class="primary" ${s.blocked||s.busy?'disabled':''}>${Te(off?'install':'remove')}${a.label}</button></div></div>`;
+}
+// Cubic uniform splines keep jacket tangents parallel to the strain relief.
+// The arc normals are parallel-transported so a shallow S bend cannot flip.
+function patchTube(root,colour,r,key){
+ // Keep the free vertical run at its cut length when a connector is
+ // released. Both ends and the straight lead-ins stay on their own axis.
+ const nominal={'patch/lan1/near':1342,'patch/lan2/near':1388,
+   'patch/lc1/near':1470,'patch/lc1/far':1470.5,'patch/lc2/near':1416,'patch/lc2/far':1417}[key];
+ function dress(path){
+  if(!nominal)return path;
+  const samples=[path[0]],fall=[0];
+  for(let j=1;j<path.length;j++){
+   const a=path[j-1],b=path[j],count=Math.max(1,Math.ceil(Math.abs(b.y-a.y)/14));
+   for(let k=1;k<=count;k++){
+    const p=k===count?b:a.clone().lerp(b,k/count);
+    samples.push(p);fall.push(p.y>160&&p.y<802?Math.sin(Math.PI*(p.y-160)/642)**2:0);
+   }
+  }
+  let lo=0,hi=146;
+  for(let i=0;i<13;i++){
+   const a=(lo+hi)*.5;let length=0;
+   for(let j=1;j<samples.length;j++){
+    const p=samples[j-1],q=samples[j],x=q.x-p.x,y=q.y-p.y,z=q.z-p.z+a*(fall[j]-fall[j-1]);
+    length+=Math.sqrt(x*x+y*y+z*z);
+   }
+   if(length>nominal)hi=a;else lo=a;
+  }
+  for(let j=0;j<samples.length;j++)samples[j].z+=fall[j]*(lo+hi)*.5;
+  return samples;
+ }
+ const geo=new Ye(),rings=nominal?210:154,sides=r<=1?8:12,stride=sides+1;
+ const mesh=sl(root,geo,kt(colour,.04,.52),0,0,0);mesh.userData.control=key;
+ const pos=new Fe(new Float32Array(rings*stride*3),3),norm=new Fe(new Float32Array(rings*stride*3),3);
+ geo.setAttribute('position',pos);geo.setAttribute('normal',norm);
+ const index=[],circle=[];
+ for(let j=0;j<=sides;j++)circle.push([Math.cos(j*2*Math.PI/sides),Math.sin(j*2*Math.PI/sides)]);
+ for(let k=1;k<rings;k++)for(let j=0;j<sides;j++){
+  const a=stride*(k-1)+j,b=a+stride;
+  index.push(a,a+1,b,b,a+1,b+1);
+ }
+ geo.setIndex(index);
+ const d=new I(),e=new I(),b=new I();
+ return pts=>{
+  const samples=dress(ribbonPath(pts,7)),n=samples.length;
+  if(n>rings)throw Error('Rack cable exceeds ring capacity');
+  e.set(1,0,0);
+  let len=0;
+  for(let k=0;k<n;k++){
+   const p=samples[k];if(k)len+=p.distanceTo(samples[k-1]);
+   d.subVectors(samples[Math.min(k+1,n-1)],samples[Math.max(k-1,0)]).normalize();
+   if(Math.abs(e.dot(d))>.999)e.set(0,1,0);
+   e.addScaledVector(d,-e.dot(d)).normalize();b.crossVectors(d,e).normalize();
+   for(let j=0;j<stride;j++){
+    const [c,s]=circle[j],u=e.x*c+b.x*s,v=e.y*c+b.y*s,w=e.z*c+b.z*s,t=k*stride+j;
+    norm.setXYZ(t,u,v,w);pos.setXYZ(t,p.x+u*r,p.y+v*r,p.z+w*r);
+   }
+  }
+  for(let j=n*stride;j<pos.count;j++)pos.setXYZ(j,...samples[n-1].toArray());
+  geo.setDrawRange(0,(n-1)*sides*6);pos.needsUpdate=norm.needsUpdate=true;
+  geo.computeBoundingBox();geo.computeBoundingSphere();
+  mesh.userData.mm=len;mesh.userData.route=samples;
+ };
+}
+function cloneCordHead(source,parent,control){
+ const q=source.clone(true),omit=[],tabs=[];
+ q.traverse(node=>{
+  if(node.userData.rackTail){omit.push(node);return}
+  if(/\/tab[12]?$/.test(node.userData.control||''))tabs.push(node);
+  // Keep the device-side identity on clones so the physical tab can
+  // still be pressed during an individual card procedure.
+  const panelKey=node.userData.control??node.parent?.userData.panelKey;
+  node.userData={control,panelKey};
+ });
+ for(const node of omit)node.removeFromParent();
+ q.position.set(0,0,0);q.rotation.set(0,0,0);q.visible=true;parent.add(q);
+ return tabs;
+}
+function cableHarness(frame,host,ports){
+ const rack=Xe(frame),items=[];
+ for(const item of rackLinks){
+  const {id,type,n,nearKey,farKey}=item,j=joints.get(nearKey);
+  const nose=j.g,origin=nose.getWorldPosition(new I()),axis=nose.rotation.z;
+  const near=Xe(rack),far=joint(rack,farKey,...ports[id],()=>{});
+  const nearId='patch/'+id+'/near',farId=farKey;
+  j.g.traverse(obj=>{if(obj.userData.rackTail)obj.userData.control=''});
+  const nearTabs=cloneCordHead(nose,near,nearId);near.rotation.z=axis;
+  let farTabs=[],ends,spare;
+  if(type==='ac')pduPlug(far);
+  else if(type==='ib'){
+   const q=rackIbPlug(far);farTabs=[q.tab];ends=q.ends;
+   spare=Xe(rack,211,-71,-528);cloneCordHead(nose,spare,'patch/ib/far');spare.rotation.z=Math.PI/2;
+   const secondStamp=hi(23,10,12,c=>{
+    c.fillStyle='#edece8';c.fillRect(0,0,23,10);c.fillStyle='#292827';c.textAlign='center';
+    for(const x of [5.75,17.25]){
+     c.font='bold 3.36px sans-serif';c.fillText('B',x,4.59);
+     c.font='1.87px monospace';c.fillText('400G',x,7.67);
+    }
+   });
+   const red={frame:kt(0xa72732,.1,.46),rib:kt(0xcf3940,.1,.46)};
+   const spareFinish=m=>m.userData.dacWrap?secondStamp:red[m.userData.dacLoop]||m;
+   spare.traverse(v=>{if(v.isMesh)v.material=Array.isArray(v.material)?v.material.map(spareFinish):spareFinish(v.material)});
+   C(spare,0x2b3640,0,0,29.83,12.1,24.64,61.68,.94);
+   C(spare,0x3b4650,0,0,1.21,13.25,25.66,3.1,.35);
+   C(spare,0x90a4b2,0,0,27,12.34,24.84,5,.63);
+   // Clip the protected unused branch to the side rail, clear of the PDU.
+   const support=Xe(rack),rubber=kt(0x2e363b,.12,.68);
+   C(support,Rs,234.7,-81,-497,74.2,3.1,21,1);
+   C(support,Rs,262,-81,-467,18,3.1,46,1);
+   C(support,Rs,262,-69,-445,17.7,25.4,2.1,.6);
+   for(const side of xe){
+    C(support,rubber,211+side*14.6,-70.9,-501,3.45,17.3,11,.85);
+    C(support,rubber,211+side*12.7,-62.5,-501,7.2,3.1,11,.68);
+   }
+   C(support,rubber,211,-78.1,-501,27,1.5,11,.41);Fo(support);
+  }else farTabs=cloneCordHead(nose,far,farKey);
+  near.userData.control=nearId;far.userData.control=farId;
+  const farJ=joints.get(farKey);
+  farJ.duration=type==='ib'?1.15:.79;
+  const serverTip=type==='ib'?[-5.01,3.85,-20]:type==='ac'?[0,11,-17]:type==='lc'?[0,2.78,-13]:[0,5.55,-12];
+  const supplyTip=type==='ib'?[6,-5.3,-22]:type==='ac'?[0,10.2,-17]:serverTip;
+  targets.set(nearId,{g:near,point:new I(...serverTip),face:origin});
+  targets.set(farId,{g:far,point:new I(...supplyTip),face:new I(...ports[id])});
+  const run=patchTube(rack,item.colour,item.r,nearId);
+  const second=type==='lc'||type==='ib'?patchTube(rack,type==='lc'?0x42d1c9:0x36383b,item.r,farId):null;
+  const prior={};
+  const release=(nodes,t,tab=0)=>{
+    const pressed=Math.max(tab,Ze(t,0,.16)*(1-Ze(t,.51,.81)));
+    for(const g of nodes){
+     if(type==='ib')g.position.z=(nearTabs.includes(g)?-13:0)-4.5*pressed;
+     if(type==='lan'&&g.position.z===0)g.scale.y=(17.365*Math.sin(.188-.13*pressed)+.395*Math.cos(.188-.13*pressed)-.23)/3.5;
+     else if(type==='lan'||type==='lc')g.rotation.x=type==='lan'?.188-.13*pressed:.217-.133*pressed;
+    }
+  };
+  const pose=(s,ext)=>{
+   const off=ext||s.removed.has(item.owner)||s.railLab;
+   const a=off?1:j.t,b=farJ.t;
+   const button=joints.get(item.nearKey.replace('/plug','/tab'));
+   const tab=off||button===j?0:button?.t??0;
+   if(a===prior.a&&b===prior.b&&tab===prior.tab)return;
+   prior.tab=tab;
+   prior.a=a;prior.b=b;
+   const drive=t=>Ze(t,type==='ac'?0:.13,.76);
+   const pull=drive(a),end=drive(b),move=Ze(a,.71,1);
+   near.position.copy(origin);
+   near.position.z-=pull*({ib:89,ac:72,lc:42,lan:45})[type];
+   near.position.y+=({ib:55,ac:-110,lc:-29,lan:41})[type]*move;
+   if(type==='ac')near.position.x+=(n<=2?-1:1)*move*13;
+   far.position.set(...ports[id]);far.position.z-=end*({ib:79,ac:44,lc:29,lan:34})[type];
+   release(nearTabs,a,tab);release(farTabs,b);
+   const tip=(p,x,y,z)=>new I(x,y,z).applyQuaternion(p.quaternion).add(p.position).toArray();
+   if(type==='ac'){
+    const [x,y,z]=tip(near,0,0,-48),[u,v,w]=tip(far,0,0,-51),side=Math.sign(u),outer=n===1||n===4;
+    const drop=[-564,-653,-655,-566][n-1]-34*pull-55*move-2*end,channel=outer?282:214,exit=outer?-692:-752;
+    const down=side*(outer?148:69),mid=(down+side*channel)/2;
+    run([[x,y,z],[x,y,z-18],[x,y,z-60],[x,y,exit+92],[x+side*4,y-4,exit],[down,y-148,exit],
+     [down,drop+181,exit],[down,drop+61,exit],[down,drop,exit],[mid,drop-19,exit],
+     [side*channel,drop,exit],[side*channel,drop+61,exit],[side*channel,v-204,exit],
+     [side*channel,v-93,w-136],[u,v,w-136],[u,v,w-62],[u,v,w-15],[u,v,w]]);
+   }else if(type==='ib'){
+    for(const [i,p] of [near,spare].entries()){
+     const [x,y,z]=tip(p,0,0,-38),[u,v,w]=tip(far,...ends[i]);
+     const t=i?211:171,back=(i?-798:-735)-36*end-(i?0:45*pull+35*move);
+     (i?second:run)([[x,y,z],[x,y,z-28],[x,y,z-71],[x,y,z-(i?110:150)],
+      [x+(t-x)*.47,y+(i?51:5),back],[t,y+(i?151:83),back],[t,y+272,back],[t,626,back],[t,790,back],
+      [u,v-92,back],[u,v,w-158],[u,v,w-75],[u,v,w-35],[u,v,w-11],[u,v,w]]);
+    }
+   }else{
+    const fibre=type==='lc',sign=fibre?-1:1;
+    for(const d of fibre?[-1,1]:[0]){
+     const [x,y,z]=tip(near,d*3.125,fibre?-.51:-.7,fibre?-28.6:-27.4);
+     const [u,v,w]=tip(far,-d*3.125,fibre?-.51:-.7,fibre?-28.6:-27.4);
+     const lane=sign*(fibre?231+(n===2?12:0):218+(n===2?10:0)),rear=fibre?-661+n*17:-596-n*18;
+     const bottom=rear-3*pull-2*move,top=rear-(fibre?25:n===1?8:32)*end;
+     const runHeight=(fibre?57:58)+(n-1)*15;
+     const offset=d*1.32,farX=u+d*3.125,nearX=x-d*3.125;
+     (d===1?second:run)([[x,y,z],[x,y,z-12],[x,y,z-27],[nearX+offset,y,z-61],
+       [nearX+offset,runHeight+offset,bottom+55],[nearX+20*sign,runHeight+offset,bottom],[lane-sign*57,runHeight+offset,bottom+offset],
+       [lane+offset,runHeight+4,bottom+offset],[lane+offset,runHeight+104,bottom+offset],[lane+offset,476,rear],[lane+offset,721,top],
+       [lane+offset,v-86,top],[farX+offset,v-16,top],[farX+offset,v+offset*1.94,w-106],
+       [farX-offset,v+offset*1.82,w-59],[u,v,w-25],[u,v,w-10],[u,v,w]]);
+    }
+   }
+  };
+  items.push({original:nose,pose,j,item,near,far});
+ }
+ function set(s,layer){
+  const show=s.rack&&!s.solo&&!s.exploded&&(!layer||!!s.patch)&&s.step===null;
+  rack.visible=!!show;
+  for(const p of items){
+   if(show){
+    p.original.visible=false;p.pose(s,!!s.extended||!!s.railStage);
+   }else if(p.item.type==='ac')p.original.visible=p.j.t<1;
+  }
+ }
+ return {set,rack,items};
+}

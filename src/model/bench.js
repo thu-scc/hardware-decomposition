@@ -1,0 +1,362 @@
+// World millimetres. Slots on the left hold plates and cards. Drives
+// and cables return to their own numbered places on the right.
+const deskW=2520,deskD=2120;
+function fixtureBoard(root,parts){
+ const table=Xe(root),top=Xe(table),tray=Xe(table),trayBody=Xe(tray),hardware=Xe(tray),loose=Xe(table);
+ const edge=kt(0x54737b,.39,.54),al=kt(0xbac7cb,.51,.37),feet=kt(0x353e45,.08,.59);
+ const W=deskW,D=deskD;
+ const m=Ks(W,D,1,c=>{
+  c.translate(W/2,D/2);
+  c.fillStyle='#b2cbcb';c.fillRect(-W/2,-D/2,W,D);
+  for(let i=-24;i<=24;i++){
+   c.fillStyle=i%2?'#ffffff14':'#ffffff22';
+   c.fillRect(i*50,-D/2,.7,D);c.fillRect(-W/2,i*50,W,.7);
+  }
+  c.lineWidth=1.5;
+  const rule=(x,z,w,d,name)=>{
+   c.beginPath();c.roundRect(x,z,w,d,13);c.fillStyle='#123d4310';c.fill();
+   c.strokeStyle='#f4fffdb3';c.stroke();c.fillStyle='#234d53';
+   c.font='600 16px sans-serif';c.textAlign='left';c.fillText(name,x+15,z+22,w-28);
+  };
+  rule(-1218,-818,526,247,'01    PCIe  /  后窗挡板');
+  rule(-1218,-552,526,678,'02    H100  /  加速卡');
+  rule(-1218,146,526,300,'03    FAN  /  风扇');
+  rule(-1218,467,526,270,'04    PSU  /  供电与网卡');
+  rule(-674,-817,416,280,'05    NIC  /  接口与板卡');
+  c.font='bold 11px sans-serif';c.fillText('P1     P2',-315,-742);
+  for(let i=0;i<2;i++)c.strokeRect(-319+i*22,-733,20,86);
+  rule(-687,-517,450,962,'06    LID  /  上盖');
+  rule(-1218,753,526,267,'07    AOM  /  扩展子板');
+  rule(-674,465,500,555,'19    H13DSG-O-CPU  /  CPU 主板');
+  rule(-158,837,462,183,'20    FAN  /  双排风扇架');
+  rule(-238,-817,476,324,'08    NVLink  /  桥片与护盖');
+  rule(-153,497,393,318,'09    FASTENERS  /  分类紧固件');
+  rule(260,-817,450,487,'10    MCIO  /  信号排线');
+  rule(260,-312,450,475,'11    CPU  /  散热器与处理器');
+  rule(260,182,450,633,'12    DDR5  /  内存条');
+  rule(728,-817,484,1048,'13    SSD  /  硬盘与托架');
+  rule(728,248,484,567,'14    MCIO  /  STBY PWR');
+  rule(-1218,-1018,1220,183,'15    GPU PWR  /  H100 供电线');
+  rule(320,837,892,183,'18    SATA  /  前面板排线');
+  for(let i=0;i<2;i++){
+   c.strokeStyle='#d7f3f094';c.strokeRect(333,868+78*i,865,66);
+   c.fillStyle='#47696b';c.font='bold 11px sans-serif';c.fillText(String(41+i),341,894+i*78);
+  }
+  rule(746,-1018,466,183,'17    FAN1–8  /  风扇延长线');
+  rule(24,-1018,700,183,'16    BP PWR  /  背板供电线');
+  for(let i=0;i<2;i++){
+   c.strokeStyle='#d7f3f094';c.strokeRect(40,-983+70*i,668,65);
+   c.fillStyle='#47696b';c.font='bold 11px sans-serif';c.fillText(String(39+i),46,-969+70*i);
+  }
+  for(let i=0;i<8;i++){
+   const x=-1206+i%4*299,z=-983+Math.floor(i/4)*70;
+   c.strokeStyle='#d7f3f094';c.strokeRect(x,z,293,65);
+   c.fillStyle='#47696b';c.font='bold 11px sans-serif';c.fillText(String(i+21),x+4,z+13);
+  }
+  c.lineWidth=2;c.strokeStyle='#e1faf2b3';c.strokeRect(16-W/2,16-D/2,W-32,D-32);
+  c.fillStyle='#567a7e';c.font='bold 13px sans-serif';
+  c.fillText('ESD    /    防静电工作区',-232,464);
+  for(let j=0;j<2;j++)for(let i=0;i<4;i++){
+   c.strokeStyle='#d7f3f094';c.strokeRect(-1208+i*128,-503+j*302,118,296);
+   if(j<2){c.fillStyle='#e6faf3a3';c.fillText(String(i+j*4+1).padStart(2,'0'),-1199+i*128,-484+j*302)}
+  }
+ });
+ m.metalness=.02;m.roughness=.94;m.polygonOffset=false;
+ const surface=qs(top,m,0,-.16,0,W,D);surface.receiveShadow=true;
+ C(top,0x5d8385,0,-3.2,0,W,5.92,D,2.7);
+ C(top,al,0,-21,0,W+6,30,D+6,5);
+ for(const d of xe){
+  C(top,edge,0,-66,d*(D/2-73),W-99,64,37,2);
+  C(top,edge,d*1182,-66,0,38,64,D-178,2);
+  for(const z of [124-D/2,D/2-124]){
+   C(top,al,d*1182,-393,z,63,718,63,3);
+   C(top,edge,d*1182,-730,z,68,55,68,4);
+   yt(top,feet,d*1182,-772,z,32,32,'y',12);
+   for(const y of [-58,-86])yt(top,feet,d*1182,y,z+Math.sign(z)*75,5,3,'z',6);
+  }
+  C(top,al,d*1182,-597,0,38,55,D-290,1.5);
+  for(const z of [37-D/2,D/2-37]){
+   yt(top,edge,1225*d,.05,z,10,.85,'y',20);yt(top,al,1225*d,.55,z,6.8,.75,'y',20);
+   yt(top,feet,1225*d,.97,z,2.7,.15,'y',16);
+  }
+ }
+ // One pocket per physical screw, in the same order as the service controls.
+ // Cards reuse their two holes when a blank is fitted. Captive screws stay put.
+ const sites=new Map(),fast=[],covers=[];
+ const screws=id=>fastHardware.parts.get(id).list;
+ const board=screws(mainId);
+ const driveBays=Array.from(fastHardware.parts.keys()).filter(id=>id.startsWith('drive-'))
+  .map(id=>Number(id.slice(6))-1).sort((a,b)=>a-b)
+  .map(i=>['SATA '+String(i).padStart(2,'0'),screws('drive-'+(i+1))]);
+ const bays=[
+  ['上盖',screws('cover-1'),['左','右']],['横梁',screws('brace-1')],
+  ['风扇架',screws(fanFrameId)],['竖板',screws('riser-1')],['扩展子板',screws('daughter-1')],['主板 1–5',board.slice(0,5)],
+  ...[1,3,5,7].map(i=>['GPU '+i+'–'+(i+1),[...screws('gpu-'+i),...screws('gpu-'+(i+1))],[i+'A',i+'B',(i+1)+'A',(i+1)+'B']]),
+  ['网卡',screws('nic-1'),['S6']],['主板 6–10',board.slice(5),[6,7,8,9,10]],
+  ...driveBays.slice(0,5),['空槽挡板',blankHomes.flatMap((_,i)=>screws('blank-'+(i+1))),blankHomes.map(b=>'S'+b[2])],
+  ...driveBays.slice(5),['BT1',[]]
+ ];
+ // Print the dividers, hole numbers and socket guides on a single liner.
+ const bins=kt(0x2c515d,.12,.58);
+ C(trayBody,bins,38,1.3,663,358,2.56,248,2);
+ const liner=Ks(354,244,4,c=>{
+  c.fillStyle='#203f4c';c.fillRect(0,0,354,244);
+  c.textAlign='center';c.textBaseline='middle';
+  for(const [slot,[title,rows,labels]] of bays.entries()){
+   const x=29.5+59*(slot%6),z=30.5+61*Math.floor(slot/6);
+   c.fillStyle=rows.length?'#375e6a':'#726548';
+   c.fillRect(x-28,z-29,56,15);
+   c.fillStyle='#effffb';c.font='bold 7.6px sans-serif';c.fillText(title,x,z-20.6,47);
+   if(!rows.length){
+    c.strokeStyle='#e4c484';c.lineWidth=.5;c.beginPath();c.roundRect(x-24,z-11.7,48,23.4,10);c.stroke();
+    c.fillStyle='#ffe8bb';c.font='bold 5.6px sans-serif';c.fillText('CR2032',x,z+19);
+    continue;
+   }
+   for(const [n,{key}] of rows.entries()){
+    const cols=rows.length===4?2:3,r=Math.floor(n/cols),width=Math.min(cols,rows.length-r*cols);
+    const u=x+(n%cols-(width-1)/2)*(width===2?22:15),v=z+(rows.length<=3?3:r*20-5);
+    sites.set(key,[u-139,v+541]);
+    c.strokeStyle='#638d90';c.lineWidth=.52;c.beginPath();c.arc(u,v,4.95,0,2*Math.PI);c.stroke();
+    c.fillStyle='#c0dedb';c.font='bold 5.2px sans-serif';c.fillText(labels?.[n]??n+1,u,v+8.3);
+   }
+  }
+ });
+ liner.metalness=.02;liner.roughness=.86;
+ qs(trayBody,liner,38,2.62,663,354,244);
+ // Short sockets keep each screw upright. Even the shallow SATA heads
+ // clear the rim so its cross recess stays visible from an angle.
+ const sleeve=new $r([[2.72,0],[2.61,1.53],[2.46,1.72],[1.98,1.72],[1.8,1.53],[1.8,0]]
+   .map(p=>new it(...p)),16);
+ for(const [x,z] of sites.values())sl(trayBody,sleeve,bins,x,2.6,z);
+ // Low retaining lips leave the row labels and short SATA heads in view.
+ for(let j=0;j<=4;j++)C(trayBody,edge,38,4.7,541+61*j,358,6.6,3,.8);
+ for(let i=0;i<=6;i++)C(trayBody,edge,-139+59*i,4.7,663,3,6.6,248,.8);
+ Fo(top);
+ top.traverse(v=>{v.userData.workSurface=true;v.receiveShadow=true});
+ // The same numbered organizer rests on a compact stand in front of the
+ // extended rack, preserving the BT1 pocket when changing work environments.
+ const stand=Xe(tray);
+ C(stand,al,38,-6,663,378,12,269,3);
+ for(const d of xe)for(const z of [556,770]){
+  C(stand,edge,38+d*162,-426,z,24,836,24,2);
+  yt(stand,feet,38+d*162,-851,z,16,15,'y',16);
+ }
+ C(stand,al,38,-683,663,350,12,242,2);
+ Fo(stand);Fo(trayBody);stand.visible=false;
+ for(const g of [stand,trayBody])g.traverse(v=>{v.userData.workSurface=true;v.receiveShadow=true});
+ function copy(src,parent){
+  const mesh=src.clone(true);mesh.traverse(v=>{v.userData={deskLoose:true};v.castShadow=v.receiveShadow=true});
+  mesh.visible=true;mesh.position.set(0,0,0);mesh.rotation.set(0,0,0);parent.add(mesh);return mesh;
+ }
+ const capSample=nvCapMesh();Fo(capSample);
+ for(const [key,j] of joints){
+  const cap=nvCapInfo(key);
+  if(cap){
+    const q=copy(capSample,loose),i=(cap.i-1)*2+cap.side-1;
+    q.position.set(-209+18*(i%24),.1,-543);covers.push({q,key});continue;
+  }
+  const site=sites.get(key);
+  if(!site)continue;
+  const q=copy(j.g,hardware);
+  // Side-mounted screws face opposite ways on the left and right walls.
+  // The SATA pivot itself carried the rotation, already cleared by copy().
+  if(key.startsWith('riser-'))q.rotation.z=-Math.PI/2;
+  else if(/^(lid|brace-1|fanframe-1)\//.test(key))q.rotation.z=Math.sign(j.g.position.x)*Math.PI/2;
+  const b=new ln().setFromObject(q),c=b.getCenter(new I());
+  q.position.set(site[0]-c.x,2.7-b.min.y,site[1]-c.z);
+  q.traverse(v=>{v.userData.control=key;v.userData.binScrew=true});
+  fast.push({key,q});
+ }
+ 
+ trayScrewKeys=fast.map(row=>row.key);
+ for(const group of [hardware,loose])group.traverse(v=>v.userData.deskLoose=true);
+ // The two optical modules have their own keyed slots on the mat.
+ // Their hinged bails and dust plugs are the actual parts on the card.
+ const optics=[],raised=new Map();
+ function tick(dt){
+  let changed=false;
+  for(const track of raised.values()){
+   if(!Rr(track,track.target,dt/.34))continue;
+   const h=86*Ze(track.t,0,1);
+   for(const [node,y] of track.items)node.position.y=y+h;
+   changed=true;
+  }
+  return changed;
+ }
+ function hold(state,id,node,follow=false){
+  const held=+(!!state.hand?.has(id));
+  let t=raised.get(id);
+  if(!t)raised.set(id,t={t:held,target:held,items:[]});
+  t.target=held;
+  const shift=86*Ze(t.t,0,1);
+  if(!follow)node.position.y+=shift;
+  t.items.push([node,node.position.y-shift]);
+ }
+ let visible=true,parkedCell=null;
+ const moved=[],drives=[];
+ function restore(){
+  for(const p of moved){p.node.userData.parked=false;p.node.rotation.copy(p.onLift)}
+  for(const j of optics){j.g.userData.parked=false;j.apply()}
+  optics.length=0;
+  for(const j of drives)j.apply();
+  drives.length=0;
+  moved.length=0;
+ }
+ function landing(kind,i){
+  const ix=i-1;
+  switch(kind){
+   case 'cover':return [-462,-32];
+   case 'gpu':return [-1149+128*(ix%4),-354+Math.floor(ix/4)*302,Math.PI/2];
+   case 'fan':return [-1149+128*(ix%4),240+Math.floor(ix/4)*122,0,Math.PI/2];
+   case 'nic':return [-572,-662,Math.PI/2];
+   case 'riser':return [-374,-670,Math.PI/2];
+   case 'psu':return [-1160+96*ix,615];
+   case 'ocp':return [-773,615];
+   case 'daughter':return [-955,901];
+   case 'main':return [-424,769];
+   case 'fanframe':return [73,934,0,Math.PI/2];
+   case 'bridge':return [-181+72*(ix%6),-733+85*Math.floor(ix/6)];
+   case 'brace':return [0,-456];
+   case 'cpu':return [377+214*ix,83];
+   case 'sink':return [377+214*ix,-156];
+   case 'dimm':return [297+(ix%8)*53,300+Math.floor(ix/8)*196,Math.PI/2];
+   case 'drive':return [781+(ix%5)*94,-713+Math.floor(ix/5)*161];
+   case 'wire':{
+    if(i>=21&&i<=28)return [-1058+299*((i-21)%4),-950+70*Math.floor((i-21)/4)];
+    if(i>=29&&i<=36)return [793+(i-29)*53,-914];
+    if(i===39||i===40)return [374,-950+70*(i-39)];
+    if(i===41||i===42)return [770,i===41?905:985];
+    if(i===43)return [1106,318];
+    if(i===9||i===10||i===19||i===20)return [793+[9,10,19,20].indexOf(i)*119,550];
+    const j=ix-(i>10?2:0);return [296+j%8*54,-676+Math.floor(j/8)*222,Math.PI/2];
+   }
+  }
+ }
+ // Parked leads and drives can be visited for every frame of a neighbouring
+ // operation. Reuse precise vertex bounds while both pose and shape match.
+ const placedBounds=new WeakMap(),scratchBounds=new ln();
+ function preciseBounds(root,out){
+  root.traverseVisible(m=>{
+   if(!m.isMesh)return;
+   const geo=m.geometry,attr=geo.attributes.position;
+   let old=placedBounds.get(m);
+   if(!old){old={box:new ln(),pose:new ae()};placedBounds.set(m,old)}
+   if(old.attr!==attr||old.version!==attr.version||!old.pose.equals(m.matrixWorld)){
+    old.attr=attr;old.version=attr.version;old.pose.copy(m.matrixWorld);
+    old.box.makeEmpty().expandByObject(m,true);
+   }
+   out.union(old.box);
+  });
+  return out;
+ }
+ function storePart(part,x,z,rz=0,rx=0){
+  const node=part.node;
+  (part.onLift??=node.rotation.clone()).copy(node.rotation);
+  moved.push(part);node.userData.parked=true;node.visible=true;
+  if(rx||rz||part.kind==='cpu')node.rotation.set(rx,0,rz);
+  node.position.set(0,0,0);node.updateWorldMatrix(true,true);
+  const bounds=new ln().makeEmpty();
+  if(part.kind==='wire'||part.kind==='drive')preciseBounds(node,bounds);
+  else node.traverseVisible(m=>{
+   if(!m.isMesh)return;
+   if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();
+   bounds.union(scratchBounds.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld));
+  });
+  if(bounds.isEmpty())return;
+  const c=bounds.getCenter(new I());
+  node.position.set(x-c.x,.26-bounds.min.y,z-c.z);
+ }
+ const set=(state,layer,all)=>{
+  visible=!state.solo&&!state.rack&&!state.exploded&&!state.transition&&
+   !['pins','edge','bridgeSeat','riser'].includes(layer);
+  table.visible=visible;
+  const rackBin=state.rack&&!state.solo&&!state.railLab&&!state.exploded&&
+    (state.selected===batteryId||!state.selected&&state.removed.has(batteryId));
+  const base=rackBin?parts.get(batteryId).parent:table;
+  if(tray.parent!==base)base.add(tray);
+  stand.visible=!!rackBin;
+  const short=visible&&(state.table||state.removed.size>1&&bridgeSet.some(id=>state.removed.has(id)));
+  for(const update of deskCordEnds)update(short);
+
+  for(const [id,track] of raised){
+   if(!state.table||!state.removed.has(id))raised.delete(id);else track.items.length=0;
+  }
+  if(state.table)for(const b of blankPieces)if(b.resident&&state.removed.has(b.id)&&joints.get(b.plate).t===1){
+   b.g.position.y=.58;hold(state,b.id,b.g);
+  }
+  // During a transfer the cable shape and the travelling pivot share one
+  // continuous parameter. Ordinary service still uses the exact two poses.
+  const lay=h=>{
+   const p=all.find(p=>p.id===h.id);
+   return p.wireBlend??+(visible&&!layer&&state.removed.has(h.id)&&p.t===1&&(state.selected!==h.id||state.table));
+  };
+  for(const id of yLeads){const h=harness[+id.slice(5)-1];h.poseY(lay(h))}
+  for(const h of harness)if(h.parkLong)h.parkLong(lay(h));
+  for(const h of bpFeeds)h.parkBP(lay(h));
+  harness[40].poseSlim(lay(harness[40]));
+  panelLead.parkPanel(lay(panelLead));
+  flexTail();
+  // Keep the removed cell with the tray when the user inspects a different
+  // part. The socket and the two contacts still belong to the motherboard.
+  const cell=all.find(p=>p.id===batteryId);
+  parkedCell=null;
+  if(cell.t===1&&state.removed.has(batteryId)&&!state.solo&&!state.exploded&&!state.transition){
+   const node=cell.node;
+   node.visible=visible||!!rackBin;
+   if(node.visible){
+    parkedCell=node;
+    (cell.onLift??=node.rotation.clone()).copy(node.rotation);
+    moved.push(cell);node.userData.parked=true;
+    if(state.table)hold(state,batteryId,node);
+   }
+  }
+  if(visible&&!layer)for(const p of all){
+   if(p.t<1||!state.removed.has(p.id)||p.kind==='blank'||p.id===batteryId)continue;
+   if(p.kind!=='cover'&&p.id===state.selected&&!state.table)continue;
+   const slot=landing(p.kind,Number(p.id.split('-')[1]));
+   if(!slot)continue;
+   const disk=p.kind==='drive'&&joints.get(p.id+'/ssd');
+   if(disk&&disk.t===1){
+    // Keep the drive in the same hierarchy, with its own mat location.
+    const order=[1,2,5,6,7,8,9,10,11,12,21,22].indexOf(+p.id.slice(6));
+    const g=disk.g;
+    g.visible=false;storePart(p,...slot);g.visible=true;
+    g.rotation.set(0,0,0);g.position.set(0,0,0);g.updateWorldMatrix(true,true);
+    const d=preciseBounds(g,new ln()),c=d.getCenter(new I());
+    const to=new I(772+(order%6)*79-c.x,.28-d.min.y,70+Math.floor(order/6)*106-c.z);
+    g.position.copy(g.parent.worldToLocal(to.add(g.getWorldPosition(new I()))));
+    drives.push(disk);
+   }else storePart(p,...slot);
+   if(state.table)hold(state,p.id,p.node);
+  }
+  for(const p of all)if(p.kind==='wire'&&p.id.match(/^wire-(37|38)$/)){
+   const device=harness[Number(p.id.slice(5))-1].device,host=parts.get(device);
+   if(host?.userData.parked){
+    const base=all.find(a=>a.id===device);
+    p.node.position.copy(host.position).sub(base.home).add(p.home);p.node.userData.parked=true;p.node.visible=true;
+    if(state.table)hold(state,device,p.node,true);
+   }else p.node.userData.parked=false;
+  }
+  if(visible&&!layer)for(const n of [1,2]){
+   const key='ocp-1/optic'+n,j=joints.get(key),g=j.g;
+   if(j.t<1||!state.flags[key]||g.visible)continue;
+   g.visible=true;g.userData.parked=true;
+   g.position.set(0,0,0);g.updateWorldMatrix(true,true);
+   const b=new ln().setFromObject(g,true),c=b.getCenter(new I());
+   g.position.set(-309+(n-1)*22-c.x,.28-b.min.y,-690-c.z);
+   optics.push(j);
+  }
+  hardware.visible=visible||!!rackBin;loose.visible=visible&&!layer;
+  // Each fastener has its own release travel. Keep either the screw in its
+  // bore or its tray copy visible, including the first frame of reinsertion.
+  for(const {key,q} of fast){
+   const joint=joints.get(key);
+   q.visible=hardware.visible&&joint.t>0&&!joint.g.visible;
+  }
+  for(const {key,q} of covers)q.visible=!state.flags[key]&&joints.get(key).t===0;
+ };
+ return {set,table,tray,fast,covers,restore,tick,display(camera){
+  table.visible=visible&&camera.position.y>0;
+  if(parkedCell)parkedCell.visible=table.visible||stand.visible;
+ }};
+}

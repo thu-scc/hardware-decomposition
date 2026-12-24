@@ -1,0 +1,18 @@
+{
+  "name": "hardware-decomposition",
+  "version": "10.52.0",
+  "private": true,
+  "description": "RackLab · Supermicro AS-4125GS-TNRT 离线拆装实训",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "test": "npm run check && node --test tests/offline.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

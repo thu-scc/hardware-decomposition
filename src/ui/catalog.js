@@ -1,0 +1,98 @@
+function driveLoaded(slot){return slot===0||slot===1||(slot>=4&&slot<=11)||slot===20||slot===21}
+const Nr = [
+  {kind:"main",name:"CPU 主板",count:1,spec:"H13DSG-O-CPU · Motherboard",description:"从机头朝机尾看，左侧是 CPU2，右侧是 CPU1。两颗 SP5 处理器各连 12 个 DDR5 插槽。后缘两排 8 针接口为 GPU 供电，PCIe 信号经黑色竖装 MCIO 插座和带金属罩的直角插座传输。",tip:"选中 CPU 主板后，在局部剖视中找到向机尾伸出的窄段。AIOM 与 JMCIO-RA1、RA2 位于这里。拆板前移开所有线束、风扇架、散热器、处理器、内存和插接件。十处孔位按主板手册图 2-1 标出，移动行程为教学示意。"},
+  {kind:"daughter",name:"PCIe 扩展子板",count:1,spec:"AOM-PCIE5-418N-1-P · Daughterboard",description:"机尾上层的独立子板承载 GPU 与 PCIe 网卡。直连型子板有 13 个物理槽位。1–4 接 CPU2，9–12 接 CPU1，本例中央 6 号位使用 CX-7。物理槽数不代表可同时使用的通道数。",tip:"移开板面线束，卸下四颗螺钉，扳起机尾中央锁柄。先抬离直柱，再斜托子板操作底面 09、10 号插头。复装时先接好底面，再放平并锁紧。"},
+
+  {kind:"battery",name:"主板纽扣电池",count:1,spec:"BT1 · CR2032 · 3 V",description:"卧装在 CPU 主板机尾侧的 BT1 电池座内。拆下上方的 PCIe 扩展子板后，才能拨动金属弹片。",tip:"先断开所有电源并做好防静电防护。捏住电池边缘，单独放入螺丝盘右下角的 BT1 格。安装时正极朝上，右缘先入固定唇，再压下弹片侧。"},
+  {
+    kind: "cover",
+    name: "机箱上盖",
+    count: 1,
+    spec: "4U · CSE-418G2TS",
+    description:
+      "上盖封闭机箱风道，让冷空气流经散热器和加速卡。训练开始后先关机，再逐路断开四个交流输入。",
+    tip: "本例演示双按钮上盖。先拆两侧固定螺钉，同时按住前缘两个圆钮，向机尾滑开后再抬起。紧固件以实机为准。",
+  },
+  {
+    kind:"fanframe",name:"系统风扇架",count:1,spec:"双排八位 · 可拆式金属风扇架",
+    description:"前后两排各四个导槽，架底的金属夹座固定八只盲插座。隔板下缘有六只黑色护线圈，FRONT 朝向硬盘。",
+    tip:"本例先移开八个风扇及 29–36 号线束，再松两侧固定件。侧孔数量与定位销按同系列照片示意，实机请核对固定方式。"
+  },
+  {
+    kind: "fan",
+    name: "系统风扇",
+    count: 8,
+    spec: "92 mm · FAN-0199L4-1 · 热插拔",
+    description: "八个风扇模块为机箱送风。单个风扇故障时，其余风扇会提速补偿。",
+    tip: "同时捏住风扇框两侧的浅色释放片，从下方轻托框体向上取出。装回时按压上沿，听到卡扣声再松手。",
+  },
+  {
+    kind: "gpu",
+    name: "H100 加速卡",
+    count: 8,
+    spec: "80 GB · 双宽 · 被动散热",
+    description:
+      "教学选配 NVIDIA H100 PCIe。每张卡通过 PCIe 5.0 ×16 直连处理器。无板载风扇，气流沿长轴穿过散热鳍片。上沿是三组 NVLink 触点，靠机头的短边是 16 针供电口。",
+    tip: "先将这对卡的三片桥全部取下。按住锁舌拔下 16 针插头，解除固定件。双手托住卡的两端，沿插槽方向平稳拔出。",
+  },
+  {kind:"bridge",name:"NVLink 桥",count:12,spec:"4 对 H100 · 每对 3 片",description:"同一对 GPU 的 A、B、C 三片桥从机尾向机头排列，分别跨接两卡对应触点。每对卡需装齐三片。面板字母为训练标记，实物按桥位辨认。",tip:"握住桥体两端，等力垂直上提。不要撬单边。装回前核对间距与同一 CPU 域，取下触点护盖，平行压入，复核两侧无翘起。"},
+  {kind:"dimm",name:"DDR5 内存条",count:24,spec:"ECC RDIMM · 双路各 12 槽",description:"双路各有 12 个通道，每通道一槽。这里示范 24 条满配。从机头看，每颗处理器左边依次是 F1 至 A1，右边是 G1 至 L1。减少条数时参照双路通道表，建议两颗 CPU 对称插装。",tip:"捏住板边，两端释放扣都打开后才能向上拔。插回前核对偏心缺口，双手按压两端，复查锁扣回位。"},
+  {
+    kind: "cpu",
+    name: "CPU",
+    count: 2,
+    spec: "AMD EPYC 9004 / 9005 · SP5",
+    description:
+      "双路 SP5。本例为 EPYC 9004（Zen 4）。使用 9005（Zen 5）前核对主板为 2.x 版及相应 BIOS 支持。",
+    tip: "用 T20 工具松开压框上的单颗固定螺钉，扶稳弹簧导轨框。只握载架提手，勿碰插座触点。",
+  },
+  {
+    kind: "sink",
+    name: "CPU 散热器",
+    count: 2,
+    spec: "主动式 · SNK-P0084AP4",
+    description:
+      "底座贴合 CPU 顶盖，将热量传至鳍片。拆 CPU 前，先拆下同编号的散热器。",
+    tip: "拔下风扇线，按 6 → 1 的顺序逐颗松开六颗螺钉。装回前清除旧硅脂，按要求重新涂布。",
+  },
+  {
+    kind: "nic",
+    name: "ConnectX-7 网卡",
+    count: 1,
+    spec: "CX-7 · 单口 OSFP · PCIe ×16",
+    description:
+      "MCX75310AAS-NEAT。半高半长 PCB 配全高挡板，一个 OSFP 笼口。卡端支持 NDR / 400GbE，实际吞吐受本机 PCIe 5.0 ×16 与链路条件限制。",
+    tip: "先解锁 OSFP 拉环并沿端口轴线取出线缆组件，再卸下挡板螺钉。握住板卡边缘拔出，避开金手指和端口内的触点。",
+  },
+  {kind:"ocp",name:"OCP 双口光纤网卡",count:1,spec:"AOC-A25G-i2SM · 2 × 25GbE SFP28",description:"教学选配。机尾下层中央的 AIOM / OCP 3.0 SFF 网卡采用 Intel E810-XXVAM2，主机接口为 PCIe 4.0 ×8。每个 SFP28 笼内插一只 25GBASE-SR 光模块，连接一对水绿色 OM4 多模光纤。板边插座与主板后部的 JMCIO-RA1 / RA2 布线需按实际配置核对。",tip:"按下双联弹片拔出 LC，再翻下金属拉环抽出光模块。两口都清空后，松开蓝色手拧螺钉，沿导轨抽卡。装回先锁卡，再插模块，最后接光纤。不要直视光口。"},
+  {
+    kind: "psu",
+    name: "电源模块",
+    count: 4,
+    spec: "最高 2000 W / 模块 · 热插拔",
+    description:
+      "四个后置电源模块为系统提供冗余供电。单模块最大输出功率取决于输入电压。",
+    tip: "确认电源线已拔下，按住释放片，拉动把手并托住模块底部。推回时确认卡扣锁定。",
+  },
+  {
+    kind: "drive",
+    name: "硬盘托架",
+    count: 24,
+    spec: "前置 2.5 英寸 · 热插拔",
+    description:
+      "前置 24 个托架中，00、01 装 U.2 SSD，04–11、20、21 装 SATA SSD。另有 2 个 U.2 和 10 个 SATA 空托架，用于维持风道。本例仅 20、21 接入 SATA 数据线。",
+    tip: "核对盘位后按释放钮，等把手弹出再平直抽拉。复位时先推托架，再合上把手。",
+  },
+];
+function es(n) {
+  return Nr.find((t) => n.startsWith(`${t.kind}-`));
+}
+function Dn(n) {
+  if(n.startsWith('blank-'))return 'S'+blankHomes[Number(n.slice(6))-1][2]+' 空槽挡板';
+  if(n.startsWith("drive-")){const slot=+n.split('-')[1]-1;return '盘位 '+String(slot).padStart(2,'0')+' · '+(slot<4?'U.2':'SATA')+(driveLoaded(slot)?(slot<4?' NVMe SSD':' SSD'):' 空托架')}
+  if(n.startsWith("wire-"))return leadName(+n.split("-")[1]);
+  if(n.startsWith("dimm-"))return dimmName(+n.split("-")[1]);
+  if(n.startsWith("bridge-"))return linkName(+n.split("-")[1]);
+  const { name: t, count: e } = es(n);
+  return e === 1 ? t : `${t} ${n.split("-")[1]}`;
+}

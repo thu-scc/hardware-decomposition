@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.webp binary
+*.woff2 binary
+supermicro-training.html linguist-generated=true -diff
+src/vendor/** linguist-vendored=true

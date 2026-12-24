@@ -1,0 +1,180 @@
+// CSE-418G2TS mid-chassis fan cage. MNL-2614 fig. 3-9 / WEEE §5
+// document the cartridges. The side seats and drop-in guide are a training
+// reconstruction of the AS-4124GS-TNR cage end view, not a factory procedure.
+const fanFrameId='fanframe-1',fanFrameZ=148,fanFramePin=83.6,fanFrameStroke=22;
+const fanFrameScrews=[[-1,112.6],[-1,154.5],[1,112.6],[1,154.5]];
+const fanFrameKey=i=>fanFrameId+'/bolt'+(i+1);
+const fanFrameBores=fanFrameScrews.slice(0,2).map(([,y])=>[fanFrameZ,y-88.7,1.85]);
+const fanFrameModules=fanLoomIds.map(fanLoomFan);
+function fanFrameBlock(state,id){
+ if(currentOp(state)?.inspection)return null;
+ if(id===fanFrameId){
+  const away=n=>state.removed.has(n)&&!state.flags[n+'/seat'];
+  const fan=fanFrameModules.find(n=>!away(n));
+  if(fan)return '先提离系统风扇 '+fan.slice(4)+'。两排共八只风扇都取出后，才能拆空架。';
+  const line=fanLoomIds.find(n=>!away(n));
+  if(line)return '先取出 '+line.slice(5)+' 号风扇延长线和盲插座，确认护线圈内不再穿线。';
+  if(state.removed.has('main-1')||state.cursor['main-1'])return '先装好并固定 CPU 主板，再落下风扇架。';
+ }
+ if((fanLoomIds.includes(id)||fanFrameModules.includes(id))&&
+    (state.removed.has(fanFrameId)||state.cursor[fanFrameId]||state.flags[fanFrameId+'/guide']))
+  return '先将系统风扇架沿左右定位销放到底，并装好两侧固定螺钉。';
+ return null;
+}
+function fanFrameBoltOp(i,out){
+ const [d,y]=fanFrameScrews[i],key=fanFrameKey(i);
+ const site=(d<0?'左侧':'右侧')+(y>140?'上孔':'下孔');
+ const note=i===0&&out?'面向机头判断左右。本例按每侧两颗螺钉演示，先核对实机固定方式。':'';
+ return act((out?'卸下':'装回')+'风扇架'+site+'螺钉',note+(out?
+   '扶稳中梁，从机箱外侧逆时针旋出'+site+'的十字螺钉，按原孔位收好。保留顶梁上的四颗螺钉。':
+   '扶稳中梁，确认'+site+'与架端螺孔同心。从侧面顺时针装回原螺钉，勿靠螺钉强拉对位。'+(i===0?'轻提两端，确认支架已固定。':'')),key,{[key]:+out});
+}
+define(fanFrameId,[
+ ...[0,1,2,3].map(i=>fanFrameBoltOp(i,true)),
+ act('提起两端，退出定位销','剖面展示左端，右端同步。双手托住中梁两端，竖直抬起，让两侧开口槽越过机箱内壁的定位销。若有牵扯，放回原位检查线束。',fanFrameId+'/guide',{[fanFrameId+'/guide']:1}),
+ act('移出双排风扇架','保持两端等高，避开前方硬盘背板与后方主板。连同八处金属夹座和底部护线圈一起提离机箱。',fanFrameId+'/grip',{},1)
+],[
+ act('按气流方向放回空架','让隔板上的 FRONT 朝向硬盘，黄色气流箭头指向机尾。托稳两端，对正侧壁导入口，垂直下放至定位销上方。',fanFrameId+'/grip',{},-1),
+ act('将开口槽落到定位销上','从左端剖面查看槽口。两端同步垂直放下，确认定位销进入槽顶，两端平齐，护线圈完整，底部无导线受压。',fanFrameId+'/guide',{[fanFrameId+'/guide']:0}),
+ ...[3,2,1,0].map(i=>fanFrameBoltOp(i,false))
+]);
+// Punched and folded cheeks. The top windows line up with the two ivory
+// latch ramps at y=157.7. Leave the tips of the fan thumb levers exposed.
+function fanFrameGuide(g,x){
+ const silver=kt(0xb9c0c4,.60,.34);
+ const plate=[[-52.5,66.6],[-37.6,66.6],[-37.6,60.7],[-36.4,59.5],[-21.6,59.5],[-20.4,60.7],[-20.4,66.6],
+  [20.4,66.6],[20.4,60.7],[21.6,59.5],[36.4,59.5],[37.6,60.7],[37.6,66.6],[52.5,66.6],
+  [52.5,162.9],[51.3,164.1],[41.1,164.1],[40.2,163.2],[40.2,162.23],[17.8,162.23],[17.8,163.2],
+  [16.9,164.1],[6.2,164.1],[5.45,163.4],[5.45,156.8],[-5.45,156.8],[-5.45,163.4],[-6.2,164.1],
+  [-16.9,164.1],[-17.8,163.2],[-17.8,162.23],[-40.2,162.23],[-40.2,163.2],[-41.1,164.1],
+  [-51.3,164.1],[-52.5,162.9]];
+ const slots=xe.map(d=>[29*d,157.7,10.4,7.8]);
+ for(const d of xe)for(const s of xe)slots.push([d*29+s*3.65,65.1,2.5,4.4]);
+ netSheet(g,silver,x,0,148,plate,slots,[],1.74,'x');
+ for(const z of [119,177])for(const d of xe){
+  // Stopped hems at the outer corners, a shallow lead-in, and two
+  // small spring lands on the bottom tab of each bay.
+  C(g,an,x,164.66,z+d*17.52,5.34,1.2,11.95,.23);
+  C(g,Ln,x,115,z+d*22.88,5.94,97.1,1.54,.21);
+  for(const dir of xe){
+   const lip=[[0,66.6],[2.97,66.6],[2.97,160.2],[2.31,163.36],[.87,163.36],[.87,67.56],[0,67.56]];
+   netSheet(g,an,x,0,z+d*21.91,lip.map(([a,b])=>[a*dir,b]),[],[],1.04);
+   C(g,Ce,x+dir*1.16,65.12,z+d*3.65,.74,3.23,1.94,.21).rotation.z=dir*.12;
+  }
+ }
+ // This short folded web connects the deck to both guide rails.
+ for(const d of xe)C(g,an,x,67.34,148+29*d,8.4,1.42,45.72);
+}
+function fanFrameBolt(base,index){
+ const key=fanFrameKey(index),[d,y]=fanFrameScrews[index];
+ const pivot=joint(base,key,d*218.5,y,fanFrameZ,(node,t)=>{
+  const turn=Math.min(1,t/.72);
+  node.rotation.x=d*(.42+turn*6*Math.PI);
+  node.position.x+=d*(turn*1.8+11.1*Ze(t,.72,1));
+  node.visible=t<.997;
+ });
+ joints.get(key).duration=.72;
+ target(base,key,d*220.12,y,fanFrameZ);
+ const body=Xe(pivot);body.rotation.z=-d*Math.PI/2;
+ const crown=new Zs(),cut=new Gs(),w=.43;
+ crown.absarc(0,0,2.48,0,Math.PI*2,false);
+ for(let j=0;j<4;j++)for(const [u,v] of [[1.95,-w],[1.95,w],[.88,w],[.61,.61],[w,.88]]){
+  const a=j*Math.PI/2,c=Math.cos(a),s=Math.sin(a);
+  cut[j===0&&u===1.95&&v<0?'moveTo':'lineTo'](u*c-v*s,u*s+v*c);
+ }
+ cut.closePath();crown.holes.push(cut);
+ const profile=[[0,-6.1],[1.2,-6.1],[1.37,-5.87],[1.37,0],[3.11,0],[3.26,.13],[3.26,.32],
+  [3.14,.44],[2.96,.44],[2.93,1.06],[2.78,1.38],[2.48,1.62],[2.48,.77],[0,.77]];
+ sl(body,new $r(profile.map(q=>new it(...q)),32),an,0,0,0);
+ sl(body,new vs(crown,{depth:.85,bevelEnabled:false,curveSegments:12}),Ln,0,.77,0).rotation.x=-Math.PI/2;
+ yt(body,Pe,0,.78,0,2.17,.05,'y',24);
+ // Shallow rolled thread. One turn advances 0.6 mm during release.
+ const verts=[],indices=[];
+ for(let k=0;k<=176;k++){
+  const theta=k*Math.PI/10;
+  for(const [r,h] of [[1.34,-.16],[1.59,0],[1.34,.16]])verts.push(r*Math.cos(theta),-5.7+k*.03+h,-r*Math.sin(theta));
+  if(k<176)for(let l=0;l<2;l++){const a=k*3+l;indices.push(a,a+3,a+1,a+3,a+4,a+1)}
+ }
+ const helix=new Ye();helix.setAttribute('position',new he(verts,3));helix.setIndex(indices);helix.computeVertexNormals();sl(body,helix,Ce,0,0,0);
+}
+function buildFanFrame(body,parts){
+ const group=makePart(parts,fanFrameId),shelf=cutGroups.get('fanShelf'),supports=cutGroup(body,'fanFramePins');
+ group.add(shelf);
+ // The folded feet, keeper screws and both leaves belong to the frame.
+ // The grey pin housings are still separate cable parts, as before.
+ for(const id of fanLoomIds)group.add(cutGroups.get(id+'/blind'));
+ const stamp=Ks(34,8.5,12,c=>{
+  c.lineWidth=.26;c.font='bold 8px Arial,sans-serif';c.textAlign='center';
+  for(const [dy,col] of [[.22,'#e5e8e9'],[0,'#717980']]){c.strokeStyle=col;c.strokeText('FRONT',17,7.03+dy)}
+ });
+ stamp.alphaTest=.38;
+ Wr(shelf,stamp,-17.7,26.2,148.78,34,8.5);
+ const dividers=cutGroups.get('fanDividers');
+ // Matching turned returns at the two ends of the centre rail.
+ for(const d of xe){
+  const end=cutGroups.get('fanWall/'+(207*d));
+  const slot=[[-5.95,65.3],[-3.15,65.3],[-2.32,68.5],[-2.32,77.7],[-2.78,79],[-2.78,80],
+    [-2.32,81.5],[-2.32,fanFramePin]];
+  for(let j=1;j<=12;j++)slot.push([-2.32*Math.cos(j*Math.PI/12),fanFramePin+2.32*Math.sin(j*Math.PI/12)]);
+  slot.push([2.32,81.5],[2.78,80],[2.78,79],[2.32,77.7],[2.32,68.5],[3.15,65.3],[5.95,65.3],
+   [5.95,163.4],[4.64,165.3],[-4.64,165.3],[-5.95,163.4]);
+  netSheet(end,Ln,d*215.85,0,148,slot,[],[[0,112.6,1.84],[0,133.7,2.38],[0,154.5,1.84]],1.42,'x');
+  for(const a of xe){
+   const fold=[[207.87,65.3],[214.7,65.3],[215.2,65.8],[215.2,163.11],[214.55,163.74],[207.87,163.74]];
+   netSheet(end,an,0,0,148+a*5.48,fold.map(([x,y])=>[d*x,y]),[],[],.92);
+   C(end,Ce,d*214.96,114.7,148+a*5.16,.47,97.44,.41,.12);
+  }
+  const hex=Array.from({length:6},(_,j)=>[3.29*Math.cos(j*Math.PI/3),3.29*Math.sin(j*Math.PI/3)]);
+  for(const y of [112.6,154.5]){
+   netSheet(end,Ce,d*213.88,y,148,hex,[],[[0,0,1.58]],2.52,'x');
+   const rim=[[1.61,0],[2.73,0],[2.73,.11],[2.35,.22],[1.79,.22],[1.61,0]];
+   sl(end,new $r(rim.map(q=>new it(...q)),24),an,216.45*d,y,148).rotation.z=-d*Math.PI/2;
+  }
+  // The mushroom head stays on the case. The shoulder fits the open slot.
+  const peg=[[0,0],[2.15,0],[2.15,1.98],[3.48,1.98],[3.67,2.14],[3.67,3.32],[3.04,3.78],[0,3.78]];
+  sl(supports,new $r(peg.map(q=>new it(...q)),28),Ce,d*216.69,fanFramePin,148).rotation.z=d*Math.PI/2;
+  yt(supports,Ln,d*212.91,fanFramePin,148,1.43,.17,'x',20);
+ }
+ for(let i=0;i<4;i++)fanFrameBolt(supports,i);
+ // The guide joint moves the entire shelf and all eight retainers together.
+ joint(group,fanFrameId+'/guide',0,0,0,()=>{});
+ joints.get(fanFrameId+'/guide').duration=.57;
+ target(group,fanFrameId+'/guide',-216.69,fanFramePin,148);
+ target(group,fanFrameId+'/grip',0,166.45,148);
+}
+function fanFramePose(w,t,f,prep){
+ // An exploded preview leaves connected looms and their holder in register.
+ const guide=joints.get(fanFrameId+'/guide').t;
+ const travel=re.removed.has(fanFrameId)||!prep?t:0;
+ w.y+=fanFrameStroke*Ze(guide,0,1)+171*Ze(travel,0,1);
+ if(travel&&f)w.z+=331*f;
+}
+function fanFrameCamera(key,center,box){
+ if(key.includes('/bolt')){
+  center.y+=2.35;
+  box.setFromCenterAndSize(center,new I(32,31,38));
+  return {yaw:on(Math.sign(center.x)*77),tilt:on(16)};
+ }
+ if(key.endsWith('/guide')){
+  center.y+=re.flags[key]?-10:4;
+  box.setFromCenterAndSize(center,new I(31,71,51));
+  return {yaw:on(-79),tilt:on(9)};
+ }
+ center.y+=re.removed.has(fanFrameId)?-151:7;
+ box.setFromCenterAndSize(center,new I(451,339,154));
+ return {yaw:on(11),tilt:on(37)};
+}
+function fanFrameSurface(key,hit,action,point,mark,flags,ray){
+ if(key.endsWith('/grip'))return hit===fanFrameId;
+ if(key.endsWith('/guide')){
+  const q=mark.g.worldToLocal(point.clone());
+  return hit===fanFrameId&&Math.abs(q.x)>206&&Math.abs(q.z-148)<7&&q.y<165;
+ }
+ if(!flags[key])return action===key;
+ const r=ray.clone().applyMatrix4(new ae().copy(mark.g.matrixWorld).invert());
+ if(Math.abs(r.direction.x)<1e-6)return false;
+ const t=(Math.sign(mark.point.x)*218.5-r.origin.x)/r.direction.x;
+ if(t<0||t>r.origin.distanceTo(mark.g.worldToLocal(point.clone()))+.07)return false;
+ const p=r.at(t,new I()).sub(mark.point);
+ return Math.hypot(p.y,p.z)<=1.85;
+}

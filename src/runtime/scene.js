@@ -1,0 +1,1161 @@
+const Fs = 42,
+  Mh = 44.45,
+  si = Fs * Mh,
+  Tn = 89 - si / 2,
+  Yr = Tn + si,
+  Rs = kt(3159613, 0.55, 0.42),
+  yi = kt(4541524, 0.55, 0.36),
+  Gn = kt(1646115, 0.42, 0.56),
+  zo = kt(10201008, 0.6, 0.38);
+function z_() {
+  const n = new Zs();
+  (n.moveTo(-13, Tn),
+    n.lineTo(-13, Yr),
+    n.lineTo(13, Yr),
+    n.lineTo(13, Tn),
+    n.closePath());
+  for (let t = 0; t < Fs; t++)
+    for (const e of [6.35, 22.225, 38.1]) {
+      const i = Tn + t * Mh + e,
+        s = new Gs();
+      (s.moveTo(-10.2, i - 4.75),
+        s.lineTo(-0.7, i - 4.75),
+        s.lineTo(-0.7, i + 4.75),
+        s.lineTo(-10.2, i + 4.75),
+        s.closePath(),
+        n.holes.push(s));
+    }
+  return new vs(n, { depth: 2.5, bevelEnabled: !1 });
+}
+function B_() {
+  const n = document.createElement("canvas");
+  ((n.width = 36), (n.height = 96 * Fs));
+  const t = n.getContext("2d");
+  t.scale(.75,.6);
+  ((t.fillStyle = "#e1e6e8"),
+    (t.font = "bold 25px sans-serif"),
+    (t.textBaseline = "middle"),
+    (t.textAlign = "center"));
+  for (let i = 0; i < Fs; i++)
+    (t.fillRect(1, i * 160, 46, 4),
+      t.fillText(String(Fs - i), 24, i * 160 + 80),
+      t.fillRect(15, i * 160 + 23, 18, 2),
+      t.fillRect(15, i * 160 + 137, 18, 2));
+  const e = new _s(n);
+  return (
+    (e.colorSpace = be),
+    (e.anisotropy = 4),
+    new Ui({ map: e, transparent: !0, depthWrite: !1 })
+  );
+}
+// 19-inch, 42 U open frame. Mounting planes are 770 mm apart. Three
+// EIA square holes to a unit, with the central 4 U reserved for the chassis.
+function k_() {
+ const n=new Oe(),posts=z_(),legend=B_(),ruler=new gn(11.4,si);
+ const mid=Tn+si/2,front=350,rear=-420;
+ for(const side of xe){
+  for(const sign of xe){
+   const face=sign>0?front:rear;
+   const post=new Kt(posts,yi);
+   post.rotation.y=side===1?0:Math.PI;
+   post.position.set(side*238,0,face-(sign+side)*1.25);
+   n.add(post);
+   const numbers=new Kt(ruler,legend);
+   numbers.position.set(side*244.2,mid,face+sign*.18);
+   numbers.rotation.y=sign>0?0:Math.PI;
+   n.add(numbers);
+   C(n,Rs,side*258,mid,face-sign*24.5,14,si,49,1.2);
+   C(n,yi,side*268,mid,face-sign*47.5,15,si,3);
+   C(n,Gn,side*265.5,mid,face-sign*14,1,si,6);
+   for(const y of [Tn+17,Yr-17]){
+     C(n,yi,side*275,y,face+sign*6,25,34,76,1.3);
+     for(const dy of [-8,8])yt(n,Gn,side*288,y+dy,face+sign*4,4,2,'x',8);
+   }
+   const foot=side*260;
+   yt(n,zo,foot,Tn-38,face,7,22,'y',16);
+   yt(n,Gn,foot,Tn-33,face,13,7,'y',6);
+   yt(n,Rs,foot,Tn-49,face,24,6,'y',20);
+   yt(n,Gn,foot,Tn-54,face,24.5,5,'y',20);
+  }
+  for(const y of [Tn-16,Yr+16]){
+   C(n,Rs,side*278,y,-35,44,32,1000,2);
+   C(n,Gn,side*300,y,-35,1.2,13,970);
+   const z=-35+side*474;
+   C(n,Rs,0,y,z,512,32,52,2);
+   C(n,yi,0,y-4,z+side*26,478,2.8,1);
+   for(const x of [-231,-205,205,231])yt(n,Gn,x,y,z+side*26.5,4.5,2,'z',8);
+  }
+  for(const z of [-476,406]){
+   C(n,Rs,side*284,mid,z,32,si,39,1.2);
+   C(n,Gn,side*291,mid,z+20,6,si,1);
+  }
+ }
+ return n;
+}
+const { smoothstep: Ze } = fi,
+  wc = {
+    battery:1.36,fanframe:.84,blank:.82,riser:.86,brace:.48,wire:.5,dimm:.56, main: .94,daughter: .55,cover: 0.62,
+    drive: 0.4,
+    psu: 0.52,
+    fan: 0.55,
+    gpu: 0.5,bridge:.44,
+    nic: 0.46,ocp:.52,
+    sink: 0.62,
+    cpu: 0.62,
+  };
+function Rr(n, t, e) {
+  const i = n.t;
+  return ((n.t = i < t ? Math.min(i + e, t) : Math.max(i - e, t)), n.t !== i);
+}
+function V_() {
+  const n = new Oe(),
+    t = Xe(n),
+    e = Xe(t),
+    i = new Map();
+  (T_(e, i), g_(e, i), O_(e, i),drawHarness(i,e),buildFanFrame(e,i),gpuBar(e,i),serviceHardware(e,i),riserHardware(e,i),installBlanks(e,i), Fo(e));
+  const s = Array.from(i, ([f, S]) => {
+      (Fo(S), (S.userData.partId = f), t.add(S));
+      const E = f.split("-")[0];
+      // Rear plugs start in chassis coordinates. Carry them with the module
+      // while its local joints keep their own insertion and release stroke.
+      let leads;
+      if(E==='ocp'||E==='psu'){
+        leads=Xe(e);
+        if(E==='ocp')sfpCarrier(leads);
+        else leads.add(joints.get('ac/'+f.slice(4)).g);
+      }
+      return {
+        id: f,leads,
+        kind: E,
+        internal: E !== "ocp" && E !== "drive" && E !== "psu" && E !== "cover",
+        node: S,
+        home: S.position.clone(),
+        entry: E==='battery'?.5:E==='riser' ? .162 : E==='gpu' ? .18 : E==='bridge' ? .23 : E==='dimm' ? .26 : E==='sink' ? .142 : E==='drive' ? .58 :
+          E==='fan' ? (S.position.z>148 ? .425 : .59) : undefined,
+        t: 0,
+        target: 0,
+      };
+    }),
+    r = s.find((f) => f.kind === "cover"),
+    o = k_();
+  const ports={...rackPower(o),...switchStack(o)};
+  const rackVisual=Xe(n);(Fo(o),rackVisual.add(o));
+  const patchwork=cableHarness(o,t,ports);
+  const workbench=fixtureBoard(n,i),lever={t:0,target:0};
+  const usedCell=i.get(batteryId).clone(true);
+  usedCell.position.set(cellTray[0]-12.5,cellTray[1],cellTray[2]);
+  usedCell.traverse(m=>m.userData={workSurface:true});
+  workbench.tray.add(usedCell);
+  const slides=mountingKit(n,t,o,e),
+    c = { t: 0, target: 0 },
+    l = { t: 0 };
+  let h = !1,
+    u = !1,
+    p = !1,
+    d = !1;
+  // Exploded views use the installed fasteners and plug paths without
+  // advancing the user's teardown. Replay in reverse only after seating.
+  const prep={t:0},fasteners=[],cords=[],clips=[];
+  for(const [key,j] of joints){
+    if(/^(?:gpu-\d+\/bolt-?1|nic-1\/bolt|ocp-1\/bolt)$/.test(key))fasteners.push(j);
+    if(/^(?:gpu|sink)-\d+\/plug$/.test(key))cords.push(j);
+    if(/^gpu-\d+\/clip$/.test(key))clips.push(j);
+  }
+  const daughterPart=s.find(part=>part.kind==='daughter');
+  const flatLeads=harness.filter(w=>w.follow);
+  let prepared=false;
+  function previewRelease(){
+    if(!prep.t&&!prepared)return;
+    prepared=prep.t>0;
+    const present=(items,value)=>{
+      for(const j of items){
+        const pose=Math.max(j.t,value);
+        if(j.pose!==pose)j.apply(pose);
+      }
+    };
+    present(fasteners,Ze(prep.t,.08,1));
+    present(cords,Ze(prep.t,.18,1));
+    present(clips,Ze(prep.t,0,.18)*(1-Ze(prep.t,.66,.87)));
+    for(const h of flatLeads){
+      if(h.long)continue;
+      const j=joints.get(h.id+'/lift');
+      const strap=joints.get(h.id+'/clipA');
+      const release=Ze(prep.t,0,.22)*(1-Ze(prep.t,.56,1));
+      strap.apply(Math.max(strap.t,release));
+      j.apply(Math.max(j.t,Ze(prep.t,.24,1)));
+    }
+    ptgPreview(prep.t);
+  }
+  let inspectState;
+  function occlusion(){
+    const state=inspectState,solo=state.solo,layer=cutaway(state);
+    const k=currentOp(state)?.key??'',isWire=layer==='wire';
+    const showModule=layer==='memory'&&/\/(key|slot)$/.test(k);
+    e.visible=!solo&&!(layer==='riser'&&!/\/(com|vga)$/.test(k)&&!(k==='riser-1/seat'&&state.flags[k]))&&layer!=='bridgeSeat'&&layer!=='pins'&&layer!=='edge'&&!showModule;
+    rackVisual.visible=e.visible&&layer!=='fanFrameGuide'&&!isWire&&layer!=='riser'&&!['supplyAccess','cpuPlug','powerPlug','cardSeat'].includes(layer);
+    ptgVisibility(state,k);
+    const shownWire=isWire?harness[+state.selected.split('-')[1]-1]:null;
+    // A and B are separate x8 looms. Leave the paired loom in place
+    // for comparison, including when looking up at the underside of S6.
+    const pairedWire=(shownWire?.type==='signal'||shownWire?.type==='aiom')?harness[(Number(state.selected.slice(5))-1)^1].id:null;
+    const fanBay=shownWire?.to.startsWith('风扇座')&&k.endsWith('/b');
+    cutGroups.get('ears').visible=layer!=='fanSeat'&&(!isWire||shownWire?.type==='control');
+    cutGroups.get('fanShelf').visible=(!isWire||fanBay)&&layer!=='cpuPlug';
+    cutGroups.get('fanFramePins').visible=layer!=='cpuPlug'&&!isWire&&layer!=='fanSeat';
+    cutGroups.get('shell').visible=layer!=='fanFrameGuide'&&!isWire&&!['cpuPlug','cardSeat','fanSeat','powerPlug'].includes(layer);
+    cutGroups.get('fanDividers').visible=!fanBay;
+    // Peel back the near partitions only. Retain the far guide and its latch slot.
+    const fanCut=layer==='fanSeat',fanWall=fanCut?i.get(state.selected).position.x:-Infinity;
+    for(const x of [-207,-103.5,0,103.5,207])cutGroups.get('fanWall/'+x).visible=x>fanWall;
+    cutGroups.get('fanChannel').visible=!fanCut;
+    cutGroups.get('braceMounts').visible=!isWire&&layer!=='cardSeat'&&layer!=='cpuPlug'&&layer!=='fanSeat';
+    for(const h of harness)if(h.to.startsWith('风扇座'))cutGroups.get(h.id+'/blind').visible=layer!=='cpuPlug'&&(!isWire||fanBay&&h.id===state.selected);
+    cutGroups.get('driveRails').visible=!isWire;
+    cutGroups.get('rearShelf').visible=!isWire&&layer!=='main'&&layer!=='riser';
+    cutGroups.get('boardPosts').visible=!solo||state.selected===mainId;
+    // Show the loose cell only while aiming it at the socket.
+    cutGroups.get('daughterScrews').visible=!solo&&i.get('daughter-1').position.y===0;
+    const dac=joints.get('nic-1/plug');
+    dac.g.visible=dac.t<1||(!state.exploded&&k==='nic-1/port');
+    for(const part of s){
+     const {id,node,kind}=part;
+     if(solo){
+      node.visible=id===state.selected;
+      if(kind==='cover'&&node.visible)node.position.copy(part.home);
+      continue;
+     }
+     node.visible=kind!=='cover'||part.t<1;
+     if(state.rack&&!state.exploded&&kind==='wire'){
+      const host=harness[Number(id.slice(5))-1]?.device;
+      if(host?.startsWith('sink-')&&state.removed.has(host)&&state.selected!==host){node.visible=false;continue}
+     }
+     // A neighbouring carrier left in its guides can screen the selected release or handle.
+     const otherGuide=kind==='drive'&&state.selected?.startsWith('drive-')&&state.flags[id+'/seat'];
+     if(!state.exploded&&(part.t===1||otherGuide)&&state.removed.has(id)&&id!==state.selected&&(state.rack||state.selected)){node.visible=false;continue}
+     if(!layer)continue;
+     if(layer==='riser'){
+       node.visible=kind==='riser'||kind==='main'&&!/\/(edge|bracket|bolt[123])$/.test(k);continue;
+     }
+     if(layer==='bridgeSeat'){
+      const pair=Math.floor((Number(state.selected.slice(7))-1)/3);
+      const cover=nvCapInfo(k);
+      node.visible=kind==='gpu'&&pairOf(Number(id.slice(4)))===pair||
+       (cover?kind==='bridge'&&!state.removed.has(id)&&Math.floor((Number(id.slice(7))-1)/3)===pair:id===state.selected);
+      continue;
+     }
+     if(layer==='pins'){node.visible=id===state.selected;continue}
+     if(layer==='powerPlug'){
+      if(kind==='gpu'||kind==='bridge'||kind==='nic')node.visible=id===state.selected;
+      if(kind==='wire')node.visible=harness[+id.split('-')[1]-1].device===state.selected;
+      continue;
+     }
+     if(layer==='cardSeat'){if(kind==='gpu'||kind==='wire'||kind==='bridge'||kind==='nic')node.visible=id===state.selected;continue}
+     if(layer==='fanSeat'){if(kind==='fan'&&id!==state.selected||kind==='wire'&&harness[+id.split('-')[1]-1].to!=='风扇座 '+state.selected.split('-')[1])node.visible=false;continue}
+     if(layer==='edge'){node.visible=id===state.selected||kind==='daughter';continue}
+     if(layer==='memory'){if(kind==='wire'||kind==='gpu'||kind==='bridge'||/\/(key|slot)$/.test(k)&&id!==state.selected&&['dimm','sink','fan'].includes(kind))node.visible=false;continue}
+     if(layer==='cpuPlug'){if(kind==='fan'||kind==='wire'&&harness[+id.split('-')[1]-1].device!==state.selected)node.visible=false;continue}
+     if(layer==='frame'){if(kind==='wire'||kind==='fan')node.visible=false;continue}
+     if(layer==='latch'){if(id===state.selected)node.visible=false;continue}
+     if(layer==='wire'){
+       if(fanBay&&['main','cpu','daughter','psu','drive','ocp'].includes(kind))node.visible=false;
+       if(kind==='wire')node.visible=id===state.selected||id===pairedWire;
+       const h=harness[+state.selected.split('-')[1]-1];
+       if(['gpu','bridge','nic','sink','dimm','fan','brace'].includes(kind))node.visible=id===h.device&&(k===h.id+'/b'||k.startsWith(h.device+'/'));
+       if(h.type==='control'||h.type==='storage'||h.from.startsWith('BP_PWR'))if(kind==='drive')node.visible=false;
+       if((h.type==='aiom'||h.to.includes('S6 ·')||h.device?.startsWith('gpu-')&&!k.endsWith('/b'))&&kind==='daughter')node.visible=false;
+     }else if(layer==='main'&&['gpu','bridge','nic','sink','cpu','dimm','daughter','wire','brace','fanframe','fan'].includes(kind))node.visible=false;
+     else if(layer==='daughter'){
+       if(['gpu','bridge','nic','brace'].includes(kind)||kind==='wire'&&!lowerLeads.includes(id))node.visible=false;
+     }
+    }
+    if(!i.get('nic-1').visible||k.startsWith('ocp-1/')&&!state.exploded)joints.get('nic-1/plug').g.visible=false;
+    blankVisibility(state,layer);
+    sfpVisibility(state,k,i.get('ocp-1').visible);
+    // In an individual CPU view expose the etched lid without changing the paste state.
+    for(let index=1;index<=2;index++){
+     const paste=joints.get('sink-'+index+'/tim');
+     paste.g.visible=paste.t<.995&&!(solo&&state.selected==='cpu-'+index);
+    }
+  }
+  const cards=s.filter(part=>part.kind==='gpu').sort((a,b)=>Number(a.id.slice(4))-Number(b.id.slice(4)));
+  // Each horizontal carrier needs a full tray width. Spread multiple loose
+  // trays only where they are visible together in the overview.
+  const parked=[];
+  function spaceTrays(){
+    const state=inspectState;
+    if(state.solo||state.selected&&!state.exploded||state.removed.size<2)return;
+    parked.length=0;
+    for(const part of s)if(part.kind==='drive'&&state.removed.has(part.id)&&joints.get(part.id+'/bench').t===1)parked.push(part);
+    if(parked.length<2)return;
+    const centre=part=>part.node.position.x+joints.get(part.id+'/bench').g.position.x;
+    for(let first=0;first<parked.length;first+=5){
+      const count=Math.min(5,parked.length-first),span=(count-1)*96;
+      let sum=0,crowded=false;
+      for(let j=0;j<count;j++){
+        const x=centre(parked[first+j]);
+        sum+=x;
+        if(j&&x-centre(parked[first+j-1])<96)crowded=true;
+      }
+      const left=fi.clamp(sum/count-span/2,-204,204-span);
+      for(let j=0;j<count;j++){
+        const part=parked[first+j];
+        if(crowded)part.node.position.x+=left+j*96-centre(part);
+        part.node.position.z+=196*(first/5);
+      }
+    }
+  }
+  function g() {
+    workbench.restore();slides.pose(inspectState,Ze(c.t,0,1),Ze(lever.t,0,1));
+    const f = Ze(l.t, 0, 1),
+      S = o.visible && c.t === 0;
+    previewRelease();
+    const trayLift=inspectState.removed.has('daughter-1')?0:58*Ze(daughterPart.t,0,1)*Ze(prep.t,0,.1);
+    flexStandby(Math.max(prep.t,joints.get('wire-43/pull').t));
+    for (const { kind: E, node: v, t: T, home: A, leads, wireCarry } of s) {
+      const w = v.position.copy(A),
+        P = Ze(T, 0, 1);
+      switch (E) {
+        case "wire": {
+          const lead=harness[Number(v.userData.partId.split('-')[1])-1],device=lead?.device;
+          const carry=wireCarry??(prep.t?0:P);
+          if(lead.long&&lead.follow)lead.follow(carry);
+          if(lead.follow&&!lead.long){
+            // Nested A/B turns cannot lift through each other. Show the
+            // free grip first, then cut to the separate, cleared pose.
+            lead.follow(prep.t?0:4*P*(1-P));
+            w.y+=!prep.t&&T>=.5?183:trayLift;
+            break;
+          }
+          if(lead.trayPose){lead.trayPose(w,T,prep.t);break}
+          if(lead.moveSlim){lead.moveSlim(w,T,prep.t);break}
+          if(lead.posePanel){lead.posePanel(w,prep.t?0:P);break}
+          if(lead.poseBP){lead.poseBP(w,prep.t?0:P);break}
+          if(lead.poseY&&!prep.t&&T>0){moveYLead(lead,w,P);break}
+          if((lead.follow||lead.type==='standby')&&!prep.t&&T>0){
+            w.y+=183*carry;
+            break;
+          }
+          if(device?.startsWith('sink-')){
+           const value= s.find(part=>part.id===device).t;
+           w.y+=153*Ze(value,0,.64)+50*f;w.x+=(device==='sink-1'?1:-1)*218*Ze(value,.54,1);
+          }else if(device?.startsWith('gpu-'))w.y+=trayLift+13*f;
+          break;
+        }
+        case "dimm": w.y+=(61+98*f)*P+42*f;break;
+        case "riser": ptgPose(w,T,f);break;
+        case "daughter": {
+          // Clear the straight posts before tilting. The connector frames
+          // and the board use the same rigid transform throughout this arc.
+          const pre=joints.get(daughterKey+'prelift').pose||0;
+          v.quaternion.identity();
+          if(pre>0&&!prep.t){
+            const {q,offset}=aomServicePose(pre);
+            v.quaternion.copy(q);
+            w.applyQuaternion(q).add(offset);
+            if(P){
+              // Lift clear before levelling, about the centre of the tray.
+              const pivot=new I(0,slotY,-258),c=pivot.clone().applyQuaternion(q).add(w);
+              c.y+=152*Ze(P,0,.65);
+              v.quaternion.slerp(v.quaternion.clone().identity(),Ze(P,.48,1));
+              w.copy(c).sub(pivot.applyQuaternion(v.quaternion));
+            }
+          }else w.y+=trayLift;
+          break;
+        }
+        case "battery": batteryPose(v,T,inspectState,prep.t);break;
+        case "main": mainPose(w,T,prep.t);break;
+        case "cover": {
+          if (((v.visible = T < 1), !v.visible)) break;
+          const rail=joints.get('lid/slide'),slide=rail.t;
+          const travel=Math.max(Ze(slide,.055,.945),Ze(T,.1,.26));
+          // Hold the noses below the apron until clear. On return the bevel cams
+          // them down first, then the pair springs back in the aligned windows.
+          for(const side of xe){
+            const bolt=joints.get('lid/bolt'+side),button=joints.get(side<0?'lid/release':'lid/release2');
+            bolt.apply(Math.max(bolt.t,slide>0?1:T/.1));
+            const unloading=rail.target===1||T>0;
+            button.apply(travel>0||slide>0&&unloading?(unloading?1-Ze(travel,.57,.86):
+              (1-Ze(travel,.5,.72))*Ze(travel,0,.082)):Math.max(button.t,T>0?Ze(T,.03,.10):0));
+          }
+          w.z-=lidStroke*travel;
+          if(d){
+            w.y+=9*Ze(T,.28,.5);
+            w.z-=(880+t.position.z)*Ze(T,.46,1);
+          }else{
+            // A separately released lid is ready to lift at the first frame.
+            const lift=slide===1 ? .26+.74*T : T;
+            w.y+=195*Ze(lift,.26,.65)+480*Ze(lift,.6,1);
+            // After the vertical lift, clear the front rack crossbar and its bolt heads.
+            if(o.visible)w.z+=7*Ze(lift,.35,.48);
+            w.z-=820*Ze(lift,.64,1);
+          }
+          break;
+        }
+        case "drive":
+          ((w.z += 164 * P + 62 * f), (w.x *= 1 + 0.53 * f));
+          if(!f)joints.get(v.userData.partId+'/handle')?.apply();
+          break;
+        case "ocp": case "nic":networkPose(E,w,T,P,f,S);break;
+        case "psu":
+          ((w.z -= 236 * P + 54 * f),
+            o.visible
+              ? (w.x += Math.sign(A.x) * (Math.abs(A.x) > 150 ? 4 : -15) * f)
+              : (w.x *= 1 + 0.38 * f));
+          break;
+        case "brace": {
+          // The cards slow down over the last part of their return stroke.
+          // Keep the bar above the highest card until every pad is seated.
+          let travel=P;
+          if(P<1)for(const part of s)if(part.kind==='gpu'&&part.t>0)travel=Math.max(travel,Ze(part.t,0,1));
+          for(const d of xe)for(const k of xe){
+            const bolt=joints.get(braceBolt(d,k));
+            bolt.apply(Math.max(bolt.t,travel>0?1:u?Ze(r.t,.6,.96):0));
+          }
+          w.y+=224*travel+165*f;w.z+=76*Ze(travel,.53,1)+35*f;break;
+        }
+        case "bridge": {
+          // Loose links stay above the higher card when the overview shows
+          // removed parts again, including after leaving a lesson midway.
+          const first=2*Math.floor((Number(v.userData.partId.slice(7))-1)/3);
+          const rise=Math.max(cards[first].t,cards[first+1].t);
+          const lift=Ze(rise,0,1);
+          w.y+=62*Math.max(P,lift)+141*lift*(1-f)+304*f;
+          w.x*=1+.56*f;w.z-=63*f;break;
+        }
+        case "gpu": {
+          const y = (Math.abs(A.x) - 68) / 42;
+          ((w.y += 141 * P),w.z+=6*Ze(T,.49,.66),
+            S
+              ? (w.x += Math.sign(A.x) * (9 * y - 20) * f)
+              : ((w.y += (46 + 12 * y) * f), (w.x *= 1 + 0.66 * f)),
+            c.t === 0 && (w.z -= (36 + 14 * y) * f));
+          break;
+        }
+        case "fanframe":fanFramePose(w,T,f,prep.t);break;
+        case "fan": {
+          const y = A.z > 148;
+          ((w.y += 133 * Ze(T, 0, y ? 0.72 : 1) + (y ? 4 : 53) * f),
+            (w.z += y ? 70 * Ze(T, 0.64, 1) + 97 * f : 95 * f),
+            (w.x *= 1 + (S ? 0.1 : 0.3) * f));
+          const key=v.userData.partId+'/release';
+          joints.get(key).apply();joints.get(key+'2').apply();
+          break;
+        }
+        case "sink":
+          ((w.y += 153 * Ze(T, 0, 0.64) + 50 * f),
+            (w.x += Math.sign(A.x) * 218 * Ze(T, 0.54, 1)));
+          break;
+        case "cpu":
+          moveSP5(v,A,P,f,Number(v.userData.partId.split('-')[1]));
+          break;
+      }
+      if(leads)leads.position.copy(w).sub(A);
+    }
+    usedCell.visible=inspectState.step!==null&&inspectState.lesson==='battery'&&inspectState.phase==='back';
+    spaceTrays();occlusion();workbench.set(inspectState,cutaway(inspectState),s);patchwork.set(inspectState,cutaway(inspectState));
+  }
+  let flight=null;
+  function _(f,reset=false) {
+    if(flight){flight.restore();flight=null}
+    if(f.batchMotion){
+      flight=makeBatchMotion(f,s,state=>_(state,true),g,workbench);
+      return;
+    }
+    // A reset replaces the assembly. Interpolating every independent joint
+    // back at once would turn still-horizontal drives inside occupied bays.
+    if(reset)p=false;
+    inspectState=f;
+    setJoints(f,!p);
+    ((h = f.rack), (lever.target=Number(h&&f.railStage===3)),(c.target = h&&!f.railLab?([0,.5,1,1,.5][f.railStage]??Number(f.extended)):0), (u = f.exploded));
+    for(const part of s){
+      if(u||!f.removed.has(part.id)){part.target=Number(u);continue}
+      // Leave the guides engaged between aligning and pressing down. A removed part
+      // remains out of service until the last few millimetres of travel finish.
+      part.target=f.flags[part.id+'/seat']&&part.entry!==undefined?part.entry:1;
+    }
+    if (!p) {
+      ((p = !0), (o.visible = h), (lever.t=lever.target),(c.t = c.target), (l.t = prep.t = Number(u)));
+      for (const S of s) S.t = S.target;
+      g();
+    }else g();
+  }
+  function m(f) {
+    if(flight)return flight.tick();
+    const S = c.t === c.target && o.visible === h,
+      E = u && S && s.every((T) => T.t === 1);
+    let v = Rr(l, Number(E), f / 0.46);
+    if (l.t === 0) {
+      const T = s.some((A) => A.internal && A.t !== A.target);
+      const clear=!T&&s.every(part=>part.kind!=='ocp'||part.t===part.target);
+      if(u?r.t===1:clear)if(Rr(prep,Number(u),f/.34))v=true;
+      if (
+        ((r.t === 0 || r.t === 1) &&
+          (d = (o.visible && c.t < 1) || s.some((A) => A.internal && A.t > 0)),
+        Rr(r, T||prep.t ? 1 : r.target, f / (joints.get('lid/slide').t===1 ? .88 : wc.cover)) && (v = !0),
+        r.t === 0 || r.t === 1)
+      ) {
+        Rr(c, c.target, f / 0.88) && (v = !0);
+        const A = h || c.t > 0;
+        o.visible !== A && ((o.visible = A), (v = !0));
+      }
+      for (const A of s)
+        A === r ||
+          (A.internal && r.t < 1) ||
+          (u && prep.t<1 && (A.internal||A.kind==='ocp')) ||
+          (Rr(A,A.target,f/(A.entry&&A.t<=A.entry&&A.target===0 ? .39/A.entry : wc[A.kind]))&&(v=!0));
+    }
+    v=Rr(lever,lever.target,f/.36)||v;v=tickJoints(f)||v;if(v)g();return workbench.tick(f)||v;
+  }
+  return { root: n, parts: i, update: _, tick: m,workbench,patchwork };
+}
+function G_(n) {
+  const t = new Jc();
+  t.background = new Qt(5265766);
+  function e(r, o, a, c, l, h, u, p = u) {
+    const d = new gn(c, l),
+      g = [];
+    for (const m of [u, p, u, p])
+      g.push(...new Qt(h).multiplyScalar(m).toArray());
+    d.setAttribute("color", new he(g, 3));
+    const _ = new Kt(d, new Ui({ vertexColors: !0 }));
+    (_.position.set(r, o, a), _.lookAt(0, 0, 0), t.add(_));
+  }
+  (e(0, -7, 0, 22, 22, 15265270, 0.45),
+    e(-3.7, 4.4, -3.1, 5.7, 4, 16776438, 0.42, 2.2),
+    e(-4.8, 1, 1.8, 1, 7, 16252159, 4.2),
+    e(-1.5, 4.6, 3.7, 5.8, 3.4, 16775923, 2.55, 1.5),
+    e(2.7, 3.4, -4.2, 1.4, 6, 14018815, 4.6),
+    e(4, 0.8, 2.5, 3.2, 5.4, 15726591, 1.6, 0.36),
+    e(3.5, -3.4, -3, 5, 4.1, 15923199, 1.55, 0.18),
+    e(-3.2, -3.3, 3.9, 5, 3.5, 16776439, 0.3, 1.1),
+    e(-0.6, 0.4, -5, 6.6, 0.6, 16777215, 3.1));
+  const i = new Ca(n),
+    s = i.fromScene(t, 0.035, 0.1, 30, { size: 128 });
+  return (
+    i.dispose(),
+    t.traverse((r) => {
+      r instanceof Kt && (r.geometry.dispose(), r.material.dispose());
+    }),
+    s.texture
+  );
+}
+function Rc(n) {
+  const t = new ln(),
+    e = document.createElement("canvas"),
+    i = (e.width = 900),
+    s = (e.height = 1152),
+    r = e.getContext("2d");
+  (r.translate(i / 2 - i * 2, s / 2), (r.shadowOffsetX = i * 2));
+  function o(l, h, u, p, d, g) {
+    const _ = d * 0.3;
+    (t.expandByPoint(new I(l - u / 2 - _, 0, h - p / 2 - _)),
+      t.expandByPoint(new I(l + u / 2 + _, 0, h + p / 2 + _)),
+      (r.shadowBlur = d),
+      (r.shadowColor = `rgba(20, 32, 52, ${g})`),
+      r.fillRect(l - u / 2, h - p / 2, u, p));
+  }
+  if (n) {
+    o(26, -15, 490, 658, 126, 0.16);
+    for (const l of [-247, 247])
+      for (const h of [-309, 319])
+        (o(l, h, 55, 55, 32, 0.34), o(l, h, 36, 36, 10, 0.56));
+  } else
+    (o(25, -23, 458, 769, 98, 0.23),
+      o(10, -8, 438, 732, 43, 0.26),
+      o(1, -1, 431, 729, 13, 0.5));
+  const a = new _s(e);
+  a.colorSpace = be;
+  const c = new Kt(
+    new gn(i, s),
+    new Ui({ map: a, transparent: !0, depthWrite: !1, toneMapped: !1 }),
+  );
+  return ((c.rotation.x = -Math.PI / 2), { plane: c, contact: t });
+}
+function W_(n, t) {
+  ((t.toneMapping = Ic),
+    (t.toneMappingExposure = 0.98),
+    (t.shadowMap.enabled = !0),
+    (t.shadowMap.type = Lc),
+    (t.shadowMap.autoUpdate = !1));
+  const e =
+    t.extensions.has("EXT_color_buffer_float") ||
+    t.extensions.has("EXT_color_buffer_half_float");
+  (e && (n.environment = G_(t)), (n.environmentIntensity = 0.88));
+  const i = new Ro(16775921, 2.35);
+  ((i.castShadow = !0),
+    i.shadow.mapSize.set(1536, 1536),
+    (i.shadow.bias = -12e-5),
+    (i.shadow.normalBias = 0.58));
+  const s = new Ro(13887231, 1.52);
+  s.position.set(0.5, 0.62, -1);
+  const r = new Ro(15398143, 0.94);
+  r.position.set(1, 0.28, 0.82);
+  const o = Rc(!1),
+    a = Rc(!0);
+  return (
+    n.add(
+      i,
+      i.target,
+      s,
+      r,
+      new Yf(16054271, 12174546, e ? 0.68 : 2.5),
+      o.plane,
+      a.plane,
+    ),
+    (c) => {
+      const l = new ln();
+      for (const g of c) l.union(g);
+      const ground=!re.solo&&!/wire-(29|3[0-6])\/(?:lock\/)?b/.test(currentOp(re)?.key??'')&&cutaway(re)!=='pins';
+      ((a.plane.visible = ground&&l.min.y < -1), (o.plane.visible = ground&&!a.plane.visible));
+      const { plane: h, contact: u } = a.plane.visible ? a : o;
+      ((h.position.y = !re.rack&&!re.solo&&!re.exploded?-.047:l.min.y - 0.5),
+        (u.min.y = u.max.y = h.position.y),
+        l.getCenter(i.target.position));
+      const p = l.getSize(new I()).length() / 2 + 12;
+      i.position.set(-745, 1490, 810).add(i.target.position);
+      const d = i.shadow.camera;
+      return (
+        (d.left = d.bottom = -p),
+        (d.right = d.top = p),
+        (d.near = 10),
+        (d.far = 3800),
+        d.updateProjectionMatrix(),
+        (t.shadowMap.needsUpdate = !0),
+        u
+      );
+    }
+  );
+}
+function X_(n, t) {
+  const e = document.createElement("canvas"),
+    i = e.getContext("webgl2", {
+      // jg already resolves a multisampled color + depth target before
+      // drawing the final screen quad. The canvas needs neither buffer.
+      antialias: false,
+      depth: false,
+      alpha: !0,
+      powerPreference: "high-performance",
+    });
+  if (!i)
+    return (
+      (n.dataset.webgl = "unavailable"),
+      (n.title = "当前浏览器无法使用 WebGL 2，请开启硬件加速后重新加载。"),
+      n.setAttribute("aria-label", n.title),
+      { render() {}, view() {}, zoom() {}, focus() {} }
+    );
+  const s = new Ug({ canvas: e, context: i, alpha: !0 });
+  (s.setClearColor(0, 0),
+    Object.assign(e.style, {
+      position: "absolute",
+      inset: "0",
+      width: "100%",
+      height: "100%",
+      cursor: "grab",
+    }),
+    n.prepend(e));
+  const r = new Jc(),
+    o = new mn(25, 1, 10, 15e3);
+  o.position.set(900, 1100, 1200);
+  const a = new Fg(o, e),
+    c = matchMedia("(prefers-reduced-motion: reduce)");
+  ((a.enableDamping = !c.matches),
+    (a.dampingFactor = 0.21),
+    (a.rotateSpeed = 0.62),
+    (a.zoomSpeed = 1.25),
+    (a.zoomToCursor = !0),
+    (a.touches.TWO = Ti.DOLLY_PAN),
+    (a.minDistance = 45),
+    (a.maxDistance = 25e3));
+  const l = V_();
+  r.add(l.root);
+  const h = W_(r, s),
+    u = jg(s, r, o, l.parts),
+    p = n_(l.root, l.parts, o, s);
+  // Keep the light set stable across the unlit selection mask and the
+  // main pass, so Three.js can reuse the main materials' light uniforms.
+  for(const obj of r.children)if(obj.isLight)obj.layers.enable(1);
+  let d,
+    g,
+    _ = 0,
+    m = 0,
+    f = !1,
+    S = !0,
+    E = !0,
+    v = !0,
+    T = !0,
+    A = !0,
+    w = "iso",
+    P = null,
+    y = !1,
+    M = 0,
+    L = 0,
+    U = null,
+    z = null;
+  const V = new Set();
+  function k() {
+    M || (M = requestAnimationFrame(St));
+  }
+  function W() {
+    return {
+      center: a.target.clone(),fov:o.fov,
+      distance: a.getDistance(),
+      yaw: a.getAzimuthalAngle(),
+      tilt: Math.PI / 2 - a.getPolarAngle(),
+    };
+  }
+  function Z(ut) {
+    ((y = !0),
+      a.target.copy(ut.center),o.fov=ut.fov,
+      o.position
+        .setFromSphericalCoords(ut.distance, Math.PI / 2 - ut.tilt, ut.yaw)
+        .add(ut.center),
+      a.update(),
+      (y = !1),
+      (v = A = !0));
+  }
+  function G() {
+    ((z = null),
+      U && ((U = null), t.hover(null), (T = !0), k()),
+      (e.style.cursor = V.size ? "grabbing" : "grab"));
+  }
+  function st(ut, H) {
+    (G(),
+      (w = ut),
+      (E = !0),
+      (P =
+        f && !c.matches
+          ? {
+              from: W(),
+              zoom: H,
+              start: performance.now(),
+              duration: H ? 215 : 590,
+            }
+          : null),
+      !P && H && Z(H),
+      k());
+  }
+  // Wheel and reduced-motion drags can change the camera synchronously,
+  // without a subsequent damping frame. Render once more after the burst.
+  let gestureTimer = 0, revealDesk = false, refineAnchors = false;
+  function cameraGesture() {
+    clearTimeout(gestureTimer);
+    gestureTimer = setTimeout(() => { gestureTimer = 0; k() }, 90);
+  }
+  a.addEventListener("change", () => {
+    y ||
+      (cameraGesture(), (revealDesk = false), (P = w = null),
+      G(),
+      (v = A = !0),
+      d && d.view !== "free" && t.orbit(),
+      k());
+  });
+  let toolbarClearance=0,barBounds;
+  // The last row of carriers and the rear supplies sit below the frame
+  // when separated. Measure the toolbar once per resize, outside the draw loop.
+  function gt() {
+    const ut = n.clientWidth,
+      H = n.clientHeight;
+    if (!ut || !H || ut===_&&H===m) return;
+    const bar=document.querySelector('.toolbar');
+    // Use layout offsets so the dock's entrance animation does not affect the hit area.
+    barBounds={x:(ut-bar.offsetWidth)/2,y:bar.closest('.dock').offsetTop+bar.offsetTop};
+    toolbarClearance=Math.max(0,H-barBounds.y+10);
+    const j = o.aspect;
+    if (((_ = ut), (m = H), (o.aspect = ut / H), !w && !P && j !== o.aspect)) {
+      const pt = W();
+      ((pt.distance *= Math.min(1, j) / Math.min(1, o.aspect)), Z(pt));
+    }
+    if(w?.service)w.pose=null;
+    ((E = v = A = !0), k());
+  }
+  // The CSS size need not change when a window moves between displays.
+  function trackPixelRatio() {
+    matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener(
+      "change", () => { trackPixelRatio(); k() }, { once: true });
+  }
+  trackPixelRatio();
+  const maxBufferSize = Math.min(i.getParameter(i.MAX_TEXTURE_SIZE), i.getParameter(i.MAX_RENDERBUFFER_SIZE));
+  const compactGPU = navigator.deviceMemory <= 4 || matchMedia("(pointer: coarse)").matches;
+  (new ResizeObserver(gt).observe(n),
+    window.addEventListener("resize", gt),
+    gt());
+  // Fit the chassis and the vertical lift, independent of where the moving
+  // parts land. A preset started just before the last frame keeps this fit.
+  const serviceBounds=[new ln(new I(-242,0,-413),new I(242,246,413))];
+  function serviceView(view) {
+    const {yaw,tilt}=view==="free"?W():yc(view,o.aspect);
+    return {yaw,tilt,service:true};
+  }
+  function St(ut) {
+    if (((M = 0), !d || !_ || !m)) return;
+    const H = L ? Math.min((ut - L) / 1e3, 0.1) : 1 / 60;
+    L = ut;
+    let j=l.tick(H*playbackRate); if(c.matches && j){for(let iter=0;iter<8 && l.tick(2);iter++){} }
+    if (j || S) {
+      p.update();
+      const Jt = h(p.bodies);
+      (g !== Jt && f && !P && w && !w.service && st(w), (g = Jt), (S = !1), (E = v = A = !0));
+    }
+    const pt = !P && !w && a.update(H);
+    if (P || (E && w)) {
+      // Returning the last part changes the contact shadow and desk bounds.
+      // Keep the chosen framing until the viewport or the preset changes.
+      const Jt = P?.zoom ?? (w?.service
+        ? (w.pose ??= Qg(w, o, _, m, serviceBounds, g, p.partBounds, toolbarClearance))
+        : Qg(w, o, _, m, p.bodies, g, p.partBounds, toolbarClearance));
+      // Two ports on opposite faces of a board use different cutaways.
+      // Crossing the board with a close camera would leave only a blank plane.
+      const inspecting=P&&!P.zoom&&w?.focus?.startsWith('wire-')&&!d.solo;
+      const opposite=inspecting&&P.from.tilt*Jt.tilt<0;
+      if(P&&!opposite&&ut<P.start+P.duration){
+       const progress=fi.clamp((ut-P.start)/P.duration,0,1);
+       const pose=t_(P.from,Jt,progress);
+       if(inspecting){
+        const travel=P.from.center.distanceTo(Jt.center);
+        pose.distance+=Math.min(310,Math.max(0,travel-42)*1.65)*Math.sin(Math.PI*progress)**2;
+       }
+       Z(pose);
+      }else{P=null;Z(Jt)}
+    }
+    if (
+      ((E = !1),
+      v &&
+        ((o.near = Math.max(2, a.getDistance() * 0.025)),
+        (o.far = a.getDistance() + 6e3),
+        o.updateProjectionMatrix(),
+        o.updateMatrixWorld(),l.workbench.display(o)),
+      z && !d.batchMotion && !P && !j && !pt)
+    ) {
+      const { x: Jt, y: D } = z;
+      z = null;
+      const et = t.pin(Jt,D)??cableOwner(p.pick(Jt, D, _, m));
+      (et !== U && (T = !0),
+        (U = et),
+        (e.style.cursor = et ? "pointer" : "grab"),
+        t.hover(et ? { id: et, x: Jt, y: D } : null));
+    }
+    // Native display pixels at rest, with 2x supersampling on 1x panels.
+    // Limit total color/depth/MSAA storage on large and mobile screens.
+    const Et = j || pt || !!P,
+      moving = Et || gestureTimer !== 0 || d.busy,
+      density = window.devicePixelRatio || 1,
+      target = moving ? Math.min(1.35, Math.max(1, density))
+                      : density < 1.4 ? Math.max(1, density) * 2 : Math.min(3, density),
+      budget = moving ? (compactGPU ? 1e6 : 1.65e6) : (compactGPU ? 4.2e6 : 8.4e6),
+      Wt = Math.min(target, Math.sqrt(budget / (_ * m)), maxBufferSize / Math.max(_, m));
+    ((e.width !== Math.floor(_ * Wt) || e.height !== Math.floor(m * Wt)) &&
+      (s.setDrawingBufferSize(_, m, Wt), (v = !0)),
+      (v || T) && (u(d.solo||d.step!==null||cutaway(d)==="latch"||currentOp(d)&&!d.blocked&&!d.exploded?null:d.selected,d.solo?null:U,v), (v = T = !1), (f = !0)));
+    if(A || refineAnchors && !moving){
+      const hide=!d.batchMotion&&currentOp(d)?.key&&!d.blocked&&!d.exploded;
+      t.project(hide?[]:p.anchors(d, _, m, moving));
+      projectAction(d,o,_,m,p,barBounds);
+      refineAnchors=moving&&!hide;
+      A=false;
+    }
+    Et && k();
+    M || (L = 0);
+    if(d.busy&&!j)t.settled(revealDesk);
+  }
+  // The detachable cable shells are chassis children. Resolve their owning
+  // cards for browsing only, after physical service hits have been evaluated.
+  function cableOwner(id){
+    if(d.step===null&&!d.solo&&nvCapInfo(p.surfaceKey()))return p.surfaceKey().split('/')[0];
+    if(id||d.step!==null)return id;
+    const key=p.surfaceKey();
+    if(key.startsWith('fanframe-1/bolt'))return fanFrameId;
+    if(blankControls.has(key))return blankControls.get(key).id;
+    if(/^riser-1\/(plug|tab|com|vga)[12]?$/.test(key))return 'riser-1';
+    return /^(nic-1|ocp-1)\/(plug|tab|bail|optic)[12]?$/.test(key)?key.split('/')[0]:id;
+  }
+  function Ot(ut) {
+    const H = e.getBoundingClientRect();
+    return new it(ut.clientX - H.left, ut.clientY - H.top);
+  }
+  // A finger can hit a neighbouring handle inside the projected ring.
+  // Check the physical point, including the original touch before click snapping.
+  const ring=document.getElementById('hotspot');
+  let pressed=null;
+  ring.addEventListener('pointerdown',ev=>{pressed=ev});
+  ring.addEventListener('pointercancel',()=>{pressed=null});
+  ring.addEventListener('click',ev=>{
+    const source=pressed??ev;pressed=null;
+    if(ev.detail&&d?.patch){
+      // A neighboring plug can lie inside the selected ring on a small screen.
+      const q=Ot(source);p.pick(q.x,q.y,_,m);
+      const key=p.surfaceKey();
+      if(key.startsWith('patch/')&&key!=='patch/'+d.patch){
+        ev.stopImmediatePropagation();
+        if(key.split('/')[1]!==d.patch.split('/')[0])t.patch(key.slice(6));
+      }
+      return;
+    }
+    if(!ev.detail||!d?.selected)return;
+    const key=currentOp(d)?.key,slot=blankControls.get(key);
+    const screw=/\/bolt/.test(key);
+    const frame=/^cpu-[12]\/(rail|force)$/.test(key);
+    const lead=d.selected.startsWith('wire-')?d.selected:null;
+    const ac=key?.startsWith('ac/')?key.at(-1):null;
+    if(!slot&&!screw&&!frame&&!lead&&!ac&&!/^(?:battery|drive|fan|dimm|bridge|psu|gpu|nic|ocp|sink)-/.test(d.selected))return;
+    const q=Ot(source),hit=p.pick(q.x,q.y,_,m);
+    // At low zoom the ring can cover a different rear screw, link or cap.
+    const surface=p.surfaceKey(),other=blankControls.get(surface),cap=nvCapInfo(key);
+    // The old and new cells share one pocket. A large touch ring must
+    // never turn a tap on the used cell into a pickup of the new one.
+    if(d.selected===batteryId){
+      const pick=key===batteryKey+'pick',press=key===batteryKey+'press';
+      if(pick&&hit!==batteryId||press&&hit===batteryId&&l.parts.get(batteryId).worldToLocal(p.hitPoint().clone()).x>0||
+         key===batteryKey+'clip'&&hit===batteryId)ev.stopImmediatePropagation();
+      return;
+    }
+    if(cableHit(d,surface,hit)){ev.stopImmediatePropagation();return}
+    // A line tag, its inlet and its housing belong to one numbered feed.
+    if(ac&&(surface.startsWith('ac/')&&surface.at(-1)!==ac||hit?.startsWith('psu-')&&hit!=='psu-'+ac)){
+      ev.stopImmediatePropagation();return;
+    }
+    if(lead&&(hit?.startsWith('wire-')&&hit!==lead||surface.startsWith('wire-')&&!surface.startsWith(lead+'/'))){
+      ev.stopImmediatePropagation();return;
+    }
+    // A power lead shares its card's action. A different harness, the next
+    // accelerator or a separate rear blank must not advance this card.
+    if(/^(gpu|sink)-/.test(d.selected)&&hit?.startsWith('wire-')&&
+        harness[+hit.slice(5)-1]?.device!==d.selected||
+        /^(nic|ocp)-/.test(d.selected)&&hit?.startsWith('blank-')){
+      ev.stopImmediatePropagation();return;
+    }
+    if(surface!==key&&(frame||screw&&hit&&hit!==d.selected&&!slot)){
+      const box=ring.getBoundingClientRect();
+      if(Math.hypot(source.clientX-box.x-box.width/2,source.clientY-box.y-box.height/2)>4){
+        ev.stopImmediatePropagation();return;
+      }
+    }
+    // On a zoomed-out six-point heatsink the next screw fits inside
+    // the same touch target. Keep empty refit holes tappable.
+    if(screw&&/\/bolt/.test(surface)&&surface!==key.replace('/hole','')&&(!slot||slot!==other)){
+      ev.stopImmediatePropagation();return;
+    }
+    if(slot&&other&&slot!==other||d.selected.startsWith('bridge-')&&(
+       hit?.startsWith('bridge-')&&hit!==d.selected||
+       nvCapInfo(surface)&&surface!==key||
+       cap&&hit?.startsWith('gpu-')&&hit!==cap.id)){
+      ev.stopImmediatePropagation();return;
+    }
+    if(d.selected.startsWith('dimm-')&&key?.endsWith('/slot')&&hit==='main-1'&&
+       !fittingSurface(d.selected,key,hit,p.surfaceKey(),p.hitPoint(),l.parts,d.flags,p.hitRay())){
+      ev.stopImmediatePropagation();return;
+    }
+    // Adjacent DIMM levers are all owned by the same motherboard mesh.
+    if(d.selected.startsWith('dimm-') && /^dimm-\d+\/(front|rear)$/.test(p.surfaceKey()) && p.surfaceKey()!==key){
+      ev.stopImmediatePropagation();return;
+    }
+    const tab=d.selected.startsWith('fan-')&&key?.endsWith('/release');
+    if(foreignPart(hit)||tab&&p.surfaceKey()!==key&&p.surfaceKey()!==key+'2')ev.stopImmediatePropagation();
+  },true);
+  function foreignPart(hit){
+    const id=d.selected;
+    return !!hit&&hit!==id&&((id?.startsWith('drive-')&&hit.startsWith('drive-'))||
+      (id?.startsWith('gpu-')&&hit.startsWith('gpu-'))||
+      (id?.startsWith('sink-')&&hit.startsWith('sink-'))||
+      (id?.startsWith('psu-')&&hit.startsWith('psu-'))||
+      (id?.startsWith('fan-')&&hit.startsWith('fan-'))||
+      (id?.startsWith('dimm-')&&hit.startsWith('dimm-')));
+  }
+  // A canvas tap is handled at pointerup. A compatibility click sent after
+  // the panel reflows could activate a newly exposed callout at the same pixel.
+  e.addEventListener('touchend',ev=>{if(ev.cancelable)ev.preventDefault()},{passive:false});
+  let Nt = null,
+    $t = null;
+  return (
+    e.addEventListener("pointerdown", (ut) => {
+      (V.add(ut.pointerId),
+        (Nt = !d?.batchMotion && ut.button === 0 && V.size === 1 ? Ot(ut) : null),
+        G());
+    }),
+    e.addEventListener(
+      "pointermove",
+      (ut) => {
+        const H = Ot(ut);
+        V.size
+          ? Nt && Nt.distanceTo(H) < 4
+            ? ut.stopImmediatePropagation()
+            : (Nt = $t = null)
+          : !d?.batchMotion && ut.pointerType !== "touch" && ((z = H), k());
+      },
+      !0,
+    ),
+    e.addEventListener("pointerup", (ut) => {
+      if (
+        (V.delete(ut.pointerId),
+        (e.style.cursor = V.size ? "grabbing" : "grab"),
+        !Nt || !f)
+      )
+        return;
+      const H = Ot(ut),
+        j = Nt.distanceTo(H);
+      if (((Nt = null), j >= 4)) return;
+      // A small badge may extend past its underlying cable or socket.
+      // Resolve taps only after orbit/pan has rejected a drag.
+      const pin=t.pin(H.x,H.y);
+      if(pin&&!d.busy&&d.step===null&&!d.railLab&&!d.fastRails){
+        $t=null;t.select(pin,true);return;
+      }
+      const pt = p.pick(H.x, H.y, _, m),
+        Et = ut.timeStamp;
+      // Use the first visible surface. A plug belongs to its cable in the
+      // model, but operating it must keep the device selected for this step.
+      const op=currentOp(d),key=op?.key;
+      if(d.rack&&d.step===null&&!d.busy&&!d.exploded&&!d.solo&&p.surfaceKey().startsWith('patch/')){
+       const jack=p.surfaceKey().slice(6);
+       const link=rackLinkById(jack.split('/')[0]);
+       if(!d.patch&&d.labels&&!d.blocked&&link?.owner===d.selected&&jack.endsWith('/near')&&
+          /\/(tab|plug|jack)[12]$/.test(key)){
+         const target=key.replace(/\/(tab|jack)/,'/plug');
+         const surface=p.panelKey();
+         if(link.nearKey===target&&(surface===key||key.includes('/jack')&&surface===target))t.perform(ut);
+         $t=null;return;
+       }
+       if(d.patch===jack&&d.labels&&!d.blocked&&p.hitPoint().distanceTo(targets.get('patch/'+jack).g.localToWorld(targets.get('patch/'+jack).point.clone()))<29)t.perform(ut);
+       else t.patch(jack);
+       $t=null;return;
+      }
+      const physical=fastPhysical(p.surfaceKey());
+      if(physical&&(physical!==fastPhysical(key)||!d.labels||d.table)&&fastSelect(physical)){$t=null;return}
+      if(cableHit(d,p.surfaceKey(),pt)){$t=null;return}
+      if(key&&!d.solo&&!d.busy&&!d.blocked&&!d.exploded&&d.labels){
+       if(op.patch){$t=null;return}
+       if(op.rails){
+        const q=targets.get(key);
+        if(q&&q.g.localToWorld(q.point.clone()).distanceTo(p.hitPoint())<(op.radius||10))t.perform(ut);
+        $t=null;return;
+       }
+       if(d.step!==null&&foreignPart(pt)){$t=null;return}
+       const actionKey=p.surfaceKey();
+       if(d.selected?.startsWith('dimm-')&&/^dimm-\d+\/(front|rear)$/.test(actionKey)&&actionKey!==key){$t=null;return}
+       if(key.startsWith('wire-')&&actionKey.startsWith('wire-')){
+        if(actionKey===d.selected+'/keeper'){$t=null;return}
+        if(key===actionKey){$t=null;t.perform(ut);return}
+        if(isMcioLead(d.selected)&&pt===d.selected){$t=null;return}
+        if(d.step!==null){$t=null;return}
+       }
+       // The S6 tag, cable collar and release loop are not handles for the plug.
+       if((key==='nic-1/plug'||key==='nic-1/port')&&(actionKey==='nic-1/tab'||
+          actionKey==='nic-1/plug'&&targets.get(actionKey).g.worldToLocal(p.hitPoint().clone()).z < -32.53)){
+        $t=null;return;
+       }
+       if(fittingSurface(d.selected,key,pt,actionKey,p.hitPoint(),l.parts,d.flags,p.hitRay())){
+        $t=null;t.perform(ut);return;
+       }
+       if(key==='daughter-1/lock'&&pt==='daughter-1'){$t=null;return}
+       if(d.selected?.startsWith('dimm-')&&pt==='main-1'&&/\/(slot|key)$/.test(key)){$t=null;return}
+       if(actionKey===key&&/\/(?:tab[12]?|clip|plug[12]?|bolt-?\d*|front|rear|retainer-?1|release2?|handle)$/.test(key)){
+        $t=null;t.perform(ut);return;
+       }
+       // The plug housing is the contact target for the four AC withdrawal steps.
+       if(key===actionKey&&/^ac\/[1-4]$/.test(key)&&targets.get(key).g.worldToLocal(p.hitPoint()).z>-31.6){
+        $t=null;t.perform(ut);return;
+       }
+       const mark=targets.get(key);
+       const attached=pt?.startsWith('wire-')&&(harness[+pt.slice(5)-1]?.device===d.selected||pt===d.selected&&key===harness[+pt.slice(5)-1]?.device+'/plug');
+       if(mark&&(key.startsWith('ac/label')||attached||pt===d.selected&&key.startsWith('wire-'))){
+        const q=mark.g.worldToLocal(p.hitPoint());
+        let valid=false;
+        if(key.startsWith('ac/label'))valid=Math.abs(q.z+57.5)<6.57&&Math.hypot(q.x,q.y)<5;
+        else if(attached&&key.endsWith('/plug')&&key.startsWith('sink-'))valid=Math.abs(q.x)<3.23&&Math.abs(q.y)<4.11&&Math.abs(q.z)<5.26;
+        else if(attached&&key.startsWith('gpu-')){
+         if(key.endsWith('/clip'))valid=q.x>-1.4&&q.x<1.4&&Math.abs(q.y)<2.71&&q.z>-.4&&q.z<5.98;
+         if(key.endsWith('/plug'))valid=q.x>-7.97&&q.x<5.12&&Math.abs(q.y)<10&&q.z>-11.17&&q.z<10.68;
+        }else if(pt===d.selected&&key.startsWith('wire-')){
+         const wire=harness[Number(d.selected.slice(5))-1];
+         if(!wire.poseY&&!wire.poseSlim&&!wire.posePanel&&!wire.poseBP&&!wire.trayPose&&wire.type!=='signal'&&wire.type!=='aiom')valid=q.distanceToSquared(mark.point)<6.5**2;
+        }
+        if(valid){$t=null;t.perform(ut);return}
+        if(attached&&/\/(plug|clip)$/.test(key)){$t=null;return}
+       }
+      }
+      // A missed rail tab belongs to the socket. Keep the current CPU step active.
+      if(d.step!==null&&key?.endsWith('/rail')&&d.selected?.startsWith('cpu-')&&pt==='main-1'){$t=null;return}
+      if(op&&d.step!==null&&!d.blocked&&pt?.startsWith('wire-')&&key?.startsWith('wire-')){
+       const idx=Number(d.selected.slice(5))-1;
+       if(idx>=0&&idx<20&&harness[idx^1].id===pt){$t=null;return}
+      }
+      const selected=p.surfaceKey()===batteryKey+'clip'?batteryId:cableOwner(pt);
+      $t && $t.id === selected && Et - $t.at < 380 && H.distanceTo($t.pos) < 7
+        ? (($t = null), t.select(selected, !0))
+        : (($t = selected && { at: Et, pos: H, id: selected }), t.select(selected));
+    }),
+    e.addEventListener("pointercancel", (ut) => {
+      (V.delete(ut.pointerId), (Nt = $t = null), G());
+    }),
+    e.addEventListener("pointerleave", G),
+    {
+      render(ut,reset) {
+        const H = d;
+        d=ut;
+        const j =
+            !H ||
+            H.rack !== d.rack || H.railStage!==d.railStage||H.table!==d.table||H.hand!==d.hand||
+            H.extended !== d.extended ||
+            H.exploded !== d.exploded,
+          pt = H?.removed !== d.removed;
+        // Don't re-lay out the mat for labels, view or a category change.
+        // Measuring a parked part uses its origin. Always refit the picking
+        // matrices on the same frame when a physical pose does change.
+        if(reset||j||pt||H.fastKey!==d.fastKey||H.cableEnd!==d.cableEnd||H.patch!==d.patch||H.flags!==d.flags||H.solo!==d.solo||
+           H.selected!==d.selected||H.step!==d.step||H.cursor!==d.cursor||
+           H.busy!==d.busy||H.transition!==d.transition||H.blocked!==d.blocked||
+           H.railLab!==d.railLab||H.lesson!==d.lesson||H.phase!==d.phase){
+          l.update(d,reset);G();S=A=true;
+        }
+        const Et = w && typeof w != "string" && "focus" in w ? w.focus : null;
+        if(d.batchMotion){
+          // View changes during a batch are camera-only. Preserve a freely
+          // positioned camera, including its pan and zoom, across the solve.
+          if(H?.batchMotion!==d.batchMotion){
+            Nt=$t=null;
+            revealDesk=!d.batchMotion.install&&d.batchKind==="all"&&d.view==="iso";
+            if(d.view!=="free"||w)st(serviceView(d.view));
+          }
+        }
+        else if(H?.batchMotion&&H.removed===d.removed){
+          // Completing a batch swaps the final mechanical pose only. Offer
+          // one wider end view for an uninterrupted default teardown.
+          if(revealDesk)st(d.view);
+          revealDesk=false;
+        }
+        else if(d.transition){
+          if(H?.exploded!==d.exploded&&d.exploded)st(d.view);
+        }
+        else if(d.busy){
+          // A button press can arrive before the pan to the opposite lid screw ends.
+          if(P&&!P.zoom&&w?.focus==='cover-1'&&currentOp(d)?.key?.startsWith('lid/'))
+            Z(Qg(w,o,_,m,p.bodies,g,p.partBounds,toolbarClearance));
+          P=w=null;
+        }
+        else if (j || (pt && (!w || (Et && Et !== d.selected)))) {
+          const { yaw: Tt, tilt: Wt } = W();
+          d.view !== "free"
+            ? st(d.view)
+            : st(Et ? "iso" : { yaw: Tt, tilt: Wt });
+        }
+        ((!H || H.selected !== d.selected) && (T = A = !0),
+          (!H || H.labels !== d.labels) && (A = !0),
+          k());
+      },
+      view(ut) {
+        revealDesk=false;
+        st(d?.batchMotion?serviceView(ut):ut);
+      },
+      // Switching from the part list to its details changes the mobile viewport
+      // before ResizeObserver delivers the new size. Project the first ring correctly.
+      focus(ut) {gt();st({ focus: ut })},
+      zoom(ut) {
+        revealDesk=false;
+        const H = W(),
+          j = P?.zoom?.distance ?? H.distance;
+        ((H.distance = fi.clamp(j * 0.81 ** ut, a.minDistance, a.maxDistance)),
+          st(null, H),
+          d.view !== "free" && t.orbit());
+      },
+    }
+  );
+}

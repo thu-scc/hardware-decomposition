@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+coverage/
+test-results/
+playwright-report/
+*.log
+*.tmp
+.env
+.env.*
+!.env.example
+*.token

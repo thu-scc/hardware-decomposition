@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN" data-revision="###REVISION###">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>RackLab · 超微 AS-4125GS-TNRT 超算硬件实训</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3csvg%20xmlns='http://www.w3.org/2000/svg'%20width='40'%20height='40'%20viewBox='0%200%2040%2040'%3e%3cdefs%3e%3clinearGradient%20id='s'%20x1='0'%20y1='0'%20x2='1'%20y2='1'%3e%3cstop%20stop-color='%234097ff'/%3e%3cstop%20offset='1'%20stop-color='%231951ed'/%3e%3c/linearGradient%3e%3c/defs%3e%3cpath%20fill='url(%23s)'%20d='M18.4%201.8a3.5%203.5%200%200%201%203.2%200L36.4%2010%2020%2019%203.6%2010z'/%3e%3cpath%20fill='%231966fb'%20d='m3.4%2012.5%2015.3%208.6v6.2L3.4%2018.7zm0%208.9%2015.3%208.5v7.2L5.2%2029.5a3.5%203.5%200%200%201-1.8-3.1z'/%3e%3cpath%20fill='%23113fd5'%20d='M21.3%2021.1%2036.6%2012.5v6.2l-15.3%208.6zm0%208.8%2015.3-8.5v5a3.5%203.5%200%200%201-1.8%203.1l-13.5%207.6z'/%3e%3cpath%20fill='%23c3f0ff'%20d='m23.6%2022.6%204.1-2.3v2.1l-4.1%202.3zm0%209%204.1-2.3v2.1l-4.1%202.3z'/%3e%3c/svg%3e" />
+    <script type="module">###JS###</script>
+    <style>###CSS###</style>
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="identity">
+        <img src="data:image/svg+xml,%3csvg%20xmlns='http://www.w3.org/2000/svg'%20width='40'%20height='40'%20viewBox='0%200%2040%2040'%3e%3cdefs%3e%3clinearGradient%20id='s'%20x1='0'%20y1='0'%20x2='1'%20y2='1'%3e%3cstop%20stop-color='%234097ff'/%3e%3cstop%20offset='1'%20stop-color='%231951ed'/%3e%3c/linearGradient%3e%3c/defs%3e%3cpath%20fill='url(%23s)'%20d='M18.4%201.8a3.5%203.5%200%200%201%203.2%200L36.4%2010%2020%2019%203.6%2010z'/%3e%3cpath%20fill='%231966fb'%20d='m3.4%2012.5%2015.3%208.6v6.2L3.4%2018.7zm0%208.9%2015.3%208.5v7.2L5.2%2029.5a3.5%203.5%200%200%201-1.8-3.1z'/%3e%3cpath%20fill='%23113fd5'%20d='M21.3%2021.1%2036.6%2012.5v6.2l-15.3%208.6zm0%208.8%2015.3-8.5v5a3.5%203.5%200%200%201-1.8%203.1l-13.5%207.6z'/%3e%3cpath%20fill='%23c3f0ff'%20d='m23.6%2022.6%204.1-2.3v2.1l-4.1%202.3zm0%209%204.1-2.3v2.1l-4.1%202.3z'/%3e%3c/svg%3e" alt="" width="38" height="38" />
+        <strong>RackLab</strong>
+        <span>超算硬件实训</span>
+      </div>
+      <nav class="modes" aria-label="实训模式">
+        <button id="explore" aria-pressed="true"><i data-icon="compass"></i>自由探索</button>
+        <button id="train" aria-pressed="false"><i data-icon="course"></i>拆装训练</button>
+      </nav>
+      <div class="header-tools">
+        <button id="reset" title="重置为完整装机" aria-label="重置工作台">
+          <i data-icon="reset"></i><span>重置</span>
+        </button>
+        <button id="fullscreen" title="进入全屏" aria-label="进入全屏" hidden>
+          <i data-icon="expand"></i>
+        </button>
+        <button id="guide" title="操作指南" aria-label="操作指南">
+          <i data-icon="help"></i><span>操作指南</span>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="workspace" aria-label="三维硬件工作台">
+        <div id="stage" aria-label="服务器模型"></div>
+        <button id="context-view" type="button" hidden></button>
+        <button id="hotspot" hidden type="button"></button>
+        <div id="labels"></div>
+        <div id="hover-name" hidden></div>
+        <div class="model-title">
+          <h1>Supermicro <span>AS-4125GS-TNRT</span></h1>
+          <p><span>4U 服务器</span><span>双路 AMD EPYC</span><span>8 × H100 · 教学配置</span></p>
+        </div>
+        <div class="mount-controls">
+          <div class="mount-options" role="group" aria-label="放置方式">
+            <button id="bench" aria-pressed="true" aria-label="工作台"><i data-icon="server"></i><span>工作台</span></button>
+            <button id="rack" aria-pressed="false" aria-label="机架"><i data-icon="rack"></i><span>机架</span></button>
+          </div>
+          <button id="slide" hidden></button>
+        </div>
+        <div class="dock">
+          <div id="notice" role="status"></div>
+          <div class="toolbar" role="group" aria-label="模型工具">
+            <div class="camera">
+              <button id="view" aria-expanded="false" aria-controls="views" aria-label="切换视角"></button>
+              <div id="views" role="group" aria-label="预设视角" hidden></div>
+            </div>
+            <div class="separator"></div>
+            <button id="explode" aria-pressed="false" title="分解视图 (X)" aria-label="分解视图">
+              <i data-icon="layers"></i><span>分解视图</span>
+            </button>
+            <button id="label-switch" aria-pressed="true" title="部件标注 (L)" aria-label="部件标注">
+              <i data-icon="label"></i><span>部件标注</span>
+            </button>
+            <div class="separator"></div>
+            <button class="square" id="zoom-out" aria-label="缩小" title="缩小"><i data-icon="minus"></i></button>
+            <button class="square" id="zoom-in" aria-label="放大" title="放大"><i data-icon="plus"></i></button>
+            <button class="square" id="fit" aria-label="恢复初始视角" title="恢复初始视角 (1)">
+              <i data-icon="fit"></i>
+            </button>
+          </div>
+          <div class="gestures" aria-hidden="true">
+            <span><i data-icon="drag"></i>左键旋转</span>
+            <span><i data-icon="pan"></i>右键平移</span>
+            <span><i data-icon="scroll"></i>滚轮缩放</span>
+          </div>
+        </div>
+      </section>
+      <aside id="inspector" aria-label="硬件与训练"></aside>
+    </main>
+
+    <dialog id="help" aria-labelledby="help-title">
+      <form method="dialog">
+        <div class="dialog-heading">
+          <h2 id="help-title">操作指南</h2>
+          <button aria-label="关闭操作指南" class="square"><i data-icon="close"></i></button>
+        </div>
+        <dl>
+          <dt><i data-icon="cube"></i>观察模型</dt>
+          <dd>按住左键旋转，右键平移，滚动滚轮缩放。触屏上单指旋转，双指平移或捏合缩放。</dd>
+          <dt><i data-icon="focus"></i>选择与拆装</dt>
+          <dd>标注指向视野中可见的部件，名称后的 × 表示同类可见数量，部件上的数字或字母是编号。放大可查看密集部件的编号。点击模型、标注或部件清单可选择具体部件。选择「定位」查看近景，再按提示拆下或装回。可点选螺钉编号或线缆端点进行单独操作。两条固定风扇引线随散热器移动。点击空白处返回清单。</dd>
+          <dt><i data-icon="remove"></i>一键拆装</dt>
+          <dd>清单顶部可拆装整机，点进部件后可拆装该类全部部件。点击「依赖图」查看各组操作的先后顺序。播放时只标出本批次可见的代表件。动画按依赖分批播放，途中可以旋转、缩放、平移或调速。点选拆装状态可直接跳到相应结果，替换当前进度。拆下的零件会分类放到桌面。</dd>
+          <dt><i data-icon="rack"></i>机架与分解视图</dt>
+          <dd>切换到机架后，先拉出机箱再开盖。装回上盖后才能推入。分解视图用于观察部件间的位置，不改变拆装状态。</dd>
+          <dt><i data-icon="course"></i>拆装训练</dt>
+          <dd>选择维修任务后，可练习拆卸或从已拆出的状态练习安装。点击蓝色定位环或操作按钮完成当前动作。安全准备完成后退出可保留进度。</dd>
+          <dt class="keys"><i data-icon="keyboard"></i>快捷键</dt>
+          <dd class="keys">
+            <span><kbd>1–4</kbd>切换视角</span><span><kbd>X</kbd>分解视图</span>
+            <span><kbd>L</kbd>标注</span><span><kbd>F</kbd>定位</span>
+          </dd>
+        </dl>
+        <p class="reference">超微 AS-4125GS-TNRT 训练模型 · 基于 <a target="_blank" rel="noopener" href="https://www.supermicro.com/manuals/superserver/4U/MNL-2614.pdf#page=15">系统手册 · 图 1-5、3-4</a>，以机头朝向操作者为准。<br>H100、NVLink、CX-7 与双口 OCP 为教学选配，未核实整机兼容认证。<a href="https://www.nvidia.com/content/dam/en-zz/Solutions/gtcs22/data-center/h100/PB-11133-001_v01.pdf#page=12" target="_blank" rel="noopener">H100 外形与桥接</a>。<a href="https://networking-docs.nvidia.com/connectx7hw/specifications" target="_blank" rel="noopener">CX-7 规格</a> · <a href="https://www.supermicro.com/manuals/motherboard/H13/MNL-2560.pdf#page=12" target="_blank" rel="noopener">H13 通道分配</a>。本训练为教学示意，模拟设备断电状态，非原厂维修流程。实机须核对板卡版本、批准的线束和散热限制。示例线序为 8 个 GPU、CX-7 与 AIOM 各占一组 ×16，未给 NVMe 预留原生通道。</p>
+      </form>
+    </dialog>
+  </body>
+</html>
+
+<!--
+The MIT License
+
+Copyright © 2010-2025 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+-->

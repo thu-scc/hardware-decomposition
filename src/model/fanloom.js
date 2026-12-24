@@ -1,0 +1,314 @@
+// FAN1…8 are chassis looms. FAN9/10 remain captive on the processor coolers.
+const fanLoomIds=harness.filter(h=>h.type==='fan'&&!h.device).map(h=>h.id);
+function fanLoomFan(id){return 'fan-'+harness[+id.slice(5)-1].to.split(' ').at(-1)}
+function fanLoomBlock(state,id){
+ if(currentOp(state)?.inspection)return null;
+ if(fanLoomIds.includes(id)){
+  const fan=fanLoomFan(id),n=+fan.slice(4);
+  if(!state.removed.has(fan)||state.flags[fan+'/seat'])return '先提离系统风扇 '+n+'，让模块底部完全脱开盲插座。';
+ }
+ if(id.startsWith('fan-')&&state.removed.has(id)){
+  const wire=fanLoomIds.find(w=>fanLoomFan(w)===id);
+  if(wire&&(state.removed.has(wire)||state.cursor[wire]||state.flags[wire+'/pull']||state.flags[wire+'/lift']||state.flags[wire+'/lock/b']))
+   return '先装回 '+wire.slice(5)+' 号延长线，锁好风扇架内的盲插座并接回 '+harness[+wire.slice(5)-1].from+'。';
+ }
+ return null;
+}
+for(const id of fanLoomIds){
+ const h=harness[+id.slice(5)-1],n=id.slice(5)+' · ',a=id+'/a',b=id+'/b',grip=id+'/grip';
+ const lift=id+'/lift',pull=id+'/pull',lock=id+'/lock/b';
+ h.desc='四芯风扇延长线。风扇拔出时，盲插座留在架上。单独拆线时，盲插座随线束取出，金属托架留在机箱内。座号、压片动作和余线走向为教学示意，操作前核对实机线签和固定方式。';
+ define(id,[
+  act(n+'拔下 '+h.from,'核对 '+h.to+' 的线签。捏住主板端灰色插壳，沿四根针脚垂直提起。不要拉导线或撬动板上的针座。',a,{[lift]:1}),
+  act(n+'松开线座压片','从风扇架下方托住'+h.to+'。用十字起子逆时针松开侧面的压片螺钉，托稳压片，避免螺钉掉入机箱。',lock,{[lock]:1}),
+  act(n+'取下'+h.to,'压片松开后，握住灰色线座，沿托架导槽向下移出。四根压接端子留在插壳内，切勿逐根抽线。',b,{[pull]:1}),
+  act(n+'取出风扇延长线','两端脱开后，顺原穿线孔送出小插头，托住余线和盲插座，一起放到防静电垫上。',grip,{},1)
+ ],[
+  act(n+'取回风扇延长线','核对 '+h.from+' 和'+h.to+'。沿原路穿回小插头，余线贴在风扇架下方，避开叶轮和导向槽。',grip,{},-1),
+  act(n+'装回'+h.to,'让四根插针对准上方开口，托住灰色座体向上推入导槽。确认座肩平贴、出线位置居中，继续托稳座体。',b,{[pull]:0}),
+  act(n+'固定线座压片','复位金属压片，确认没有压住导线。对正原孔，顺时针拧紧侧面的十字螺钉，轻拉插壳确认不松脱。',lock,{[lock]:0}),
+  act(n+'接回 '+h.from,'将偏置导向筋对准主板针座，确认四个孔都与针脚对齐。垂直按下插壳，检查底边贴平，再装回风扇。',a,{[lift]:0})
+ ]);
+}
+function fanLoomCamera(id,action,center,box){
+ const h=harness[+id.slice(5)-1],k=action.key;
+ if(k.endsWith('/grip')){
+  // Follow the same part through the lift and its return, including a rack offset.
+  const node=h.trayRoot;
+  box.setFromObject(node,true).expandByScalar(9);
+  return {yaw:on(19),tilt:on(48)};
+ }
+ const front=h.points.at(-1)[2]>148;
+ if(k.endsWith('/lock/b')){
+  center.y-=.6;center.z+=(front?1:-1)*(re.flags[k]?-3:1);
+  // The front row sits just behind the disk backplane. Keep the eye in
+  // the gap even on a tall phone instead of shooting through the board.
+  box.setFromCenterAndSize(center,new I(22,19,19));
+  return {yaw:on(front?-44:-153),tilt:on(-22),fov:49};
+ }
+ const near=k.endsWith('/a');
+ if(near){
+  center.y+=re.flags[id+'/lift']?-4.1:4.1;
+  center.z+=1.7;
+  box.setFromCenterAndSize(center,new I(40,34,34));
+  return {yaw:on(151),tilt:on(31)};
+ }
+ center.x+=1.48;
+ center.y+=re.flags[id+'/pull']?9.8:-3;
+ box.setFromCenterAndSize(center,new I(38,38,41));
+ return {yaw:on(front?-67:-113),tilt:on(-25)};
+}
+// Round each fold inside its adjacent segments, preserving both entry tangents.
+function fanLoomSpine(points){
+ const path=points.slice(1,-1).map(p=>new I(...p)),spine=[path[0]];
+ const line=p=>{
+  const a=spine.at(-1),n=Math.ceil(a.distanceTo(p)/2.1);
+  for(let j=1;j<=n;j++)spine.push(a.clone().lerp(p,j/n));
+ };
+ for(let i=1;i<path.length-1;i++){
+  const p=path[i],a=p.clone().sub(path[i-1]),b=path[i+1].clone().sub(p);
+  const limit=.493*Math.min(a.length(),b.length());a.normalize();b.normalize();
+  const axis=a.clone().cross(b),angle=Math.atan2(axis.length(),a.dot(b));
+  if(angle<.001)continue;
+  const slope=Math.tan(angle/2),r=Math.min(13,limit/slope),n=Math.ceil(angle/.15);
+  const q=p.clone().addScaledVector(a,-r*slope),d=axis.normalize().clone().cross(a).multiplyScalar(r),c=q.clone().add(d);
+  line(q);
+  for(let j=1;j<=n;j++)spine.push(c.clone().sub(d.clone().applyAxisAngle(axis,angle*j/n)));
+ }
+ line(path.at(-1));return spine;
+}
+// Keep the exact four crimps on both moving housings. A transported frame
+// stops the bundle from rolling over when its two end axes become parallel.
+function fanLoomFlex(g,h,board,socket,tag){
+ const base=fanLoomSpine(h.points),n=base.length-1,arc=[0];
+ for(let i=1;i<=n;i++)arc.push(arc.at(-1)+base[i].distanceTo(base[i-1]));
+ const L=arc[n],R=14.5,len=(L-R*Math.PI)/2,front=141+len/2;
+ const cx=h.points.at(-1)[0]+39.8;
+ const loose=arc.map(d=>{
+  const a=fi.clamp((d-len)/R,0,Math.PI),z=front-Math.min(d,len,L-d)-R*Math.sin(a);
+  const y=31.67+.59*(1-Ze(d,6,20))+2.92*(1-Ze(L-d,7,26));
+  return new I(cx+R*Math.cos(a),y,z);
+ });
+ const labelPos=new I(...h.points[5]).lerp(new I(...h.points[6]),.5);
+ labelPos.x-=2.65;
+ let idx=0;
+ for(let i=1;i<n;i++)if(base[i].distanceToSquared(labelPos)<base[idx].distanceToSquared(labelPos))idx=i;
+ // Set the sleeve on a straight section on the mat, clear of the return.
+ const collarAt=fi.clamp(arc[idx],24,len-19);
+ for(let i=0;i<=n;i++)loose[i].y+=.72*(1-Ze(Math.abs(arc[i]-collarAt-2),11,22));
+ // These rear leads pass under the front leads. As the plug rises, shorten
+ // the straight exit before the first bend, then taper back to the old path.
+ const relief=['FAN2','FAN4','FAN6'].includes(h.from)
+  ?arc.map(d=>.32*Math.min(d/5.4,1)*(1-Ze(d,15,35))):null;
+ // Feed slack into the outside bend of the service loop. This keeps the
+ // two entries and the rubber-grommet crossings stationary under the tray.
+ const turn=new I(...h.points[6]);
+ let bend=0;
+ for(let k=1;k<n;k++)if(base[k].distanceToSquared(turn)<base[bend].distanceToSquared(turn))bend=k;
+ const weights=arc.map(d=>Ze(d,arc[bend]-27,arc[bend]-4)*(1-Ze(d,arc[bend]+19,arc[bend]+43)));
+ const cords=trayColors.map(color=>{
+  const mesh=sl(g,new Zr(new Qa([new I(),new I(0,1,0)]),n,.67,7,false),kt(color,.075,.47),0,0,0);
+  mesh.userData.joint=true;return mesh;
+ });
+ const copy=()=>base.map(()=>new I()),line=copy(),tan=copy(),wide=copy(),strands=cords.map(copy);
+ const X=new I(1,0,0),Y=new I(0,1,0),Z=new I(0,0,1),T=new I(),U=new I(),V=new I(),W=new I(),B=new I();
+ const up=new I(),tail=new I(),axis=new I(),normal=new I();
+ const destination=loose.map((v,i)=>i?v.clone().sub(loose[i-1]):new I());
+ const start=new I(),finish=new I(),endOffset=new I(),steps=copy(),spans=new Float64Array(n+1);
+ // During extraction both ends are free. Blend the segment directions and
+ // integrate the original arc length, so an unfolding bend cannot collapse.
+ function unfold(flat){
+  if(!flat)return;
+  const arch=Math.sin(flat*Math.PI);
+  start.copy(line[0]).lerp(loose[0],flat);finish.copy(line[n]).lerp(loose[n],flat);
+
+  for(let k=1;k<=n;k++){
+   const d=(arc[k]+arc[k-1])*.5,s=d/L;
+   T.subVectors(line[k],line[k-1]);
+   const len=T.length(),exit=destination[k];
+   T.lerp(exit,flat);
+   const load=arch*len*Ze(Math.min(d,L-d),7,27);
+   T.y-=load*.94*Math.cos(Math.PI*s);
+   T.x-=load*.32*Math.cos(2*Math.PI*s);
+   T.z-=load*.24*Math.sin(2*Math.PI*s);
+   if(d<8)T.lerp(U.copy(up).multiplyScalar(len),1-Ze(d,2,8));
+   if(L-d<9)T.lerp(U.copy(tail).multiplyScalar(len),1-Ze(L-d,2,9));
+   spans[k]=fs(len,exit.length(),flat);steps[k].copy(T).normalize();
+  }
+  // Relax the folds as the hands draw the service loop out. Keep both
+  // terminal tangents clamped and retain the length of every segment.
+  for(let pass=0;pass<8;pass++){
+   U.copy(steps[1]);
+   for(let k=2;k<n;k++){
+    T.copy(steps[k]);steps[k].lerp(U.add(steps[k+1]).multiplyScalar(.5),.55*arch).normalize();U.copy(T);
+   }
+  }
+  line[0].copy(start);
+  for(let k=1;k<=n;k++){
+   line[k].copy(line[k-1]).addScaledVector(steps[k],spans[k]);
+  }
+  endOffset.subVectors(finish,line[n]).multiplyScalar(.5);
+  for(const v of line)v.add(endOffset);
+ }
+ // At rest the common fan plug key faces upwards on the mat. The taller
+ // blind housing rests on its broad side, with its pins still in the shroud.
+ let lastA,lastB,lastT;
+ return function pose(w,t,dirty){
+  const lift=joints.get(h.id+'/lift').t,pull=joints.get(h.id+'/pull').t;
+  const carrying=lift===1&&pull===1?t:0,flat=Ze(carrying,.28,1);
+  w.y+=168*Ze(carrying,0,.79);
+  if(!dirty&&lastA===lift&&lastB===pull&&lastT===flat)return;
+  lastA=lift;lastB=pull;lastT=flat;
+  const a=11.2*Ze(lift,0,1),b=-14.8*Ze(pull,0,1);
+  board.rotation.set(-flat*Math.PI/2,0,0);
+  socket.rotation.set(flat*Math.PI/2,-flat*Math.PI/2,0);
+  up.copy(Y).applyQuaternion(board.quaternion);tail.copy(Y).applyQuaternion(socket.quaternion);
+  for(let k=0;k<=n;k++){
+   const d=arc[k],e=L-d,p=line[k].copy(base[k]);
+   p.y+=a*(1-Ze(d,5,40))+b*(1-Ze(e,7,46));
+  }
+  // Retain a short straight section inside the insulation supports.
+  for(let k=0;k<=n;k++){
+   const d=arc[k],e=L-d;
+   if(d<8)line[k].lerp(T.copy(line[0]).addScaledVector(Y,d),1-Ze(d,2,8));
+   if(e<9)line[k].lerp(T.copy(line[n]).addScaledVector(Y,-e),1-Ze(e,2,9));
+   if(relief)line[k].y-=a*relief[k];
+  }
+  if(a||b)for(let pass=0;pass<3;pass++){
+   let span=0,slope=0;
+   for(let k=1;k<=n;k++){
+    const len=T.subVectors(line[k],line[k-1]).length();
+    span+=len;slope+=T.x*(weights[k]-weights[k-1])/len;
+   }
+   if(Math.abs(span-L)<.001||Math.abs(slope)<.2)break;
+   const offset=fi.clamp((L-span)/slope,-6,6);
+   for(let k=1;k<n;k++)line[k].x+=weights[k]*offset;
+  }
+  unfold(flat);
+  board.position.copy(line[0]).addScaledVector(up,-4.2);
+  socket.position.copy(line[n]).addScaledVector(tail,5.85);
+  let at=idx;
+  const labelDistance=fs(arc[idx],collarAt,flat);
+  while(at>1&&arc[at]>labelDistance)at--;
+  const between=(labelDistance-arc[at])/(arc[at+1]-arc[at]);
+  tag.position.copy(line[at]).lerp(line[at+1],between);
+  tag.quaternion.setFromUnitVectors(Y,T.subVectors(line[at+2],line[at-2]).normalize());
+  for(let k=0;k<=n;k++){
+   const t=tan[k].subVectors(line[Math.min(n,k+1)],line[Math.max(0,k-1)]).normalize();
+   if(k===0){wide[k].copy(X);continue}
+   const prev=tan[k-1],v=wide[k].copy(wide[k-1]);
+   v.addScaledVector(T.copy(prev).add(t),-v.dot(t)/Math.max(.000001,1+prev.dot(t))).normalize();
+  }
+  const end=normal.copy(Z).applyQuaternion(socket.quaternion),last=wide[n];
+  const roll=Math.atan2(axis.crossVectors(last,end).dot(tan[n]),last.dot(end));
+  for(let k=0;k<=n;k++){
+   // Gather the four wires by their distance from the moving crimp face.
+   const d=arc[k],e=L-d,exit=relief?d-a*relief[k]*(1-flat):d;
+   const pack=Ze(Math.min(exit,e),.75,13),step=e<d?2.50:2.54;
+   const v=wide[k].applyAxisAngle(tan[k],roll*Ze(d,8,L-8));
+   B.crossVectors(tan[k],v);
+   for(let j=0;j<4;j++){
+    const x=(j-1.5)*step*(1-pack)+(j<2?-.94:.94)*pack,y=(j&1?1:-1)*.94*pack;
+    strands[j][k].copy(line[k]).addScaledVector(v,x).addScaledVector(B,y);
+   }
+  }
+  for(let j=0;j<4;j++){
+   const mesh=cords[j],geo=mesh.geometry,run=strands[j],{position:pos,normal:nrm}=geo.attributes;
+   U.copy(X);
+   for(let k=0;k<=n;k++){
+    T.subVectors(run[Math.min(n,k+1)],run[Math.max(0,k-1)]).normalize();
+    V.crossVectors(T,U);if(V.lengthSq()<1e-8)V.crossVectors(T,Math.abs(T.z)<.8?Z:Y);
+    V.normalize();U.crossVectors(V,T).normalize();
+    const q=run[k];
+    for(let m=0;m<=7;m++){
+     const i=k*8+m,angle=-m*2*Math.PI/7;
+     W.copy(U).multiplyScalar(Math.cos(angle)).addScaledVector(V,Math.sin(angle));
+     pos.setXYZ(i,q.x+.67*W.x,q.y+.67*W.y,q.z+.67*W.z);nrm.setXYZ(i,W.x,W.y,W.z);
+    }
+   }
+   pos.needsUpdate=nrm.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere();
+  }
+ };
+}
+// The stamped retainer is a chassis part. Only the grey header, four wires,
+// crimp housings and sleeve belong to the removable CBL-PWEX-1069.
+function trayHarness(g,h,body){
+ const {id,points}=h,[x,,z]=points.at(-1);
+ h.trayRoot=g;
+ // Joint positions are the two housing datums. An instant reset must also
+ // reapply the current shape, even when the mechanical flags did not change.
+ let dirty=true;
+ const reset=()=>{dirty=true},plug=joint(g,id+'/lift',...points[0],reset),
+       head=joint(g,id+'/pull',x,62,z,reset),tag=Xe(g);
+ plug.userData.control=id+'/a';head.userData.control=id+'/b';
+ plug.userData.joint=head.userData.joint=tag.userData.joint=true;tag.userData.control=id+'/grip';
+ joints.get(id+'/pull').duration=.47;
+ const ivory=0xaaa99e,edge=0x878981,base=0x696e69,resin=0x3f403d,tin=0xc5b487;
+ const outline=(a,b)=>[[-a,-b],[a,-b],[a,b],[-a,b]];
+ const slots=Array.from({length:4},(_,j)=>[(j-1.5)*2.54,0,1.74,1.8]);
+ netSheet(plug,ivory,0,-.78,0,outline(5.31,2.19),slots,[],10.16,'y');
+ for(const [a] of slots){
+  C(plug,resin,a,1.65,0,1.74,4.9,1.8);
+  for(const side of xe)C(plug,tin,a+side*.41,-2.87,0,.21,4.65,1.15);
+  C(plug,base,a,.95,-2.21,1.22,3.34,.07);
+  C(plug,tin,a,1.64,-2.26,.72,1.25,.05);
+  C(plug,edge,a,4.18,0,1.88,.22,1.94);
+ }
+ for(const a of [-4.8,2.26])C(plug,ivory,a,-.68,2.81,.74,9.96,1.31,.12);
+ C(plug,edge,-1.27,2.51,2.74,7.54,1.23,1.12,.13);
+ const holder=Xe(cutGroup(body,id+'/blind'),x,0,z),leaves=[];
+ C(head,edge,0,-2.35,0,8.6,6.7,14.74,.36);
+ C(head,ivory,0,-5.38,0,9.18,.78,15.22,.22);
+ C(head,base,0,.89,0,6.64,.29,11.84);
+ for(let j=0;j<4;j++){
+  const a=(j-1.5)*2.5;
+  C(head,resin,0,-5.81,a,1.98,.16,1.86);
+  C(head,resin,0,1.07,a,1.83,.13,1.75);
+  C(head,tin,0,3.12,a,.66,4.06,.64,.07);
+ }
+ for(const d of xe){
+  C(head,ivory,3.91*d,3.4,0,1.04,5.24,12.73,.17);
+  C(head,ivory,0,3.4,6.61*d,8.86,5.24,1.1,.17);
+  // CSE-418G2TS cage photographs show an outward-facing Phillips screw
+  // and folded keeper. How far the loosened edges relax is illustrative.
+  C(holder,Ce,5.69*d,66.23,0,2.16,.74,15.58);
+  const tab=Xe(holder,4.98*d,65.88,0);tab.userData.joint=true;tab.userData.control=id+'/keeper';
+  leaves.push([tab,d]);
+  C(tab,an,0,-4.91,0,.54,9.84,15.55,.09);
+  C(tab,Ln,-d*.46,-9.94,0,1.43,.49,15.55,.11);
+  C(tab,Ce,-d*.56,-10.17,0,1.25,.11,14.67,.05);
+ }
+ const side=z>148?1:-1,lock=id+'/lock/b';
+ const face=[[-5.29,-3.22],[-3.84,-4.73],[3.84,-4.73],[5.29,-3.22],[5.29,4.81],[-5.29,4.81]];
+ netSheet(holder,an,0,60.93,side*8.12,face,[],[[0,-.55,1.33]],.75);
+ yt(holder,Ln,0,60.38,side*8.62,2.74,.31,'z',28);
+ const bolt=joint(holder,lock,0,60.38,side*9.29,(node,t)=>{
+  // The retaining screw stays with its keeper in this service sequence.
+  node.position.z+=side*3.45*t;node.rotation.z=side*4.6*Math.PI*t;
+  for(const [tab,d] of leaves)tab.rotation.z=.154*d*Ze(t,.62,1);
+ },[0,0,side*.66]);
+ joints.get(lock).duration=.68;
+ yt(bolt,Ce,0,0,0,2.31,1.03,'z',32);
+ yt(bolt,Ln,0,0,side*.54,1.97,.18,'z',32);
+ yt(bolt,an,0,0,-side*2.53,1.02,4.14,'z',16);
+ for(let j=0;j<8;j++)yt(bolt,Ce,0,0,-side*(.82+.48*j),1.13,.19,'z',16);
+ for(const angle of [.24,.24+Math.PI/2])C(bolt,Ae,0,0,side*.644,3.06,.62,.062,.03).rotation.z=angle;
+ const sleeve=Ks(13.62,14.6,16,c=>{
+  c.fillStyle='#eae9df';c.fillRect(0,0,13.62,14.6);c.fillStyle='#383a3b';
+  c.font='bold 1.35px sans-serif';c.textAlign='center';
+  for(const off of [3.4,10.21]){
+   c.save();c.translate(off-.28,7.3);c.rotate(Math.PI/2);c.fillText('CBL-PWEX-1069',0,.06);
+   c.font='bold 1.24px sans-serif';c.fillText(off<7?'REV D':h.from,0,1.47);c.restore();
+  }
+ });
+ sl(tag,new ja(2.17,2.17,14.6,20,1,true),sleeve,0,0,0);
+ const collar=[[2.03,-1.12],[2.39,-1.12],[2.39,1.12],[2.03,1.12],[2.03,-1.12]];
+ sl(tag,new $r(collar.map(p=>new it(...p)),16),In,0,10.65,0);
+ C(tag,In,2.47,10.65,0,1.22,2.81,2.42,.19);
+ target(plug,id+'/a',0,1.15,-2.24);target(head,id+'/b',-3.81,-5.61,1.18);target(tag,id+'/grip',0,0,0);
+ const flex=fanLoomFlex(g,h,plug,head,tag);
+ h.trayPose=(w,t)=>{
+  flex(w,t,dirty);dirty=false;
+ };
+ h.trayPose(g.position,0);
+}

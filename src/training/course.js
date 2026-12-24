@@ -1,0 +1,82 @@
+for(let i=1;i<=24;i++)memoryOps(i);
+for(let i=1;i<=2;i++)sp5Ops(i);
+networkOps();
+blankOps();
+const An=[];
+// Tasks share the same live parts, pivots and prerequisite checks as free exploration.
+const lessons=new Map();
+function lesson(id,name,part,detail,steps,initial={}){
+ lessons.set(id,{id,name,part,detail,steps,initial});
+}
+function cycle(ids){
+ return [...ids.flatMap(id=>splitOps(id)),...ids.slice().reverse().flatMap(id=>splitOps(id,false))];
+}
+function inside(...ids){return [...safety,...cycle(['cover-1',...ids])]}
+function outside(id){return [...safety,...procedures.get(id).ops]}
+const bridgeSet=Array.from({length:12},(_,i)=>'bridge-'+(i+1));
+lesson('gpu','更换 H100','gpu-1','横梁、三片 NVLink 桥与 16 针供电',inside('brace-1',...bridgeSet.slice(0,3),'gpu-1'));
+lesson('u2','更换 U.2 SSD','drive-1','00 号盘位 · 免工具侧扣与定位柱',outside('drive-1'));
+lesson('paste','更换导热硅脂','sink-1','CPU 1 · 保持 SP5 压框锁紧',inside('sink-1'));
+lesson('memory','更换 DDR5 内存','dimm-11','双端锁扣、缺口与插槽复核',inside('dimm-11'));
+lesson('fan','更换风扇','fan-1','两侧释放片与底部盲插接口',inside('fan-1'));
+lesson('sata','更换 SATA SSD','drive-21','20 号盘位 · 逐颗拆装托架螺钉',outside('drive-21'));
+lesson('nic','更换 ConnectX-7','nic-1','S6 单口网卡与 OSFP 直连铜缆',inside('brace-1','nic-1'));
+lesson('ocp','更换 OCP 光纤网卡','ocp-1','双芯 LC、两只 SFP28 模块与 AIOM 卡',outside('ocp-1'));
+lesson('blank','拆装 PCIe 空槽挡板','blank-1','S5 后窗 · 定位舌、折耳与固定螺钉',inside('blank-1'));
+lesson('cpu','更换 EPYC 处理器','cpu-1','散热器、压框、载架与 SP5 插座',inside('sink-1','cpu-1'));
+lesson('psu','更换电源模块','psu-1','断电后操作释放扣与助拔把手',outside('psu-1'));
+lesson('lid','拆装机箱上盖','cover-1','侧面螺钉、双按钮和滑动锁舌',inside());
+// The two S6 leads stay attached until the daughterboard is supported.
+// Each card-end operation belongs to the numbered Y lead and updates the GPU's
+// existing shared cursor. The two lower 8-pin heads are handled after access.
+function cableLesson(){
+ const out=[...safety],back=[];
+ const pair=(remove,restore)=>{out.push(...remove);back.unshift(...restore)};
+ const part=id=>pair(splitOps(id),splitOps(id,false));
+ const riser=procedures.get('riser-1').ops,board=procedures.get('daughter-1').ops;
+ pair(riser.slice(0,4),riser.slice(20));
+ part('cover-1');part('brace-1');bridgeSet.forEach(part);
+ for(const id of yLeads){
+  const gpu=harness[+id.slice(5)-1].device;
+  pair(splitOps(id).slice(0,2),splitOps(id,false).slice(-2));
+  pair(splitOps(gpu).slice(2),splitOps(gpu,false).slice(0,-2));
+ }
+ part('nic-1');upperLeads.forEach(part);
+ pair(board.slice(0,6),board.slice(9));
+ lowerLeads.forEach(part);
+ pair([board[6]],board.slice(7,9));
+ aiomLeads.forEach(part);
+ pair([riser[4],{...riser[5],nextIndex:18}],riser.slice(18,20));
+ for(const id of yLeads)pair(splitOps(id).slice(2),splitOps(id,false).slice(0,-2));
+ for(const id of fanLoomIds){part(fanLoomFan(id));part(id)}
+ captiveFanIds.forEach(part);
+ ['wire-41','wire-42',...bpFeeds.map(h=>h.id)].forEach(part);
+ lesson('wiring','逐根拆装机内线缆','wire-19','43 根线缆逐端拔插，含 Y 线分支与风扇盲插座',[...out,...back]);
+ lessons.get('wiring').split=out.length;
+}
+cableLesson();
+addBoardLessons();
+const assembly=['fan-1','brace-1',...bridgeSet.slice(0,3),'gpu-1','nic-1','ocp-1','dimm-11','sink-1','cpu-1','drive-21','psu-1'];
+lesson('all','整机综合拆装','main-1','多类硬件、线缆和紧固件复核',inside(...assembly));
+for(const item of lessons.values()){
+ const {steps,id,part}=item;
+ item.split??=steps.findIndex(a=>
+   a.part===(id==='all'?'psu-1':part)&&a.remove===false);
+ if(item.split<1)throw Error('Invalid task boundary '+id);
+}
+An.push(...lessons.get('all').steps);
+function taskTitle(s){
+ const name=lessons.get(s.lesson)?.name||'拆装训练';
+ return name+({out:' · 拆卸',back:' · 安装'}[s.phase]||'');
+}
+function lessonState(task,phase,keep){
+ const {steps,split,id}=task;
+ const start=phase==='back'?split:0,end=phase==='out'?split:steps.length;
+ // Check the old sequence before the longer installation replaces it.
+ const continuing=keep&&re.lesson===id&&re.phase==='out'&&!Th();
+ An.splice(0,An.length,...steps.slice(start,end));
+ let x={...Na(),flags:{},cursor:{},removed:new Set(),...task.initial};
+ if(continuing)x={...x,cursor:re.cursor,flags:re.flags,removed:re.removed,rack:re.rack,extended:re.extended,railStage:re.railStage};
+ else for(let i=0;i<start;i++)Object.assign(x,operate(x,steps[i]));
+ return {...x,lesson:id,phase,step:0,selected:An[0].part};
+}
