@@ -14,9 +14,10 @@ before(async () => {
   const assets = join(dir, 'assets');
   const file = join(assets, readdirSync(assets).find(name => /^app\..+\.js$/.test(name)));
   writeFileSync(file, readFileSync(file, 'utf8').replace('  function W() {', `
-    window.measurePart = id => {
+    window.measurePart = (id,local) => {
       const node=l.parts.get(id);
-      const p=new ln().setFromObject(node,true).getCenter(new I()).project(o);
+      const point=local ? node.localToWorld(new I(...local)) : new ln().setFromObject(node,true).getCenter(new I());
+      const p=point.project(o);
       const rect=e.getBoundingClientRect();
       return {pos:node.position.toArray(),rot:node.quaternion.toArray(),selected:re.selected,
         at:[rect.left+(1+p.x)*rect.width/2,rect.top+(1-p.y)*rect.height/2],
@@ -109,10 +110,21 @@ test('关机、交流电源和防静电步骤误选后可返回原步骤，提�
   for(const lesson of ['gpu','u2','memory']){
     await p.locator('#train').click();
     await p.locator('[data-task="'+lesson+'"][data-phase="out"]').click();
-    for(const [index,[id,label]] of [['drive-5','返回关机确认'],['psu-2','返回交流电源线'],['drive-1','返回断电与防静电检查']].entries()){
+    for(const [index,label] of ['返回关机确认','返回交流电源线','返回断电与防静电检查'].entries()){
       const op = p.locator('#toggle'), title = await op.innerText();
       const before=await p.locator('.course-step h3').innerText();
-      await p.evaluate(id=>selectPart(id),id);
+      if(index===0){
+        const text=lesson==='gpu'?'U.2 SSD':'SATA SSD';
+        await p.locator('.marker button:visible').filter({hasText:text}).first().click();
+      }else if(index===1){
+        // Click the PSU fan grille alongside the AC input, as in issue #4.
+        await p.waitForFunction(()=>measurePart('psu-2').camera[5] < -365);
+        const grille=await p.evaluate(()=>measurePart('psu-2',[16.7,0,-92.4]).at);
+        await p.mouse.click(...grille);
+        assert.equal((await measure(p)).selected,'psu-2');
+      }else{
+        await p.evaluate(()=>selectPart('drive-1'));
+      }
       const actions = p.locator('.actions');
       assert.ok(!(await actions.innerText()).includes('机箱上盖'));
       await actions.getByRole('button',{name:label}).click();
