@@ -32,9 +32,12 @@ function backplaneLesson(){
   out.push(...pr.ops.slice(0,last));
   back.unshift(...pr.ops.slice(from));
  }
- ['cover-1',...frontTrays,...fanFrameModules,...fanLoomIds,fanFrameId,
-  ...aiomLeads,'wire-41','wire-39','wire-40',frontFrameId,frontBoardId].forEach(add);
- lesson('backplane','更换硬盘背板',frontBoardId,'整架退盘、断开线束、取出支架并分离背板',[...out,...back]);
+ ['cover-1',...frontTrays,...fanFrameModules,...fanLoomIds,fanFrameId,'wire-41'].forEach(add);
+ for(const end of bpEnds.values()){
+  out.push(...end.out);back.unshift(...end.back);
+ }
+ [frontFrameId,frontBoardId].forEach(add);
+ lesson('backplane','更换硬盘背板',frontBoardId,'整架退盘、断开背板端、取出支架并分离背板',[...out,...back]);
 }
 backplaneLesson();
 lesson('nic','更换 ConnectX-7','nic-1','S6 单口网卡与 OSFP 直连铜缆',inside('nic-1'));
@@ -73,8 +76,8 @@ function cableLesson(){
 }
 cableLesson();
 addBoardLessons();
-const assembly=['fan-1','brace-1',...bridgeSet.slice(0,3),'gpu-1','nic-1','ocp-1','dimm-11','sink-1','cpu-1','drive-21','psu-1'];
-lesson('all','整机综合拆装','main-1','多类硬件、线缆和紧固件复核',inside(...assembly));
+const assembly=['fan-1','brace-1',...bridgeSet.slice(0,3),'gpu-1','nic-1','ocp-1','dimm-11','sink-1','cpu-1','drive-1','drive-21','psu-1'];
+lesson('all','整机综合拆装','main-1','多类硬件、线缆、U.2 侧扣和 SATA 底部螺钉',inside(...assembly));
 for(const item of lessons.values()){
  const {steps,id,part}=item;
  item.split??=steps.findIndex(a=>

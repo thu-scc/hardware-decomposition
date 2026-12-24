@@ -4,7 +4,7 @@
 // the part into its seat. A repeat pass uses the wider view of the whole bank.
 function serviceFrames(step){
  const {stage,peers,role}=step;
- if(role==='rest')return;
+ if(role==='rest'&&stage!=='loom')return;
  const id=peers[0].id.replace(/^cooling-/,'sink-').replace(/^support-/,'daughter-');
  const frames=[];
  function at(time,key,size,yaw,tilt,dx=0,dy=0,dz=0){
@@ -25,13 +25,37 @@ function serviceFrames(step){
   case 'drive':
    at(.09,'bay',[75,104,55],10,12,0,0,13);
    at(.26,'bay',[108,122,242],36,23,0,6,69);break;
-  case 'disk':at(0,'face',[105,62,145],-9,70,0,10,4);break;
+  case 'disk':
+   if(pinFamily(id)==='u2Disk'){
+    // Look along the left rail so both blue latches and the angled lift show.
+    at(.56,'face',[110,67,147],-53,59,0,11,4);
+    at(.62,'face',[95,49,127],-79,40,-12,6,2);
+    at(.78,'face',[95,49,127],-79,40,-12,6,2);
+    at(.88,'face',[116,88,143],-96,34,0,24,4);
+   }else{
+    at(.68,'face',[100,42,128],4,76,0,6,2);
+    at(.82,'face',[116,91,146],22,45,0,24,4);
+   }
+   break;
   case 'fan':
    at(.21,'grip',[142,78,120],8,61,0,-15);
    at(.48,'grip',[167,265,155],28,43,0,58);break;
-  case 'loom':
-   at(.14,'a',[87,84,81],14,76);
-   at(.28,'b',[111,116,102],17,73,0,14);break;
+  case 'loom':{
+   // The board plugs face upward. The fastener faces along Z and the
+   // removable blind-mate socket leaves through the bottom of the shelf.
+   if(role==='rest'){
+    at(.17,[0,38,83],[442,77,90],6,65);
+    at(.18,[0,57,148],[438,92,155],-8,-52);
+    at(.57,[0,57,148],[438,92,155],-8,-52);
+   }else{
+    const front=harness[Number(id.slice(5))-1].points.at(-1)[2]>148;
+    at(.17,'a',[44,36,38],151,34,0,4,1.7);
+    for(const t of [.18,.375])at(t,'lock/b',[28,22,24],front?-36:-145,-21,0,-1,front?2:-2);
+    for(const t of [.39,.57])at(t,'b',[40,42,41],front?-67:-113,-28,1.48,-6);
+   }
+   at(.61,[0,62,134],[450,163,248],19,53);
+   break;
+  }
   case 'bpframe':
    at(.105,'bolt1',[105,99,133],-73,20);
    at(.171,'bolt3',[423,85,108],179,59,184,13);
@@ -62,14 +86,16 @@ function serviceFrames(step){
   case 'standby':at(0,'b',[134,72,106],-12,58,-22,0,14);break;
   case 'signal':case 'aiom':case 'under':case 'underB':case 'sata':{
    const low=stage==='under'||stage==='underB';
-   // The two S6 heads become accessible only after the board is tilted.
-   const end=low?[-19,stage==='under'?181:153,stage==='under'?-246:-264]:'b';
-   at(.19,end,[104,86,113],low?-64:-9,low?18:69,0,6);
+   // Look up at the underside of the level tray. The solved starting
+   // endpoint may still be seated, or already raised in a partial batch.
+   const end=low?[-15.5,34+aomServiceRise(1),harness[+id.slice(5)-1].points.at(-1)[2]]:'b';
+   at(.19,end,[86,56,88],low?-64:-9,low?-23:69,0,low?0:6);
    at(.36,'a',[88,72,94],stage==='sata'?1:16,stage==='sata'?83:64,0,9);break;
   }
   case 'panel':at(0,'carry',[86,92,163],-5,75);break;
   case 'bp':case 'power':
-   at(.2,'a',[103,88,103],stage==='bp'?22:89,stage==='bp'?69:47,0,10);
+   if(stage!=='bp'||step.spans.some(s=>s.key==='lift'||s.key==='clipA'))
+    at(.2,'a',[103,88,103],stage==='bp'?22:89,stage==='bp'?69:47,0,10);
    at(.38,stage==='bp'?'b':'branch',[117,112,122],stage==='bp'?145:89,stage==='bp'?69:47,0,12);break;
   case 'support':
    at(.32,'lock',[430,100,252],-7,71,0,0,107);
@@ -86,9 +112,9 @@ function serviceFrames(step){
   case 'dimm':
    at(.35,'edge',[65,51,174],-11,80,0,-7);
    at(.61,'edge',[111,193,188],-19,58,0,66);break;
-  case 'cooling':at(0,'plug',[85,73,85],29,62);break;
+  case 'cooling':at(0,'plug',[49,43,47],-13,44,0,5);break;
   case 'sink':
-   at(.08,'plug',[99,88,97],23,67);
+   at(.11,'plug',[49,43,47],-13,44,0,5);
    at(.21,'body',[151,96,174],4,86,0,-30);
    at(.57,'body',[151,96,174],4,86,0,-30);
    at(.75,'body',[185,271,206],24,54,0,69);break;

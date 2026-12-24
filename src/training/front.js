@@ -15,11 +15,14 @@ function frontBlock(s,id){
  // A withdrawn carrier can be serviced on the mat with the cage absent.
  // Only the step that brings it back to the guide needs a complete bay.
  if(id.startsWith('drive-')&&off(id)&&!currentOp(s)?.key?.endsWith('/bay'))return null;
- const need=bayAccess.get(id)?.find(k=>!off(k));
+ const need=bayAccess.get(id)?.find(k=>!off(k)&&!(bpEnds.has(k)&&s.flags[bpEnds.get(k).flag]));
+ if(bpEnds.has(need))return '请先拔下 '+need.slice(5)+' 号供电线的背板端，主板端留在原位。';
  if(need)return '先移开'+Dn(need)+'。'+(id===frontBoardId?'背板要随支架取出，在工作台上拆分。':
    need.startsWith('drive-')?'所有托架都要退出导轨，盘体和占位件可留在架内。':'留出拆装空间，避免牵拉线束或撞到相邻部件。');
  for(const [later,earlier] of bayAccess){
-  if(earlier.includes(id)&&!ready(later))return '先装回并固定'+Dn(later)+'，再复位'+Dn(id)+'。';
+  if(!earlier.includes(id)||ready(later))continue;
+  if(bpEnds.has(id)&&currentOp(s)?.key!==id+'/b')continue;
+  return '先装回并固定'+Dn(later)+'，再复位'+Dn(id)+'。';
  }
  return null;
 }

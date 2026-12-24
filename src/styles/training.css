@@ -95,8 +95,8 @@ button.part-art{position:relative;display:flex;align-items:center;justify-conten
 .work-tools,.detail-batch{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;color:#405676;font-size:12px;min-width:0}
 .work-tools{grid-column:1/-1;position:sticky;top:0;z-index:4;background:#f1f6ff;padding:11px 12px;border-radius:11px;align-content:start}
 .detail-batch{padding:12px 0;border-block:1px solid #e3ebf6;margin-block:12px 16px}
-.batch-range,.speed-row,.batch-actions,.rate-bar{display:flex;align-items:center;min-width:0;gap:6px}
-.batch-range,.speed-row{justify-content:space-between;line-height:1.45}
+.batch-range,.batch-actions{display:flex;align-items:center;min-width:0;gap:6px}
+.batch-range{justify-content:space-between;line-height:1.45}
 .batch-range strong{color:#233d63;font-size:13px;overflow-wrap:anywhere}
 .batch-range span{white-space:nowrap;font-variant-numeric:tabular-nums;margin-left:auto}
 #desk-all{font-size:12px;color:#215cc0;gap:2px;min-width:44px;flex:none}
@@ -110,16 +110,11 @@ button.part-art{position:relative;display:flex;align-items:center;justify-conten
 .work-result,#batch-names{font-size:12px;font-weight:500;line-height:1.45;color:#34597c;overflow-wrap:anywhere}
 #batch-progress{width:100%;height:6px;accent-color:var(--accent)}
 .work-result[hidden]{display:none}
-.rate-bar{border-radius:7px;gap:2px;padding:2px;background:#e5ecf7;flex:1;max-width:215px}
-.rate-bar button,.desk-stops button{font-weight:550;font-size:12px;line-height:1.35;color:#435b7d;justify-content:center}
-.rate-bar button{border-radius:5px;padding:5px 1px;flex:1;min-width:0;font-variant-numeric:tabular-nums}
-.rate-bar button:first-child{flex:1.23}
-.rate-bar button[aria-pressed=true]{box-shadow:0 1px 3px #133d8826;background:#fff;color:#1555c5}
 .desk-stops{border-top:1px solid #dce5f4;line-height:1.45;padding-top:7px}
 .desk-stops [role=group]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:6px}
-.desk-stops button{min-height:29px;padding:2px;border:1px solid #d7e1f0;background:#fff;border-radius:6px}
+.desk-stops button{min-height:29px;padding:2px;border:1px solid #d7e1f0;background:#fff;border-radius:6px;font-size:12px;line-height:1.35;color:#435b7d}
 .desk-stops button[aria-pressed=true],.fast-grid button[aria-pressed=true]{background:#e5efff;color:#174fcb;border-color:#709cec}
-.desk-stops button:hover,.rate-bar button:hover,.fast-grid button:enabled:hover,.fast-turn:enabled:hover{color:#104bc8;background:#deebff}
+.desk-stops button:hover,.fast-grid button:enabled:hover,.fast-turn:enabled:hover{color:#104bc8;background:#deebff}
 .fast-panel{margin:14px 0}
 .fast-panel h3{display:flex;gap:4px;justify-content:space-between;align-items:center;font-size:14px;color:#263d5d}
 .fast-panel h3 span,.fast-note{font-weight:450;font-size:12px;color:#516983;line-height:1.5}
@@ -138,8 +133,7 @@ button.part-art{position:relative;display:flex;align-items:center;justify-conten
 }
 @container inspector (width < 270px){
  .batch-actions .icon{display:none}
- .desk-stops button,.batch-range span,.speed-row,.rate-bar button{font-size:11px}
- .speed-row{flex-wrap:wrap}.rate-bar{flex-basis:135px}
+ .desk-stops button,.batch-range span{font-size:11px}
 }
 @container inspector (height < 520px){
  .inventory .work-tools{position:static;gap:5px;padding:6px}
@@ -148,7 +142,7 @@ button.part-art{position:relative;display:flex;align-items:center;justify-conten
 }
 @container inspector (height < 360px) and (width >= 340px){
  .work-tools{grid-template-columns:minmax(0,1fr) auto;align-items:center}
- .work-tools .batch-range,.work-tools .batch-actions,.work-tools .speed-row,.work-tools .desk-stops,#batch-progress,#batch-names,.work-result{grid-column:1/-1}
+ .work-tools .batch-range,.work-tools .batch-actions,.work-tools .desk-stops,#batch-progress,#batch-names,.work-result{grid-column:1/-1}
  .desk-stops [role=group]{grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin-top:0}
  .desk-stops button{font-size:11px;min-height:32px}
  .desk-stops>div:first-child{display:none}
@@ -260,12 +254,9 @@ body:has(#labels.corner-mark) .model-title{visibility:hidden}
 .detail-batch p.batch-note{margin:0;font-size:12px;line-height:1.5;color:#476484}
 
 /* The graph follows the same group schedule as the workbench. */
-.speed-row [data-dag]{color:#164fb7;gap:4px;font-size:12px;font-weight:650;white-space:nowrap;padding:5px 0;flex:none}
-.speed-row [data-dag]:hover{color:#073290;text-decoration:underline}
-.speed-row [data-dag] .icon{width:16px;height:16px}
-.speed-row>span{margin-left:auto}
-.speed-row .rate-bar{max-width:205px}
-@container inspector (width < 335px){.speed-row>span{display:none}}
+.batch-range [data-dag]{color:#164fb7;gap:4px;font-size:12px;font-weight:650;margin-left:5px;padding:3px 0;flex:none}
+.batch-range [data-dag]:hover{color:#073290;text-decoration:underline}
+.batch-range [data-dag] .icon{width:16px;height:16px}
 #flow-dialog{position:fixed;inset:0;max-height:min(94dvh,800px);max-width:96vw;width:1088px;margin:auto;padding:0;border:1px solid #d8e2ef;color:#20314d;background:#fff;overflow:hidden;border-radius:16px;box-shadow:0 28px 90px #13274640}
 #flow-dialog[open]{display:flex;flex-direction:column}
 #flow-dialog::backdrop{background:#112a4b66}
@@ -343,3 +334,11 @@ body:has(#labels.corner-mark) .model-title{visibility:hidden}
 
 .tray-count{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:3px 9px;font-size:12px;line-height:1.45;color:#536984;font-variant-numeric:tabular-nums}
 .tray-count b{color:#1e3b64;font-weight:700}
+
+/* In free exploration the first row acts on one object, while the lower
+   row advances exactly one joint or check in its existing procedure. */
+.actions .piece-step{align-items:center;gap:10px;margin-top:10px}
+.piece-step>span{font-size:12px;color:var(--muted);white-space:nowrap}
+.actions .piece-step button{min-height:36px;padding:6px 8px;color:#204fb8;background:#eff5ff;border:1px solid #d9e6ff;box-shadow:none;font-size:13px}
+.actions .piece-step button:hover:enabled{background:#dfeaff}
+.actions .piece-step button:disabled{color:#768397;background:#f3f5f9;border-color:#e5e9f1}

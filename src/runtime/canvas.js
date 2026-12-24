@@ -39,7 +39,7 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
   if (typeof n == "string") a = yc(n, t.aspect);
   else if ("focus" in n) {
     const { box: M, extension: L } = o(n.focus);
-    (a=re.solo?portrait(n.focus,M):cameraAtStep(n.focus,M,L)) || (n.focus === "cover-1"
+    (a=re.solo?portrait(n.focus,M):browsingMat(re)?{yaw:on(8),tilt:on(61)}:cameraAtStep(n.focus,M,L)) || (n.focus === "cover-1"
       ? ((a = yc("iso", t.aspect)), M.expandByVector(new I(20, 48, 60)))
       : (a = Jg(n.focus, M, L)));
     s=[M];
@@ -91,7 +91,7 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
     }
   // In a short landscape viewport, leave the active ring above the dock.
   // Reframe in the camera plane so the target stays on its physical feature.
-  if(i<500&&typeof n!=='string'&&'focus' in n&&!re.solo&&!re.exploded&&!re.blocked){
+  if(i<500&&!browsingMat(re)&&typeof n!=='string'&&'focus' in n&&!re.solo&&!re.exploded&&!re.blocked){
     const mark=targets.get(currentOp(re)?.key);
     if(mark){
       const delta=mark.g.localToWorld(mark.point.clone()).sub(g),span=2*f*(y-delta.dot(h));
@@ -167,7 +167,7 @@ function n_(n, t, e, renderer) {
       if(!w.geometry.boundingBox)w.geometry.computeBoundingBox();
       (P.copy(w.geometry.boundingBox).applyMatrix4(w.matrixWorld),
         // Original S5/S7/S8/S13 covers are independent selectable parts.
-        (!w.userData.deskLoose||re.table&&(w.userData.binScrew||A?.startsWith('blank-')))&&c.push(T),
+        (!w.userData.deskLoose||re.table&&w.userData.binScrew||A?.startsWith('blank-'))&&c.push(T),
         A && s.get(A).union(P),
         (re.table||!w.userData.parked&&(A!=="cover-1"||re.solo)&&!w.userData.deskLoose&&!t.get(A)?.userData.parked) && l.push(P));
     });
@@ -183,7 +183,7 @@ function n_(n, t, e, renderer) {
   function u(v) {
     const T = r.get(v).clone().applyMatrix4(t.get(v).parent.matrixWorld),
       A = s.get(v);
-    return v === "cover-1" || A.isEmpty()
+    return v === "cover-1"&&!browsingMat(re) || A.isEmpty()
       ? { box: T, extension: 0 }
       : { box: A.clone(), extension: A.min.distanceTo(T.min) };
   }

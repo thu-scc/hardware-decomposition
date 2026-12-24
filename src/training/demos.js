@@ -9,8 +9,10 @@ const demoNames={
  power:['GPU 主板端供电','组','按线签解锁两支 8 针插头，依次拔出，再移开 Y 线。','按原路径放回 Y 线，对照两支线签，分别接回 8 针插头。'],
  signal:['PCIe 信号线','根','先拉紧拉带，再握壳退出插头。两端离座后移开排线。','按原线号理顺折返段，依次接回主板和子板端。'],
  drive:['硬盘托架','个','按释放钮，打开把手，沿导轨抽出。盘体和占位件留在架内。','对准原盘位推入，压合把手，检查面板齐平。'],
+ u2Disk:['U.2 SSD','块','翻至标签朝上，依次掰开左轨两枚蓝色卡扣。抬起左侧，向左移出右侧定位柱。','先将右侧孔套上定位柱，放平左侧，再依次扣回两枚蓝色卡扣。'],
+ sataDisk:['SATA SSD','块','托稳盘体，卸下底部四颗螺钉。翻至标签朝上，垂直提起盘体。','对准底部四个孔位放平盘体，托稳后翻至底面，装回四颗螺钉。'],
  fan:['系统风扇','只','捏住两侧释放片，竖直提离盲插座。','核对风向，对准导向槽压入，确认两侧锁片回弹。'],
- loom:['风扇线座','组','退出主板插头，捏住线座卡舌，再取下线座。','对正座孔扣紧线座，按线签接回主板端。'],
+ loom:['风扇线座','组','拔出主板插头，松开线座压片螺钉，向下取出线座。','从下方装回线座，锁紧压片螺钉，按线签接回主板端。'],
  bp:['背板供电线','根','按下锁舌，握住插壳，分两端拔出。','核对两端标号和键位，逐端插回并确认锁止。'],
 };
 function demoKind(a){
@@ -21,11 +23,18 @@ function demoKind(a){
  if(yLeads.includes(id))return 'power';
  if(fanLoomIds.includes(id))return 'loom';
  if(frontLeads.slice(0,2).includes(id))return 'bp';
- return /^(bridge|gpu|drive|fan|intake)-/.test(id)?id.split('-')[0]:null;
+ if(id.startsWith('drive-')){
+  // Only operations between parking and picking up the tray service the SSD.
+  // A filler has no such operations, even in the full backplane lesson.
+  const {ops}=procedures.get(id),bench=op=>op.key===id+'/bench';
+  return a.index>ops.findIndex(bench)&&a.index<ops.findLastIndex(bench)?pinFamily(id):'drive';
+ }
+ return /^(bridge|gpu|fan|intake)-/.test(id)?id.split('-')[0]:null;
 }
 function demoStep(kind,items){
  const first=items[0][0],out=first.remove;
- const [noun,unit,remove,install]=demoNames[kind];
+ const [noun,unit,remove,install]=first.bpEndOnly?
+  ['背板端供电插头','只','按住锁舌，握壳向机尾拔出并避开支架。39、40 号线的主板端留在原位。','核对 39、40 号线的线签，将插头向机头推到底，确认锁舌扣紧。']:demoNames[kind];
  const connector=kind==='gpuFeed'||kind==='signal'||kind==='power'||kind==='bp';
  const verb=connector?(out?'断开':'接回'):(out?'拆下':'装回');
  const label=verb+(/^[A-Z]/.test(noun)?' ':'')+noun+' × '+items.length;
@@ -35,14 +44,16 @@ function demoStep(kind,items){
   demo:{kind,sample,repeat,passes:[items[0],items.slice(1).flat()]}};
 }
 function compactLesson(steps){
- // All card plugs are reachable before the first GPU moves. In reverse,
- // keep them aside until all brackets have been secured.
- const bank=steps.filter(a=>a.part.startsWith('gpu-'));
- if(new Set(bank.map(a=>a.part)).size>1){
+ // Unplug the cards before moving them. Likewise withdraw the complete
+ // carriers together, then handle each type of SSD on the bench.
+ for(const [prefix,firstKind] of [['gpu-','gpuFeed'],['drive-','drive']]){
+  const bank=steps.filter(a=>a.part.startsWith(prefix));
+  if(new Set(bank.map(a=>a.part)).size<2)continue;
   const first=steps.indexOf(bank[0]);
   if(steps.indexOf(bank.at(-1))-first===bank.length-1){
-   const feeds=bank.filter(a=>demoKind(a)==='gpuFeed'),cards=bank.filter(a=>demoKind(a)==='gpu');
-   steps.splice(first,bank.length,...(bank[0].remove?[...feeds,...cards]:[...cards,...feeds]));
+   const before=[],after=[];
+   for(const op of bank)(demoKind(op)===firstKind?before:after).push(op);
+   steps.splice(first,bank.length,...(bank[0].remove?[...before,...after]:[...after,...before]));
   }
  }
  const result=[];

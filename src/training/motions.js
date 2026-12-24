@@ -254,7 +254,7 @@ function projectAction(s,camera,width,height,picker,bar){
  const btn=document.getElementById('hotspot'),a=currentOp(s),mark=targets.get(a?.key);
  btn.hidden=true;
  const second=btn.querySelector('.lid-pair');if(second)second.hidden=true;
- if(!mark||s.busy||s.solo||s.blocked||s.exploded||!s.labels)return;
+ if(!mark||s.busy||s.solo||s.blocked||s.exploded||!s.labels||browsingMat(s))return;
  const anchor=mark.g.localToWorld(mark.point.clone()),distance=anchor.distanceTo(camera.position);
  const pos=anchor.project(camera);
  const x=(1+pos.x)*width*.5,y=(1-pos.y)*height*.5;
@@ -534,7 +534,7 @@ function cameraAtStep(id,box,extension){
    // Aim from the accessible side of the raised module, above the CPU bays.
    const board=targets.get(daughterKey+'prelift').g;
    center.copy(board.localToWorld(new I(-15.5,34,-271)));
-   yaw=-64;tilt=16;width=52;depth=46;height=62;
+   yaw=-64;tilt=-24;width=52;depth=46;height=62;
   }else if(paired){
    const a=h.points.at(-1),b=mate.points.at(-1);
    yaw=h.type==='aiom'?-10:20;tilt=64;width=70;depth=h.type==='aiom'?67:88;height=38;
@@ -651,7 +651,7 @@ function portrait(id,box){
  return {yaw:on(yaw),tilt:on(tilt)};
 }
 function cutaway(s){
- if(s.solo||!s.selected||s.exploded||s.transition||s.blocked||s.patch||s.batchMotion?.example)return '';
+ if(s.solo||!s.selected||s.exploded||s.transition||s.blocked||s.patch||s.batchMotion||browsingMat(s))return '';
  if(currentOp(s)?.key?.endsWith('/pins'))return 'pins';
  if(s.rack&&s.extended&&s.selected.startsWith('psu-'))return 'supplyAccess';
  if(!s.removed.has('cover-1'))return '';

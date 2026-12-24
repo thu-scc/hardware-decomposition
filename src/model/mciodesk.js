@@ -143,8 +143,7 @@ function longMcioDesk(h,sleeve,length,N){
   if(!flat&&!parked)return;
   if(flat)laid??=rest();
   for(const {head,tip,home,rest,turn,flatTurn} of ends){
-   // The S6 shoulder can start on a tilted board. Rotate about that actual
-   // shoulder and cancel the board angle on the way to the flat U.
+   // Rotate about the actual shoulder as the lead settles into its flat U.
    turn.copy(flatTurn).multiply(inverse.copy(head.quaternion).invert());
    tip.align(flat,origin.copy(home).applyQuaternion(head.quaternion).add(head.position),rest);
   }

@@ -1,8 +1,9 @@
 // CBL-PWEX-1142-60 photographs show a broad catch at each end of the ribbon.
 const bpFeeds=harness.filter(h=>/^BP_PWR[12]$/.test(h.from));
+const bpEnds=new Map();
 for(const {id,from,to} of bpFeeds){
  const n=id.slice(5)+' · ',a=id+'/a',b=id+'/b',ca=id+'/clipA',cb=id+'/clipB',up=id+'/lift',back=id+'/pull',hold=id+'/carry';
- define(id,[
+ const ops=define(id,[
   act(n+'按下 '+from+' 锁舌','核对主板丝印和原线签。捏住黑色双排插壳，按下靠出线端的宽锁舌，让前端卡钩抬离座体。',ca,{[ca]:1}),
   act(n+'拔下 '+from,'保持按压，握紧插壳两侧，沿主板插座轴线向上直拔。插头脱开后再松手，避免拉拽导线。',a,{[up]:1,[ca]:0}),
   act(n+'按下'+to+'锁舌','沿四黄四黑的扁平线束找到背板端。按住插壳侧面的宽锁舌，确认卡钩已经离开止挡。',cb,{[cb]:1}),
@@ -13,6 +14,10 @@ for(const {id,from,to} of bpFeeds){
   act(n+'接回'+to,'核对背板端键位。向机头平推插壳至接合面贴合，确认锁舌越过止挡并回弹。',b,{[back]:0}),
   act(n+'接回 '+from,'按线签对准 '+from+'，垂直压入，确认锁舌回弹。检查两端接合面和风扇净空。勿与 GPU 供电线混接。',a,{[up]:0})
  ]);
+ // A bracket swap leaves both motherboard plugs and the long right-hand
+ // runs in the chassis. Use the same socket joints as direct end selection.
+ const direct=op=>({...op,cableDirect:true,bpEndOnly:true});
+ bpEnds.set(id,{flag:back,out:[direct(ops[2]),direct(ops[3])],back:[direct(ops[6])]});
 }
 function bpServiceBlock(s,id,phase){
  if(currentOp(s)?.inspection)return;
@@ -90,7 +95,8 @@ function bpMovingEnds(g,h,lanes,label){
   const point=new I(),tmp=new I();
   const source=samples.map(p=>1-Ze(p.z,-74,-17));
   const dest=samples.map(p=>!lower?Ze(p.z,200,211)*Ze(p.x,77,116):Ze(p.z,193,211));
-  return (flat,lift,pull,carry)=>{
+  const slackRun=samples.map(p=>Ze(p.z,70,185));
+  return (flat,lift,pull,carry,aside)=>{
    if(flat===1){
     mat??=jacket(laid).attributes;
     pos.array.set(mat.position.array);normal.array.set(mat.normal.array);
@@ -98,7 +104,7 @@ function bpMovingEnds(g,h,lanes,label){
     if(flat)mat??=jacket(laid).attributes;
     pos.array.set(installed);normal.array.set(normals);
     for(let k=0;k<=last;k++){
-     const y=source[k]*lift+slack(samples[k].z)*carry,z=-dest[k]*pull;
+     const y=source[k]*lift+slack(samples[k].z)*carry,z=-dest[k]*pull-aside*slackRun[k];
      for(let i=k*8;i<k*8+8;i++){
       pos.setY(i,pos.getY(i)+y);
       pos.setZ(i,pos.getZ(i)+z);
@@ -118,8 +124,13 @@ function bpMovingEnds(g,h,lanes,label){
    geo.computeBoundingBox();geo.computeBoundingSphere();
   };
  });
- let detached=false,flatBefore=0,lastA=0,lastB=0,lastGather=0,gather=0;
- h.poseBP=(w,t)=>{
+ let detached=false,flatBefore=0,lastA=0,lastB=0,lastGather=0,gather=0,aside=0,lastAside=0;
+ h.poseBP=(w,t,frame)=>{
+  // A loose backplane head follows the empty fan bay away from the
+  // withdrawing bracket. Keep the motherboard head seated throughout.
+  const pull=Ze(joints.get(id+'/pull').pose??0,0,1);
+  aside=74*Ze(frame,0,.18)*pull*(1-t);
+  b.head.position.z=b.home.z-stroke*pull-aside;
   // The drive deck and fan shelf close off the vertical path. Show the
   // extraction grip, then switch to the detached presentation on completion.
   gather=18*t;detached=t===1;
@@ -128,13 +139,13 @@ function bpMovingEnds(g,h,lanes,label){
  const mark=label.quaternion.clone(),rest=mark.clone();
  label.rotation.set(-Math.PI/2,Math.PI/2,0);rest.copy(label.quaternion);label.quaternion.copy(mark);
  h.parkBP=flat=>{
-  const lift=a.head.position.y-a.home.y,pull=b.home.z-b.head.position.z;
+  const lift=a.head.position.y-a.home.y,pull=b.home.z-b.head.position.z-aside;
   const carry=detached&&!flat?0:gather;
-  if(flat===flatBefore&&lift===lastA&&pull===lastB&&carry===lastGather)return;
+  if(flat===flatBefore&&lift===lastA&&pull===lastB&&carry===lastGather&&aside===lastAside)return;
   a.align(flat,carry);b.align(flat,carry);
   label.quaternion.copy(mark).slerp(rest,flat);
-  label.position.set(fs(base.x,lower?-87:-189,flat),fs(base.y+carry*slack(base.z),1.125,flat),base.z*(1-flat));
-  for(const wire of wires)wire(flat,lift,pull,carry);
-  flatBefore=flat;lastA=lift;lastB=pull;lastGather=carry;
+  label.position.set(fs(base.x,lower?-87:-189,flat),fs(base.y+carry*slack(base.z),1.125,flat),(base.z-aside*Ze(base.z,70,185))*(1-flat));
+  for(const wire of wires)wire(flat,lift,pull,carry,aside);
+  flatBefore=flat;lastA=lift;lastB=pull;lastGather=carry;lastAside=aside;
  };
 }

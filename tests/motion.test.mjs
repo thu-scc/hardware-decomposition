@@ -60,15 +60,23 @@ function sampleBatch(install) {
   const bolts = [...joints.keys()].filter(k => k.startsWith('gpu-1/bolt')).map(k => k.split('/')[1]);
   check(bolts.length > 0, 'GPU 固定螺钉');
   const hardware = { dimm: ['rear', 'front'], gpu: ['plug', ...bolts] };
-  const counts = { drive: 24, disk: 12, fan: 8, dimm: 24, gpuFeed: 8, gpu: 8 };
+  const diskType = id => joints.has(id + '/retainer1') ? 'U.2' : 'SATA';
+  const counts = { drive: 24, 'U.2': 2, SATA: 10, fan: 8, dimm: 24, gpuFeed: 8, gpu: 8 };
   const motions = {
-    drive: ['handle', 'travel'], disk: ['ssd'], fan: ['travel'],
+    drive: ['handle', 'travel'], fan: ['travel'],
+    'U.2': ['face', 'retainer1', 'retainer-1', 'ssd'],
+    SATA: ['bolt1', 'bolt2', 'bolt3', 'bolt4', 'face', 'ssd'],
     dimm: [...hardware.dimm, 'travel'], gpuFeed: ['plug'], gpu: [...bolts, 'travel'],
   };
   const stages = [];
   // Installation reverses the physical stages, but still shows one part first.
   const playback = install ? steps.toReversed() : steps;
   const initial = install ? 1 : 0;
+  const tray = tracks.find(t => t.id === 'daughter-1');
+  const order = steps.map(step => step.stage);
+  for (const [a, b] of [['support', 'under'], ['under', 'underB'], ['underB', 'daughter'], ['daughter', 'aiom'], ['daughter', 'power']]) {
+    check(order.includes(a) && order.lastIndexOf(a) < order.indexOf(b), a + ' → ' + b);
+  }
   for (const [index, { stage, level, role, peers, start, end }] of playback.entries()) {
     if (role === 'sample') {
       const rest = playback[index + 1];
@@ -79,15 +87,30 @@ function sampleBatch(install) {
       check(playback[index - 1]?.role === 'sample', stage + ' 未先示范');
     } else check(peers.length === 1 && !(stage in counts), stage + ' 未分段');
     const kind = stage === 'gpuFeed' ? 'gpu' : stage === 'disk' ? 'drive' : stage;
-    const bank = tracks.filter(t => t.kind === kind && (stage !== 'disk' || joints.has(t.id + '/ssd')));
-    const keys = motions[stage];
+    const group = stage === 'disk' ? diskType(peers[0].id) : stage;
+    const bank = tracks.filter(t => t.kind === kind && (stage !== 'disk' ||
+      joints.has(t.id + '/ssd') && diskType(t.id) === group));
+    const keys = motions[group];
     const seen = new Set();
-    const samples = keys ? 24 : 1;
+    const samples = keys || stage === 'support' || stage === 'daughter' ? 24 : 1;
     for (let i = 0; i < samples; i++) {
       const f = (i + 0.5) / samples;
       const time = install ? duration - end + f * (end - start) : start + f * (end - start);
       check(seek(time) && state.batchMotion.stage === stage && state.batchMotion.role === role, stage);
-      if (!i) stages.push(state.batchMotion.stage);
+      if (!i) stages.push(group);
+      if (stage === 'support' || stage === 'under' || stage === 'underB' || stage === 'daughter') {
+        const { position, quaternion } = tray.node;
+        check(quaternion.angleTo(tray.on.q) < 1e-6, '子板偏斜 ' + stage);
+        if (stage !== 'daughter' || tray.travel < .4)
+          check(Math.hypot(position.x - tray.on.origin.x, position.z - tray.on.origin.z) < 1e-6, '子板提前横移');
+        if (stage === 'support') {
+          for (const n of [9, 10]) {
+            const plug = joints.get('wire-' + n + '/pull').g;
+            check(Math.abs(plug.position.y - position.y) < 1e-6, 'S6 插头未随板升降 ' + n);
+          }
+          if (position.y > tray.on.origin.y) check(joints.get('daughter-1/lock').t === 1, '子板锁柄尚未释放');
+        } else check(joints.get('daughter-1/prelift').t === 1, '底面插头尚未让开');
+      }
       for (const [n, b] of resident.entries()) {
         check(pose(b).equals(home[n]) && !joints.get(b.bolt).t, stage + ' 移动了 ' + b.id);
       }
@@ -96,16 +119,29 @@ function sampleBatch(install) {
       }
       const caption = document.querySelector('#batch-names').textContent;
       if (role) check(caption.includes(role === 'sample' ? '示范' : '其余 ' + peers.length), stage + ' 提示错误 ' + caption);
+      if (stage === 'disk') {
+        const other = group === 'U.2' ? 'SATA' : 'U.2';
+        check(caption.includes(group) && !caption.includes(other), '硬盘示范混用了两种固定方式 ' + caption);
+        for (const { id } of tracks) {
+          if (!joints.has(id + '/ssd') || diskType(id) !== other) continue;
+          const still = stages.includes(other) ? 1 - initial : initial;
+          check(motions[other].every(key => joints.get(id + '/' + key).t === still), '另一类硬盘同时移动 ' + id);
+        }
+      }
       if (!keys) continue;
       const active = state.batchMotion.activeIds;
       const sample = role === 'sample';
       const current = bank.filter(t => active.includes(t.id));
       const waiting = bank.filter(t => !active.includes(t.id));
-      check(bank.length === counts[stage] && current.length === (sample ? 1 : counts[stage] - 1),
+      check(bank.length === counts[group] && current.length === (sample ? 1 : counts[group] - 1),
         stage + ' 动作数量错误 ' + active);
       check(current.length === active.length && active.length === peers.length && peers.every(p => active.includes(p.id)),
         stage + ' 高亮与动作不符');
       const stationary = sample ? initial : 1 - initial;
+      if (stage === 'disk') {
+        const values = keys.map(key => joints.get(current[0].id + '/' + key).t);
+        check(values.every((v, n) => !n || !v || values[n - 1] === 1), '盘体和紧固件次序错误 ' + group + ' ' + values);
+      }
       // Inspect joint and travel values, so a correct caption cannot hide an early start.
       for (const key of keys) {
         const read = t => key === 'travel' ? t.part.t : joints.get(t.id + '/' + key).t;
@@ -134,7 +170,7 @@ test('整机拆装均先示范一件，其余同步开扣、断电、松螺钉�
   for (const install of [false, true]) {
     await page.locator(install ? '#desk-back' : '#desk-out').dispatchEvent('click');
     const stages = await page.evaluate(sampleBatch, install);
-    for (const stage of ['drive', 'disk', 'fan', 'gpuFeed', 'gpu', 'dimm']) {
+    for (const stage of ['drive', 'U.2', 'SATA', 'fan', 'gpuFeed', 'gpu', 'dimm']) {
       assert.equal(stages.filter(s => s === stage).length, 2, stage);
     }
     if (install) assert.deepEqual(stages, removal.toReversed());
@@ -297,8 +333,42 @@ test('从单个盘架进入整组拆卸，镜头从机头跟到桌面 SSD', asyn
     motion.seek(motion.duration);
     return rows;
   });
-  assert.equal(positions.length, 4);
+  assert.equal(positions.length, 6);
   for (const [stage, role, x, y, z] of positions) {
     assert.ok(Math.max(Math.abs(x),Math.abs(y),Math.abs(z)) < 1, JSON.stringify({ stage, role, x, y, z }));
+  }
+});
+
+test('风扇线先近看主板插头，再从下方看压片和线座，同组压片均可见', async t => {
+  const page = await openScene(t);
+  await page.locator('#desk-out').dispatchEvent('click');
+  const samples = await page.evaluate(async () => {
+    const samples=[];
+    for(const step of motion.steps.filter(s => s.stage === 'loom')){
+      const visible = node => {
+        for(let n=node;n;n=n.parent)if(!n.visible)return false;
+        return true;
+      };
+      for(const [u,op] of [[.08,'a'],[.27,'lock/b'],[.47,'b']]){
+        motion.seek(step.begin+(step.finish-step.begin)*(u-step.from)/(step.to-step.from));
+        await new Promise(requestAnimationFrame);
+        for(const {id} of step.peers){
+          const probe=frameProbe(id+'/'+op);
+          const screw=motion.joints.get(id+'/lock/b').g;
+          samples.push({op,id,role:step.role,point:probe.point,holder:visible(screw),
+            fromBelow:motion.state.batchMotion.underside});
+        }
+      }
+    }
+    motion.seek(motion.duration);
+    return samples;
+  });
+  assert.equal(samples.length,24);
+  for(const row of samples){
+    const {op,role,point:[x,y,z],holder,fromBelow}=row;
+    assert.equal(fromBelow,op!=='a',JSON.stringify(row));
+    if(fromBelow)assert.ok(holder,JSON.stringify(row));
+    const margin=role==='sample'?.68:1;
+    assert.ok(Math.abs(x)<margin && Math.abs(y)<margin && Math.abs(z)<1,JSON.stringify(row));
   }
 });

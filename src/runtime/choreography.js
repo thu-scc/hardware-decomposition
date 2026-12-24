@@ -16,7 +16,9 @@ const batchPrograms={
  intake:{ms:1280,travel:[.32,1],at:{left:[0,.15,.56,.67],right:[.15,.30,.56,.67]}},
  drive:{stages:[['drive',.5,1790],['disk',1,1920]],travel:[.13,.5],at:{
   release:[0,.038,.045,.08],handle:[0,.048,.048,.108],slide:[.062,.123],bench:[.365,.492],
-  face:[.685,.77],retainer1:[.775,.815],'retainer-1':[.82,.86],ssd:[.865,.937]}},
+  ssd:[.805,.937]},
+  u2Disk:{face:[.5,.605],retainer1:[.61,.7],'retainer-1':[.705,.8]},
+  sataDisk:{face:[.685,.8]}},
  fan:{ms:1380,travel:[.24,1],at:{release:[0,.16,.4,.51],release2:[0,.16,.4,.51]}},
  fanframe:{ms:1840,travel:[.585,1],at:{guide:[.415,.565]}},
  bridge:{ms:1590,travel:[0,.63],at:{cap1:[.71,.84],cap2:[.85,.99]}},
@@ -80,6 +82,7 @@ function batchJoint(w,key,j,a,b,install){
  const name=deskNode(w.id),plan=batchPrograms[name],local=key.slice(key.indexOf('/')+1);
  if(!plan)throw Error('没有对应的拆装动作 '+name);
  let span=plan.at?.[local];
+ if(!span&&name==='drive')span=plan[pinFamily(w.id)]?.[local];
  if(name==='ocp'&&install){
   // Close the bails on the mat before carrying either module to its cage.
   if(local.startsWith('bail'))span=[.47,.55];
@@ -122,16 +125,19 @@ function batchValue(c,smooth){
 // The progress line names the action being shown, not an arbitrary slice
 // of a bank. Use the same time windows in reverse during installation.
 const batchCues={
+ support:[[.42,'卸下四颗螺钉','装回四颗螺钉'],[.64,'扳起机尾锁柄','扣紧机尾锁柄'],[1,'保持整板水平，沿四根直柱上提','保持整板水平，对准直柱落板']],
  dimm:[[.17,'打开机尾侧卡扣','锁紧机尾侧卡扣'],[.4,'打开机头侧卡扣','锁紧机头侧卡扣'],[1,'垂直提离插槽','对正缺口并压入插槽']],
  gpuFeed:[[.087,'按下 16 针锁舌','确认锁舌回弹'],[.28,'拔出 16 针供电插头','插回 16 针供电插头']],
  gpu:[[.351,'卸下挡板螺钉 A','锁紧挡板螺钉 A'],[.435,'卸下挡板螺钉 B','锁紧挡板螺钉 B'],[.68,'垂直拔卡并放至工作台','对正金手指并压入插槽']],
  gpuBlank:[[.775,'插入挡板 A','取下挡板 A'],[.84,'用原螺钉 A 固定','卸下螺钉 A'],[.935,'插入挡板 B','取下挡板 B'],[1,'用原螺钉 B 固定','卸下螺钉 B']],
  nic:[[.18,'解锁并拔出 DAC','插回 DAC'],[.28,'卸下固定螺钉','锁紧固定螺钉'],[1,'垂直拔出网卡','对正插槽压入网卡']],
  drive:[[.13,'释放把手并退出连接器','推入托架并扣回把手'],[.365,'沿导轨抽出','沿导轨推入'],[.5,'移到工作台','拿起并对正导轨']],
- disk:[[.685,'卸下 SATA 底部螺钉','装回 SATA 底部螺钉'],[.77,'将盘体翻至正面','翻至底面'],[.865,'掰开 U.2 侧扣','扣回 U.2 侧扣'],[1,'取出盘体','盘体放回托架']],
+ u2Disk:[[.61,'翻至标签朝上','复核侧扣后翻至底面'],[.705,'掰开把手端蓝色卡扣','扣回把手端蓝色卡扣'],[.805,'掰开接口端蓝色卡扣','扣回接口端蓝色卡扣'],[1,'抬起左侧，向左移出定位柱','右侧孔套上定位柱，再放平左侧']],
+ sataDisk:[[.685,'卸下底部螺钉','装回底部螺钉'],[.805,'托住盘体翻至标签朝上','托稳盘体翻至底面'],[1,'垂直提离托架','对准底部四孔，垂直放入']],
  optics:[[.15,'释放并拔出 LC 接头','接回 LC 光纤'],[.25,'打开拉环','核对模块就位'],[.56,'沿轴线取下光模块','对正并插入光模块']],
  cpu:[[.18,'松开压框螺钉','锁紧压框螺钉'],[.37,'打开压框','合上压框'],[.56,'竖起导轨','放平导轨'],[1,'沿导轨取出载架','沿导轨插入载架']],
  sink:[[.12,'拔出风扇线','接回风扇线'],[.607,'依次松开 6 → 1 号螺钉','依次锁紧 1 → 6 号螺钉'],[.90,'垂直抬离插座','对准固定孔落座'],[1,'清除导热材料','更新导热材料']],
+ loom:[[.175,'垂直拔下主板插头','对正并压入主板插头'],[.383,'松开线座压片螺钉','拧紧线座压片螺钉'],[.59,'向下取出盲插座','从下方装回盲插座'],[1,'取出风扇延长线','按原路径放回风扇延长线']],
  fan:[[.24,'捏住双侧释放片','确认锁片回弹'],[1,'沿导向槽提起','沿导向槽压入']],
  intake:[[.32,'按下各自的左右弹片','松开左右弹片'],[1,'分片退出下方插舌','对正各自的插舌']],
  bridge:[[.635,'两端同步取下','两端对正压入'],[1,'盖回保护帽','取下保护帽']],
@@ -141,13 +147,16 @@ function batchCaption(step,install){
  const {stage,peers}=step;
  const controls=step.spans;
  const active=key=>controls.some(s=>s.key===key);
- const row=batchCues[stage]?.find(([end])=>peers[0].u<=end);
  const id=peers[0].id;
+ const disk=stage==='disk'&&pinFamily(id),list=batchCues[disk||stage];
+ const row=list?.find(([end])=>peers[0].u<=end);
+ const title=disk?pinTitles[disk]:stageName(stage,install);
  const index=id.startsWith('cooling-')?'FAN'+(8+Number(id.slice(8))):step.role==='sample'?pinIndex(id):'';
- const label=step.role==='sample'?'示范 · '+stageName(stage,install)+' '+index:
-  step.role==='rest'?'其余 '+peers.length+' 件 · '+stageName(stage,install):stageName(stage,install);
+ const label=step.role==='sample'?'示范 · '+title+' '+index:
+  step.role==='rest'?'其余 '+peers.length+(disk?' 块':' 件')+' · '+title:title;
  if(stage==='optics'&&install&&peers[0].u>.47)return label+' · 在工作台合上拉环';
  const moved=active(undefined);
+ if(stage==='bp'&&!moved&&active('pull')&&!active('lift'))return label+' · '+(install?'插回背板端':'只拔背板端');
  if(stage==='intake'&&!moved){
   const side=active('left')&&active('right')?'两侧':active('left')?'左侧':'右侧';
   return label+' · '+(install?'松开':'压下')+side+'弹片';
@@ -156,7 +165,7 @@ function batchCaption(step,install){
  if(stage==='gpuFeed'&&!active('plug'))return label+' · '+(install?'松开供电锁舌':'按下供电锁舌');
  // Skip any instructions for substeps already performed by hand.
  if(row){
-  const list=batchCues[stage],lo=list[list.indexOf(row)-1]?.[0]??0;
+  const lo=list[list.indexOf(row)-1]?.[0]??0;
   if(!controls.some(s=>s.at<row[0]&&s.until>lo))return label;
  }
  return row?label+' · '+row[install?2:1]:label;

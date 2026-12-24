@@ -8,7 +8,7 @@ function sequenceStep(passes,label,text,captions,button=label){
 }
 
 const fastenerZones={
- cover:'上盖两侧',brace:'GPU 横梁',gpu:'H100 挡板',drive:'托架底部',
+ cover:'上盖两侧',brace:'GPU 横梁',gpu:'H100 挡板',drive:'SATA 托架底部',
  fanframe:'风扇架',daughter:'PCIe 子板',riser:'转接板支架',backplane:'背板',
  side:'背板支架侧面',foot:'背板支架底部',sink:'散热器'
 };
@@ -54,8 +54,8 @@ const lessonRuns={
  ],
  drive:[
   ['release handle','释放并打开托架把手'],
-  ['retainer1 retainer-1','掰开前后两个蓝色卡扣','托住盘体，先操作左轨把手端，再操作接口端。捏住蓝色卡扣的斜纹端向外掰，让锁销退出侧孔。不要掰金属导轨。'],
-  ['retainer-1 retainer1','扣回前后两个蓝色卡扣','托稳盘体，先对准接口端侧孔，再对准把手端。逐个向内按回卡扣，检查两枚蓝色拨片贴合导轨。'],
+  ['retainer1 retainer-1','掰开 U.2 托架的两枚蓝色卡扣','托住盘体，先操作左轨把手端，再操作接口端。捏住蓝色卡扣的斜纹端向外掰，让锁销退出侧孔。不要掰金属导轨。'],
+  ['retainer-1 retainer1','扣回 U.2 托架的两枚蓝色卡扣','托稳盘体，先对准接口端侧孔，再对准把手端。逐个向内按回卡扣，检查两枚蓝色拨片贴合导轨。'],
   ['handle release','压合把手并检查锁定']
  ],
  fan:[['release grip','捏住释放片，提离风扇座'],['seat release','放回风扇并检查锁片']],
@@ -95,10 +95,10 @@ function cableSequence(run,ops){
  const out=ops[0].remove,verb=out?'断开':'接回';
  const [name,text]={
   under:['子板底面线 '+(out?'09、10':'10、09'),
-   '请同伴始终斜托子板。09 对应 P2-PCIe5A_VPP 与 S6 A，10 对应 P2-PCIe5B 与 S6 B。'+
+   '请同伴始终水平托稳子板。09 对应 P2-PCIe5A_VPP 与 S6 A，10 对应 P2-PCIe5B 与 S6 B。'+
    (out?'先 09 后 10。每根先拔子板端，再拔主板端，先拉紧拉带再握壳直退。':'先 10 后 09。每根先接主板端，再从板底垂直插紧，拉带留在外侧。')],
   aiom:['AIOM 信号线 '+(out?'19、20':'20、19'),
-   '19 对应 P1-PCIe5A_VPP 与 JMCIO-RA1，20 对应 P1-PCIe5B 与 JMCIO-RA2。'+
+   '移走 PCIe 子板后才能操作下方的排线。19 对应 P1-PCIe5A_VPP 与 JMCIO-RA1，20 对应 P1-PCIe5B 与 JMCIO-RA2。'+
    (out?'各端先拉紧拉带，再握壳拔出。先拔 RA 端，再拔 P1 端。':'理顺排线，依次接回 P1 端和 RA 端，确认卡齿扣住。')],
   tails:['FAN9 和 FAN10 引线',out?'确认风扇停转，分别握住插壳垂直拔出。引线另一端留在散热器上。':'核对 FAN10、FAN9 的导向筋，分别垂直压入，检查线缆避开叶轮。'],
   'wire-41':['41 号 SATA 线',out?'从背板端开始，再到主板端。每端按住锁片、握壳拔出，最后移走线束。':'按原路径放回线束。先插主板端，再插背板端，两端都要确认锁片回弹。'],

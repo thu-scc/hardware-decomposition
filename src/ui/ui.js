@@ -106,7 +106,12 @@ function actionIcon(a,back){
  return (a?.move?a.move<0:a?.remove!==undefined?!a.remove:back)?'install':'remove';
 }
 function bh(n) {
-  if(n.solo)return `<div class="actions"><div><button class="secondary" id="focus">${Te("focus")}居中</button><button class="primary" id="isolate">${Te("back")}返回装配位置</button></div></div>`;
+  if(n.batchMotion?.single)return `<div class="actions">
+    <div class="batch-range"><strong>${n.batchMotion.install?'正在装回':'正在拆下'} · ${Dn(n.selected)}</strong></div>
+    <progress id="batch-progress" aria-label="当前部件拆装进度" max="1" value="0"></progress>
+    <div id="batch-names" role="status">准备操作</div>
+  </div>`;
+  if(n.solo)return `<div class="actions"><div><button class="secondary" id="focus">${Te("focus")}居中</button><button class="primary" id="isolate">${Te("back")}${n.benchChoice?"返回桌面":"返回装配位置"}</button></div></div>`;
   if(es(n.selected)?.fixed && es(n.selected).kind!=="wire" && n.step===null)return `<div class="actions"><div><button class="secondary" id="focus">${Te("focus")}定位</button><button id="separate" class="primary">${Te("layers")}${n.exploded?"合并视图":"分解视图"}</button></div></div>`;
   const t = n.selected,
     e = n.step === null ? null : An[n.step],
@@ -115,15 +120,19 @@ function bh(n) {
     r = n.blocked ? `<p class="warning">${Te("info")}${n.blocked}</p>` : "",
     o =
       e && e.part !== t
-        ? `<button class="primary" data-part="${e.part}">${Te("focus")}选择${Dn(e.part)}</button>`
+        ? `<button class="primary" data-part="${e.part}">${Te("focus")}${e.returnLabel??"选择"+Dn(e.part)}</button>`
         : `<button id="toggle" class="primary" ${n.blocked||n.busy||n.exploded ? "disabled" : ""}>
         ${Te(actionIcon(currentOp(n),i))}${currentOp(n)?.button ?? currentOp(n)?.label ?? s+(e ? Dn(t) : "部件")}
       </button>`;
+  const mode=pieceAction(n),install=mode==='back';
+  const single=mode?`<button id="single-part" class="primary" ${n.blocked||n.busy?"disabled":""}
+    title="只${install?'装回':'拆下'}${Dn(t)}，按顺序完成本件操作">${Te(install?'install':'remove')}${install?'装回原位':'拆下此件'}</button>`:'';
   return `<div class="actions">${r}
     <div>
       <button id="focus" class="secondary" title="定位所选部件 (F)">${Te("focus")}定位</button>
-      ${o}
+      ${single||o}
     </div>
+    ${single?`<div class="piece-step"><span>逐步操作</span>${o}</div>`:''}
   </div>`;
 }
 function pendingMount(n,id){
@@ -166,6 +175,7 @@ function partStatus(n,id){
  return '已安装';
 }
 function K_(n, t) {
+  if(n.batchMotion?.single)n={...n.batchMotion.before,batchMotion:n.batchMotion,busy:true};
   if(n.fastRails)return fastRailPanel(n);
   if(rackItem(n))return rackLinksPanel(n);
   const e = es(t),
@@ -197,7 +207,7 @@ function K_(n, t) {
       </div>`
           : ""
       }
-      ${!n.solo&&!unplugged&&currentOp(n)?.label?`<section class="live-op"><h3>${currentOp(n).label}</h3><p>${currentOp(n).text}</p></section>`:""}
+      ${!n.batchMotion&&!n.solo&&!unplugged&&currentOp(n)?.label?`<section class="live-op"><h3>${currentOp(n).label}</h3><p>${currentOp(n).text}</p></section>`:""}
       <div class="description">${e.kind==="drive"?'<div class="pathlabel">'+(!driveLoaded(+t.split('-')[1]-1)?'空托架 · 带导风占位件':+t.split('-')[1]<=4?'Solidigm D7-PS1010 · 3.84 TB · 未接数据线':'Solidigm D3-S4620 · 3.84 TB · '+([21,22].includes(+t.split('-')[1])?'已接 SATA':'未接数据线'))+'</div>':''}${e.kind==="wire"?wireInfo(+t.split("-")[1]):e.description}</div>
       <div class="tips"><h3>${Te("tip")}拆装要点</h3><p>${e.tip}</p></div>
     </div>
@@ -218,7 +228,7 @@ function pickLesson(actions){
  }
  dialog.innerHTML=`<div class="task-picker">
     <div class="task-heading"><div><h2 id="task-title">选择维修任务</h2>
-     <p>可从拆卸开始，也可直接练安装。选择任务将重置当前进度。</p></div>
+     <p>可从拆卸开始，也可直接练安装。重新选择任务会重置部件状态，从所选阶段的第一步开始。</p></div>
      <button data-dismiss aria-label="关闭任务列表">×</button></div>
     <div class="task-list">${[...lessons.values()].map(task=>{
      const row=(phase,name,count)=>`<button data-task="${task.id}" data-phase="${phase}" aria-label="${task.name} · ${name}，${count} 步"><strong>${name}</strong><b>${count} 步</b></button>`;
@@ -246,7 +256,7 @@ function J_(n, t) {
     </li>`,
   ).join("");
   return `<div class="panel-head">
-      <h2 class="task-name">${taskTitle(n)}</h2><button id="exit">退出训练</button>
+      <h2 class="task-name">${taskTitle(n)}</h2><button id="exit" title="退出后再次选课，将从所选阶段的第一步开始">退出训练</button>
     </div>
     <div class="course-step">
       <div class="progress"><span>第 ${t + 1} 步</span> / ${An.length}
@@ -293,7 +303,6 @@ function Q_(n, t) {
     e.querySelector('#desk-all')?.addEventListener('click',()=>rn({batchKind:'all'})),
     e.querySelectorAll('[data-stop]').forEach(btn=>btn.onclick=()=>jumpToStop(+btn.dataset.stop)),
     e.querySelector('[data-dag]')?.addEventListener('click',()=>openFlow(n)),
-    e.querySelectorAll('[data-rate]').forEach(btn=>btn.onclick=()=>setPlayRate(+btn.dataset.rate)),
     e.querySelectorAll('[data-desk]').forEach(btn=>btn.onclick=()=>deskBatch(btn.dataset.desk,btn.dataset.scope)),
     e.querySelector("#table-view")?.addEventListener("click",t.tableView),
     e.querySelector("#back")?.addEventListener("click", () => t.select(null)),
@@ -302,12 +311,13 @@ function Q_(n, t) {
     e.querySelector("#inspect-model")?.addEventListener("click",t.inspect),
     e.querySelector("#separate")?.addEventListener("click",t.toggleExploded),
     e.querySelector("#toggle")?.addEventListener("click", t.togglePart),
+    e.querySelector("#single-part")?.addEventListener("click", t.singlePart),
     e.querySelector("#start")?.addEventListener("click", () => n.step===null?pickLesson(t):t.training(true,n.lesson,n.phase)),
     e.querySelector("#next-phase")?.addEventListener("click",()=>t.training(true,n.lesson,"back",true)),
     e.querySelector("#other-task")?.addEventListener("click", () => pickLesson(t)),
     (()=>{const exit=e.querySelector("#exit");if(exit)exit.onclick=()=>t.training(!1)})());
   if(n.batchMotion&&!n.batchMotion.example){
-    for(const b of e.querySelectorAll('button:not([data-rate],[data-stop],[data-dag])'))b.disabled=true;
+    for(const b of e.querySelectorAll('button:not([data-stop],[data-dag])'))b.disabled=true;
   }
   const a = e.querySelector(".current");
   (a && (a.parentElement.scrollTop = a.offsetTop - 44),
@@ -517,9 +527,66 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     free: ["cube", "自由视角"],
   },
   Bo = ["iso", "front", "rear", "top"];
+const speedChoices = [.25, .5, 1, 2];
+// Mechanical timelines retain their authored offsets. The normal teaching
+// pace now takes twice as long, independently of orbit and selection gestures.
+let playbackRate = 1;
+function animationRate(){return playbackRate*.5}
+function setPlayRate(value) {
+  if (!speedChoices.includes(value)) return;
+  playbackRate = value;
+  document.getElementById("speed-value").textContent = value + "×";
+  document.getElementById("speed").setAttribute("aria-label", `拆装动画速度，当前 ${value} 倍`);
+  document.querySelectorAll("#speed-menu [data-rate]").forEach(option =>
+    option.setAttribute("aria-checked", String(+option.dataset.rate === value)));
+}
+function bindSpeedMenu() {
+  const trigger = document.getElementById("speed"), menu = document.getElementById("speed-menu");
+  menu.innerHTML = speedChoices.map(rate =>
+    `<button type="button" role="menuitemradio" tabindex="-1" data-rate="${rate}">${rate}×${Te("check")}</button>`
+  ).join("");
+  setPlayRate(playbackRate);
+  function toggle(open, index = speedChoices.indexOf(playbackRate)) {
+    menu.hidden = !open;
+    trigger.setAttribute("aria-expanded", String(open));
+    if (open) menu.children[index].focus();
+  }
+  function dismissOutside(event) {
+    if (!menu.hidden && !trigger.parentElement.contains(event.target)) toggle(false);
+  }
+  document.addEventListener("pointerdown", dismissOutside);
+  document.addEventListener("focusin", dismissOutside);
+  trigger.onclick = () => toggle(menu.hidden);
+  trigger.onkeydown = event => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    toggle(true, event.key === "ArrowUp" ? speedChoices.length - 1 : 0);
+  };
+  for (const option of menu.children) {
+    option.onclick = () => {
+      setPlayRate(+option.dataset.rate);
+      toggle(false);
+      trigger.focus();
+    };
+  }
+  menu.onkeydown = event => {
+    const index = speedChoices.indexOf(+event.target.dataset.rate), count = speedChoices.length;
+    if (event.key === "Escape" || event.key === "Tab") {
+      if (event.key === "Escape") event.preventDefault();
+      toggle(false);
+      trigger.focus();
+      return;
+    }
+    const next = { ArrowUp: (index + count - 1) % count, ArrowDown: (index + 1) % count,
+      Home: 0, End: count - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    menu.children[next].focus();
+  };
+}
 function shortcutsBlocked(event) {
   return event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
-    event.target?.isContentEditable || event.target?.matches?.("input, textarea, select") ||
+    event.target?.isContentEditable || event.target?.matches?.("input, textarea, select, #speed-menu button") ||
     document.querySelector("dialog[open]");
 }
 function rv(n) {
@@ -532,6 +599,7 @@ function rv(n) {
     a = t("notice"),
     c = nv(e, n.select);
   let l, h;
+  bindSpeedMenu();
   (document.querySelectorAll("[data-icon]").forEach((_) => {
       _.outerHTML = Te(_.dataset.icon);
     }),
@@ -630,7 +698,7 @@ ${sv}`));
     const cue=t("context-view"), section=cutaway(l);
     cue.hidden=!l.solo&&!section;
     cue.disabled=!!section&&!l.solo;
-    cue.innerHTML=l.solo?Te("back")+"返回整机":section==="underside"?"斜托子板 · S6 底面":section?"局部剖视 · 隐去遮挡件":"";
+    cue.innerHTML=l.solo?Te("back")+"返回整机":section==="underside"?"水平托板 · S6 底面":section?"局部剖视 · 隐去遮挡件":"";
     const f = (S, E) => t(S).setAttribute("aria-pressed", String(E));
     if (
       (f("explore", l.step === null),

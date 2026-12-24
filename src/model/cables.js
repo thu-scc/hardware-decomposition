@@ -201,24 +201,21 @@ function ribbonFinish(rear,B){
  ribbonSkins.set(id,mat);return mat;
 }
 // WEEE §8 calls for lifting the assembly before servicing the underside.
-// The service angle and travel are a teaching pose, not a chassis hinge.
-// Clear the four posts vertically, then raise the front toward the operator.
-function aomServicePose(t){
- const lift=Ze(t,0,.20),tilt=Ze(t,.20,1);
- const q=new Ci().setFromAxisAngle(new I(1,0,0),-Math.PI/3*tilt);
- const offset=new I(0,50+15*lift+30*tilt,-363+45*tilt)
-   .sub(new I(0,50,-363).applyQuaternion(q));
- return {q,offset};
-}
+// Keep all four front sleeves coaxial with the posts. The amount of
+// clearance shown is illustrative. Both S6 plugs share the board's rise.
+function aomServiceRise(t){return 116*Ze(t,0,1)}
+// Draw the disconnected heads past the front edge before lifting the
+// whole lead. A vertical stroke from the seated Z would cross the PCB.
+function s6CarryRise(t){return 183*Ze(t,.62,1)}
 // Both S6 braids pass the posts on the left. Feed the service loop from
-// that transverse run, keeping the last crimp square with the tilted board.
+// that transverse run, keeping the last crimp square with the level board.
 // Cubic splines are linear in their controls, so a single precomputed
 // lateral mode lets us close the length constraint without re-tessellating.
 function s6Braid(h,spine,length,geo,N){
  const home=h.points.slice(1,-1),k=home.length-13;
  const service=(h.id==='wire-9'?
-   [[-125,43,-152],[-70,76,-155],[-4,113,-171],[15,143,-180],[16,156,-199],[14,164,-218]]:
-   [[-125,43,-142],[-66,63,-137],[10,84,-132],[35,99,-155],[35,112,-186],[32,120,-228]]
+   [[-125,49,-154],[-70,86,-158],[-6,108,-183],[12,124,-204],[13,133,-222],[12,138,-239]]:
+   [[-125,44,-139],[-66,60,-141],[5,78,-155],[31,99,-193],[31,116,-228],[28,132,-266]]
  ).map(p=>new I(...p));
  const weights=[0,0,.1,.65,1,1,.96,.62];
  const mode=ribbonPath(home.map(([x,y,z],i)=>[x+(weights[i-k]||0),y,z]))
@@ -227,31 +224,39 @@ function s6Braid(h,spine,length,geo,N){
  const cross=new I(),up=new I(),target=new I(),bend=new I(),v=new I();
  const ring=Array.from({length:N+1},(_,i)=>[Math.cos(i*2*Math.PI/N),Math.sin(i*2*Math.PI/N)]);
  const tangents=spine.map(()=>new I()),widths=spine.map(()=>new I()),arc=[0];
- return (t,pose,lift,pull,carry,back,forward)=>{
-  const rise=Ze(t,0,.20),tilt=Ze(t,.20,1);
-  const stroke=new I(0,-pull,0).applyQuaternion(pose.q);
+ return (t,rise,lift,pull,carry,back,forward)=>{
+  const raised=Ze(t,0,1);
   const path=home.map(([x,y,z],i)=>{
    const j=i-k;
    if(i<3)y+=lift*[1,.88,.31][i];
    if(j<=0)return [x,y,z];
-   if(j>=7)return v.set(x,y-pull,z).applyQuaternion(pose.q).add(pose.offset).toArray();
+   if(j>=7)return [x,y+rise-pull,z];
    // Draw A clear of the left PSU roof before raising that span.
-   if(h.id==='wire-9'&&j<=2)z+=7*Ze(tilt,0,.21);
-   return v.set(x,y+15*rise*Ze(j,1,7),z).lerp(service[j-1],tilt)
-     .addScaledVector(stroke,Ze(j,3,7)).toArray();
+   if(h.id==='wire-9'&&j<=2)z+=7*Ze(raised,0,.21);
+   v.set(x,y,z).lerp(service[j-1],raised);
+   v.y-=pull*Ze(j,3,7);
+   return v.toArray();
   });
   if(carry){
    // Only the S6 end travels forward. The motherboard plug rises between
    // the cooler lead and the fan frame, then tucks aft to clear its lip.
    // A threads the PSU roof cutout. B clears the loose GPU power head.
-   const free=Ze(carry,0,.016),swing=Ze(carry,.135,.34);
+   const free=Ze(carry,0,.05),swing=Ze(carry,.135,.34);
+   const clear=Ze(carry,.05,.24)*(1-Ze(carry,.62,.91)),draw=Ze(carry,.24,.62);
    for(let i=0;i<path.length;i++){
     const j=i-k,p=path[i];
-    p[2]+=forward*Ze(j,2,7)-back*(1-Ze(i,2,5));
+    p[2]-=back*(1-Ze(i,2,5));
     if(h.id==='wire-9'){
      if(j===-1){p[2]+=14.8*free;p[0]-=2.4*free}
-     if(j===0)p[2]+=6.5*free;
+     if(j===0)p[2]+=14*free;
     }else p[0]-=9*swing*Ze(i,2,5)*(1-Ze(i,7,10));
+    p[1]+=32*clear*Ze(j,-6,-3)*(1-Ze(j,1,4));
+    if(j>=7)p[2]+=forward;
+    else if(j>=-3){
+     // Open the tight turn between the left posts as the loop clears them.
+     if(h.id==='wire-9'&&j<0)p[0]+=draw*(j+4)*4;
+     p[2]+=draw*(-125+19*Ze(j,1,7)-p[2]);
+    }
    }
   }
   const points=ribbonPath(path),end=points.length-1;
@@ -277,10 +282,10 @@ function s6Braid(h,spine,length,geo,N){
   }
   // Keep the same face of the flat braid up throughout the turn. Picking
   // the nearest face at each frame would flip it halfway through the lift.
-  target.set(0,0,1).applyQuaternion(pose.q);
+  target.set(0,0,1);
   const w=widths[end];
   let roll=Math.atan2(cross.crossVectors(w,target).dot(tangents[end]),w.dot(target));
-  if(roll<(carry?Math.PI/2:-Math.PI/2))roll+=2*Math.PI;
+  if(roll<(carry?0:-Math.PI/2))roll+=2*Math.PI;
   for(let j=0,n=0;j<=end;j++){
    const a=tangents[j],u=widths[j].applyAxisAngle(a,roll*Ze(arc[j],length*.54,length-18));
    up.crossVectors(u,a).normalize();
@@ -359,15 +364,14 @@ function mcioBundle(g,h){
    // parked lead. The desk carrier then cancels this same service frame.
    const pre=carry?1:(joints.get('daughter-1/prelift')?.pose||0);
    const back=8*Ze(carry,.096,.148);
-   const forward=Math.min(h.id==='wire-9'?94:86,118*carry);
+   const forward=(-106-h.points.at(-1)[2])*Ze(carry,.24,.62);
    // joint.apply resets the local position even if the stroke was unchanged.
    // The stroke is measured in the plug frame, independently of tray lift.
-   const pose=aomServicePose(pre);
-   far.quaternion.copy(pose.q);
-   far.position.set(0,-b,0).applyQuaternion(pose.q).add(pose.offset);
+   const rise=aomServiceRise(pre);
+   far.position.set(0,rise-b,0);
    near.position.z=-back;far.position.z+=forward;
    if(lastA!==a||lastB!==b||lastPre!==pre||lastCarry!==carry){
-    lastCarry=carry;flex(pre,pose,a,b,carry,back,forward);sleeve.userData.pickRanges=null;
+    lastCarry=carry;flex(pre,rise,a,b,carry,back,forward);sleeve.userData.pickRanges=null;
     lastA=a;lastB=b;lastPre=pre;
    }
    return;

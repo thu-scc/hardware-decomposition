@@ -65,7 +65,10 @@ function nv(stage,select){
   button.onpointerleave=()=>light(null);
   button.onfocus=()=>light(family);
   button.onblur=()=>light(null);
-  button.onclick=()=>select(button.dataset.pin,true);
+  button.onclick=()=>{
+   const id=deskOwner(state,button.dataset.pin);
+   select(id,!onMat(state,id));
+  };
   layer.insertBefore(root,dots);c={root,button,path};calls.set(family,c);
   return c;
  }
@@ -76,13 +79,16 @@ function nv(stage,select){
   const portrait=w<585&&h>w*.76,phone=w<550||h<445;
   const top=(phone?78:h<510?83:112)+(state.rack&&!portrait?26:0);
   const bottom=h-(phone?76:h<510?94:126);
+  // The safety preamble reuses the lid as a camera anchor only.
+  const selected=currentOp(state)?.reminder?null:state.selected;
   const playing=!!state.batchMotion;
-  const visible=state.labels&&!state.solo&&(playing||!(currentOp(state)?.key&&!state.blocked&&!state.exploded));
+  const familyOf=id=>state.batchMotion?.stage==='drive'&&id.startsWith('drive-')?'drive':pinFamily(id);
+  const visible=state.labels&&!state.solo&&(playing||browsingMat(state)||!(currentOp(state)?.key&&!state.blocked&&!state.exploded));
   const points=visible?anchors.filter(p=>p.x>=3&&p.x<=w-3&&p.y>=3&&p.y<=h-3&&!under(safe,p.x,p.y,2,2)):[];
   const families=new Map(),live=new Set(),leaders=new Set();
   dots.classList.toggle('dense',small||points.length>80);
   for(const p of points){
-   const family=playing&&p.id.startsWith('drive-')?'drive':pinFamily(p.id);
+   const family=familyOf(p.id);
    if(!families.has(family))families.set(family,[]);
    families.get(family).push(p);
    live.add(p.id);
@@ -94,11 +100,11 @@ function nv(stage,select){
    let best,score=-Infinity,area=0;
    for(const p of list){
     area+=p.area;
-    const weight=p.id===state.selected?1e7:Math.log2(1+p.area)*8-Math.abs(mean-p.x)*.05+
+    const weight=p.id===selected?1e7:Math.log2(1+p.area)*8-Math.abs(mean-p.x)*.05+
       Math.abs(w*.5-p.x)*.09-Math.max(0,top-p.y,p.y-bottom)*.4;
     if(weight>score){best=p;score=weight}
    }
-   entries.push({...best,family,size:list.length,rank:best.id===state.selected?1e9:area});
+   entries.push({...best,family,size:list.length,rank:best.id===selected?1e9:area});
   }
   const gap=small?30:35;
   const columns=Math.max(2,Math.floor((w-10)/88));
@@ -128,7 +134,7 @@ function nv(stage,select){
    c.button.dataset.pin=id;c.button.title=title+(size>1?'，同类可见 '+size+' 件':'');
    c.button.setAttribute('aria-label','选择'+title);
    c.button.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px) translate('+(side<0?'-100%':side===0?'-50%':'0')+',-50%)';
-   c.root.classList.toggle('selected',id===state.selected);
+   c.root.classList.toggle('selected',id===selected);
    c.root.classList.toggle('compact',small);
    c.root.classList.toggle('hot',family===highlight);
    const reach=side===0||side*(q.x-x)>-12;
@@ -195,7 +201,7 @@ function nv(stage,select){
   // Numeric pins are used only where the actual projected spacing permits.
   // They pass pointer gestures through to the ray-tested 3D surface.
   for(const p of points){
-   const {id,x,y}=p,family=playing&&id.startsWith('drive-')?'drive':pinFamily(id);
+   const {id,x,y}=p,family=familyOf(id);
    let v=pins.get(id);
    if(!v){
     v=document.createElement('span');v.dataset.id=id;v.dataset.family=family;
@@ -207,7 +213,7 @@ function nv(stage,select){
    if(v.textContent!==badge)v.textContent=badge;
    if(!playing)hits.push({x,y,id,rx:badge?half:4,ry:badge?8:4});
    v.className='part-pin'+(badge?' indexed':leaders.has(id)?' pin-head':'')+
-      (id===hot||id===state.selected?' active':'')+(family===highlight?' lit':'');
+      (id===hot||id===selected?' active':'')+(family===highlight?' lit':'');
    v.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-50%)';
   }
  }

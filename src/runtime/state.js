@@ -2,7 +2,7 @@ function Na() {
   return {
     cursor:{},flags:{...disconnected},
     fastRails:null,fastKey:null,cableEnd:null,batchMotion:null,table:false,autoOverhead:false,nearWork:false,autoParts:new Set(),tailsOut:false,batchKind:"all",solo:false,busy:false,transition:false,lesson:null,phase:null,railLab:false,
-    selected: null,playing:null,
+    selected: null,playing:null,benchChoice:null,
     removed: new Set(),
     rack: !1,
     extended: !0,
@@ -29,54 +29,54 @@ function partsOutOfPlace(state){
  if([...state.removed].some(id=>! /^(cover|trim|intake|drive|psu|ocp)-/.test(id)))return true;
  return Object.entries(state.flags).some(([k,value])=>value&&!/^(ac|isolated|lid)\/|^(drive|psu|ocp|trim|intake)-|^riser-1\/(plug|tab)[12]$|^nic-1\/(plug|tab)$|^patch\//.test(k));
 }
-function ov() {
-  if(re.fastRails)return fastRailBlock(re);
-  const { selected: n, removed: t, rack: e, extended: i } = re;
+function ov(state=re) {
+  if(state.fastRails)return fastRailBlock(state);
+  const { selected: n, removed: t, rack: e, extended: i } = state;
   if (!n) return null;
-  if(rackItem(re))return rackBlock(re);
-  const s = Th();
-  if (re.step !== null && !s) return "训练已完成，退出训练后可自由拆装。";
+  if(rackItem(state))return rackBlock(state);
+  const s = state.step===null?undefined:An[state.step];
+  if (state.step !== null && !s) return "训练已完成，退出训练后可自由拆装。";
   if (s && n !== s.part)
-    return `本步请先选择${Dn(s.part)}。点击空白处可重新选中。`;
+    return s.reminder??`本步请先选择${Dn(s.part)}。点击空白处可重新选中。`;
   const { kind: r } = es(n);
 
-  const key=currentOp(re)?.key||'';
+  const key=currentOp(state)?.key||'';
   // Rear jacks are reachable from the outside with the lid closed.
   const rearPort=r==='riser'&&/\/(tab|plug|jack)[12]$/.test(key)||
     r==='nic'&&/\/(tab|plug|port)$/.test(key);
   if (e && !i && !s?.safety && !rearPort && !["drive","psu","ocp","trim","intake"].includes(r)) return "请先沿滑轨拉出机箱，再操作上盖或内部部件。";
-  if (!s?.safety && Object.keys(disconnected).some(k=>re.flags[k]!==1))return '请先从训练开头完成四路断电，或重置至已断电工作台。';
-  const boardIssue=mainBlock(re,n);if(boardIssue)return boardIssue;
-  const wireIssue=cableBlock(re,n);if(wireIssue)return wireIssue;
+  if (!s?.safety && Object.keys(disconnected).some(k=>state.flags[k]!==1))return '请先从训练开头完成四路断电，或重置至已断电工作台。';
+  const boardIssue=mainBlock(state,n);if(boardIssue)return boardIssue;
+  const wireIssue=cableBlock(state,n);if(wireIssue)return wireIssue;
   if(rearPort)return null;
   if(!s?.safety){
-    const frontIssue=frontBlock(re,n);if(frontIssue)return frontIssue;
+    const frontIssue=frontBlock(state,n);if(frontIssue)return frontIssue;
   }
   if (r === "ocp" || r === "drive" || r === "psu" || r === "trim" || r === "intake") return null;
   if (r === "cover"){
-   if(t.has(n)&&partsOutOfPlace(re))return '请先复原机内部件，检查所有桥接和接线后再合盖。';
+   if(t.has(n)&&partsOutOfPlace(state))return '请先复原机内部件，检查所有桥接和接线后再合盖。';
    return null;
   }
   if (!t.has("cover-1")) return "请先拆下机箱上盖。";
-  const conflict=serviceBlock(re,n);if(conflict)return conflict;
-  const off=disconnectedDevice(re,n);
+  const conflict=serviceBlock(state,n);if(conflict)return conflict;
+  const off=disconnectedDevice(state,n);
   if(off)return Dn(off)+' 的插头已断开。请先将部件装好并接回原线，再复查线缆。';
   const o = Number(n.split("-")[1]);
-  if(r==='brace'&&t.has(n)&&Array.from(procedures.keys()).some(id=>id.startsWith('gpu-')&&re.cursor[id]))return '请先将 GPU 与辅助供电恢复到位。';
+  if(r==='brace'&&t.has(n)&&Array.from(procedures.keys()).some(id=>id.startsWith('gpu-')&&state.cursor[id]))return '请先将 GPU 与辅助供电恢复到位。';
   if(r==='gpu'&&!t.has('brace-1'))return '请先拆下 GPU 固定横梁，留出向上取卡的空间。';
-  if(r==="gpu"&&!t.has(n)&&currentOp(re)?.remove!==false){
+  if(r==="gpu"&&!t.has(n)&&currentOp(state)?.remove!==false){
     const k=pairOf(o)*3;
-    for(let j=1;j<=3;j++)if(!t.has('bridge-'+(k+j))||re.cursor['bridge-'+(k+j)]!==procedures.get('bridge-'+(k+j)).split)return '请先取下 '+linkName(k+j)+'，盖回两张卡上的保护盖。';
+    for(let j=1;j<=3;j++)if(!t.has('bridge-'+(k+j))||state.cursor['bridge-'+(k+j)]!==procedures.get('bridge-'+(k+j)).split)return '请先取下 '+linkName(k+j)+'，盖回两张卡上的保护盖。';
   }
   if(r==="bridge"&&t.has(n)){
     const k=Math.floor((o-1)/3)*2;
     // The numbered Y lead can be disconnected while the card remains
     // bolted in. Its shared plug cursor is not a mechanical obstruction.
-    if(!cardReady(re,'gpu-'+(k+1))||!cardReady(re,'gpu-'+(k+2)))return '请先装好并固定这一对 H100。';
+    if(!cardReady(state,'gpu-'+(k+1))||!cardReady(state,'gpu-'+(k+2)))return '请先装好并固定这一对 H100。';
   }
-  return r === "cpu" && (!t.has(`sink-${o}`)||!re.flags[`sink-${o}/tim`])
+  return r === "cpu" && (!t.has(`sink-${o}`)||!state.flags[`sink-${o}/tim`])
     ? `请先拆下 CPU 散热器 ${o} 并清理旧导热材料。`
-    : r === "sink" && (t.has(`cpu-${o}`)||re.cursor[`cpu-${o}`])
+    : r === "sink" && (t.has(`cpu-${o}`)||state.cursor[`cpu-${o}`])
       ? `请先装回并锁紧 CPU ${o}。`
       : null;
 }
@@ -97,10 +97,12 @@ function rn(n, t = !1,reset=false) {
     if(Object.keys(parked).length)n={...n,flags:{...flags,...parked}};
   }
   const before=re;
+  if(n.benchChoice===undefined&&(n.selected!==undefined&&n.selected!==re.selected||
+     n.rack||n.exploded||n.busy||n.fastKey||n.cableEnd||n.step!=null))n={...n,benchChoice:null};
   ((re = { ...re, ...n }),
     releaseMcioGrip(before,re),
     (re.blocked = ov()),
-    t && re.selected && (re.view = re.blocked&&!re.solo&&!re.exploded&&!re.removed.has('cover-1')&&re.step===null&&!re.patch&&!re.railLab?'iso':'free'),
+    t && re.selected && (re.view = !browsingMat(re)&&re.blocked&&!re.solo&&!re.exploded&&!re.removed.has('cover-1')&&re.step===null&&!re.patch&&!re.railLab?'iso':'free'),
     rs.render(re,reset),
     we.render(re),
     t && re.selected && (re.view==='iso'?rs.view('iso'):rs.focus(re.selected)));
@@ -127,11 +129,84 @@ function playExample(){
  re={...q,busy:true,exploded:false};
  rs.render(re);
 }
+// Selecting a stored part is a presentation change only. The procedure
+// still knows the next real operation and checks the original prerequisites.
+function browsingMat(s){
+ return !!s.benchChoice&&s.benchChoice===s.selected&&onMat(s,s.selected)&&
+   !s.solo&&!s.exploded&&!s.rack&&!s.busy&&s.step===null;
+}
+function deskOwner(s,id){
+ if(s.step!==null||s.rack||s.solo||s.exploded)return id;
+ if(captiveFanIds.includes(id)){
+  const host=harness[Number(id.slice(5))-1].device;
+  if(onMat(s,host))return host;
+ }
+ return id===frontBoardId&&onMat(s,frontFrameId)&&!s.removed.has(id)?frontFrameId:id;
+}
+function intactCarrier(s,id,pr){
+ return id.startsWith('drive-')&&onMat(s,id)&&pr.ops[s.cursor[id]-1]?.key===id+'/bench'&&s.cursor[id]<pr.split;
+}
+function pieceAction(s){
+ if(!s.selected||s.step!==null||s.rack||s.exploded||s.solo||s.fastRails||s.patch)return;
+ const pr=procedures.get(s.selected);
+ if(!pr?.ops.some(a=>a.move===1))return;
+ if(intactCarrier(s,s.selected,pr))return 'back';
+ return pr.ops[s.cursor[s.selected]||0]?.remove?'out':'back';
+}
+// Only this part's own procedure may run. In particular, a missing frame
+// or an inaccessible cable cannot silently trigger a group disassembly.
+function piecePlan(s){
+ const mode=pieceAction(s);
+ if(!mode)return;
+ const id=s.selected,pr=procedures.get(id),install=mode==='back';
+ const q={...s,fastKey:null,cableEnd:null,benchChoice:null},log=new Map();
+ if(intactCarrier(s,id,pr))q.cursor={...q.cursor,[id]:pr.ops.findLastIndex(a=>a.key===id+'/bench')};
+ for(let i=0;i<pr.ops.length*2;i++){
+  const op=currentOp(q),reason=ov(q);
+  if(reason){
+   // A supported board or a lead with its board end seated must wait for
+   // another component. Stop at the reachable state without moving its peer.
+   if((id==='daughter-1'||yLeads.includes(id))&&i&&(log.size||q.removed!==s.removed))
+    return {next:q,log,install,message:reason};
+   return {reason};
+  }
+  if(!op||op.part!==id||op.remove===install||op.inspection)break;
+  applyBatchAction(q,op,log);
+  if(q.cursor[id]===(install?0:pr.split))return {next:q,log,install};
+ }
+ return {reason:'请先完成当前步骤，再操作这件部件。'};
+}
+function settlePiece(id,install,{stepOnly,message}={}){
+ if(stepOnly){
+  rn({busy:false,batchMotion:null,table:false},true,true);
+  return;
+ }
+ const result=message||Dn(id)+(install?' 已装回原位':' 已放到桌面');
+ rn({...rs.workState?.(),selected:null,busy:false,batchMotion:null,fastKey:null,cableEnd:null,benchChoice:null,batchKind:'all'},false,true);
+ rs.resumeWork?.();
+ we.notify(result);
+}
+function movePiece(next,log,install,finish){
+ const id=re.selected,autoParts=new Set(re.autoParts);
+ autoParts.delete(id);
+ if(bpEnds.has(id))autoParts.delete(bpEnds.get(id).flag);
+ const change={cursor:next.cursor,flags:next.flags,removed:next.removed,autoParts,
+  fastKey:null,cableEnd:null,benchChoice:null,tailsOut:id.startsWith('sink-')?false:re.tailsOut};
+ const animate=we.stage.dataset.webgl!=='unavailable'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if(!animate){
+  re={...re,...change};
+  settlePiece(id,install,finish);
+  return;
+ }
+ const batchMotion={before:re,single:id,finish,install,log};
+ rn({...change,batchMotion,busy:true},false,true);
+}
 function finishMove(wide=false){
  if(pending?.demo){
   if(pending.pass<pending.demo.passes.length)return playExample();
   re={...re,batchMotion:null,playing:null};
  }
+ if(re.batchMotion?.single)return settlePiece(re.batchMotion.single,re.batchMotion.install,re.batchMotion.finish);
  if(re.batchMotion){
   const {table,result}=re.batchMotion;
   rn({busy:false,batchMotion:null,table,nearWork:table&&!wide},false,true);
@@ -144,8 +219,14 @@ function finishMove(wide=false){
   return;
  }
  if(!pending)return;
- const {next,step,id}=pending; pending=null;
- if(step===null){rn({...next,busy:false},true);return}
+ const {next,step,id,pendingEnd}=pending; pending=null;
+ if(step===null){
+  if(pendingEnd){
+   re={...re,...next};
+   settlePiece(id,pendingEnd==='back');return;
+  }
+  rn({...next,busy:false},true);return;
+ }
  const upcoming=An[step+1];
  rn({...next,busy:false,step:step+1,selected:upcoming?.part??id},!!upcoming);
  if(!upcoming)we.notify('已完成「'+taskTitle(re)+'」，保持断电。');
@@ -169,15 +250,35 @@ const Ah = {
       rn({solo:!re.solo,exploded:false},true);
     },
     select(n, t = !1) {
-      if(re.busy||re.table&&!n)return;
+      if(re.busy)return;
       if(re.fastRails){if(!n)fastRailExit();else if(t&&n===re.selected)rn({},true);return}
       if(n!==re.selected)we.notify('');
       if(re.railLab&&n&&n!==re.selected)return;
+      if(!n&&re.step===null&&(re.benchChoice||re.table)){
+        if(re.selected){
+          rn({...rs.workState?.(),selected:null,solo:false,fastKey:null,cableEnd:null,batchKind:'all'});
+          rs.resumeWork?.();
+        }
+        return;
+      }
+      if(n&&re.step===null&&!re.rack&&!re.exploded&&!re.solo&&onMat(re,n)&&
+         !(re.selected===n&&t&&!re.benchChoice)){
+        rn({selected:n,benchChoice:n,patch:null,fastKey:null,cableEnd:null,solo:false},t);
+        if(re.blocked)we.notify(re.blocked);
+        return;
+      }
       if(!n&&re.selected&&!Th()&&re.step===null){rn({patch:null,selected:null,fastKey:null,cableEnd:null,solo:false,view:'iso',batchKind:'all'});rs.view('iso');return}
       if(!n&&Th())t=true;
 
-      (rn({ patch:null,fastKey:n===re.selected&&t?re.fastKey:null,cableEnd:n===re.selected?re.cableEnd:null,table:false,selected: n ?? Th()?.part ?? null }, t),
+      (rn({ patch:null,benchChoice:null,fastKey:n===re.selected&&t?re.fastKey:null,cableEnd:n===re.selected?re.cableEnd:null,table:false,selected: n ?? Th()?.part ?? null }, t),
         re.blocked && we.notify(re.blocked));
+    },
+    singlePart(){
+      if(re.busy||re.blocked)return;
+      const plan=piecePlan(re);
+      if(!plan)return;
+      if(plan.reason)return we.notify(plan.reason);
+      movePiece(plan.next,plan.log,plan.install,{message:plan.message});
     },
     togglePart(event) {
       if(re.busy)return;
@@ -197,10 +298,23 @@ const Ah = {
       freeRackAdvance(re,next,n);
       // Once handled individually, a previously automatic part belongs
       // to the user and must not be returned by an unrelated group.
-      if (re.autoParts.has(n)&&!a.inspection) {
+      const end=bpEnds.get(n)?.flag;
+      if ((re.autoParts.has(n)||re.autoParts.has(end))&&!a.inspection) {
         next.autoParts=new Set(re.autoParts);next.autoParts.delete(n);
+        if(end&&a.flags?.[end]!==undefined)next.autoParts.delete(end);
       }
-      pending={next,step:t,id:n};
+      const mode=pieceAction(re),pr=procedures.get(n);
+      const pendingEnd=mode&&!a.inspection&&!a.cableDirect&&
+        next.cursor[n]===(mode==='out'?pr.split:0)&&
+        (mode==='out'?onMat(next,n):!next.removed.has(n))?mode:null;
+      const returning=browsingMat(re)&&!onMat(next,n)&&!a.remove;
+      if((pendingEnd==='out'&&a.move===1)||returning){
+       const log=new Map();
+       logBatchAction(re,a,log);
+       return movePiece(next,log,returning,{stepOnly:!pendingEnd});
+      }
+      next.benchChoice=null;
+      pending={next,step:t,id:n,pendingEnd};
       if(a.demo){
        if(matchMedia('(prefers-reduced-motion: reduce)').matches||we.stage.dataset.webgl==='unavailable')return finishMove();
        pending.demo=a.demo;pending.pass=0;
@@ -210,7 +324,7 @@ const Ah = {
       if(!moving||matchMedia('(prefers-reduced-motion: reduce)').matches||we.stage.dataset.webgl==='unavailable'){
        finishMove();return;
       }
-      re={...re,removed:next.removed,flags:next.flags,busy:true,exploded:false};
+      re={...re,benchChoice:null,removed:next.removed,flags:next.flags,busy:true,exploded:false};
       const button=document.getElementById('toggle');
       if(button)button.disabled=true;
       document.getElementById('hotspot').hidden=true;
@@ -295,7 +409,7 @@ const Ah = {
       if(pending&&!n&&re.step!==null&&!Th()?.safety){
        const {next}=pending;pending=null;
        rn({...next,busy:false,batchMotion:null,playing:null,step:null},true,true);
-       we.notify("已退出训练，保留当前拆装状态。");return;
+       we.notify("已退出训练，保留部件状态。重新选课将从第一步开始。");return;
       }
       pending=null;lastPress=-Infinity;
       n
@@ -304,7 +418,7 @@ const Ah = {
             true,true,
           ),
           we.notify(we.stage.clientHeight<410?"":phase==="back"?"已断电，部件已拆出。按原孔位和线标装回。":task.name+" · 请按本步指引操作。"))
-        : Th()?.safety ? (rn(Na(),false,true),rs.view("iso"),we.notify("已退出安全准备，返回断电工作台。")) : (rn({ step: null }), we.notify("已退出训练，保留当前拆装状态。"));
+        : Th()?.safety ? (rn(Na(),false,true),rs.view("iso"),we.notify("已退出安全准备，返回断电工作台。")) : (rn({ step: null }), we.notify("已退出训练，保留部件状态。重新选课将从第一步开始。"));
     },
   },
   we = rv(Ah),

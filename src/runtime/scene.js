@@ -187,9 +187,9 @@ function V_() {
     }
     ptgPreview(prep.t);
   }
-  let inspectState;
-  function occlusion(){
-    const state=inspectState,solo=state.solo,layer=cutaway(state);
+  let inspectState,choice;
+  function occlusion(state=inspectState){
+    const solo=state.solo,layer=cutaway(state);
     const k=currentOp(state)?.key??'',isWire=layer==='wire';
     const showModule=layer==='memory'&&/\/(key|slot)$/.test(k);
     e.visible=!solo&&!(layer==='riser'&&!/\/(com|vga)$/.test(k)&&!(k==='riser-1/seat'&&state.flags[k]))&&layer!=='bridgeSeat'&&layer!=='pins'&&layer!=='edge'&&!showModule;
@@ -314,7 +314,7 @@ function V_() {
       }
     }
   }
-  function g() {
+  function g(detail) {
     workbench.restore();slides.pose(inspectState,Ze(c.t,0,1),Ze(lever.t,0,1));
     const f = Ze(l.t, 0, 1),
       S = o.visible && c.t === 0;
@@ -343,10 +343,10 @@ function V_() {
           if(lead.trayPose){lead.trayPose(w,T,prep.t);break}
           if(lead.moveSlim){lead.moveSlim(w,T,prep.t);break}
           if(lead.posePanel){lead.posePanel(w,prep.t?0:P);break}
-          if(lead.poseBP){lead.poseBP(w,prep.t?0:P);break}
+          if(lead.poseBP){lead.poseBP(w,prep.t?0:P,prep.t?0:Ze(frontPair.t,0,1));break}
           if(lead.poseY&&!prep.t&&T>0){moveYLead(lead,w,P);break}
           if((lead.follow||lead.type==='standby')&&!prep.t&&T>0){
-            w.y+=183*carry;
+            w.y+=lowerLeads.includes(lead.id)?s6CarryRise(carry):183*carry;
             break;
           }
           if(device?.startsWith('sink-')){
@@ -358,22 +358,10 @@ function V_() {
         case "dimm": w.y+=(61+98*f)*P+42*f;break;
         case "riser": ptgPose(w,T,f);break;
         case "daughter": {
-          // Clear the straight posts before tilting. The connector frames
-          // and the board use the same rigid transform throughout this arc.
+          // Both edges clear the four straight posts at the same height.
           const pre=joints.get(daughterKey+'prelift').pose||0;
           v.quaternion.identity();
-          if(pre>0&&!prep.t){
-            const {q,offset}=aomServicePose(pre);
-            v.quaternion.copy(q);
-            w.applyQuaternion(q).add(offset);
-            if(P){
-              // Lift clear before levelling, about the centre of the tray.
-              const pivot=new I(0,slotY,-258),c=pivot.clone().applyQuaternion(q).add(w);
-              c.y+=152*Ze(P,0,.65);
-              v.quaternion.slerp(v.quaternion.clone().identity(),Ze(P,.48,1));
-              w.copy(c).sub(pivot.applyQuaternion(v.quaternion));
-            }
-          }else w.y+=trayLift;
+          w.y+=pre>0&&!prep.t?aomServiceRise(pre)+152*P:trayLift;
           break;
         }
         case "battery": batteryPose(v,T,inspectState,prep.t);break;
@@ -471,7 +459,17 @@ function V_() {
       if(leads)leads.position.copy(w).sub(A);
     }
     usedCell.visible=inspectState.step!==null&&inspectState.lesson==='battery'&&inspectState.phase==='back';
-    spaceTrays();occlusion();workbench.set(inspectState,cutaway(inspectState),s);patchwork.set(inspectState,cutaway(inspectState));
+    spaceTrays();
+    // Reuse the same cutaway as the corresponding manual plug or screw.
+    // The actual cursor and parked hardware remain untouched.
+    if(detail){
+      occlusion({...inspectState,selected:detail.part,busy:true,playing:detail});
+      if(detail.bank)for(const id of detail.bank){
+        i.get(id).visible=true;
+        cutGroups.get(id+'/blind').visible=detail.key.endsWith('/b');
+      }
+    }else occlusion();
+    workbench.set(inspectState,cutaway(inspectState),s,choice);patchwork.set(inspectState,cutaway(inspectState));
   }
   let flight=null;
   function _(f,reset=false) {
@@ -483,7 +481,9 @@ function V_() {
     // A reset replaces the assembly. Interpolating every independent joint
     // back at once would turn still-horizontal drives inside occupied bays.
     if(reset)p=false;
-    inspectState=f;
+    if(reset)workbench.clear();
+    choice=browsingMat(f)?f.selected:null;
+    inspectState=choice?{...f,selected:null}:f;
     setJoints(f,!p);
     ((h = f.rack), (lever.target=Number(h&&f.railStage===3)),(c.target = h&&!f.railLab?([0,.5,1,1,.5][f.railStage]??Number(f.extended)):0), (u = f.exploded));
     for(const part of s){
@@ -498,7 +498,7 @@ function V_() {
       g();
     }else g();
   }
-  function m(f) {
+  function m(f,gestureDt=f) {
     if(flight)return flight.tick();
     const S = c.t === c.target && o.visible === h,
       E = u && S && s.every((T) => T.t === 1);
@@ -523,7 +523,7 @@ function V_() {
           (u && prep.t<1 && (A.internal||A.kind==='ocp')) ||
           (Rr(A,A.target,f/(A.entry&&A.t<=A.entry&&A.target===0 ? .39/A.entry : wc[A.kind]))&&(v=!0));
     }
-    v=Rr(lever,lever.target,f/.36)||v;v=tickJoints(f)||v;if(v)g();return v;
+    v=Rr(lever,lever.target,f/.36)||v;v=tickJoints(f)||v;if(v)g();return workbench.tick(gestureDt)||v;
   }
   return { root: n, parts: i, update: _, tick: m,workbench,patchwork };
 }
@@ -624,7 +624,7 @@ function W_(n, t) {
     (c) => {
       const l = new ln();
       for (const g of c) l.union(g);
-      const ground=!re.solo&&!/wire-(29|3[0-6])\/(?:lock\/)?b/.test(currentOp(re)?.key??'')&&cutaway(re)!=='pins';
+      const ground=!re.solo&&!re.batchMotion?.underside&&!/wire-(29|3[0-6])\/(?:lock\/)?b/.test(currentOp(re)?.key??'')&&cutaway(re)!=='pins';
       ((a.plane.visible = ground&&l.min.y < -1), (o.plane.visible = ground&&!a.plane.visible));
       const { plane: h, contact: u } = a.plane.visible ? a : o;
       ((h.position.y = !re.rack&&!re.solo&&!re.exploded?-.047:l.min.y - 0.5),
@@ -876,7 +876,7 @@ function X_(n, t) {
     const {yaw,tilt}=view==="free"?W():yc(view,o.aspect);
     return {yaw,tilt,service:true,follow};
   }
-  let framedStep=null;
+  let framedStep=null,workView=null;
   function followService(batch){
     const {step,entry}=batch;
     // Orbit and WASD are available during a shot. At the next operation
@@ -902,10 +902,17 @@ function X_(n, t) {
       const previous=w.poses[q-1],next=w.poses[q],mix=(time-start)/(end-start);
       // Do not sweep a macro lens through a wall or the opposite side of
       // a board. Cut between faces and blend nearby views.
-      const cut=previous.center.distanceTo(next.center)>325||
+      const cut=step.stage==='loom'&&end-start<.05||previous.center.distanceTo(next.center)>325||
         Math.cos(next.yaw-previous.yaw)<-.45;
       dest=time>=end?next:cut?(mix<.5?previous:next):t_(previous,next,mix);
       if(time<end)break;
+    }
+    if(batch.carry&&step.spans.some(s=>!s.key)){
+      const {point,u}=batch.carry;
+      const reach=Ze(u,.025,.36);
+      const range=({cover:2770,brace:1390,fanframe:1550,main:1740,daughter:1580,wire:1710,
+        gpu:1260,bpframe:1650,backplane:1650,cage:1650,psu:1110,battery:295,bridge:430}[step.name]??815);
+      dest=t_(dest,{...dest,center:point,tilt:on(51),distance:range},reach);
     }
     if(entry<1&&w.from){
       const origin=w.from,travel=origin.center.distanceTo(dest.center);
@@ -922,7 +929,7 @@ function X_(n, t) {
     if (((M = 0), !d || !_ || !m)) return;
     const H = L ? Math.min((ut - L) / 1e3, 0.1) : 1 / 60;
     L = ut;
-    let j=l.tick(H*playbackRate); if(c.matches && j){for(let iter=0;iter<8 && l.tick(2);iter++){} }
+    let j=l.tick(H*animationRate(),H); if(c.matches && j){for(let iter=0;iter<8 && l.tick(2);iter++){} }
     if (j || S) {
       p.update();
       const Jt = h(p.bodies);
@@ -985,9 +992,9 @@ function X_(n, t) {
       s.setViewport(0, 0, e.width / ratio, e.height / ratio);
       v = true;
     }
-    (v || T) && (u(d.solo||d.step!==null||cutaway(d)==="latch"||currentOp(d)&&!d.blocked&&!d.exploded?null:d.selected,d.solo?null:U,v), (v = T = !1), (f = !0));
+    (v || T) && (u(d.solo||d.step!==null||cutaway(d)==="latch"||currentOp(d)&&!browsingMat(d)&&!d.blocked&&!d.exploded?null:d.selected,d.solo?null:U,v), (v = T = !1), (f = !0));
     if(A || refineAnchors && !moving){
-      const hide=!d.batchMotion&&currentOp(d)?.key&&!d.blocked&&!d.exploded;
+      const hide=!d.batchMotion&&!browsingMat(d)&&currentOp(d)?.key&&!d.blocked&&!d.exploded;
       t.project(hide?[]:p.anchors(d, _, m, moving));
       projectAction(d,o,_,m,p,barBounds);
       refineAnchors=moving&&!hide;
@@ -1142,7 +1149,7 @@ function X_(n, t) {
       // Resolve taps only after orbit/pan has rejected a drag.
       const pin=t.pin(H.x,H.y);
       if(pin&&!d.busy&&d.step===null&&!d.railLab&&!d.fastRails){
-        $t=null;t.select(pin,true);return;
+        const owner=deskOwner(d,pin);$t=null;t.select(owner,!onMat(d,owner));return;
       }
       const pt = p.pick(H.x, H.y, _, m),
         Et = ut.timeStamp;
@@ -1163,10 +1170,18 @@ function X_(n, t) {
        else t.patch(jack);
        $t=null;return;
       }
+      // When the mat is visible, picking a loose piece must not activate
+      // the next chassis-side socket, fastener or switch under the cursor.
+      if(!d.busy&&d.step===null&&!d.exploded&&!d.rack&&!d.solo&&!d.fastRails){
+       const item=deskOwner(d,pt);
+       if(item&&onMat(d,item)&&(l.parts.get(item)?.userData.parked||item.startsWith('blank-'))){
+        $t=null;t.select(item);return;
+       }
+      }
       const physical=fastPhysical(p.surfaceKey());
       if(physical&&(physical!==fastPhysical(key)||!d.labels||d.table)&&fastSelect(physical)){$t=null;return}
       if(cableHit(d,p.surfaceKey(),pt)){$t=null;return}
-      if(key&&!d.solo&&!d.busy&&!d.blocked&&!d.exploded&&d.labels){
+      if(key&&!browsingMat(d)&&!d.solo&&!d.busy&&!d.blocked&&!d.exploded&&d.labels){
        if(op.patch){$t=null;return}
        if(op.rails){
         const q=targets.get(key);
@@ -1236,6 +1251,10 @@ function X_(n, t) {
       render(ut,reset) {
         const H = d;
         d=ut;
+        if(!H?.selected&&d.selected&&d.step===null&&!d.rack&&!d.exploded&&!d.fastRails)
+          workView={pose:W(),state:{view:H?.view??'iso',table:!!H?.table,nearWork:!!H?.nearWork,autoOverhead:!!H?.autoOverhead}};
+        else if(d.rack||d.step!==null||d.exploded||reset&&!H?.selected&&!d.selected)workView=null;
+        if(browsingMat(d)&&(!browsingMat(H)||H.selected!==d.selected))P=w=null;
         const j =
             !H ||
             H.rack !== d.rack || H.railStage!==d.railStage||H.table!==d.table||
@@ -1246,7 +1265,7 @@ function X_(n, t) {
         // Measuring a parked part uses its origin. Always refit the picking
         // matrices on the same frame when a physical pose does change.
         if(reset||j||pt||H.fastKey!==d.fastKey||H.cableEnd!==d.cableEnd||H.patch!==d.patch||H.flags!==d.flags||H.solo!==d.solo||
-           H.selected!==d.selected||H.step!==d.step||H.cursor!==d.cursor||
+           H.selected!==d.selected||H.benchChoice!==d.benchChoice||H.step!==d.step||H.cursor!==d.cursor||
            H.busy!==d.busy||H.transition!==d.transition||H.blocked!==d.blocked||
            H.railLab!==d.railLab||H.lesson!==d.lesson||H.phase!==d.phase){
           l.update(d,reset);G();S=A=true;
@@ -1257,7 +1276,7 @@ function X_(n, t) {
           // positioned camera, including its pan and zoom, across the solve.
           if(H?.batchMotion!==d.batchMotion){
             Nt=$t=null;
-            revealDesk=!d.batchMotion.install&&d.batchKind==="all"&&d.view==="iso";
+            revealDesk=!d.batchMotion.single&&!d.batchMotion.install&&d.batchKind==="all"&&d.view==="iso";
             // A detail panel uses a free camera, even before the user
             // moves it. Start every automatic run with the active mechanism.
             st(serviceView('iso',true));
@@ -1298,6 +1317,13 @@ function X_(n, t) {
       },
       // Switching from the part list to its details changes the mobile viewport
       // before ResizeObserver delivers the new size. Project the first ring correctly.
+      workState(){return workView?.state},
+      resumeWork(){
+        stopPan();
+        if(workView)st(null,workView.pose);
+        else st(d.table?'top':'iso');
+        workView=null;
+      },
       focus(ut) {stopPan();gt();st({ focus: ut })},
       zoom(ut) {
         stopPan();

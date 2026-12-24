@@ -201,7 +201,35 @@ function fixtureBoard(root,parts){
  for(const group of [hardware,loose])group.traverse(v=>v.userData.deskLoose=true);
  // The two optical modules have their own keyed slots on the mat.
  // Their hinged bails and dust plugs are the actual parts on the card.
- const optics=[];
+ // A selection lifts the existing model slightly above its own footprint.
+ // Project the offset from an absolute base, including interrupted changes.
+ const optics=[],raised=new Map();
+ function height(id){return (id===batteryId?5:12)*Ze(raised.get(id)?.t??0,0,1)}
+ function tick(dt){
+  let moved=false;
+  for(const [id,r] of raised){
+   if(!Rr(r,r.target,dt/.17))continue;
+   for(const [node,y] of r.items)node.position.y=y+height(id);
+   if(!r.t)raised.delete(id);
+   moved=true;
+  }
+  return moved;
+ }
+ function lift(s,choice){
+  if(choice&&!raised.has(choice))raised.set(choice,{t:0});
+  for(const [id,r] of raised){
+   const node=parts.get(id);
+   if(!visible||!onMat(s,id)||!node?.visible||!(node.userData.parked||id.startsWith('blank-'))){
+    raised.delete(id);continue;
+   }
+   r.target=+(id===choice);
+   const nodes=[node];
+   if(id===frontFrameId&&!s.removed.has(frontBoardId))nodes.push(parts.get(frontBoardId));
+   if(id.startsWith('sink-'))nodes.push(parts.get('wire-'+(36+Number(id.slice(5)))));
+   r.items=nodes.map(n=>[n,n.position.y]);
+   for(const [n,y] of r.items)n.position.y=y+height(id);
+  }
+ }
  let visible=true,parkedCell=null;
  const moved=[],drives=[];
  function restore(){
@@ -279,7 +307,7 @@ function fixtureBoard(root,parts){
   const c=bounds.getCenter(new I());
   node.position.set(x-c.x,.26-bounds.min.y,z-c.z);
  }
- const set=(state,layer,all)=>{
+ const set=(state,layer,all,choice)=>{
   visible=!state.solo&&!state.rack&&!state.exploded&&!state.transition&&
    !['pins','edge','bridgeSeat','riser'].includes(layer);
   table.visible=visible;
@@ -369,8 +397,9 @@ function fixtureBoard(root,parts){
    q.visible=hardware.visible&&joint.t>0&&!joint.g.visible;
   }
   for(const {key,q} of covers)q.visible=!state.flags[key]&&joints.get(key).t===0;
+  lift(state,choice);
  };
- return {set,table,tray,fast,covers,restore,display(camera){
+ return {set,table,tray,fast,covers,restore,tick,height,clear:()=>raised.clear(),display(camera){
   table.visible=visible&&camera.position.y>0;
   if(parkedCell)parkedCell.visible=table.visible||stand.visible;
  }};

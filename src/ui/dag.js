@@ -4,7 +4,7 @@ function dagButton(){
  return '<button type="button" data-dag aria-haspopup="dialog" aria-label="查看拆装依赖图" title="查看拆装依赖图（DAG）"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="7" y="1.5" width="6" height="5" rx="1.2"/><path d="M10 7v3M4 13v-3h12v3"/><rect x="1" y="13" width="6" height="5" rx="1.2"/><rect x="13" y="13" width="6" height="5" rx="1.2"/></svg>依赖图</button>';
 }
 function stageName(n,install){
- return install&&n==='daughter'?'斜托子板':install&&n==='support'?'落板并锁紧':batchNames[n];
+ return install&&n==='daughter'?'水平托板':install&&n==='support'?'落板并锁紧':batchNames[n];
 }
 function flowData(motion,install,includeBlanks=false){
  const groups=deskGroups(),order=serviceGraph(groups,deskLinks(groups));

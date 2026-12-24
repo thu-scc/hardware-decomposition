@@ -66,6 +66,7 @@ for (const [device, width, height, mobile] of [
     assert.equal(await graph.locator('[data-node="hood"]').count(), 0);
     const chains = [
       ['support', 'under', 'underB', 'daughter', 'battery', 'main'],
+      ['daughter', 'aiom', 'power'],
       ['drive', 'bpframe', 'backplane'],
       ['drive', 'disk'],
       ['bridge', 'gpuFeed', 'gpu', 'gpuBlank'],
@@ -142,9 +143,9 @@ for (const [device, width, height, mobile] of [
     assert.match(await action.innerText(), /新 CR2032/);
     await activate('#toggle');
     for (const expected of [
-      /正极朝上.*斜插/, /按下弹片.*复核极性/, /核对四根直柱/, /斜托子板/,
+      /正极朝上.*斜插/, /按下弹片.*复核极性/, /核对四根直柱/, /水平托稳子板/,
       /接回子板底面线 10、09/,
-      /放平子板/, /扳回.*锁柄/,
+      /垂直落板/, /扳回.*锁柄/,
     ]) {
       assert.match(await action.innerText(), expected);
       if ((await action.innerText()).includes('10、09')) {

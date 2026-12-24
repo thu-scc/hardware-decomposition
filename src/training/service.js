@@ -19,7 +19,7 @@ for(const id of [...upperLeads,...lowerLeads,...aiomLeads]){
   continue;
  }
  const ca=id+'/clipA',cb=id+'/clipB',folded=cardLeads.includes(id);
- const color=folded?'白色':'蓝色',care=low?'请同伴托稳倾斜的子板。':'';
+ const color=folded?'白色':'蓝色',care=low?'请同伴水平托稳子板。':'';
  const exit=low?'垂直于底面向外':'沿板面向机头';
  const steps=define(id,[
   act(n+'拉带解锁 · '+tip,care+'核对 '+source+' 的线号，握稳插壳。捏住'+color+'拉带，'+exit+'拉到锁齿释放，保持拉力。切勿拉线身。',cb,{[cb]:1}),
@@ -34,8 +34,8 @@ for(const id of [...upperLeads,...lowerLeads,...aiomLeads]){
  ]);
  for(const step of steps)if(step.key===ca||step.key===cb)step.button=n+'拉带解锁';
 }
-// The complete AOM and bracket are removed as a unit. The bottom S6 pair
-// stays on the tray until both hands can reach the underside.
+// WEEE §8. The S6 pair moves up with the tray.
+// The AIOM leads on the motherboard stay in place until the tray is away.
 function addBoardLessons(){
  const cards=Array.from({length:8},(_,i)=>'gpu-'+(i+1)),escalation=['cover-1','brace-1',...bridgeSet,...cards,'nic-1',...upperLeads];
  const out=ids=>ids.flatMap(id=>splitOps(id)),back=ids=>ids.slice().reverse().flatMap(id=>splitOps(id,false));
@@ -47,7 +47,10 @@ function addBoardLessons(){
    [...safety,...off,...procedures.get(batteryId).ops.map(a=>a.key===batteryKey+'pick'?
     {...a,title:'取用新 CR2032',label:'取用新 CR2032',text:'左侧旧电池单独留存，按当地规定回收。取右侧的新 CR2032，核对 3 V 和正极标记。'}:a),...on]);
  lesson('riser','拆装后置 I/O 转接板','riser-1','双绞线、COM、VGA 与 JSLOT1',
-   [...safety,...riser.slice(0,4),...off.slice(0,-1),board[6],...out(aiomLeads),...riser.slice(4,20),...back(aiomLeads),...on,...riser.slice(20)]);
+   [...safety,...riser.slice(0,4),...off,...out(aiomLeads),...riser.slice(4,20),...back(aiomLeads),...on,...riser.slice(20)]);
+}
+function looseMcio(state,w){
+ return state.removed.has(w)||state.cursor[w]||['pull','lift','clipA','clipB'].some(k=>state.flags[w+'/'+k]);
 }
 function isMcioLead(id){return /^wire-(?:[1-9]|1[0-9]|20)$/.test(id)}
 function serviceBlock(state,id){
@@ -65,6 +68,7 @@ function serviceBlock(state,id){
  const fanBlock=fanLoomBlock(state,id);if(fanBlock)return fanBlock;
  const bpBlock=bpServiceBlock(state,id,phase);if(bpBlock)return bpBlock;
  const feedBlock=yServiceBlock(state,id,phase);if(feedBlock)return feedBlock;
+ if(aiomLeads.includes(id)&&!off('daughter-1'))return '请先移走 PCIe 扩展子板。19、20 号 AIOM 排线接在下方的主板上，托起子板时仍不能拔插。';
  if(id==='riser-1'&&phase>=4&&phase<20){
   if(!off('daughter-1'))return '先移走上方的 PCIe 扩展子板，留出竖板上提空间。';
   if(aiomLeads.some(v=>!off(v)))return '先移开横跨竖板上方的 19、20 号 MCIO 线。';
@@ -83,7 +87,8 @@ function serviceBlock(state,id){
   for(let i=1;i<=8;i++)if(!off('gpu-'+i))return '请先拆除 H100 '+i+' 及其桥片。';
   for(const w of upperLeads)if(!off(w))return '请先拆下 '+w.slice(5).padStart(2,'0')+' 号线束，复核板面全部插头。';
   if((phase===6||phase===8)&&lowerLeads.some(w=>!off(w)))return '托稳子板，先断开并移走底面 S6 的 09、10 号线。';
-  if(phase===9&&lowerLeads.some(w=>off(w)||state.cursor[w]||['pull','lift','clipA','clipB'].some(k=>state.flags[w+'/'+k])))return '保持子板倾斜，先接牢 09、10 号线的两端，确认底面锁齿回弹后再落板。';
+  if(off(id)&&aiomLeads.some(w=>looseMcio(state,w)))return '先接牢主板上的 19、20 号 AIOM 排线，确认两端均已锁紧，再装回上方的子板。';
+  if(phase===9&&lowerLeads.some(w=>looseMcio(state,w)))return '水平托稳子板，先接牢 09、10 号线的两端，确认底面锁齿回弹后再落板。';
   if(off('riser-1')||state.cursor['riser-1']>=5&&state.cursor['riser-1']<20)return '先装回后置 I/O 转接板并接好两根短线。';
  }
  if(/^(gpu|nic)-/.test(id)&&(off('daughter-1')||state.cursor['daughter-1']))return '先将扩展子板装回并锁定。';
@@ -94,8 +99,8 @@ function serviceBlock(state,id){
    if(loose)return '先接好 '+loose.slice(5).padStart(2,'0')+' 号线束的两端，装卡后会挡住插座。';
  }
  if(lowerLeads.includes(id)&&!currentOp(state)?.inspection){
-  if(off('daughter-1'))return '请先取回扩展子板，在机箱上方斜托子板，露出 S6 底面插座。';
-  if(!state.flags['daughter-1/prelift'])return '先卸四颗螺钉，扳起机尾中央锁柄，再托起并倾斜扩展子板。';
+  if(off('daughter-1'))return '请先取回扩展子板，在机箱上方水平托稳，露出 S6 底面插座。';
+  if(!state.flags['daughter-1/prelift'])return '先卸四颗螺钉，扳起机尾中央锁柄，再保持整板水平，沿前缘四根直柱垂直上提。';
  }
  if(id==='wire-10'&&currentOp(state)?.move===1&&!off('wire-9'))return '09 号线压在上层。请先把 09 号线移到工作台，再取出 10 号线。';
  if(id==='wire-9'&&currentOp(state)?.move===-1&&off('wire-10'))return '请先取回下层的 10 号线，再把 09 号线放在上层。';
