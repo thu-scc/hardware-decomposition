@@ -42,6 +42,14 @@ function fastAdvance(s,group,chosen){
  const pending=group.steps.filter(a=>(s.flags[a.flag]||0)!==a.value);
  let op=chosen||pending[0]?.op;
  if(!op)return;
+ // Manual turns are allowed. Derive the next recommended number from the
+ // remaining physical joints, even after several out-of-order turns.
+ if(chosen&&op.part.startsWith('sink-')&&pending[0]&&pending[0].op!==chosen){
+  const number=op.key.slice(-1),next=pending[0].flag.slice(-1),verb=op.remove?'松开':'锁紧';
+  const orderNote='当前选中 '+number+' 号，建议先'+verb+' '+next+' 号。';
+  const orderFeedback='已'+verb+' '+number+' 号，偏离推荐顺序。下一颗请'+verb+' '+next+' 号。';
+  op={...op,orderNote,orderFeedback,button:'手动'+verb+' '+number+' 号螺钉',text:orderNote+op.text};
+ }
  // Number 4 need not be the last SATA screw in free exploration.
  if(op.part.startsWith('drive-')&&(pending.length===1)!==Object.hasOwn(op.flags,op.part+'/bolt4')){
   const close=op.remove?(pending.length===1?'保持托架和盘体贴合，准备翻面。':'把螺钉放入零件盘，勿让盘体滑出。'):
@@ -133,7 +141,7 @@ function fastPanel(s,id){
  const data=fastHardware.parts.get(id);
  if(!data||s.step!==null||s.solo||s.patch||s.railLab||s.table)return '';
  const {list,pr}=data,base=serviceOperation(s,pr);
- const active=fastPhysical(currentOp(s)?.key),captive=/^(sink|cpu|ocp)-/.test(id);
+ const current=currentOp(s),active=fastPhysical(current?.key),captive=/^(sink|cpu|ocp)-/.test(id);
  const loose=list.filter(row=>s.flags[row.key]).length;
  let button='',any=false;
  const buttons=list.map((row,i)=>{
@@ -156,7 +164,8 @@ function fastPanel(s,id){
  const reset=s.fastKey&&fastPhysical(fastBatchOp(s,base)?.key)!==active?
   '<button type="button" id="fast-resume" class="fast-resume">继续原步骤</button>':'';
  return '<section class="fast-panel" aria-label="逐颗拆装螺钉"><h3>逐颗拆装 <span>'+(captive?'已松 ':'已取下 ')+loose+' / '+list.length+
-  '</span></h3><div class="fast-grid">'+buttons+'</div>'+button+reset+
+  '</span></h3><div class="fast-grid">'+buttons+'</div>'+
+  (current?.orderNote?'<p class="fast-order" role="status">'+current.orderNote+'</p>':'')+button+reset+
   (notes.length?'<p class="fast-note">'+notes.join('')+'</p>':'')+'</section>'+(id==='cover-1'?fastRailEntry(s):'');
 }
 function fastBind(element){

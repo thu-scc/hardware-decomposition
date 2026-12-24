@@ -73,12 +73,13 @@ function j_(n) {
   const t = Nr.map((e) => {
     const n=display;
     const i = Eh(e).filter(r=>onMat(n,r)),align=Eh(e).find(r=>n.removed.has(r)&&!onMat(n,r)||!n.removed.has(r)&&pendingMount(n,r)),
+      stored=i.length===1?partStatus(n,i[0]):i.length+' 件'+(i.some(id=>remainingPieceWork(n,id))?'已取出':'已拆下'),
       s =
         i.length === 0
           ? (align?`<small class="removed">${partStatus(n,align)}</small>`:"")
-          : `<small class="removed">${i.length > 1 ? i.length + " 件" : ""}已拆下</small>`;
+          : `<small class="removed">${stored.replace(/^已取出，/,'')}</small>`;
     return `<button class="part-row" data-part="${i[0] ?? align ?? e.kind + "-1"}"
-      aria-label="${e.name}，共 ${e.count} 件${i.length ? "，已拆下 " + i.length + " 件" : align?"，"+partStatus(n,align):""}"
+      aria-label="${e.name}，共 ${e.count} 件${i.length ? "，"+stored : align?"，"+partStatus(n,align):""}"
       title="查看${e.name}（共 ${e.count} 件）">
       ${yh(e.kind,i[0])}
       <span class="part-caption">
@@ -102,14 +103,14 @@ function j_(n) {
 }
 function actionIcon(a,back){
  const label=a?.label||'';
- if(a?.check||/^(确认|检查|复核|核对|查看|识别)/.test(label))return 'check';
+ if(a?.check||/^(确认|检查|复核|核对|查看|识别|清除)/.test(label))return 'check';
  if(/^(取下|拆|卸|拔|抽|松开|取出|移开|拉出|提起|旋出|抬起)/.test(label))return 'remove';
  if(/^(装|插|接|推|拧紧|锁紧|扣回|盖|压入|放回|放入|压紧|合上|复位|将.*(?:装回|放回|压入|推入))/.test(label))return 'install';
  return (a?.move?a.move<0:a?.remove!==undefined?!a.remove:back)?'install':'remove';
 }
 function bh(n) {
   if(n.batchMotion?.single)return `<div class="actions">
-    <div class="batch-range"><strong>${n.batchMotion.install?'正在装回':'正在拆下'} · ${Dn(n.selected)}</strong></div>
+    <div class="batch-range"><strong>正在${n.batchMotion.finish?.label??(n.batchMotion.install?'装回':'拆下')} · ${Dn(n.selected)}</strong></div>
     <progress id="batch-progress" aria-label="当前部件拆装进度" max="1" value="0"></progress>
     <div id="batch-names" role="status">准备操作</div>
   </div>`;
@@ -119,22 +120,26 @@ function bh(n) {
     e = n.step === null ? null : An[n.step],
     i = n.removed.has(t),
     s = i ? "装回" : "拆下",
-    r = n.blocked ? `<p class="warning">${Te("info")}${n.blocked}</p>` : "",
     o =
       e && e.part !== t
         ? `<button class="primary" data-part="${e.part}">${Te("focus")}${e.returnLabel??"选择"+Dn(e.part)}</button>`
         : `<button id="toggle" class="primary" ${n.blocked||n.busy||n.exploded ? "disabled" : ""}>
         ${Te(actionIcon(currentOp(n),i))}${currentOp(n)?.button ?? currentOp(n)?.label ?? s+(e ? Dn(t) : "部件")}
       </button>`;
-  const mode=pieceAction(n),install=mode==='back';
-  const single=mode?`<button id="single-part" class="primary" ${n.blocked||n.busy?"disabled":""}
-    title="只${install?'装回':'拆下'}${Dn(t)}，按顺序完成本件操作">${Te(install?'install':'remove')}${install?'装回原位':'拆下此件'}</button>`:'';
-  return `<div class="actions">${r}
+  const plan=piecePlan(n),{install,finish,reason}=plan??{};
+  const warning=(text,scope='')=>text?`<p class="warning">${Te("info")}${scope}${text}</p>`:'';
+  const shared=reason===n.blocked;
+  const mainWarning=plan?warning(reason,shared?'':'整件操作 · '):warning(n.blocked);
+  const stepWarning=plan&&!shared?warning(n.blocked,'逐步操作 · '):'';
+  const title=finish?.label?finish.label+' · '+Dn(t):'只'+(install?'装回':'拆下')+Dn(t)+'，按顺序完成本件操作';
+  const single=plan?`<button id="single-part" class="primary" ${reason||n.busy?"disabled":""}
+    title="${title}">${Te(finish?.icon??(install?'install':'remove'))}${finish?.label??(install?'装回原位':'拆下此件')}</button>`:'';
+  return `<div class="actions">${mainWarning}
     <div>
       <button id="focus" class="secondary" title="定位所选部件 (F)">${Te("focus")}定位</button>
       ${single||o}
     </div>
-    ${single?`<div class="piece-step"><span>逐步操作</span>${o}</div>`:''}
+    ${single?stepWarning+`<div class="piece-step"><span>逐步操作</span>${o}</div>`:''}
   </div>`;
 }
 function pendingMount(n,id){
@@ -172,17 +177,21 @@ function pendingMount(n,id){
 function partStatus(n,id){
  if(fanOnFrame(n,id))return '随架取出';
  if(id===frontBoardId&&n.removed.has(frontFrameId)&&!n.removed.has(id))return '随架取出';
- if(n.removed.has(id))return onMat(n,id)?'已拆下':'待就位';
+ if(n.removed.has(id))return onMat(n,id)?remainingPieceWork(n,id)?.status??'已拆下':'待就位';
  const mount=pendingMount(n,id);if(mount)return mount;
  if(disconnectedDevice(n,id))return '已断开';
  return '已安装';
+}
+function operationText(op,state){
+ // Grouped lessons copy the first action but supply their own instructions.
+ return op.demo?op.text:op.liveText?.(state)??op.text;
 }
 function K_(n, t) {
   if(n.batchMotion?.single)n={...n.batchMotion.before,batchMotion:n.batchMotion,busy:true};
   if(n.fastRails)return fastRailPanel(n);
   if(rackItem(n))return rackLinksPanel(n);
   const e = es(t),
-    unplugged=disconnectedDevice(n,t),
+    unplugged=disconnectedDevice(n,t),op=currentOp(n),status=partStatus(n,t),
     i = n.removed.has(t),
     s = Eh(e)
       .map((r, o) => {
@@ -193,7 +202,7 @@ function K_(n, t) {
       .join("");
   return `<div class="panel-head">
       <button id="back">${Te("back")}部件清单</button>
-      <span class="status ${partStatus(n,t)==="已安装"?"":"out"}">${partStatus(n,t)}</span>
+      <span class="status ${status==="已安装"?"":"out"}${status.length>4?" long":""}">${status}</span>
     </div>
     <div class="panel-scroll">
       <div class="detail-heading">
@@ -211,8 +220,8 @@ function K_(n, t) {
       </div>`
           : ""
       }
-      ${!n.batchMotion&&!n.solo&&!unplugged&&currentOp(n)?.label?`<section class="live-op"><h3>${currentOp(n).label}</h3><p>${currentOp(n).text}</p></section>`:""}
-      <div class="description">${e.kind==="drive"?'<div class="pathlabel">'+diskDescription(+t.split('-')[1]-1)+'</div>':''}${e.kind==="wire"?wireInfo(+t.split("-")[1]):e.description}</div>
+      ${!n.batchMotion&&!n.solo&&!unplugged&&op?.label?`<section class="live-op"><h3>${op.label}</h3><p>${operationText(op,n)}</p></section>`:""}
+      <div class="description">${e.kind==="drive"?'<div class="pathlabel">'+diskDescription(+t.split('-')[1]-1,n)+'</div>':''}${e.kind==="wire"?wireInfo(+t.split("-")[1]):e.description}</div>
       <div class="tips"><h3>${Te("tip")}拆装要点</h3><p>${e.tip}</p></div>
     </div>
     ${bh(n)}`;
@@ -266,7 +275,7 @@ function J_(n, t) {
       <div class="progress"><span>第 ${t + 1} 步</span> / ${An.length}
         <progress value="${t + 1}" max="${An.length}" aria-label="当前步骤"></progress>
       </div>
-      <h3 aria-live="polite">${e.title??e.label}</h3><p>${e.text}</p>
+      <h3 aria-live="polite">${e.title??e.label}</h3><p>${operationText(e,n)}</p>
     </div>
     <ol class="syllabus">${i}</ol>
     ${bh(n)}`;
@@ -283,8 +292,8 @@ function patchLesson(panel,state,step) {
   panel.querySelector('.progress span').textContent='第 '+(step+1)+' 步';
   panel.querySelector('progress').value=step+1;
   panel.querySelector('.course-step h3').textContent=op.title??op.label;
-  panel.querySelector('.course-step p').textContent=op.text;
  }
+ if(index!==step||op.liveText)panel.querySelector('.course-step p').textContent=operationText(op,state);
  panel.querySelector('.actions').outerHTML=bh(state);
  return true;
 }
@@ -688,7 +697,7 @@ ${sv}`));
     document.addEventListener("keydown", (_) => {
       // A held Enter key must not activate the next step or its completion action.
       if (_.repeat && (_.key === "Enter" || _.key === " ") &&
-          _.target.matches?.("#inspector.training #toggle, #inspector.training .complete button")) _.preventDefault();
+          _.target.matches?.("#inspector #toggle, #inspector.training .complete button")) _.preventDefault();
       if (_.repeat || shortcutsBlocked(_)) return;
       if (_.key === "Escape") {
         s.hidden

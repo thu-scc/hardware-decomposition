@@ -311,7 +311,9 @@ function projectAction(s,camera,width,height,picker,bar){
 
  btn.style.width=btn.style.height=diameter;
  btn.classList.toggle("keyed",a.key.endsWith("/key"));btn.style.left=x+'px';btn.style.top=y+'px';btn.hidden=false;
- btn.setAttribute('aria-label',a.label);btn.title=a.label;
+ const title=a.orderNote?a.orderNote+' '+a.button:a.label;
+ btn.classList.toggle('manual-turn',!!a.orderNote);
+ btn.setAttribute('aria-label',title);btn.title=title;
  if(a.key==='lid/release'){
   // A single accessible action drives both hands. Either visible ring triggers it.
   const rhs=targets.get('lid/release2'),q=rhs.g.localToWorld(rhs.point.clone()),dist=q.distanceTo(camera.position);

@@ -93,7 +93,7 @@ const Nr = [
     count: 24,
     spec: "前置 2.5 英寸 · 热插拔",
     description:
-      withRaid?"00、01 号位装 U.2 NVMe，02–23 号位装 SATA SSD。24 块盘均接入阵列卡，主板 SATA 口留空。":"00–03 号位装 U.2 NVMe。20、21 号位通过主板 SATA 口接入两块 SSD。其余 18 个托架内保留导风占位件。",
+      withRaid?"默认配置中，00、01 号位装 U.2 NVMe，02–23 号位装 SATA SSD。主板 SATA 口留空。":"默认配置中，00–03 号位装 U.2 NVMe，20、21 号位装 SATA SSD。其余 18 个托架内保留导风占位件。",
     tip: "核对盘位后按释放钮，等把手弹出再平直抽拉。取出 U.2 盘时向外掰开左侧两枚蓝色卡扣，取出 SATA 盘时卸下托架底部四颗螺钉。复位时先推托架，再合上把手。",
   },
 ].filter(e=>withRaid||e.kind!=="raid");

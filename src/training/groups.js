@@ -45,7 +45,8 @@ function trayCount(s){
 }
 function groupBar(s,active,detail){
  const status=batchState(s,active),{count,aligned}=status;
- const progress=aligned&&!count?'待就位 '+aligned:'已拆 '+count+' / '+status.total;
+ const pending=count&&active.ids.some(id=>remainingPieceWork(s,id));
+ const progress=aligned&&!count?'待就位 '+aligned:(pending?'已取出 ':'已拆 ')+count+' / '+status.total;
  const group=active.kind!=='all';
  const reset=group&&!detail?'<button id="desk-all" title="返回整机拆装">'+Te('back')+'整机</button>':'';
  return `<div class="batch-range">${reset}<strong>${group?active.name:'整机拆装'}</strong><span>${progress}</span>${dagButton()}</div>

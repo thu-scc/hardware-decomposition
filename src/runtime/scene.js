@@ -522,8 +522,11 @@ function V_() {
     // back at once would turn still-horizontal drives inside occupied bays.
     if(reset)p=false;
     if(reset)workbench.clear();
-    choice=browsingMat(f)?f.selected:null;
-    inspectState=choice?{...f,selected:null}:f;
+    // A finished removal stays flat on the mat. Only free exploration
+    // raises a selected part above its pocket.
+    const stored=browsingMat(f);
+    choice=stored&&f.step===null?f.selected:null;
+    inspectState=stored?{...f,selected:null}:f;
     setJoints(f,!p);drivers.start(f);
     ((h = f.rack), (lever.target=Number(h&&f.railStage===3)),(c.target = h&&!f.railLab?([0,.5,1,1,.5][f.railStage]??Number(f.extended)):0), (u = f.exploded));
     for(const part of s){
