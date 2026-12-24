@@ -38,7 +38,7 @@ const batchPrograms={
  fanframe:{ms:1840,travel:[.585,1],at:{guide:[.415,.565]}},
  bridge:{ms:1280,travel:[0,1]},
  // The same two screws secure the replacement shields after the card leaves.
- gpu:{stages:[['gpuFeed',.28,1140],['gpu',.68,1770],['gpuBlank',.9,1580],['gpuCaps',1,1880]],travel:[.435,.68],at:{
+ gpu:{stages:[['gpuFeed',.28,1140],['gpuBolts',.435,990],['gpu',.68,1270],['gpuBlank',.9,1580],['gpuCaps',1,1880]],travel:[.435,.68],at:{
   clip:[0,.075,.202,.263],plug:[.087,.265],
   'bolt-1':[.28,.35,.745,.789],bolt1:[.355,.428,.855,.9],
   blankA:[.68,.742],blankB:[.79,.852]}},
@@ -61,7 +61,7 @@ const batchPrograms={
  main:{ms:1990,travel:[.60,1],at:{clear:[.44,.59]}},
  battery:{ms:1410,travel:[.18,.99],at:{clip:[0,.17,.46,.55],tilt:[.02,.16,.17,.26]}},
  blank:{ms:1290,at:{bolt:[0,.24],blank:[.27,.995]}},
- signal:pairedMCIO,underRaid:pairedMCIO,under:pairedMCIO,underB:pairedMCIO,aiom:pairedMCIO,power:twoBranches,bp:twoBranches,
+ signal:pairedMCIO,under:pairedMCIO,aiom:pairedMCIO,power:twoBranches,bp:twoBranches,
  sata:{...pairedMCIO,at:{...pairedMCIO.at,liftB:[.10,.25],liftA:[.37,.54]}},
  panel:{ms:1450,travel:[.45,1],at:{lift:[0,.205],pull:[.22,.43]}},
  standby:pairedMCIO,
@@ -72,8 +72,8 @@ const stageOwners=new Map();
 for(const [group,plan] of Object.entries(batchPrograms))
  for(const [stage] of plan.stages??[])stageOwners.set(stage,group);
 function stageOwner(stage){return stageOwners.get(stage)??stage}
-function batchMark(w,at,until,key){
- (w.spans??=[]).push({at,until,key});
+function batchMark(w,at,until,key,driverKey){
+ (w.spans??=[]).push({at,until,key,driverKey});
  const stages=batchPrograms[deskNode(w.id)]?.stages;
  if(stages)(w.stages??=new Set()).add(stages.find(([,end])=>at<end)[0]);
 }
@@ -134,7 +134,7 @@ function batchJoint(w,key,j,a,b,install){
   let n=0;
   if(span.length===4)n=(lever?from>=mid:value===0)?2:0;
   const start=span[n],end=span[n+1];
-  batchMark(w,start,end,local);
+  batchMark(w,start,end,local,j.driver?key:undefined);
   return {start,end,from,value};
  });
  return {j,key,a,b,clock:w,segments,start:segments[0].start,end:segments.at(-1).end};
@@ -144,7 +144,9 @@ function batchValue(c,smooth){
  for(const s of c.segments){
   const u=c.clock.u;
   if(u<s.start)break;
-  if(u<s.end)return fs(s.from,s.value,smooth(u,s.start,s.end));
+  // The driver already eases individual approach, thread and pickup
+  // strokes. A second ease would squeeze most rotation into a few frames.
+  if(u<s.end)return fs(s.from,s.value,c.j.driving?(u-s.start)/(s.end-s.start):smooth(u,s.start,s.end));
   value=s.value;
  }
  return value;
@@ -160,7 +162,8 @@ const batchCues={
  dimm:[[.17,'打开机尾侧卡扣','锁紧机尾侧卡扣'],[.4,'打开机头侧卡扣','锁紧机头侧卡扣'],[1,'垂直提离插槽','对正缺口并压入插槽']],
  gpuFeed:[[.087,'按下 16 针锁舌','确认锁舌回弹'],[.28,'拔出 16 针供电插头','推入 16 针插头至自动锁定']],
  standby:[[.27,'按住子板端锁舌并拔出','推入子板端至锁舌回弹'],[.56,'按住主板端锁舌并拔出','压入主板端至锁舌回弹'],[1,'取出待机供电线','按原走向放回待机供电线']],
- gpu:[[.351,'卸下挡板螺钉 A','锁紧挡板螺钉 A'],[.435,'卸下挡板螺钉 B','锁紧挡板螺钉 B'],[.68,'垂直拔卡并放至工作台','对正金手指并压入插槽']],
+ gpuBolts:[[.351,'卸下挡板螺钉 A','锁紧挡板螺钉 A'],[.435,'卸下挡板螺钉 B','锁紧挡板螺钉 B']],
+ gpu:[[.68,'垂直拔卡并放至工作台','对正金手指并压入插槽']],
  gpuBlank:[[.745,'插入挡板 A','取下挡板 A'],[.79,'用原螺钉 A 固定','卸下螺钉 A'],[.855,'插入挡板 B','取下挡板 B'],[.9,'用原螺钉 B 固定','卸下螺钉 B']],
  raid:[[.23,'卸下 S8 固定螺钉','锁紧 S8 固定螺钉'],[1,'垂直提离插槽','对准 S8 压入']],
  raidBlank:[[.862,'装入 S8 空槽挡板','取下 S8 空槽挡板'],[1,'锁紧 S8 挡板螺钉','卸下 S8 挡板螺钉']],
@@ -175,7 +178,7 @@ const batchCues={
  cpu:[[.18,'松开压框螺钉','锁紧压框螺钉'],[.37,'打开压框','合上压框'],[.56,'竖起导轨','放平导轨'],[1,'沿导轨取出载架','沿导轨插入载架']],
  sink:[[.12,'拔出风扇线','接回风扇线'],[.607,'依次松开 6 → 1 号螺钉','依次锁紧 1 → 6 号螺钉'],[.90,'垂直抬离插座','对准固定孔落座'],[1,'清除旧导热材料','更新导热材料']],
  fanPlug:[[1,'握住插壳，垂直拔出','按线签对正，垂直按到底']],
- fanframe:[[.41,'卸下两侧四颗螺钉','装回两侧四颗螺钉'],[.58,'托稳两端，退出定位销','沿定位销落到底'],[1,'托住余线，连同风扇移至工作台','托住余线，放回整架']],
+ fanframe:[[.41,'卸下两侧四颗螺钉','装回两侧四颗螺钉'],[.58,'托稳两端，退出定位销','沿定位销落到底'],[1,'托住余线，将空架移至工作台','托住余线，放回整架']],
  loom:[[.32,'在工作台松开线座压片螺钉','拧紧线座压片螺钉'],[.59,'向下取出盲插座','从下方装回盲插座'],[1,'取出风扇延长线','按原路径放回风扇延长线']],
  fan:[[.24,'捏住双侧释放片','确认锁片回弹'],[1,'沿导向槽提起','沿导向槽压入至自动锁定']],
  intake:[[.32,'按下各自的左右弹片','确认两侧弹片自动扣紧'],[1,'分片退出下方插舌','对正插舌，平推至自动扣紧']],
@@ -187,6 +190,14 @@ function batchCaption(step,install){
  const controls=step.spans;
  const active=key=>controls.some(s=>s.key===key);
  const id=peers[0].id;
+ if(step.bankEnd){
+  const number=id.slice(5).padStart(2,'0')+' 号线';
+  const title=stageName(stage,install);
+  if(step.bankEnd==='carry')return title+' · '+(install?'按原路径放回':'移至工作台')+' · '+(peers.length===1?number:peers.length+' 根');
+  const label=step.role==='rest'?'其余 '+peers.length+' 路':(step.role==='sample'?'示范 · ':'')+number;
+  const verb=install?'压入并确认锁止':stage==='under'||stage==='signal'?'拉带解锁，握壳拔出':'按住锁舌，握壳拔出';
+  return label+' · '+title+' · '+cableBanks[stage][step.bankEnd]+' · '+verb;
+ }
  if(patchHosts[stage]){
   const name=stage==='lan'?'LAN'+id.at(-1)+' · RJ45':stage==='fiber'?'P'+id.at(-1)+' · 双工 LC':'CX-7 · OSFP DAC';
   const action=install?'对正推入，确认自动锁止':peers[0].u<.21?(stage==='dac'?'拉动解锁环':'压下弹片'):'握住插头直拔';

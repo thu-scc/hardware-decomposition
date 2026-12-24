@@ -40,7 +40,7 @@ test('底面线随托板升降，拆装时视线到达每只拉带和插壳', as
       return {hit, surface:p.surfaceKey(), x:v.x, y:v.y};
     };`).replace('return {tick,restore};', `
     window.tray={steps,tracks,duration,joints,I,ln,jf,install,
-      time:(s,u)=>s.clock?sampleClock(s.clock,u,0):s.begin+(s.finish-s.begin)*u,
+      time:(s,u)=>s.clock?sampleClock(s.clock,u,0):s.begin+(s.finish-s.begin)*(u-s.from)/(s.to-s.from),
       seek(t){elapsed=install?duration-t:t;last=undefined;return tick()}
     };
     return {tick,restore};`));
@@ -59,16 +59,18 @@ test('底面线随托板升降，拆装时视线到达每只拉带和插壳', as
     assert.equal(await page.evaluate(() => tray.install), install);
     if (!install) await page.evaluate(sampleBraid);
     await page.evaluate(sampleRoutes);
-    const phases = ['underRaid', 'under', 'underB', 'aiom', 'power'];
-    for (const stage of install ? phases.reverse() : phases) {
+    const phases = ['wire-20', 'wire-9', 'wire-10', 'aiom', 'power'];
+    for (const target of install ? phases.reverse() : phases) {
+      const stage = target.startsWith('wire-') ? 'under' : target;
       const power = stage === 'power';
       const keys = power ? ['clipA', 'a', 'clipB', 'branch'] : ['clipB', 'b', 'clipA', 'a'];
       for (const i of install ? [3, 1] : [0, 1, 2, 3]) {
-        const id = await page.evaluate(([stage, u]) => {
-          const s = tray.steps.find(s => s.stage === stage && s.role !== 'rest');
+        const id = await page.evaluate(([stage, target, end, u]) => {
+          const s = tray.steps.find(s => s.stage === stage && (!s.bankEnd || s.bankEnd === end) &&
+            (stage === 'under' ? s.peers.some(p => p.id === target) : s.role !== 'rest'));
           tray.seek(tray.time(s, u));
-          return s.peers[0].id;
-        }, [stage, [.055, .18, .32, .44][i]]);
+          return stage === 'under' ? target : s.peers[0].id;
+        }, [stage, target, keys[i | 1], [.055, .18, .32, .44][i]]);
         await wait();
         const key = id + '/' + keys[i];
         const hit = await page.evaluate(key => tracePlug(key), key);
@@ -109,12 +111,12 @@ test('底面线随托板升降，拆装时视线到达每只拉带和插壳', as
 function sampleRoutes() {
   const { steps, tracks, seek, install } = tray;
   const board = tracks.find(t => t.id === 'daughter-1').node;
-  const stages = new Set(['underRaid', 'under', 'underB', 'bp', 'signal', 'standby', 'power', 'panel', 'aiom', 'nvme', 'sas']);
+  const stages = new Set(['under', 'bp', 'signal', 'standby', 'power', 'panel', 'aiom', 'nvme', 'sas']);
   for (const step of install ? steps.toReversed() : steps) {
     const { stage, peers, clock } = step;
     if (!stages.has(stage)) continue;
     const id = peers[0].id;
-    if (clock?.length !== (stage === 'sas' ? 6 : 4)) throw Error(id + ' 缺少端点间运镜');
+    if (!step.bankEnd && clock?.length !== (stage === 'sas' ? 6 : 4)) throw Error(id + ' 缺少端点间运镜');
     const checkTray = () => {
       if (!stage.startsWith('under')) return;
       const { position: p, quaternion: q } = board;
@@ -125,8 +127,15 @@ function sampleRoutes() {
       seek(step.begin + (step.finish - step.begin) * i / 12);
       checkTray();
     }
-    for (let k = 1; k < clock.length - 1; k += 2) {
-      const start = clock[k][1], end = clock[k + 1][1];
+    const pans = [];
+    if (step.route) {
+      // Start the pan from the actual wide repeat shot for the previous end.
+      seek(install ? step.end + .1 : step.start - .1);
+      routeView();
+      pans.push(install ? [step.finish, step.end] : [step.start, step.begin]);
+    }
+    for (let k = 1; k < (clock?.length ?? 0) - 1; k += 2) pans.push([clock[k][1], clock[k+1][1]]);
+    for (const [start, end] of pans) {
       if (end - start < 750) throw Error(id + ' 端点间运镜过快');
       let last;
       for (let i = 0; i <= 20; i++) {
@@ -195,15 +204,15 @@ function sampleBraid() {
     if (!(Math.abs(lengths.get(id) - length) < .02)) throw Error(id + ' 护套长度变化 ' + length);
     return bands;
   }
-  const phases = ['support', 'underRaid', 'under', 'underB'];
-  const order = steps.filter(s => phases.includes(s.stage)).map(s => s.stage);
-  if (order.join() !== phases.join()) throw Error('底面线层次错误 ' + order);
-  for (const [index, stage] of phases.entries()) {
-    const s = steps.find(s => s.stage === stage);
+  const phases = steps.filter(s => s.stage === 'support' || s.stage === 'under');
+  const order = phases.filter(s => s.bankEnd === 'carry').map(s => s.peers[0].id);
+  if (order.join() !== ids.join()) throw Error('底面线层次错误 ' + order);
+  const active = ids.slice();
+  for (const [index, s] of phases.entries()) {
+    const stage = s.bankEnd ?? s.stage;
     for (let j = 0; j <= 18; j++) {
-      const u = index ? .56 + .18 * j / 18 : .645 + .352 * j / 18;
+      const u = index ? s.from + (stage === 'carry' ? .18 : s.to-s.from) * j / 18 : .645 + .352 * j / 18;
       seek(tray.time(s, u));
-      const active = ids.slice(Math.max(0, index - 1));
       if (!index) {
         const y = tracks.find(t => t.id === 'daughter-1').node.position.y;
         for (const id of active) if (Math.abs(joints.get(id + '/pull').g.position.y - y) > .001)
@@ -215,5 +224,6 @@ function sampleBraid() {
           if (a.box.intersectsBox(b.box) && (crossed(a.faces, b.faces) || crossed(b.faces, a.faces)))
             throw Error([stage, u, active[i], active[k]].join(' ') + ' 护套相交');
     }
+    if (stage === 'carry') active.shift();
   }
 }

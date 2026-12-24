@@ -161,6 +161,8 @@ function pendingMount(n,id){
  if(id===batteryId&&n.flags[id+'/tilt'])return '待压平';
  if(id===batteryId&&n.cursor[id]===5)return '待复核';
  if(n.flags[id+'/lock']&&id==='daughter-1')return '待锁定';
+ if(id.startsWith('gpu-')&&n.cursor[id]>=procedures.get(id).split&&
+    (f[id+'/bolt-1']||f[id+'/bolt1'])&&missingGpuBridge(n,+id.slice(4)))return '待装桥';
  if(n.cursor[id]&&Object.keys(n.flags).some(k=>n.flags[k]&&k.startsWith(id+'/bolt')))return '待固定';
  if(id.startsWith('wire-')){
   if(isDataLoom(id)&&(f[id+'/clipA']||f[id+'/clipB']||f[id+'/clipC']))return '已解锁';

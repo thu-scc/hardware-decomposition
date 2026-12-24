@@ -44,7 +44,7 @@ function ov(state=re) {
   if(s?.cardLab)return null;
   const { kind: r } = es(n);
 
-  const key=currentOp(state)?.key||'';
+  const op=currentOp(state),key=op?.key||'';
   // Rear jacks are reachable from the outside with the lid closed.
   const rearPort=r==='riser'&&/\/(tab|plug|jack)[12]$/.test(key)||
     r==='nic'&&/\/(tab|plug|port)$/.test(key);
@@ -68,17 +68,18 @@ function ov(state=re) {
   const o = Number(n.split("-")[1]);
   if(r==='brace'&&t.has(n)&&Array.from(procedures.keys()).some(id=>id.startsWith('gpu-')&&state.cursor[id]))return '请先将 GPU 与辅助供电恢复到位。';
   if(r==='gpu'&&!t.has('brace-1'))return '请先拆下 GPU 固定横梁，留出向上取卡的空间。';
-  if(r==="gpu"&&!t.has(n)&&currentOp(state)?.remove!==false){
-    const k=pairOf(o)*3;
-    for(let j=1;j<=3;j++)if(!t.has('bridge-'+(k+j))||state.cursor['bridge-'+(k+j)]!==procedures.get('bridge-'+(k+j)).split)return '请先取下 '+linkName(k+j)+'，勿碰触点。离机后在工作台盖回保护盖。';
+  if(r==="gpu"&&!t.has(n)&&op?.remove!==false){
+    const bridge=gpuBridges(o).find(id=>!t.has(id)||state.cursor[id]!==procedures.get(id).split);
+    if(bridge)return '请先取下 '+Dn(bridge)+'，勿碰触点。离机后在工作台盖回保护盖。';
+  }
+  if(r==='gpu'&&op&&gpuRefitBolt(op)){
+    const bridge=missingGpuBridge(state,o);
+    if(bridge)return '请先装回 '+Dn(bridge)+'。三片 NVLink 桥全部压到位后，再锁紧 PCIe 挡板螺钉。';
   }
   if(r==='gpu'&&nvCapInfo(key)&&!onMat(state,n))return '请将 H100 放在防静电垫上，再操作 NVLink 保护盖。';
   if(r==='gpu'&&key===n+'/seat'&&gpuCapKeys(o).some(k=>state.flags[k]))return '先在工作台取下这张卡的三只 NVLink 保护盖，再对正插槽。';
   if(r==="bridge"&&t.has(n)){
-    const k=Math.floor((o-1)/3)*2;
-    // The numbered Y lead can be disconnected while the card remains
-    // bolted in. Its shared plug cursor is not a mechanical obstruction.
-    if(!cardReady(state,'gpu-'+(k+1))||!cardReady(state,'gpu-'+(k+2)))return '请先装好并固定这一对 H100。';
+    if(bridgeCards(o).some(id=>!cardSeated(state,id)))return '请先将这一对 H100 都插到底，暂不锁紧 PCIe 挡板螺钉。';
     if(nvCapKeys(o).some(k=>state.flags[k]))return '该桥位仍有保护盖。请先取出对应的 H100，在工作台取下保护盖。';
   }
   return r === "cpu" && (!t.has(`sink-${o}`)||!state.flags[`sink-${o}/tim`])
@@ -144,7 +145,8 @@ function playExample(){
  document.getElementById('hotspot').hidden=true;
  if(native){
   q.playing=ops[0];q.selected=q.playing.part;
- }else if(demo.kind!=='ac')q.batchMotion={example:demo.kind,lessonRole:pass?'rest':'sample',before:{...re,batchMotion:null,selected:null},install:!ops[0].remove,log};
+ }else if(demo.kind!=='ac')q.batchMotion={example:demo.kind,lessonRole:pass?'rest':'sample',bankPass:demo.bankPasses?.[pass],
+  before:{...re,batchMotion:null,selected:null},install:!ops[0].remove,log};
  re={...q,busy:true,exploded:false};
  rs.render(re);
 }
@@ -213,7 +215,7 @@ function piecePlan(s){
   if(reason){
    // A supported board or a lead with its board end seated must wait for
    // another component. Stop at the reachable state without moving its peer.
-   if((id==='daughter-1'||yLeads.includes(id)||fanLoomIds.includes(id))&&i&&(log.size||q.removed!==s.removed))
+   if((id==='daughter-1'||yLeads.includes(id)||fanLoomIds.includes(id)||install&&op&&gpuRefitBolt(op))&&i&&(log.size||q.removed!==s.removed))
     return {next:q,log,install,finish:{message:reason}};
    return {install,finish,reason};
   }

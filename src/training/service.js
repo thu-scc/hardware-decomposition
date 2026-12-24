@@ -106,13 +106,17 @@ function serviceBlock(state,id){
   if(off('daughter-1'))return '请先取回扩展子板，在机箱上方水平托稳，露出底面插座。';
   if(!state.flags['daughter-1/prelift'])return '先卸四颗螺钉，扳起机尾中央锁柄，再保持整板水平，沿前缘四根直柱垂直上提。';
 
-  const index=lowerLeads.indexOf(id);
-  if(currentOp(state)?.remove){
-   const above=lowerLeads.slice(0,index).find(w=>!off(w));
-   if(above)return '先移开上层的 '+above.slice(5).padStart(2,'0')+' 号线，再操作 '+id.slice(5).padStart(2,'0')+' 号线。';
+  // Free service can follow the same end-by-end order as a lesson. Only
+  // carrying a braid requires the overlying braid to be wholly out of the way.
+  const index=lowerLeads.indexOf(id),op=currentOp(state);
+  const socket=op?.move?'':/\/(?:clipB|b)$/.test(k)?'/pull':'/lift';
+  const side=socket==='/pull'?'的子板端':socket?'的主板端':'';
+  if(op?.remove){
+   const above=lowerLeads.slice(0,index).find(w=>!off(w)&&(!socket||!state.flags[w+socket]));
+   if(above)return (socket?'先断开':'先移开')+'上层的 '+above.slice(5).padStart(2,'0')+' 号线'+side+'，再操作 '+id.slice(5).padStart(2,'0')+' 号线。';
   }else{
-   const below=lowerLeads.slice(index+1).reverse().find(w=>looseMcio(state,w));
-   if(below)return '先接好下层的 '+below.slice(5).padStart(2,'0')+' 号线，再恢复 '+id.slice(5).padStart(2,'0')+' 号线。';
+   const below=lowerLeads.slice(index+1).reverse().find(w=>off(w)||socket&&state.flags[w+socket]);
+   if(below)return (socket?'先接好':'先放回')+'下层的 '+below.slice(5).padStart(2,'0')+' 号线'+side+'，再恢复 '+id.slice(5).padStart(2,'0')+' 号线。';
   }
  }
  if(upperLeads.includes(id)&&!currentOp(state)?.inspection){

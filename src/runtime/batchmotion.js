@@ -47,22 +47,25 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   if(/^daughter-1\/(bolt|lock|prelift)/.test(key))id='support-1';
   controls.push(batchJoint(lane(id),key,j,a,b,install));
  }
- const waves=[...changes.values()],levels=batchSchedule(waves);
+ const waves=[...changes.values()],levels=batchSchedule(waves,install);
+ // A rack lesson has no large bench. During a grouped GPU operation
+ // the cards rest on the existing service cart beside the extended tray.
+ if(state.rack&&waves.some(w=>w.id.startsWith('gpu-')&&
+    (w.stages?.has('gpuCaps')||w.stages?.has('gpu'))))loose.rackCards=true;
+ if(state.rack&&waves.some(w=>fanLoomIds.includes(w.id)))loose.rackLooms=true;
  solve(seated);
- const {steps,duration}=batchTimeline(waves,levels,install,state.batchMotion.example,single,step=>{
-  if(state.batchMotion.example)step.role=state.batchMotion.lessonRole;
+ const {example,bankPass}=state.batchMotion;
+ const {steps,duration}=batchTimeline(waves,levels,install,bankPass??example,single,step=>{
+  if(example&&!bankPass)step.role=state.batchMotion.lessonRole;
   if(!['disk','ioPlate','gpuCaps'].includes(step.stage))step.frames=serviceFrames(step);
   cableTiming(step);
  });
  state.batchMotion.levels=levels;
- // The standing Y leads mask the motherboard sockets. In the same
- // close-up as manual training, expose the connector without unplugging
- // anything else. The next pose restores normal part visibility.
- const feeds=parts.filter(p=>yLeads.includes(p.id));
  const hold=before.table&&!before.selected?0:90;
  let elapsed=-hold,last,current,caption;
  function report(step,played){
   const batch=state.batchMotion;
+  batch.playhead=install?duration-played:played;
   const since=played-(install?duration-step.end:step.start);
   batch.entry=fi.clamp(since/step.approach,0,1);
   const bar=document.getElementById('batch-progress');
@@ -70,7 +73,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   const {level,peers,stage}=step;
   if(step!==current){
    current=batch.step=step;
-   step.section=['under','underB','underRaid','aiom','power','signal','sata','panel','standby','bp','riser','nvme','sas'].includes(stage)||
+   step.section=['under','aiom','power','signal','sata','panel','standby','bp','riser','nvme','sas'].includes(stage)||
      step.role!=='rest'&&stage==='gpuFeed';
    const i=state.batchMotion.phase=install?levels.length-1-level:level;
    document.getElementById("flow-dialog")?.updateFlow?.(i);
@@ -111,12 +114,12 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   t.on=capture(t);
   if(t.kind==='sink')t.tail=parts.find(p=>p.id==='wire-'+(36+Number(t.id.slice(5)))).node;
  }
- // Capture cartridge and loom departures at the parked cage, not at the
- // chassis. Both directions use the same origin, including partial batches.
- if(travelling.has(fanFrameId)&&steps.some(s=>s.stage==='fan'||s.stage==='loom')){
+ // Cartridges leave from their chassis slots. Only the socket keepers
+ // and looms need a second capture at the parked, empty cage.
+ if(travelling.has(fanFrameId)&&steps.some(s=>s.stage==='loom')){
   const flags={...seated.flags,...fanPlugOp(true).flags,[fanFrameId+'/guide']:1};
-  solve({...seated,flags,removed:new Set([...seated.removed,fanFrameId])});
-  for(const step of steps)if(step.stage==='fan'||step.stage==='loom')step.frames=serviceFrames(step);
+  solve({...seated,flags,removed:new Set([...seated.removed,...fanFrameModules,fanFrameId])});
+  for(const step of steps)if(step.stage==='loom')step.frames=serviceFrames(step);
   for(const t of tracks)if(fanFrameContents.includes(t.id))t.on=capture(t);
  }
  for(const entry of desk.covers){
@@ -293,7 +296,8 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  function tick(){
   const now=performance.now();
   // Integrate changes of speed without seeking or restarting a node.
-  if(last!==undefined)elapsed+=(now-last)*animationRate();
+  // A background-tab pause or one slow render must not skip a whole turn.
+  if(last!==undefined)elapsed+=Math.min(now-last,50)*animationRate();
   last=now;
   const time=elapsed;
   if(!duration||time>=duration||matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
@@ -322,8 +326,10 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   const fanSocket=stage==='loom'&&first.u<.59;
   // The cut and the occluders switch in the same frame, in either direction.
   const low=lowerLeads.includes(first.id),second=first.u>=.27;
-  state.batchMotion.underside=fanSocket||low&&!second;
-  if(stage==='nvme'||stage==='sas'){
+  state.batchMotion.underside=fanSocket||low&&(current.bankEnd?current.bankEnd==='b':!second);
+  if(current.bankEnd&&current.bankEnd!=='carry'){
+   detail={part:first.id,key:first.id+'/'+current.bankEnd};
+  }else if(stage==='nvme'||stage==='sas'){
    detail={part:first.id,key:first.id+'/'+arrayHead(stage,first.u)};
   }else if(stage==='gpuFeed'&&role!=='rest'){
    detail={part:first.id,key:first.id+'/clip'};
@@ -345,14 +351,11 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    const id=first.id.replace(/^cooling-/,'sink-');
    detail={part:id,key:id+'/plug'};
   }
-  pose(detail);
+  pose(detail,current);
   if(install&&benchLift&&before.benchChoice?.startsWith('blank-')){
    const id=before.benchChoice,b=blankPieces.find(b=>b.id===id);
    parts.find(p=>p.id===id).node.position.y+=benchLift*smooth(joints.get(b.plate).t,.8,1);
   }
-  if(stage==='power'||stage==='signal'){
-   for(const peer of peers)parts.find(p=>p.id===peer.id).node.visible=true;
-  }else if(current.section&&stage!=='gpuFeed')for(const p of feeds)p.node.visible=false;
   for(const {part,c,node,to} of disks){
    if(!part.separating)continue;
    delete part.separating;
@@ -380,7 +383,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
     }
    }
   }
-  // The tool and its screw share a pose through the entire handoff.
+  // Seat each bit on its moving head before the fastener transfers to the tray.
   drivers.draw();
   // Cross the mat only after the card lands. Match the backplate-up pose
   // before handing each cover off to its short card-mounted stroke.

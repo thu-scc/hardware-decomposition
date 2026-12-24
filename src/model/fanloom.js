@@ -6,9 +6,11 @@ function fanLoomBlock(state,id){
  if(fanLoomIds.includes(id)){
   if(currentOp(state)?.key===id+'/a'){
    if(state.removed.has(fanFrameId))return '先把风扇架装回机箱并固定，再接回主板端。';
+   const fan=fanLoomFan(id);
+   if(!onMat(state,fan))return '先取出系统风扇 '+fan.slice(4)+'，露出下方的 '+id.slice(5)+' 号主板端插头。';
    return null;
   }
-  if(!state.removed.has(fanFrameId))return '先拔下 FAN1–8 主板端，将风扇架连同延长线放到工作台，再拆线座。';
+  if(!state.removed.has(fanFrameId))return '先取出全部系统风扇，拔下 FAN1–8 主板端，将风扇架连同延长线放到工作台，再拆线座。';
   const fan=fanLoomFan(id),n=+fan.slice(4);
   if(!state.removed.has(fan)||state.flags[fan+'/seat'])return '先提离系统风扇 '+n+'，让模块底部完全脱开盲插座。';
  }
@@ -16,13 +18,15 @@ function fanLoomBlock(state,id){
   const wire=fanLoomIds.find(w=>fanLoomFan(w)===id);
   if(wire&&(state.removed.has(wire)||state.flags[wire+'/pull']||state.flags[wire+'/lock/b']))
    return '先在工作台装回 '+wire.slice(5)+' 号延长线，锁好风扇架内的盲插座。';
+  if(state.removed.has(fanFrameId))return '先固定风扇架，接好主板端插头，再装回系统风扇。';
+  if(state.flags[wire+'/lift'])return '先接回 '+wire.slice(5)+' 号线的主板端插头，再装回系统风扇 '+id.slice(4)+'。';
  }
  return null;
 }
 for(const id of fanLoomIds){
  const h=harness[+id.slice(5)-1],n=id.slice(5)+' · ',a=id+'/a',b=id+'/b',grip=id+'/grip';
  const lift=id+'/lift',pull=id+'/pull',lock=id+'/lock/b';
- h.desc='四芯风扇延长线。拆风扇架时先拔主板端，盲插座和余线随架移出。放稳整架，取出对应风扇，再松开压片分离线座。座号、压片和余线路径为教学示意。';
+ h.desc='四芯风扇延长线。先取出对应风扇，露出主板端插头。移走全部风扇、拔完主板端后，盲插座和余线随架移出。在工作台放稳整架，再松开压片分离线座。座号、压片和余线路径为教学示意。';
  define(id,[
   act(n+'拔下 '+h.from,'核对 '+h.to+' 的线签。捏住主板端灰色插壳，沿四根针脚垂直提起。不要拉导线或撬动板上的针座。',a,{[lift]:1}),
   act(n+'松开线座压片','在工作台放稳风扇架，托住'+h.to+'。用十字起子逆时针松开侧面的压片螺钉，螺钉留在压片上。',lock,{[lock]:1}),

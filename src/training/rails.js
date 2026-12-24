@@ -181,7 +181,7 @@ function mountingKit(root,chassis,frame,shell){
   for(const d of xe){
    const v=(k,defaultV=1)=>{
     const j=joints.get(slideKey(d,k));
-    return active?Ze(driverStroke(j,j.t),0,1):defaultV;
+    return active?driverStroke(j,j.t):defaultV;
    };
    inner(d,v('align'),v('slide'),v('bolt1'),v('bolt2'),release);
    const extension=feed===1?Math.min(1,z/370):v('extend',ext);

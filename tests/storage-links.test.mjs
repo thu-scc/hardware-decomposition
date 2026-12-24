@@ -47,7 +47,7 @@ for (const mode of ['direct', 'raid']) {
       click('#single-part');
       click('[data-stop="1"]');
       click('.part-row[data-part="fanframe-1"]');
-      click('#single-part');
+      click('#desk-out[data-scope="fanframe"]');
       for (const wire of raid ? [44, 45] : [44, 45, 41]) {
         const slot = wire === 44 ? 0 : wire === 45 ? 2 : 20;
         const ends = wire === 41 ? ['liftA', 'liftB'] : ['lift', 'pull'];

@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 
-test('三台交换机各接两路 PDU，U42 朝向冷通道，插拔时双股 DAC 保持间距及弯曲半径',async t=>{
+test('三台交换机各接两路 PDU，U42 朝向冷通道，双股 DAC 绕过柜顶且插拔时保持间距及弯曲半径',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'racklab-switches-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   cpSync(new URL('../dist/',import.meta.url),dir,{recursive:true});
@@ -57,6 +57,13 @@ test('三台交换机各接两路 PDU，U42 朝向冷通道，插拔时双股 DA
         outlets.push([name,number,direction,coupler]);
       }
       const branches=wires.map(({route,mm})=>{
+        // The crossbars span z = -535…465, with a top face at 1054.45.
+        // The only part below the roof in this span is the plug lead-in.
+        const crown=route.filter(p=>p.z>=-535&&p.z<=465&&p.y>1023);
+        if(!crown.some(p=>p.z<-485)||!crown.some(p=>p.z>405)||
+           crown.some(p=>p.y-4.45<1054.45)||route.some(p=>Math.abs(p.x)+4.45>256))
+          throw Error('DAC 未从柜顶跨过前后横梁');
+        for(const p of route)if(Math.abs(p.z)<348&&p.y<1059)throw Error('DAC 穿入交换机区域');
         let radius=Infinity;
         for(let i=1;i<route.length-1;i++){
           const a=route[i-1],b=route[i],c=route[i+1],u=b.clone().sub(a),v=c.clone().sub(b);

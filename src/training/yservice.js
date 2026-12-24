@@ -33,8 +33,11 @@ function syncYProgress(op,cursor,flags){
  if(stage<=2||stage>=end-2)
    cursor[other]=flags[card+'/plug']?2:flags[card+'/clip']?1:op.key===card+'/plug'?end-1:0;
 }
+// The bridge sets the spacing of a seated pair before the ears are locked.
+// The power harness still needs the stricter, fully secured state.
+function cardSeated(s,gpu){return !s.removed.has(gpu)&&!s.flags[gpu+'/seat']}
 function cardReady(s,gpu){
- return !s.removed.has(gpu)&&!s.flags[gpu+'/seat']&&
+ return cardSeated(s,gpu)&&
    !s.flags[gpu+'/bolt-1']&&!s.flags[gpu+'/bolt1']&&
    ((s.cursor[gpu]||0)<=2||s.cursor[gpu]>=procedures.get(gpu).ops.length-2);
 }

@@ -16,7 +16,9 @@ test('子板托起、移走与复装期间的线缆权限，背板只断开供�
   const blocked = async pattern => {
     assert.ok(await page.locator('#toggle').isDisabled());
     assert.ok(await page.locator('#single-part').isDisabled());
-    assert.match(await page.locator('.actions .warning').innerText(), pattern);
+    const warnings = await page.locator('.actions .warning').allTextContents();
+    assert.ok(warnings.length > 0);
+    for (const text of warnings) assert.match(text, pattern);
   };
 
   // Leave a lesson while the tray is in the operator's hands.
@@ -46,6 +48,18 @@ test('子板托起、移走与复装期间的线缆权限，背板只断开供�
     await wire(n);
     await click('#end-wire-' + n + '-lift');
     await blocked(/移开.*子板|移走.*子板/);
+  }
+  // Leaving the lesson preserves a supported board. The three underside
+  // plugs can all be pulled before any motherboard head or braid moves.
+  for (const n of [20, 9, 10]) {
+    await wire(n);
+    await click('#end-wire-' + n + '-pull');
+    for (let i = 0; i < 2; i++) {
+      assert.ok(await page.locator('#toggle').isEnabled());
+      await click('#toggle');
+    }
+    assert.match(await page.locator('#end-wire-' + n + '-pull').innerText(), /已拔/);
+    assert.match(await page.locator('#end-wire-' + n + '-lift').innerText(), /已接/);
   }
   await click('#back');
   await click('.part-row[data-part="daughter-1"]');

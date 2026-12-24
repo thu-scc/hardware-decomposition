@@ -100,6 +100,8 @@ test('背板支架未固定时，整件复位不受端点选择影响，仍可�
   // A blocked manual choice must not block the normal reachable part of
   // a fan loom's procedure. It stops before disturbing the installed frame.
   await p.locator('[data-stop="1"]').click();
+  await select(p,'fan-4');
+  await whole.click();
   await select(p,'wire-29');
   await p.locator('#end-wire-29-lock-b').click();
   assert.ok(await step.isDisabled() && await whole.isEnabled());
@@ -112,7 +114,7 @@ test('阵列卡和散热器取出后，整件按钮、动画与完成反馈只�
   const whole = p.locator('#single-part'), status = p.locator('.status');
   const progress = p.locator('.detail-batch .batch-range span');
   for (const [lesson,id,step,total,label,pending,done,keys,from,to] of [
-    ['raid','raid-1',15,1,'装入并固定 S8 空槽挡板','待装补位挡板','已固定补位挡板',['blank','bolt'],[0,1],[1,0]],
+    ['raid','raid-1',16,1,'装入并固定 S8 空槽挡板','待装补位挡板','已固定补位挡板',['blank','bolt'],[0,1],[1,0]],
     ['paste','sink-1',10,2,'清除旧导热材料','待清理','已清除旧导热材料',['tim'],[0],[1]],
   ]) {
     await exitAt(p,lesson,'out',step,label);
@@ -157,7 +159,7 @@ test('阵列卡和散热器取出后，整件按钮、动画与完成反馈只�
     if (lesson==='raid') assert.match(await p.locator('#fast-pick-1').innerText(),/锁在挡板/);
   }
 
-  await exitAt(p,'raid','out',15,'装入并固定 S8 空槽挡板');
+  await exitAt(p,'raid','out',16,'装入并固定 S8 空槽挡板');
   await p.locator('#toggle').click();
   assert.equal(await status.innerText(),'已取出，待固定补位挡板');
   assert.equal(await whole.innerText(),'锁紧 S8 挡板螺钉');

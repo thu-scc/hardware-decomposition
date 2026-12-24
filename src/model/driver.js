@@ -143,10 +143,23 @@ function driverSeat(j,slides){
 // Hold the screw still during approach and leave time for a magnetic pickup.
 function driverStroke(j,t){
  const s=j.driving;
- if(!s)return t;
+ if(!s)return Ze(t,0,1);
  const u=s.rail?1-t:t;
- const v=fi.clamp((u-.155)/((s.captive?.82:s.card?.91:.655)-.155),0,1);
- return s.rail?1-v:v;
+ const stop=(s.captive||s.card)?.8:.655;
+ const v=fi.clamp((u-.155)/(stop-.155),0,1);
+ // Ease only the ends of a turn. Double smoothsteps made the middle of
+ // longer threads spin several times faster than the average speed.
+ const ramp=x=>{
+  const edge=.10;
+  return (x<edge?x*x/(2*edge):x>1-edge?1-edge-(1-x)**2/(2*edge):x-edge/2)/(1-edge);
+ };
+ if(j.key.startsWith('drive-')){
+  // The first 62% of sataBolt winds 5.5 turns. Stop turning before the
+  // separate straight pull, giving most of the contact time to the thread.
+  return v<.74?.62*ramp(v/.74):.62+.38*Ze(v,.74,1);
+ }
+ const stroke=ramp(v);
+ return s.rail?1-stroke:stroke;
 }
 function driverShot(j){
  const {node,origin,axis,bit,rail}=j.driver;
@@ -178,28 +191,54 @@ function driverShot(j){
  const bounds=[new ln().setFromCenterAndSize(center,new I(span*.81,span*.78,span*.75))];
  return {shot:true,bounds,yaw:on(yaw),tilt:on(tilt)};
 }
-// Reserve time on the *first* screw in the direction actually played.
-// The raw clock remains continuous, so a speed change or a partial reversal
-// never skips a stroke. The repeat bank keeps its original wide view.
+// Schedule every physical turn. Parallel screws in a bank share one
+// interval, even if some of their neighbours have already been serviced.
 function driverTiming(step,install){
- if(step.role==='rest'||step.peers.length!==1||step.stage==='ocp')return;
- const turns=step.spans.filter(s=>s.key?.startsWith('bolt')||s.key==='lock/b').sort((a,b)=>a.at-b.at);
+ const turns=[];
+ for(const {at,until,driverKey} of step.spans){
+  if(!driverKey||turns.some(t=>t.at===at&&t.until===until))continue;
+  const j=joints.get(driverKey);
+  turns.push({at,until,j});
+ }
  if(!turns.length)return;
- const {at,until,key}=install?turns.at(-1):turns[0];
- const id=step.peers[0].id.replace('cover-1','lid').replace('support-1','daughter-1');
- const j=joints.get(id+'/'+key);
- if(!j?.driver)return;
+ turns.sort((a,b)=>a.at-b.at);
+ const sample=step.role!=='rest'&&step.peers.length===1;
+ const first=install?turns.at(-1):turns[0];
+ if(sample)step.screw=first;
  const unit=(step.finish-step.begin)/(step.to-step.from);
- const begin=step.begin+(at-step.from)*unit,span=(until-at)*unit;
- const extra=Math.max(0,660-span);
- step.screw={j,at,until,begin,end:begin+span+extra,unit};
+ const time=u=>step.clock?sampleClock(step.clock,u,0):step.begin+(u-step.from)*unit;
+ let extra=0;
+ for(const [index,t] of turns.entries()){
+  const span=time(t.until)-time(t.at);
+  // SATA screws have a longer thread. Give even a repeat a readable
+  // approach, rotation, and withdrawal at the fastest playback setting.
+  const ms=Math.max(span,t.j.key.startsWith('drive-')?1240:sample&&t===first?820:620);
+  // A side wall hides all of the opposite fasteners, including the
+  // frame's lower pair. Move between the actual bore centres while idle.
+  const side=t.j.driver.axis.x;
+  t.close=sample&&t.j.driver.bit!=='offset'&&
+   (t===first||side!==0||step.stage==='sink'&&t===turns[0]);
+  const prev=turns[index-1];
+  // The previous shot already has 320 ms of exit travel on the clock.
+  const slide=prev?.close&&side&&side===prev.j.driver.axis.x;
+  t.lead=time(t.at)+extra;
+  t.begin=t.lead+(t.close&&t.at>step.from?(slide?40:320):0);
+  t.end=t.begin+ms;
+  t.tail=t.end+(t.close&&t.until<step.to?320:0);
+  extra+=t.tail-t.lead-span;
+  t.extra=extra;
+ }
+ step.turns=turns;step.unit=unit;
  step.end+=extra;step.finish+=extra;
 }
 function driverClock(step,time){
- const {at,until,begin,end,unit}=step.screw;
- if(time<begin)return at+(time-begin)/unit;
- if(time>end)return until+(time-end)/unit;
- return fs(at,until,(time-begin)/(end-begin));
+ let extra=0;
+ for(const t of step.turns){
+  if(time<t.lead)break;
+  if(time<=t.tail)return fs(t.at,t.until,fi.clamp((time-t.begin)/(t.end-t.begin),0,1));
+  extra=t.extra;
+ }
+ return step.clock?sampleClock(step.clock,time-extra,1):step.from+(time-extra-step.begin)/step.unit;
 }
 
 function makeDrivers(root,desk,slides){
@@ -212,7 +251,7 @@ function makeDrivers(root,desk,slides){
    const spec=driverSeat(j,slides);
    if(!spec)continue;
    j.driver=spec;
-   j.duration=Math.max(j.duration??0,spec.card?1.04:.88);
+   j.duration=Math.max(j.duration??0,spec.card?1.04:j.key.startsWith('drive-')?1.24:.88);
   }
  }
  bind();
@@ -220,7 +259,7 @@ function makeDrivers(root,desk,slides){
   for(const {q,to,rotation} of moving){q.position.copy(to);q.quaternion.copy(rotation)}
   moving.length=0;
   for(const pool of tools.values()){
-   for(let k=0;k<pool.used;k++)pool.list[k].visible=false;
+   for(let k=0;k<pool.used;k++)pool.list[k].tool.visible=false;
    pool.used=0;
   }
  }
@@ -236,30 +275,47 @@ function makeDrivers(root,desk,slides){
   if(!state.busy||state.exploded||state.transition)return;
   begin([...joints.values()].filter(j=>j.t!==j.target));
  }
- function take(bit){
+ function take(bit,gain){
   if(!tools.has(bit))tools.set(bit,{list:[],used:0});
   const pool=tools.get(bit),k=pool.used++;
   if(!pool.list[k]){
-   const tool=k?pool.list[0].clone():driverMesh(bit);
+   // kt() and Object3D.clone() share materials. A fading handle must
+   // never change the paint on another driver or on the chassis.
+   const tool=k?pool.list[0].tool.clone():driverMesh(bit),paints=new Map();
+   const paint=original=>{
+    if(!paints.has(original)){
+     const m=original.clone();
+     m.userData.driverAlpha??=m.opacity;
+     m.transparent=true;
+     paints.set(original,m);
+    }
+    return paints.get(original);
+   };
    tool.name='Driver / '+bit;
-   tool.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});
-   pool.list.push(tool);stage.add(tool);
+   tool.traverse(m=>{
+    if(!m.isMesh)return;
+    m.material=Array.isArray(m.material)?m.material.map(paint):paint(m.material);
+    m.receiveShadow=true;
+   });
+   pool.list.push({tool,paints});stage.add(tool);
   }
-  const tool=pool.list[k];tool.visible=true;return tool;
+  const {tool,paints}=pool.list[k];
+  for(const m of paints.values())m.opacity=m.userData.driverAlpha*gain;
+  tool.visible=true;return tool;
  }
  // The tray duplicate takes over at identical world position AND orientation.
  // Carry the screw axially clear, lift, traverse above the chassis, and lower
  // vertically into its own pocket. Use these same poses backwards for pickup.
- function transfer(s,bin,u){
+ function transfer(s,bin,u,pickup){
   const {node,axis}=s,{q,to,rotation}=bin,parent=q.parent;
   const p=parent.worldToLocal(node.getWorldPosition(new I()));
   const outward=axis.clone().transformDirection(node.matrixWorld);
   const foot=s.bit==='compact';
-  const clear=Ze(u,.655,.719),rise=Ze(u,foot?.704:.684,.75),across=Ze(u,.75,.87),down=Ze(u,.87,.95);
+  const clear=Ze(u,.74,.8),rise=Ze(u,foot?.79:.755,.835),across=Ze(u,.835,.94),down=Ze(u,.94,1);
   // The fixed front apron overhangs all four feet. Slide the freed
-  // screw towards the empty fan bay before lifting the tool above it.
-  if(foot)p.z-=52*Ze(u,.655,.704);
-  p.addScaledVector(outward,(foot?10:27)*clear);
+  // screw towards the empty fan bay before lifting it. The tool stays at the foot.
+  if(foot)p.z-=52*Ze(u,.74,.79);
+  p.addScaledVector(outward,fs(pickup,foot?10:27,clear));
   const high=Math.max(271,p.y+48);
   p.y=fs(p.y,high,rise);
   q.position.copy(p).lerp(to,across);q.position.y=fs(p.y,to.y,down);
@@ -271,7 +327,7 @@ function makeDrivers(root,desk,slides){
    q.position.z=fs(p.z,to.z,zTravel);
   }
   node.getWorldQuaternion(q.quaternion);
-  q.quaternion.slerp(rotation,Ze(u,.711,.749));
+  q.quaternion.slerp(rotation,Ze(u,.8,.835));
   q.visible=true;moving.push(bin);return q;
  }
  function draw(){
@@ -280,26 +336,31 @@ function makeDrivers(root,desk,slides){
    if(!(j.t>0&&j.t<1))continue;
    const s=j.driver,{node,axis,bit,depth,basis,rail,card,captive}=s;
    const u=rail?1-j.t:j.t,bin=bins.get(j.key);
-   let screw=node;
-   if(!card&&!captive){
-    // In a rack cutaway the sorting tray is offstage. Continue straight
-    // out of the shot instead of letting the fastener vanish at the bore.
-    if(u>=.655&&bin&&bin.q.parent.visible)screw=transfer(s,bin,u);
-    else{
-     if(bin)bin.q.visible=false;
-     node.visible=true;
-     if(u>.655){
-      if(bit==='compact')node.position.z-=52*Ze(u,.655,.704);
-      node.position.addScaledVector(axis.clone().applyQuaternion(node.quaternion),99*Ze(u,bit==='compact'?.704:.655,1));
-     }
+   if(u>.655&&!card&&!captive&&node===j.g&&(!bin||!bin.q.parent.visible))j.apply();
+   const foot=bit==='compact',fixed=card||captive;
+   const pickup=fixed||foot?0:3*Ze(u,.655,.74);
+   // Only the fastener travels to the sorting mat. The bit follows the
+   // last few millimetres of axial pickup, then backs out along its shank.
+   const release=fixed?.8:.74,reach=bit==='offset'?3:foot?5:9;
+   const gap=reach*(1-Ze(u,0,.155)+Ze(u,release,1));
+   const gain=Ze(u,0,.135)*(1-Ze(u,release,.985));
+   const tool=take(bit,gain);
+   tool.userData.fastener=j.key;
+   node.getWorldQuaternion(tool.quaternion).multiply(basis);
+   tool.position.copy(node.localToWorld(axis.clone().multiplyScalar(depth+pickup+gap)));
+   if(!fixed){
+    const tray=bin&&bin.q.parent.visible&&u>=.655;
+    if(tray)transfer(s,bin,u,pickup);
+    else if(bin)bin.q.visible=false;
+    // Avoid the one-frame gap between the native mesh's hide threshold
+    // and the identical tray duplicate. Never accumulate offsets on redraw.
+    node.visible=!tray;
+    if(!tray&&u>.655&&node===j.g){
+     if(foot)node.position.z-=52*Ze(u,.74,.79);
+     node.position.addScaledVector(axis.clone().applyQuaternion(node.quaternion),
+      pickup+86*Ze(u,foot?.79:.74,1));
     }
    }
-   const tool=take(bit);
-   tool.userData.fastener=j.key;
-   screw.getWorldQuaternion(tool.quaternion).multiply(basis);
-   const reach=bit==='offset'?7:bit==='compact'?23:bit.startsWith('T20')?73:49;
-   const gap=reach*(1-Ze(u,0,.155)+Ze(u,captive?.82:card?.91:.95,1));
-   tool.position.copy(screw.localToWorld(axis.clone().multiplyScalar(depth+gap)));
    if(bit==='offset'){
     const gear=tool.getObjectByName('offset housing');
     gear.quaternion.copy(tool.quaternion).invert().multiply(basis);
@@ -307,5 +368,11 @@ function makeDrivers(root,desk,slides){
    }
   }
  }
- return {bind,start,begin,reset,clear,draw,stage,shot:()=>active.length===1?driverShot(active[0]):null};
+ function shot(){
+  if(active.length===1)return driverShot(active[0]);
+  if(!active.length||!active.every(j=>j.key.startsWith('fanframe-1/bolt')))return null;
+  const frames=active.map(driverShot);
+  return {...frames[0],bounds:frames.flatMap(frame=>frame.bounds)};
+ }
+ return {bind,start,begin,reset,clear,draw,stage,repeating:()=>active.length>1,shot};
 }

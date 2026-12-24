@@ -1,7 +1,7 @@
 // Teaching retrofit. S8 and AIOM take one x8 host link each. The ROC's
 // downstream lanes are independent of these two CPU ports.
 const raidId='raid-1',raidLeads=['wire-44','wire-45'];
-const raidService=[fanFrameId,...raidLeads];
+const raidService=[...fanFrameModules,fanFrameId,...raidLeads];
 function pullStrap(id,clip){
  return isMcioLead(id)||raidLeads.includes(id)&&(!withRaid||id==='wire-44'&&clip==='clipB');
 }

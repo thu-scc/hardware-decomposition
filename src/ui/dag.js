@@ -9,9 +9,13 @@ function stageName(n,install){
 }
 function flowData(motion,install,includeBlanks=false){
  const groups=deskGroups(),order=serviceGraph(groups,deskLinks(groups));
- const levels=motion?.levels||batchSchedule([...groups[0].ids.filter(id=>includeBlanks||servicePart(id)),'support-1','fanPlug-29','lan-1','fiber-1','dac-1'].map(id=>({id})));
- const present=new Set(levels.flat().map(stageOwner)),parents=new Map(),edges=[];
- const stages=name=>levels.flat().filter(k=>stageOwner(k)===name);
+ const levels=motion?.levels||batchSchedule([...groups[0].ids.filter(id=>includeBlanks||servicePart(id)),'support-1','fanPlug-29','lan-1','fiber-1','dac-1'].map(id=>({id})),install);
+ // On refit the bridge is an intermediate step between inserting and
+ // fastening the cards. A bridge-only job keeps its own prerequisites.
+ const sequence=levels.flat(),align=install&&sequence.includes('gpuBolts');
+ const owner=k=>align&&k==='bridge'?'gpu':stageOwner(k);
+ const present=new Set(sequence.map(owner)),parents=new Map(),edges=[];
+ const stages=name=>sequence.filter(k=>owner(k)===name);
  const link=(from,to)=>edges.push(install?[to,from]:[from,to]);
  for(const {name,needs} of order){
   const ancestors=new Set();
@@ -31,9 +35,10 @@ function flowData(motion,install,includeBlanks=false){
  return {rows:install?levels.slice().reverse():levels,edges};
 }
 function openFlow(s){
- const motion=s.batchMotion;
- let install=motion?.install??(s.selected?onMat(s,s.selected):s.removed.size>0);
- let focus=motion?null:s.selected?deskNode(s.selected):s.batchKind!=='all'&&s.batchKind!=='wire'?s.batchKind:null;
+ const motion=s.batchMotion,op=currentOp(s);
+ const fixing=s.selected?.startsWith('gpu-')&&op?.key?.startsWith(s.selected+'/bolt');
+ let install=motion?.install??(fixing?!op.remove:s.selected?onMat(s,s.selected):s.removed.size>0);
+ let focus=motion?null:fixing?'gpuBolts':s.selected?deskNode(s.selected):s.batchKind!=='all'&&s.batchKind!=='wire'?s.batchKind:null;
  const dialog=document.createElement('dialog');
  dialog.id='flow-dialog';dialog.setAttribute('aria-labelledby','flow-title');
  dialog.innerHTML='<div class="flow-top"><h2 id="flow-title">拆装依赖图 <small>DAG</small></h2>'+
@@ -51,7 +56,7 @@ function openFlow(s){
  dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
  dialog.onclose=()=>{dialog.remove();if(!document.activeElement||document.activeElement===document.body)document.querySelector('[data-dag]')?.focus({preventScroll:true})};
  const lane={lan:2,dac:4,fiber:9,raid:2,raidBlank:2,nvme:2,sas:2,gpuCaps:6,gpuFeed:5,gpuBlank:5,nicBlank:5,disk:8,optics:9,ioPlate:5,trim:0,intake:8,cage:8,bpframe:7,backplane:7,psu:0,fanPlug:1,fan:1,loom:1,fanframe:1,dimm:2,sink:3,cpu:3,brace:4,nic:4,standby:4,
-  cover:4.5,support:4.5,under:4.5,underB:4.5,underRaid:4.5,daughter:4.5,main:4.5,battery:6,power:4,bridge:5,gpu:5,signal:5,riser:5,
+  cover:4.5,support:4.5,under:4.5,daughter:4.5,main:4.5,battery:6,power:4,bridge:5,gpu:5,gpuBolts:5,signal:5,riser:5,
   aiom:6,bp:7,sata:7,panel:8,drive:8,blank:8,cooling:9,ocp:9};
  const label=n=>stageName(n,install);
  function draw(){

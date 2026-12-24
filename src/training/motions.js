@@ -3,7 +3,7 @@ const joints=new Map(), targets=new Map(), procedures=new Map();
 function joint(parent,key,x,y,z,animate,tip=[0,0,0]){
  const g=Xe(parent,x,y,z);g.userData.joint=true;g.userData.control=key;
  const home=g.position.clone();
- const link={g,key,t:0,target:0,apply(t=this.t){this.pose=t;g.position.copy(home);animate(g,Ze(driverStroke(this,t),0,1))}};
+ const link={g,key,t:0,target:0,apply(t=this.t){this.pose=t;g.position.copy(home);animate(g,driverStroke(this,t))}};
  joints.set(key,link);targets.set(key,{g,point:new I(...tip)});return g;
 }
 function target(parent,key,x,y,z){targets.set(key,{g:parent,point:new I(x,y,z)})}
@@ -15,7 +15,7 @@ function setJoints(s,instant){
 }
 function tickJoints(dt){
  let moved=false;
- for(const j of joints.values())if(Rr(j,j.target,dt/(j.duration??.39))){j.apply();moved=true}
+ for(const j of joints.values())if(Rr(j,j.target,(j.driving?Math.min(dt,.05):dt)/(j.duration??.39))){j.apply();moved=true}
  return moved;
 }
 function actionOp(label,text,key,flags={},move=0){return {label,text,key,flags,move}}
@@ -57,13 +57,19 @@ function operate(s,a){
   if(id===wid)cursor[sid]=flags[a.key]?1:0;
  }
  if(a.index!=null&&/^(?:gpu-[1-8]|wire-2[1-8])$/.test(id))syncYProgress(a,cursor,flags);
+ if(a.move===-1&&id.startsWith('bridge-'))
+  for(const gpu of bridgeCards(+id.slice(7)))resumeSeatedGpu(gpu,cursor,flags);
  if(a.fanPlugs)for(const key of Object.keys(a.flags))cursor[key.split('/')[0]]=a.flags[key];
  cableProgress(s,a,cursor,flags,removed);
  // A plug serviced individually is the same physical joint as the bank.
  if(fanLoomIds.includes(id)&&a.key===id+'/a'&&!removed.has(fanFrameId)){
-  const frame=procedures.get(fanFrameId);
-  if((cursor[fanFrameId]||0)<=1||cursor[fanFrameId]===frame.ops.length-1)
-   cursor[fanFrameId]=fanLoomIds.every(w=>flags[w+'/lift'])?1:0;
+  const refit=procedures.get(fanFrameId).ops.length-1;
+  const unplugged=w=>flags[w+'/lift'];
+  // During refit the frame still owns the remaining plugs. A single
+  // connection must not flip its next action back to disassembly.
+  if(cursor[fanFrameId]===refit){
+   if(!fanLoomIds.some(unplugged))cursor[fanFrameId]=0;
+  }else if((cursor[fanFrameId]||0)<=1)cursor[fanFrameId]=fanLoomIds.every(unplugged)?1:0;
  }
  return {removed,cursor,flags,exploded:false};
 }

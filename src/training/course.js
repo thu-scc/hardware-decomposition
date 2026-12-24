@@ -14,6 +14,8 @@ function cycle(ids){
 function inside(...ids){return [...safety,...cycle(['cover-1',...ids])]}
 function outside(id){return [...safety,...procedures.get(id).ops]}
 const bridgeSet=Array.from({length:12},(_,i)=>'bridge-'+(i+1));
+function gpuBridges(i){return bridgeSet.slice(3*pairOf(i),3*pairOf(i)+3)}
+function missingGpuBridge(s,i){return gpuBridges(i).find(id=>s.removed.has(id)||s.flags[id+'/seat'])}
 lesson('gpu','更换 H100','gpu-1','横梁、三片 NVLink 桥与 16 针供电',inside('brace-1',...bridgeSet.slice(0,3),'gpu-1'));
 lesson('h100','H100 本体拆装','gpu-1','离机结构演示 · 背板、压架、PCB 与散热器',h100Lesson());
 lesson('u2','更换 U.2 SSD','drive-1','00 号盘位 · 免工具侧扣与定位柱',outside('drive-1'));
@@ -48,10 +50,10 @@ lesson('blank','拆装 PCIe 空槽挡板','blank-1','S5 后窗 · 定位舌、�
 lesson('cpu','更换 EPYC 处理器','cpu-1','散热器、压框、载架与 SP5 插座',inside('sink-1','cpu-1'));
 lesson('psu','更换电源模块','psu-1','拆下时按住释放片，装回时推入自动锁定',outside('psu-1'));
 lesson('lid','拆装机箱上盖','cover-1','侧面螺钉、双按钮和滑动锁舌',inside());
-// The cage owns the board plugs. Strip only the keepers and blind sockets
-// on the bench, then refit them before the cartridges on the reverse pass.
+// Remove the cartridges in the chassis. Only the keepers and blind sockets
+// are serviced on the bench. The cage procedure owns the board plugs.
 function fanServiceSteps(out=true){
- const groups=[splitOps(fanFrameId,out),...fanFrameModules.map(id=>splitOps(id,out)),
+ const groups=[...fanFrameModules.map(id=>splitOps(id,out)),splitOps(fanFrameId,out),
   ...fanLoomIds.map(id=>out?splitOps(id).slice(1):splitOps(id,false).slice(0,-1))];
  return (out?groups:groups.reverse()).flat();
 }

@@ -51,13 +51,17 @@ function sampleClock(clock,value,index){
 }
 function serviceFrames(step){
  const {stage,peers,role}=step;
- if(role==='rest'&&!['fan','fanPlug','loom','aiom','signal','power','bp'].includes(stage)&&!patchHosts[stage])return;
+ if(step.bankEnd==='carry')return;
+ if(role==='rest'&&!step.bankEnd&&!['fan','fanPlug','loom','aiom','signal','power','bp','gpuCaps'].includes(stage)&&!patchHosts[stage])return;
  const id=patchHosts[stage]?patchHosts[stage]+'-1':peers[0].id.replace(/^cooling-/,'sink-').replace(/^support-/,'daughter-').replace(/^fanPlug-/,'wire-');
  const frames=[];
  function at(time,key,size,yaw,tilt,dx=0,dy=0,dz=0){
   const mark=typeof key==='string'&&targets.get((id==='cover-1'?'lid':id)+'/'+key);
-  if(!mark&&!Array.isArray(key))return;
-  const center=mark?mark.g.localToWorld(mark.point.clone()):new I(...key);
+  // Literal dimensions are in the server frame. Anchors and solved
+  // tray points are already in world space, even on extended rails.
+  const local=Array.isArray(key);
+  if(!mark&&!local&&!key?.isVector3)return;
+  const center=mark?mark.g.localToWorld(mark.point.clone()):local?new I(...key):key.clone();
   const box=new ln().setFromCenterAndSize(center.add(new I(dx,dy,dz)),new I(...size));
   if(peers.length>1&&mark&&id.startsWith('wire-')){
    for(const peer of peers){
@@ -65,7 +69,7 @@ function serviceFrames(step){
     if(other)box.union(new ln().setFromCenterAndSize(other.g.localToWorld(other.point.clone()),new I(...size)));
    }
   }
-  frames.push({time,yaw:on(yaw),tilt:on(tilt),bounds:[box],shot:true});
+  frames.push({time,yaw:on(yaw),tilt:on(tilt),bounds:[box],shot:true,local});
  }
  switch(stage){
   case 'cover':
@@ -93,7 +97,7 @@ function serviceFrames(step){
   case 'fan':
    if(role==='rest'){
     const center=targets.get(fanFrameId+'/grip').g.localToWorld(new I(0,141,148));
-    at(0,center.toArray(),[472,255,205],16,55);break;
+    at(0,center,[472,255,205],16,55);break;
    }
    at(.21,'grip',[142,78,120],8,61,0,-15);
    at(.48,'grip',[167,265,155],28,43,0,58);break;
@@ -102,7 +106,7 @@ function serviceFrames(step){
    else at(0,'a',[44,36,38],151,34,0,4,1.7);
    break;
   case 'loom':{
-   const tray=targets.get(fanFrameId+'/grip').g.localToWorld(new I(0,57,148)).toArray();
+   const tray=targets.get(fanFrameId+'/grip').g.localToWorld(new I(0,57,148));
    if(role==='rest'){
     at(.57,tray,[452,92,155],-8,-52);
    }else{
@@ -110,7 +114,7 @@ function serviceFrames(step){
     at(.31,'lock/b',[28,22,24],front?-36:-145,-21,0,-1,front?2:-2);
     for(const t of [.33,.57])at(t,'b',[40,42,41],front?-67:-113,-28,1.48,-6);
    }
-   at(.61,tray,[450,163,248],19,53);
+   at(.61,tray,re.rack?[995,274,366]:[450,163,248],19,53);
    break;
   }
   case 'bpframe':
@@ -126,13 +130,21 @@ function serviceFrames(step){
   case 'bridge':at(0,'grip',[106,88,75],16,38,0,19,0);break;
   case 'gpuFeed':at(0,'clip',[70,55,68],-64,22,0,1,4);break;
   case 'gpuCaps':{
-   const mark=targets.get(gpuCapKeys(Number(id.slice(4)))[1]);
-   const point=mark.g.localToWorld(mark.point.clone());
-   at(0,point.toArray(),[85,63,186],-78,52,0,9,-4);break;
+   // The cart and bench have different layouts. Fit the actual spans
+   // of the three bridge positions on every card in this pass.
+   const group=role==='rest',box=new ln();
+   for(const peer of peers){
+    for(const key of gpuCapKeys(Number(peer.id.slice(4)))){
+     const mark=targets.get(key);
+     box.expandByPoint(mark.g.localToWorld(mark.point.clone()));
+    }
+   }
+   box.expandByVector(group?new I(78,52,78):new I(43,32,31));
+   frames.push({time:0,yaw:on(group?-22:-78),tilt:on(group?68:52),bounds:[box],shot:true});
+   break;
   }
-  case 'gpu':
-   at(.388,'bolt-1',[103,72,94],157,51,10,0,13);
-   at(.504,'body',[148,291,311],135,43,0,37,-55);break;
+  case 'gpuBolts':at(.388,'bolt-1',[103,72,94],157,51,10,0,13);break;
+  case 'gpu':at(.504,'body',[148,291,311],135,43,0,37,-55);break;
   case 'gpuBlank':case 'nicBlank':case 'raidBlank':case 'blank':
    at(0,stage==='gpuBlank'?'blankBoltA':'blankBolt',[109,178,99],154,35,0,-42,0);break;
   case 'lan':case 'fiber':{
@@ -172,23 +184,31 @@ function serviceFrames(step){
    at(.275,'a',[52,42,53],22,35,0,4,-3.5);
    frames.at(-1).route=true;
    break;
-  case 'aiom':case 'under':case 'underB':case 'underRaid':{
+  case 'aiom':case 'under':{
    // Finish the spring return before tracking from one plug to the other.
    const below=stage!=='aiom';
    if(below){
     const box=new ln();
-    frames.push({time:.27,...undersideCamera(id,box),bounds:[box],shot:true});
+    const angle=undersideCamera(id,box);
+    for(const peer of peers.slice(1)){
+     const other=new ln();undersideCamera(peer.id,other);box.union(other);
+    }
+    frames.push({time:.27,...angle,bounds:[box],shot:true});
    }else at(.27,'b',[73,45,71],-10,64,0,1,5);
    at(.275,'a',[60,46,56],38,42,0,8,-5.8);
    frames.at(-1).route=true;
    at(.55,'a',[60,46,56],38,42,0,8,-5.8);
-   at(.655,stage==='underRaid'||!below?[92,110,-82]:[-93,110,-82],[282,226,416],stage==='underRaid'||!below?49:-49,52);break;
+   const right=id==='wire-20'||!below;
+   at(.655,right?[92,110,-82]:[-93,110,-82],[282,226,416],right?49:-49,52);break;
   }
   case 'signal':{
    // Sight along the fold from the open side of the A/B pair. The other
    // return hides the shorter pull strap when looking down from above.
    const outer=Number(id.slice(5))%2===0;
-   at(.27,'b',[72,48,87],outer?66:20,outer?16:64,-6,3,-6);
+   // In the repeat shot the next braid occludes the first sockets at
+   // the single-plug grazing angle. Look diagonally along the whole row.
+   const [yaw,tilt]=peers.length>1?[50,28]:outer?[66,16]:[20,64];
+   at(.27,'b',[72,48,87],yaw,tilt,-6,3,-6);
    at(.275,'a',[64,46,59],outer?38:30,outer?42:25,0,6,-5.8);
    frames.at(-1).route=true;
    break;

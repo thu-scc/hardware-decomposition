@@ -6,14 +6,21 @@ import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 
-test('旋具贴合实际螺槽，提起后随螺钉入盘，复位及换课时收起', async t => {
+test('旋具贴合实际螺槽，短程退刀后仅螺钉入盘，复位及换课时收起', async t => {
   const dir=mkdtempSync(join(tmpdir(),'racklab-drivers-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   cpSync(new URL('../dist/',import.meta.url),dir,{recursive:true});
   const assets=join(dir,'assets');
   const app=join(assets,readdirSync(assets).find(n=>/^app\..+\.js$/.test(n)));
   writeFileSync(app,readFileSync(app,'utf8').replace('  function W() {',`
-    window.rig={scene:l,joints,I,Ah,tools:()=>l.drivers.stage.children.filter(m=>m.visible)};
+    window.rig={scene:l,joints,I,Ah,tools:()=>l.drivers.stage.children.filter(m=>m.visible),
+      checkSide(tip,normal){
+        followService(re.batchMotion);
+        Z(w.pose);o.updateMatrixWorld();o.updateProjectionMatrix();
+        const margin=tip.clone().project(o);
+        return o.position.clone().sub(tip).normalize().dot(normal)>.3&&
+          Math.max(Math.abs(margin.x),Math.abs(margin.y))<.8;
+      }};
     function W() {`).replace(' return {tick,restore};',`
     window.run={steps,desk,duration,seek(ms){elapsed=ms;last=undefined;return tick()}};
     return {tick,restore};`));
@@ -39,6 +46,37 @@ test('旋具贴合实际螺槽，提起后随螺钉入盘，复位及换课时�
         const tip=tool.localToWorld(new I()),tangent=tool.localToWorld(new I(0,1,0)).sub(tip);
         if(tip.distanceTo(contact)>1e-5||tangent.dot(direction)<.99999)throw Error('旋具偏心 '+j.key);
         return tool.quaternion.clone();
+      }
+      function assertTurns(step,total){
+        if(step.turns?.length!==total)throw Error('工具动作数不符 '+step.stage);
+        for(const turn of step.turns){
+          if(turn.end-turn.begin<600)throw Error('旋具动作过短 '+turn.j.key);
+        }
+      }
+      const board=steps.find(s=>s.stage==='main');
+      assertTurns(board,10);
+      for(const step of steps){
+        if(!step.turns)continue;
+        for(const {begin,end,j} of step.turns){
+          const {axis,depth,node}=j.driver;
+          let prev;
+          for(const f of [.04,.11,.19,.57,.70,.78,.83,.87,.92,.97]){
+            const time=begin+(end-begin)*f;
+            seek(install?duration-time:time);
+            const tool=tools().find(m=>m.userData.fastener===j.key);
+            if(!tool)throw Error('缺失旋具 '+j.key);
+            const tip=tool.localToWorld(new I());
+            const seat=node.localToWorld(axis.clone().multiplyScalar(depth));
+            const alpha=tool.getObjectByProperty('isMesh',true).material.opacity;
+            if(f===.57&&axis.x&&['cover','brace','fanframe','cage','bpframe'].includes(step.stage)&&
+               !rig.checkSide(tip,axis.clone().transformDirection(node.matrixWorld)))
+              throw Error('机箱侧壁挡住旋具 '+j.key);
+            if(tip.distanceTo(seat)>12.1)throw Error('工具离开孔位 '+[j.key,f,tip.distanceTo(seat)]);
+            if((f===.04||f===.97)&&alpha>.3||f===.57&&alpha<.99)throw Error('旋具出入场不平滑 '+[j.key,f,alpha]);
+            if(prev&&f>.78&&tip.distanceTo(prev)>6)throw Error('退刀跳变 '+[j.key,f]);
+            prev=tip;
+          }
+        }
       }
       for(const step of steps){
         if(!step.screw)continue;
@@ -74,15 +112,16 @@ test('旋具贴合实际螺槽，提起后随螺钉入盘，复位及换课时�
       // Moving from five carrier columns into paired bins used to
       // cross adjacent handles for a few frames between pickup and drop.
       const bank=steps.find(s=>s.stage==='disk'&&s.role==='rest'&&s.spans.some(a=>a.key==='bolt1'));
-      for(const turn of bank.spans.filter(a=>a.key?.startsWith('bolt'))){
+      assertTurns(bank,4);
+      for(const turn of bank.turns){
         for(let i=0;i<=60;i++){
           const u=turn.at+(turn.until-turn.at)*(.68+i*.003);
-          const ms=bank.begin+(bank.finish-bank.begin)*(u-bank.from)/(bank.to-bank.from);
+          const ms=turn.begin+(turn.end-turn.begin)*(u-turn.at)/(turn.until-turn.at);
           seek(install?duration-ms:ms);
           const axes=tools().map(m=>m.localToWorld(new I(0,65,0)));
           if(axes.length!==21)throw Error('SATA 旋具数 '+axes.length);
           for(let a=0;a<axes.length;a++)for(let b=0;b<a;b++){
-            if(axes[a].distanceTo(axes[b])<15)throw Error('旋具手柄相碰 '+[turn.key,u,a,b]);
+            if(axes[a].distanceTo(axes[b])<15)throw Error('旋具手柄相碰 '+[turn.j.key,u,a,b]);
           }
         }
       }
@@ -90,7 +129,7 @@ test('旋具贴合实际螺槽，提起后随螺钉入盘，复位及换课时�
       seek(duration);
       return out;
     },install);
-    for(const key of ['cover','disk','fanframe','loom','gpu','cpu','sink','main','ioPlate'])assert.ok(report.includes(key),key);
+    for(const key of ['cover','disk','fanframe','loom','gpuBolts','cpu','sink','main','ioPlate'])assert.ok(report.includes(key),key);
     await page.locator('#batch-progress').waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>rig.tools().length),0);
   }

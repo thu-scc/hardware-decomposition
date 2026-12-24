@@ -55,7 +55,7 @@ window.visibilityAudit=()=>{
     if(captiveFanIds.includes(id))needs.add('cover-1');
     if(boardBundle.includes(id))for(const peer of boardBundle)needs.delete(peer);
     if(yLeads.includes(id)){needs.clear();needs.add('cover-1')}
-    resolveBatch(q,fanLoomIds.includes(id)?new Set(['cover-1']):needs,false,groups,links);
+    resolveBatch(q,fanLoomIds.includes(id)?new Set(['cover-1',fanLoomFan(id)]):needs,false,groups,links);
     // The raised tray, its plugs, and the parked fan frame have intermediate
     // states. Reach them by applying the same physical operations as the UI.
     if(lowerLeads.includes(id)){
@@ -65,6 +65,13 @@ window.visibilityAudit=()=>{
     re={...q,selected:id,view:'free'};
     let cardEnd;
     for(let i=0;i<procedure.ops.length;i++){
+      // The paired card stayed seated during this single-card exercise.
+      // Reconnect its three bridges before testing the first refit screw.
+      if(gpuRefitBolt(procedure.ops[i])){
+        for(const bridge of gpuBridges(+id.slice(4))){
+          if(re.removed.has(bridge))apply(re,splitOps(bridge,false));
+        }
+      }
       if(fanLoomIds.includes(id)&&i===1)resolveBatch(re,needs,false,groups,links);
       if(fanLoomIds.includes(id)&&i===procedure.ops.length-1)apply(re,splitOps(fanFrameId,false).slice(0,-1));
       if(id==='daughter-1'&&i===6)for(const lead of lowerLeads)apply(re,splitOps(lead));

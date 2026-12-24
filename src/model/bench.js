@@ -241,7 +241,7 @@ function fixtureBoard(root,parts){
    for(const [n,y] of r.items)n.position.y=y+height(id);
   }
  }
- let visible=true,parkedCell=null;
+ let visible=true,cartVisible=false,parkedCell=null;
  const moved=[],drives=[];
  function restore(){
   for(const p of moved){p.node.userData.parked=false;p.node.rotation.copy(p.onLift)}
@@ -340,14 +340,32 @@ function fixtureBoard(root,parts){
   const base=rackBin?parts.get(batteryId).parent:table;
   if(tray.parent!==base)base.add(tray);
   stand.visible=!!rackBin;
+  const rackCards=state.rack&&(state.rackCards||currentOp(state)?.demo?.kind==='gpuCaps');
   const benchGpu=state.selected?.startsWith('gpu-')&&onMat(state,state.selected)&&!layer;
-  const benchFan=(state.selected===fanFrameId||fanFrameContents.includes(state.selected))&&
+  const benchFan=(state.rackLooms||state.selected===fanFrameId||fanFrameContents.includes(state.selected))&&
     (state.removed.has(fanFrameId)||all.find(p=>p.id===fanFrameId).t>0);
   sideCart.position.set(benchFan?73:-734,0,benchFan?956:1156);
-  sideCart.visible=state.rack&&!state.solo&&!state.railLab&&!state.exploded&&
-   (benchFan||benchGpu||(state.selected===frontFrameId||state.selected===frontBoardId)&&
+  sideCart.visible=cartVisible=state.rack&&!state.solo&&!state.railLab&&!state.exploded&&
+   (rackCards||benchFan||benchGpu||(state.selected===frontFrameId||state.selected===frontBoardId)&&
     (state.removed.has(frontFrameId)||all.find(p=>p.id===frontFrameId).t>0));
-  if(sideCart.visible&&benchGpu){
+  // Use the two free strips beside the cage. Keep the same socket order
+  // through the crossover from the side close-up to the overhead view.
+  if(sideCart.visible&&benchFan){
+   for(const lead of all){
+    const i=fanLoomIds.indexOf(lead.id);
+    if(i<0||lead.t!==1||!state.removed.has(lead.id))continue;
+    const x=i<4?456-60*i:-276-60*(i-4);
+    const center=sideCart.localToWorld(new I(x,0,0));
+    storePart(lead,center.x,center.z);
+   }
+  }else if(sideCart.visible&&rackCards){
+   for(const card of all){
+    if(card.kind!=='gpu'||card.t!==1||!state.removed.has(card.id))continue;
+    const slot=Number(card.id.slice(4))-4.5;
+    const center=sideCart.localToWorld(new I(slot*123,0,0));
+    parkGpu(card,center.x,center.z);
+   }
+  }else if(sideCart.visible&&benchGpu){
    const card=all.find(p=>p.id===state.selected),center=sideCart.localToWorld(new I(-248,0,0));
    if(card.t===1)parkGpu(card,center.x,center.z);
   }
@@ -434,6 +452,7 @@ function fixtureBoard(root,parts){
  };
  return {set,table,tray,fast,covers,restore,tick,height,clear:()=>raised.clear(),display(camera){
   table.visible=visible&&camera.position.y>0;
+  sideCart.visible=cartVisible&&camera.position.y>0;
   if(parkedCell)parkedCell.visible=table.visible||stand.visible;
  }};
 }

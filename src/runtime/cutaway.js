@@ -1,4 +1,4 @@
-// Only fixed sheet metal is faded. The real panels remain in the original
+// This pass covers fixed sheet metal. Real panels remain in the original
 // hierarchy for service and selection. A translucent pass reuses their meshes
 // without adding a second copy of the vertex buffers or changing shared paint.
 function panelFades(chassis){
@@ -56,6 +56,75 @@ function panelFades(chassis){
    let active=false;
    for(const p of panels)if(Rr(p,+p.shown,dt/.34)){draw(p);active=true}
    return active;
+  }
+ };
+}
+
+// The live meshes include moving plug joints, deforming sleeves and translucent
+// tape. Swap only their finishes so the cutaway follows those same poses.
+function cableFades(parts){
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const wires=parts.filter(p=>p.kind==='wire').map(({id,node})=>({id,node,t:1,shown:true}));
+ const changing=new Set();
+ function prepare(wire){
+  const paints=wire.paints=new Map(),meshes=wire.meshes=[];
+  function paint(base){
+   if(!paints.has(base)){
+    const m=base.clone();
+    m.transparent=true;m.depthWrite=false;m.forceSinglePass=true;
+    paints.set(base,m);
+   }
+   return paints.get(base);
+  }
+  wire.node.traverse(mesh=>{
+   if(!mesh.isMesh)return;
+   const {material,castShadow,renderOrder}=mesh;
+   const faded=Array.isArray(material)?material.map(paint):paint(material);
+   meshes.push({mesh,material,faded,castShadow,renderOrder});
+  });
+ }
+ function draw(wire){
+  const solid=wire.shown&&wire.t===1;
+  if(!solid&&!wire.meshes)prepare(wire);
+  if(wire.solid!==solid){
+   wire.solid=solid;
+   for(const {mesh,material,faded,castShadow,renderOrder} of wire.meshes){
+    mesh.material=solid?material:faded;
+    mesh.castShadow=solid&&castShadow;
+    // Draw behind other translucent details, with normal depth testing
+    // against opaque plugs. Never write the ghost into the depth buffer.
+    mesh.renderOrder=solid?renderOrder:renderOrder-1;
+   }
+  }
+  if(!solid){
+   const alpha=fs(.10,1,Ze(wire.t,0,1));
+   for(const [base,mat] of wire.paints)mat.opacity=base.opacity*alpha;
+  }
+ }
+ return {
+  sync(cuts,instant){
+   for(const wire of wires){
+    const {id,node}=wire;
+    const shown=!node.visible||node.userData.parked||!cuts.has(id);
+    const snap=instant||!node.visible||reduced.matches;
+    if(wire.shown===shown&&(!snap||wire.t===+shown))continue;
+    wire.shown=shown;
+    // Hit tests follow the requested view immediately, including the
+    // first frame of a reversal while the material is still translucent.
+    node.userData.cutCable=!shown;
+    if(snap)wire.t=+shown;
+    if(wire.t===+shown)changing.delete(wire);else changing.add(wire);
+    draw(wire);
+   }
+  },
+  tick(dt){
+   if(!changing.size)return false;
+   for(const wire of changing){
+    Rr(wire,+wire.shown,dt/.34);
+    draw(wire);
+    if(wire.t===+wire.shown)changing.delete(wire);
+   }
+   return true;
   }
  };
 }

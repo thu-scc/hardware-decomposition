@@ -163,7 +163,7 @@ function n_(n, t, e, renderer) {
       (!T.depthWrite && !v.userData.clearGrip) ||
       ((v.castShadow = v.receiveShadow = T.depthWrite),
       v.geometry.boundingBox || v.geometry.computeBoundingBox(),
-      a.set(v, { mesh: v, box: new ln(), id, near: 0 }));
+      a.set(v, { mesh: v, box: new ln(), id, owner:t.get(id), near: 0 }));
   }
   n.traverse(v=>registerMesh(v,i.get(v)??null));
   // Consecutive meshes share an assembly. Refit small blocks with the
@@ -178,7 +178,7 @@ function n_(n, t, e, renderer) {
     n.traverseVisible((v) => {
       if(v.userData.cardLab&&!a.has(v))registerMesh(v,'gpu-1');
       const T = a.get(v);
-      if (!T) return;
+      if (!T||T.owner?.userData.cutCable) return;
       const { id: A, mesh: w, box: P } = T;
       if(!w.geometry.boundingBox)w.geometry.computeBoundingBox();
       (P.copy(w.geometry.boundingBox).applyMatrix4(w.matrixWorld),

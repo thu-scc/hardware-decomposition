@@ -48,9 +48,14 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 
         paths.map(p => ({ ...p.dataset, d: p.getAttribute('d') })));
       const pairs = edges.map(({ from, to }) => install ? `${to}→${from}` : `${from}→${to}`).sort();
       assert.equal(new Set(pairs).size, pairs.length, '每条直接依赖只绘制一次');
-      if (install) assert.deepEqual(pairs, removal);
+      if (install) {
+        // All other dependencies reverse. The bridges align the cards
+        // before tightening and so no longer connect directly to the lid.
+        const expected = removal.filter(e => !['cover→bridge', 'bridge→gpuFeed', 'gpuBolts→gpu'].includes(e));
+        assert.deepEqual(pairs, [...expected, 'gpuBolts→bridge', 'bridge→gpu'].sort());
+      }
       else {
-        for (const pair of ['gpuBlank→signal', 'cover→nic', 'intake→cage', 'drive→bpframe']) {
+        for (const pair of ['cover→bridge', 'bridge→gpuFeed', 'gpuFeed→gpuBolts', 'gpuBolts→gpu', 'gpuBlank→signal', 'cover→nic', 'intake→cage', 'drive→bpframe']) {
           assert.ok(pairs.includes(pair), pair);
         }
         removal = pairs;
@@ -59,6 +64,8 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 
 
       for (const [node, prior, following] of [
         ['gpuBlank', 'H100', 'PCIe 信号线'],
+        ['gpuBolts', 'H100 供电', install ? 'NVLink 桥' : 'H100'],
+        ['bridge', install ? 'H100 挡板螺钉' : '上盖', install ? 'H100' : 'H100 供电'],
         ['nic', 'OSFP 直连线、上盖', '网卡补位挡板'],
         ['cage', '进风网罩、背板支架、前面板排线', '无'],
         ['bpframe', '托架与盘、背板供电线', '硬盘背板、硬盘笼'],

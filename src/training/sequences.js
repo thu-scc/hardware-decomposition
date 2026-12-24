@@ -29,7 +29,17 @@ function screwSequence(zone,ops){
  const name=fastenerZones[zone],verb=out?'卸下':'装回';
  const label=verb+(/^[A-Z]/.test(name)?' ':'')+name+'螺钉 × '+n;
  const sample='示范 · '+first.label;
- const rest=zone==='brace'?'同侧另一颗与对侧两颗同步操作':n===2?ops[1].label:'其余 '+(n-1)+' 颗同步'+(out?'旋出':'旋入');
+ // Finish the near face before moving around the case. The frame
+ // admits two tools on one side. The beam holes are only 6.7 mm apart.
+ if(n===4&&(zone==='brace'||zone==='fanframe')){
+  const beam=zone==='brace';
+  const passes=beam?ops.map(op=>[op]):[[first],[ops[1]],ops.slice(2)];
+  const captions=passes.map(([op],i)=>i?op.label:sample);
+  if(!beam)captions[2]='对侧上下两颗同步'+(out?'旋出':'旋入');
+  return sequenceStep(passes,label,first.text+'先完成同侧另一颗，再转到对侧。',captions,
+   '示范并'+verb+' 4 颗螺钉');
+ }
+ const rest=n===2?ops[1].label:'其余 '+(n-1)+' 颗同步'+(out?'旋出':'旋入');
  const notice=zone==='drive'&&!out?'复查螺头没有高出导轨。':'';
  return sequenceStep([[first],ops.slice(1)],label,first.text+'随后自动'+verb+'其余 '+(n-1)+' 颗。'+notice,
   [sample,rest],'示范并'+verb+' '+n+' 颗螺钉');
@@ -100,7 +110,7 @@ function cableSequence(run,ops){
  const [name,text]={
   under:!withRaid?['子板底面线 09','保持子板水平悬空。09 号线连接 P2-PCIe5A_VPP 和 S6 A。'+(out?'拉紧拉带，先拔子板端，再拔主板端。':'先接回主板端，再对正底面插座，垂直压入。')]:['子板底面线 '+(out?'20、09、10':'10、09、20'),
    '请同伴始终水平托稳子板。09 对应 P2-PCIe5A_VPP 与 S6 A，10 对应 P2-PCIe5B 与 S6 B，20 对应 P1-PCIe5B 与 S8 A。'+
-   (out?'按 20、09、10 的顺序。每根先拔子板端，再拔主板端，先拉紧拉带再握壳直退。':'按 10、09、20 的顺序。每根先接主板端，再从板底垂直插紧，拉带留在外侧。')],
+   (out?'先拔完三只子板底面插头，再拔三只主板插头。各端拉紧拉带，握壳直退。全部脱开后按 20、09、10 依次理出。':'按 10、09、20 依次布线。先接好三只主板插头，再从板底垂直插紧三只子板插头。拉带留在外侧，全部锁定后再落板。')],
   aiom:['AIOM 信号线 19',
    '移走 PCIe 子板后才能操作下方的排线。19 对应 P1-PCIe5A_VPP 与 JMCIO-RA1。'+
    (out?'各端先拉紧拉带，再握壳拔出。先拔 RA 端，再拔 P1 端。':'理顺排线，依次接回 P1 端和 RA 端，确认卡齿扣住。')],
@@ -111,7 +121,12 @@ function cableSequence(run,ops){
   'wire-45':['45 号 SAS 上行线',out?'逐端压下锁片，握壳拔出 J18 和扩展器上行 A、B 两支。按线签区分两端。':'先按线签接回扩展器上行 B、A 两支，再插入阵列卡下层 J18。检查三处锁片回弹。'],
   'wire-43':['43 号待机供电线',ops.map(op=>op.text).join('')]
  }[run];
- return orderedSequence(ops,verb+(run==='under'?'':' ')+name,text);
+ const label=verb+(run==='under'?'':' ')+name;
+ if(run==='under'&&withRaid){
+  const items=[...new Set(ops.map(op=>op.part))].map(id=>ops.filter(op=>op.part===id));
+  return cableBankDemo(run,items,label,text);
+ }
+ return orderedSequence(ops,label,text);
 }
 function compactOperations(steps){
  const result=[];

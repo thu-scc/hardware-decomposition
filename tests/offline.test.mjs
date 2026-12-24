@@ -65,15 +65,15 @@ for (const [device, width, height, mobile] of [
     assert.equal(await graph.locator('[data-node="battery"]').innerText(), 'BT1 电池');
     assert.equal(await graph.locator('[data-node="hood"]').count(), 0);
     const chains = [
-      ['support', 'underRaid', 'under', 'underB', 'daughter', 'battery', 'main'],
+      ['support', 'under', 'daughter', 'battery', 'main'],
       ['daughter', 'aiom'], ['daughter', 'power'],
       ['drive', 'bpframe', 'backplane'],
       ['drive', 'disk'],
-      ['bridge', 'gpuFeed', 'gpu', 'gpuBlank'],
+      ['bridge', 'gpuFeed', 'gpuBolts', 'gpu', 'gpuBlank'],
       ['optics', 'ocp'],
       ['cover', 'nic', 'nicBlank'],
       ['intake', 'cage'],
-      ['fanframe', 'nvme', 'sas'], ['bp', 'bpframe', 'cage'],
+      ['fan','fanPlug','fanframe','loom'], ['fanframe', 'nvme', 'sas'], ['bp', 'bpframe', 'cage'],
       ['sas', 'raid', 'raidBlank', 'support'], ['dac', 'nic'], ['fiber', 'optics'], ['lan', 'riser'],
     ];
     for (const chain of chains) {

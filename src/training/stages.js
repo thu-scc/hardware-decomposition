@@ -35,20 +35,33 @@ function fanOps(i){
   act('放回风扇 '+i+' 并检查锁片','只按压外框上沿，沿导向槽压到底，两侧锁片会自动扣紧。确认与相邻风扇等高，轻提不松脱。',id+'/seat',pressToStop(id),-1)
  ]);
 }
+function bridgeCards(i){
+ const first=Math.floor((i-1)/3)*2+1;
+ return ['gpu-'+first,'gpu-'+(first+1)];
+}
+function gpuRefitBolt(a){return !a.remove&&a.part.startsWith('gpu-')&&a.key?.startsWith(a.part+'/bolt')}
+// A user may stop after unplugging a seated card or removing just one
+// screw. Refitting a bridge turns that partial removal into a return.
+function resumeSeatedGpu(id,cursor,flags){
+ const pr=procedures.get(id);
+ if(!cursor[id]||cursor[id]>=pr.split)return;
+ const next=pr.ops.find(a=>!a.remove&&flags[a.key]&&(gpuRefitBolt(a)||a.key===id+'/plug'||a.key===id+'/clip'));
+ if(next)cursor[id]=next.index;
+}
 function bridgeOps(i){
  const id='bridge-'+i,title=linkName(i);
  define(id,[
   act('核对 '+title,'从机尾依次为 A、B、C。记录对应的一对卡与桥位，先释放桥接，再拔任一张卡。',id+'/grip'),
   act('取下桥 '+bridgeKey[(i-1)%3],'握桥体两侧，同步向上拔，放在防静电垫上。临时拆桥时勿碰在位卡的触点。取出板卡存放时，在工作台盖回保护盖。',id+'/grip',{},1)
  ],[
-  act('对齐 '+title,'确认两卡同属一个 CPU 域，挡板已锁好。检查两个桥接口均无保护帽、无异物。',id+'/seat',presentToSlot(id)),
+  act('对齐 '+title,'确认两卡同属一个 CPU 域并已插到底。新装的卡暂不锁紧挡板螺钉。检查两侧触点均无保护盖、无异物。',id+'/seat',presentToSlot(id)),
   act('两端同时压入桥体','对正同一行触点。两端平稳压入，检查桥体水平贴合，不跨到另一对卡。',id+'/seat',pressToStop(id),-1),
-  act('复核桥 '+bridgeKey[(i-1)%3],'检查桥体两边无缝隙。每对 H100 使用三片桥，全部装齐后再合盖。',id+'/grip')
+  act('复核桥 '+bridgeKey[(i-1)%3],'检查桥体两边无缝隙。每对 H100 装齐三片桥后，再锁紧新装卡的 PCIe 挡板螺钉。',id+'/grip')
  ]);
 }
 function gpuOps(i){
  const id='gpu-'+i,clip=id+'/clip',plug=id+'/plug',slot=i<5?i:i+4;
- const fastener=(d,open)=>act((open?'卸下':'装回')+'挡板螺钉 '+(d<0?'A':'B'),'本例双宽挡板有两个固定点。'+(open?'托住板卡，使用匹配的十字起子逆时针旋出，按孔位收纳。':'先确认挡板贴合且孔位对正，再顺时针固定，避免过紧。'),id+'/bolt'+d,{[id+'/bolt'+d]:+open});
+ const fastener=(d,open)=>act((open?'卸下':'装回')+'挡板螺钉 '+(d<0?'A':'B'),'本例双宽挡板有两个固定点。'+(open?'托住板卡，使用匹配的十字起子逆时针旋出，按孔位收纳。':'确认三片 NVLink 桥已装齐，挡板贴合且孔位对正，再顺时针固定，避免过紧。'),id+'/bolt'+d,{[id+'/bolt'+d]:+open});
  define(id,[
   act('按下 16 针插头锁舌','确认三片桥均已移除。记录 GPU '+i+' 供电走向，握住插头外壳，压下侧面锁舌。',clip,{[clip]:1}),
   act('拔出 H100 供电线','沿短边接口轴线朝机头退出插头，握壳不拽线。插头离座后让线束避开拔卡路径。',plug,{[plug]:1,[clip]:0}),
@@ -60,10 +73,10 @@ function gpuOps(i){
   act('核对 H100 金手指','检查板边两侧的镀金触点，靠挡板的短段与长段之间有定位缺口。不要用手触摸触点。',id+'/fingers'),
   act('对正 S'+slot+' 与后窗','挡板下舌对准机尾开口，金手指缺口正对插槽定位键。确认辅助电源线已避让。',id+'/seat',presentToSlot(id)),
   act('垂直插回 H100','扶住两端同时下压，挡板与机箱贴合后停止。切勿靠螺钉强拉就位。',id+'/seat',pressToStop(id),-1),
-  act('检查插卡深度','轻扶卡尾，沿板边确认两端均已插到底。从后窗检查两枚下舌是否都已滑入导槽，挡板上沿应平贴，卡身不得倾斜。',id+'/depth'),
+  act('检查插卡深度','轻扶卡尾，确认两端均已插到底，两枚下舌已滑入导槽，挡板上沿平贴。暂不拧紧螺钉，先装齐这一对卡的三片 NVLink 桥。',id+'/depth'),
   fastener(1,false),fastener(-1,false),
   act('插入原 16 针线束','核对原线标与防呆方向，保持线缆平直，将 12+4 针插头沿轴线推到底。',plug,{[plug]:0}),
-  act('检查卡扣和插缝','确认锁舌回弹，接合面无可见间隙。避开散热器和盖板，不让线束在插头根部侧拉。',clip)
+  act('检查卡扣和插缝','确认锁舌回弹，接合面无可见间隙。避开散热器和盖板，不让线束在插头根部侧拉。',clip,{[clip]:0})
  ]);
 }
 opening();

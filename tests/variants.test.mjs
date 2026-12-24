@@ -52,7 +52,7 @@ test('两种机型的盘位、线束、拉带和螺钉各自匹配，全拆后�
 
     await click('[data-stop="1"]');
     await click('.part-row[data-part="fanframe-1"]');
-    await click('#single-part');
+    await click('#desk-out[data-scope="fanframe"]');
     await page.evaluate(()=>lab.Ah.select('wire-44',true));
     const end=raid?'pull':'lift';
     await click('#end-wire-44-'+end);
@@ -85,7 +85,7 @@ test('两种机型的盘位、线束、拉带和螺钉各自匹配，全拆后�
     document.getElementById('desk-stop-1').click();
     const {scene,cutGroups,Ah}=lab;
     const levels=[];
-    for(const id of ['wire-29','cover-1']){
+    for(const id of ['wire-21','cover-1']){
       Ah.select(id,true);
       const ghost=scene.root.getObjectByName('cutaway/0');
       if(!ghost?.children.length||!ghost.children.every(m=>m.userData.workSurface&&!m.material.depthWrite))
