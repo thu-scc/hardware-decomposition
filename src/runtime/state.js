@@ -26,8 +26,8 @@ function disconnectedDevice(state,id){
 }
 function partsOutOfPlace(state){
  // Read mechanical state, so a visual check alone cannot lock the cover.
- if([...state.removed].some(id=>! /^(cover|drive|psu|ocp)-/.test(id)))return true;
- return Object.entries(state.flags).some(([k,value])=>value&&!/^(ac|isolated|lid)\/|^(drive|psu|ocp)-|^riser-1\/(plug|tab)[12]$|^nic-1\/(plug|tab)$|^patch\//.test(k));
+ if([...state.removed].some(id=>! /^(cover|trim|drive|psu|ocp)-/.test(id)))return true;
+ return Object.entries(state.flags).some(([k,value])=>value&&!/^(ac|isolated|lid)\/|^(drive|psu|ocp|trim)-|^riser-1\/(plug|tab)[12]$|^nic-1\/(plug|tab)$|^patch\//.test(k));
 }
 function ov() {
   if(re.fastRails)return fastRailBlock(re);
@@ -44,12 +44,15 @@ function ov() {
   // Rear jacks are reachable from the outside with the lid closed.
   const rearPort=r==='riser'&&/\/(tab|plug|jack)[12]$/.test(key)||
     r==='nic'&&/\/(tab|plug|port)$/.test(key);
-  if (e && !i && !s?.safety && !rearPort && !["drive","psu","ocp"].includes(r)) return "请先沿滑轨拉出机箱，再操作上盖或内部部件。";
+  if (e && !i && !s?.safety && !rearPort && !["drive","psu","ocp","trim"].includes(r)) return "请先沿滑轨拉出机箱，再操作上盖或内部部件。";
   if (!s?.safety && Object.keys(disconnected).some(k=>re.flags[k]!==1))return '请先从训练开头完成四路断电，或重置至已断电工作台。';
   const boardIssue=mainBlock(re,n);if(boardIssue)return boardIssue;
   const wireIssue=cableBlock(re,n);if(wireIssue)return wireIssue;
   if(rearPort)return null;
-  if (r === "ocp" || r === "drive" || r === "psu") return null;
+  if(!s?.safety){
+    const frontIssue=frontBlock(re,n);if(frontIssue)return frontIssue;
+  }
+  if (r === "ocp" || r === "drive" || r === "psu" || r === "trim") return null;
   if (r === "cover"){
    if(t.has(n)&&partsOutOfPlace(re))return '请先复原机内部件，检查所有桥接和接线后再合盖。';
    return null;

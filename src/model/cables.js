@@ -457,7 +457,10 @@ function slimRoute(){
   const a=k*Math.PI/12,run=14*(1-Math.cos(a));
   route.push([-195-run*.44,36+14*Math.sin(a),-100+run*.9]);
  }
- route.push([-207,49,-74],[-209,44,-59],[-209,44,38],[-209,45,145],[-206,48,184],[-192,49,205],[-176,49,210],[-165,49,210],[-143,49,210],[-118,49,210],[-87,49,210],[0,50,214],[119,59,214],[143,66,214],[156,70,214]);
+ // Rise above TB826, then pass outboard of the fan shelf's centre plate.
+ route.push([-207,49,-74],[-209,44,-59],[-209,44,38],[-209.75,45,72],
+   [-210.75,54,113],[-211.6,53.5,133],[-213,53.5,147],[-213,53.5,156],[-206,49.5,187],
+   [-192,49,195],[-176,49,210],[-165,49,210],[-143,49,210],[-118,49,210],[-87,49,210],[0,50,214],[119,59,214],[143,66,214],[156,70,214]);
  for(let k=1;k<=6;k++){
   const a=k*Math.PI/12;
   route.push([156+15*Math.sin(a),70,229-15*Math.cos(a)]);
@@ -465,7 +468,10 @@ function slimRoute(){
  return route.concat([[171,70,230.5],[171,70,240]]);
 }
 lead('storage','SATA0–1 · Slimline ×4','背板 SlimSAS · 20–23',slimRoute(),'主板上的两路 SATA 共用一条 Slimline ×4 线。这里把它接到背板的 20–23 号端口组，示例仅启用 20、21 号位。具体盘位和线缆按原机核对。');
-lead('control','JF1','TB826 · JP1',[[-207,24,21.46],[-212.45,34.3,62],[-212.45,34.3,68],[-212.45,29,89],[-212.45,28.5,130],[-212.45,28.5,149],[-211.75,28.5,159],[-207.75,28.5,173],[-207.75,28.5,178],[-204.7,28.5,220]],'CBL-0071L 两端均为 16 位插头。JF1 的 1–16 脚接入插头，17、18 位无针，19、20 脚留在插头外。沿侧壁的走线为示意，未展示余线。');
+lead('control','JF1','TB826 · JP1',[
+ [-207,24,21.46],[-212.45,34.3,62],[-212.45,34.3,68],[-211.75,30,80],
+ [-207.75,28.5,87],[-207.75,28.5,91],[-204.7,28.5,128]
+],'CBL-0071L 两端均为 16 位插头。JF1 的 1–16 脚接入插头，17、18 位无针，19、20 脚留在插头外。沿侧壁的走线为示意，未展示余线。');
 // CBL-PWEX-1080-10. Bow height (mm) and twist at each bend (rad).
 // Sampled for 100 mm of exposed wire, plus 3.4 mm inside each crimp.
 // The two inside cores take a slightly shorter path than the outside pair.
@@ -1362,7 +1368,7 @@ function panelBundle(g,h){
   }
  });
  weave.map.repeat.set(curve.getLength()/4,4);
- const panel=panelEnds(g,h);
+ const panel=panelEnds(g,h),[px,py,pz]=h.points.at(-1);
  panel.sleeve(new Zr(curve,72,2.63,16,false),weave,curve.getLength());
  // The square-to-round packing is illustrative. The ribbon cores stay
  // ordered at the IDC clamps and disappear just inside the opaque sleeve.
@@ -1370,10 +1376,11 @@ function panelBundle(g,h){
   const end=spine[side?spine.length-1:0],ribbon=[],flat=[],tail=panel.ends[side].tail;
   for(let j=0;j<16;j++){
    const s=(j-7.5)*1.27,col=(j%4-1.5)*(j&4?-.95:.95),row=((j>>2)-1.5)*.98,pts=[];
-   const bend=side?3.45:3.65;
+   // Turn back towards the sidewall early enough to clear FAN8 on withdrawal.
+   const bend=side?2.75:3.65;
    for(let k=0;k<=9;k++){
     const a=k*Math.PI/18,w=bend*Math.sin(a),v=bend*(1-Math.cos(a));
-    pts.push(side?[-201.92+w,28.5+s,216.45-v]:[-209.78-w,24.25+v,21.46+s]);
+    pts.push(side?[px+2.78+w,py+s,pz-3.55-v]:[-209.78-w,24.25+v,21.46+s]);
    }
    if(!side){
     for(let k=1;k<=13;k++){
@@ -1383,7 +1390,7 @@ function panelBundle(g,h){
    }
    const [x,y,z]=pts.at(-1);
    for(let k=1;k<=16;k++){
-    const t=k/16,f=Ze(t,0,1),u=Ze(t,.01,.67),v=Ze(t,.125,1);
+    const t=k/16,f=Ze(t,0,side?.69:1),u=Ze(t,.01,.67),v=Ze(t,.125,1);
     pts.push([x+(end.x-x)*f+col*u,y+(end.y+(side?row:-row)-y)*v,z+(end.z-z)*t]);
    }
    pts.push([end.x+col,end.y+(side?row:-row),end.z+(side?-1:1)*.65]);

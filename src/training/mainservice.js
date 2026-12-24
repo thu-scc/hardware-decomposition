@@ -59,7 +59,7 @@ function mainBlock(s,id){
   const required=mainDependencies().find(k=>!onMat(s,k));
   if(required)return '请先移开'+Dn(required)+'。主板需在上层组件、接线和插接件全部脱开后才能取出。';
 
- }else if((s.removed.has(mainId)||s.cursor[mainId])&&!/^(drive|blank|cover)-/.test(id)){
+ }else if((s.removed.has(mainId)||s.cursor[mainId])&&!bayAccess.has(id)&&!/^(drive|blank|cover|trim)-/.test(id)){
   return '先把 CPU 主板放回底盘，装齐十颗固定螺钉。';
  }
 }

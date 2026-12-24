@@ -13,6 +13,18 @@ const Nr = [
       "上盖封闭机箱风道，让冷空气流经散热器和加速卡。训练开始后先关机，再逐路断开四个交流输入。",
     tip: "本例演示双按钮上盖。先拆两侧固定螺钉，同时按住前缘两个圆钮，向机尾滑开后再抬起。紧固件以实机为准。",
   },
+  {kind:"hood",name:"前舱短罩板",count:1,spec:"两排沉孔 · 机头上方",
+    description:"独立短盖封闭前舱进风通道，位于可滑动机箱上盖和前网罩之间。",tip:"先移开机箱上盖。八处固定座按原厂插图还原，螺钉结构和拆装顺序为教学示意。"},
+  {kind:"trim",name:"前面板盖",count:2,spec:"左侧控制面板 · 右侧标牌",
+    description:"机头两个把手下方各有一块可独立取下的面盖。控制板和排线固定在机箱上。",tip:"卸下底端螺钉，沿机头方向取下盖板。回装时对正灯窗、按键和定位柱。"},
+  {kind:"intake",name:"前进风网罩",count:1,spec:"三联蜂窝网 · 进风侧",
+    description:"三片网面和立柱组成进风罩，后方是通向风扇的进风通道。",tip:"先移开短罩板。握住边框，避开网面。弹片和导向片为教学示意。"},
+  {kind:"cage",name:"前置硬盘笼",count:1,spec:"24 槽 · 上下导轨",
+    description:"盘笼包含托架导轨、分隔片和前舱风道支撑。盘位编号与笼体一同移出。",tip:"先清空托架，移开网罩、背板支架和前面板线束。侧耳孔位与滑出路径为教学示意。"},
+  {kind:"bpframe",name:"硬盘背板支架",count:1,spec:"左右侧孔 · 四处底脚",
+    description:"背板装在金属支架上。左右各一颗侧面螺钉和底部四颗螺钉将整套组件固定到底盘。",tip:"先抽出全排托架，移走背板接线和挡住操作路径的风扇架。连板取出，平放后再拆板上四颗螺钉。"},
+  {kind:"backplane",name:"硬盘背板",count:1,spec:"BPN-NVME5-HS219N-S24 · 24 口",
+    description:"正面有 24 个盘尾插座，背面为数据和供电接口。本例使用 39、40 号背板供电线和 41 号 SATA 信号线。",tip:"在防静电工作台上拆分。握住板边，不要拉扯插座或触碰端子。"},
   {
     kind:"fanframe",name:"系统风扇架",count:1,spec:"双排八位 · 可拆式金属风扇架",
     description:"前后两排各四个导槽，架底的金属夹座固定八只盲插座。隔板下缘有六只黑色护线圈，FRONT 朝向硬盘。",
@@ -80,7 +92,7 @@ const Nr = [
     count: 24,
     spec: "前置 2.5 英寸 · 热插拔",
     description:
-      "前置 24 个托架中，00、01 装 U.2 SSD，04–11、20、21 装 SATA SSD。另有 2 个 U.2 和 10 个 SATA 空托架，用于维持风道。本例仅 20、21 接入 SATA 数据线。",
+      "前置 24 个托架中，00、01 装 U.2 SSD，04–11、20、21 装 SATA SSD。其余 2 个 U.2 和 10 个 SATA 托架装有导风占位件，用于维持风道。本例仅 20、21 接入 SATA 数据线。",
     tip: "核对盘位后按释放钮，等把手弹出再平直抽拉。复位时先推托架，再合上把手。",
   },
 ];
@@ -88,6 +100,7 @@ function es(n) {
   return Nr.find((t) => n.startsWith(`${t.kind}-`));
 }
 function Dn(n) {
+  if(n.startsWith('trim-'))return n==='trim-1'?'左侧控制面板盖':'右侧标牌盖';
   if(n.startsWith('blank-'))return 'S'+blankHomes[Number(n.slice(6))-1][2]+' 空槽挡板';
   if(n.startsWith("drive-")){const slot=+n.split('-')[1]-1;return '盘位 '+String(slot).padStart(2,'0')+' · '+(slot<4?'U.2':'SATA')+(driveLoaded(slot)?(slot<4?' NVMe SSD':' SSD'):' 空托架')}
   if(n.startsWith("wire-"))return leadName(+n.split("-")[1]);

@@ -80,6 +80,11 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
   if(t<0||t>local(mark.g).distanceTo(r.origin)+.1)return false;
   const v=r.at(t,new I()).sub(mark.point);return Math.hypot(v.x,v.z)<2.4;
  }
+ if(id.startsWith('trim-'))return trimSurface(key,hit,action,point,mark,flags,ray);
+ if(id===hoodId)return hoodSurface(key,hit,action,point,mark,flags,ray);
+ if(id===intakeId)return op==='grip'?item:action===key;
+ if(id===frontFrameId||id===frontBoardId||id===cageId)
+  return frontBackplaneSurface(key,hit,action,point,mark,flags,ray);
  if(id===fanFrameId)return fanFrameSurface(key,hit,action,point,mark,flags,ray);
  if(id==='brace-1'){
   if(op==='grip')return item;
@@ -422,6 +427,13 @@ function cameraAtStep(id,box,extension){
  if(!mark||re.exploded||re.blocked||id!==re.selected||!mark.g.parent)return null;
  if(/^(drive|psu)-/.test(id))return storageCamera(id,box,extension);
  const center=mark.g.localToWorld(mark.point.clone());
+ if(id.startsWith('trim-')){
+  if(k.endsWith('/grip'))center.z+=re.removed.has(id)?-19:19;
+  box.setFromCenterAndSize(center,k.endsWith('/grip')?new I(60,85,66):new I(39,36,24));
+  return {yaw:on(Math.sign(center.x)*12),tilt:on(7)};
+ }
+ if(id===hoodId)return hoodCamera(k,center,box);
+ if(bayAccess.has(id))return frontCamera(id,k,center,box);
  if(id===fanFrameId)return fanFrameCamera(k,center,box);
  if(id===mainId)return mainCamera(k,center,box);
  if(id==='wire-41')return slimCamera(action,center,box);
@@ -619,7 +631,7 @@ function splitOps(id,remove=true){
 
 function portrait(id,box){
  const kind=es(id).kind;
- const [yaw,tilt]=({blank:[214,22],riser:[-104,13],main:[3,76],battery:[-12,56],daughter:[-7,73],gpu:[-57,26],nic:[-139,-14],dimm:[78,10],wire:[17,53],ocp:[215,36],bridge:[96,-69],fanframe:[21,23],fan:[22,17],drive:[53,20],psu:[212,22],cover:[34,46]})[kind]??[32,36];
+ const [yaw,tilt]=({trim:[24,11],hood:[-13,68],intake:[24,15],bpframe:[12,18],backplane:[14,21],cage:[32,26],blank:[214,22],riser:[-104,13],main:[3,76],battery:[-12,56],daughter:[-7,73],gpu:[-57,26],nic:[-139,-14],dimm:[78,10],wire:[17,53],ocp:[215,36],bridge:[96,-69],fanframe:[21,23],fan:[22,17],drive:[53,20],psu:[212,22],cover:[34,46]})[kind]??[32,36];
  box.expandByScalar(1.7);
  return {yaw:on(yaw),tilt:on(tilt)};
 }

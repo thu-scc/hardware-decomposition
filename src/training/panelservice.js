@@ -76,13 +76,16 @@ function panelEnds(g,h){
  }
  function sleeve(geo,mat,length){
   const mesh=piece(g,geo,mat,()=>new Zr(new Qa(stops.map(x=>new I(x,2.63,0))),72,2.63,16,false));
-  const p=geo.attributes.position,base=p.array.slice(),grip=new I();
-  let best=Infinity;
-  for(let i=0;i<p.count;i++){
-   const v=new I().fromBufferAttribute(p,i),d=v.distanceToSquared(new I(-214.75,30,106));
-   if(d<best){best=d;grip.copy(v)}
-  }
-  target(mesh,hold,...grip.toArray());
+  const p=geo.attributes.position,base=p.array.slice(),v=new I(),w=new I();
+  // The ends of the braid follow their own IDC tails. Leave a short straight
+  // section at each collar and blend both strokes over the remaining run.
+  const first=h.points[1][2]+4,last=h.points.at(-2)[2]-4;
+  const weight=Array.from({length:p.count},(_,i)=>Ze(p.getZ(i),first,last));
+  // Aim through the middle ring so the ray hits the braid away from a seam.
+  const {radialSegments,tubularSegments}=geo.parameters;
+  const mid=(radialSegments+1)*Math.floor(tubularSegments/2);
+  const grip=()=>v.fromBufferAttribute(p,mid).lerp(w.fromBufferAttribute(p,mid+radialSegments/2),.5);
+  target(mesh,hold,...grip().toArray());
   let detached=false,parked=0,prevA=0,prevB=0,prevGather=0,gather=0;
   h.posePanel=(w,t)=>{
    // The fixed shelf closes the direct vertical path. Take up slack at the
@@ -97,13 +100,12 @@ function panelEnds(g,h){
    for(const end of ends)end.place(flat,slack);
    if(flat!==1){
     for(let i=0;i<p.count;i++){
-     const z=base[i*3+2];
-     p.setY(i,base[i*3+1]+(a+slack)*(1-Ze(z,66,108)));
-     p.setZ(i,z+b*Ze(z,132,175));
+     p.setY(i,base[i*3+1]+(a+slack)*(1-weight[i]));
+     p.setZ(i,base[i*3+2]+b*weight[i]);
     }
     p.needsUpdate=true;mesh.userData.pickRanges=null;
     if(!flat){geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere()}
-    targets.get(hold).point.copy(grip).y+=(a+slack)*(1-Ze(grip.z,66,108));
+    targets.get(hold).point.copy(grip());
    }else targets.get(hold).point.set(0,5.26,0);
    if(parked!==flat||flat&&flat<1){
     for(const apply of swap)apply(flat);

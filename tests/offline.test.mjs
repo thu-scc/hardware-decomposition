@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
 
-const entry = new URL('../supermicro-training.html', import.meta.url).href;
+const entry = new URL('../dist/index.html', import.meta.url).href;
+const assets = new URL('assets/', entry).href;
 let browser;
 before(async () => { browser = await chromium.launch({ channel: 'chrome' }); });
 after(async () => { await browser?.close(); });
@@ -20,10 +21,11 @@ for (const [device, width, height, mobile] of [
     page.setDefaultTimeout(10_000);
     const issues = [];
     page.on('pageerror', error => issues.push(error.message));
+    page.on('requestfailed', request => issues.push(request.url() + ' ' + request.failure()?.errorText));
     page.on('websocket', socket => issues.push(socket.url()));
     page.on('request', request => {
       const url = request.url();
-      if (url !== entry && !/^(data|blob):/.test(url)) issues.push(url);
+      if (url !== entry && !url.startsWith(assets) && !/^(data|blob):/.test(url)) issues.push(url);
     });
     const activate = selector => mobile ? page.locator(selector).tap() : page.locator(selector).click();
     const state = page.locator('[data-stop][aria-pressed="true"]');
@@ -31,12 +33,28 @@ for (const [device, width, height, mobile] of [
 
     await page.goto(entry);
     await page.locator('#stage canvas').waitFor();
+    const github = page.getByRole('link', { name: '在 GitHub 查看项目源码' });
+    assert.equal(await github.getAttribute('href'), 'https://github.com/thu-scc/hardware-decomposition');
+    await github.click({ trial: true });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all(Array.from(document.images, image => image.decode()));
+    });
+    assert.equal(await page.locator('script[src]').count(), 2);
+    assert.equal(await page.locator('link[rel="stylesheet"]').count(), 1);
+    assert.equal(await page.locator('img.hardware').evaluateAll(list =>
+      list.length > 0 && list.every(img => img.src.startsWith(new URL('assets/thumbnails/', location.href).href))), true);
     assert.equal(await state.innerText(), '完整装机');
     assert.equal(await tray.count(), 0);
 
+    for (const pressed of ['true', 'false']) {
+      await activate('#explode');
+      assert.equal(await page.locator('#explode').getAttribute('aria-pressed'), pressed);
+      assert.deepEqual(issues, []);
+    }
     await activate('#desk-out');
     assert.equal(await state.innerText(), '完全拆开');
-    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 71 颗', '补位挡板 17 颗', '随件保留 23 颗']);
+    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 95 颗', '补位挡板 17 颗', '随件保留 23 颗']);
     await activate('#desk-back');
     assert.equal(await state.innerText(), '完整装机');
     assert.equal(await tray.count(), 0);
@@ -44,13 +62,48 @@ for (const [device, width, height, mobile] of [
     await activate('[data-dag]');
     const graph = page.locator('#flow-dialog');
     assert.equal(await graph.locator('[data-node="battery"]').innerText(), 'BT1 电池');
-    const chain = ['support', 'under', 'underB', 'daughter', 'battery', 'main'];
-    for (const [i, from] of chain.slice(0, -1).entries()) {
-      const to = chain[i + 1];
-      assert.equal(await graph.locator(`path[data-from="${from}"][data-to="${to}"]`).count(), 1, `${from} → ${to}`);
+    const chains = [
+      ['support', 'under', 'underB', 'daughter', 'battery', 'main'],
+      ['drive', 'bpframe', 'backplane'],
+      ['hood', 'intake', 'cage'],
+      ['fanframe', 'bpframe', 'cage'],
+    ];
+    for (const chain of chains) {
+      for (const [i, from] of chain.slice(0, -1).entries()) {
+        const to = chain[i + 1];
+        const edge = graph.locator(`path[data-from="${from}"][data-to="${to}"]`);
+        assert.equal(await edge.count(), 1, `${from} → ${to}`);
+      }
     }
+    const rowSizes = await graph.locator('[data-node]').evaluateAll(nodes => {
+      const rows = new Map();
+      for (const { dataset: { row } } of nodes) rows.set(row, (rows.get(row) ?? 0) + 1);
+      return Array.from(rows.values());
+    });
+    assert.ok(rowSizes.length > 0 && Math.max(...rowSizes) <= 2, '整机同一批最多两组');
     await activate('#flow-dialog [aria-label="关闭依赖图"]');
 
+    // Servicing the PCB clears the complete carriers, leaving all 12 disks attached.
+    await activate('.part-row[data-part="backplane-1"]');
+    assert.ok(await page.locator('#toggle').isDisabled());
+    await activate('#desk-out[data-scope="backplane"]');
+    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 24 颗', '随件保留 8 颗']);
+    await activate('.part-row[data-part="drive-1"]');
+    await activate('.numbers [data-part="drive-21"]');
+    assert.ok(await page.locator('#toggle').isEnabled(), '背板移走后仍可操作已抽出的托架');
+    await activate('#back');
+    await activate('.part-row[data-part="backplane-1"]');
+    await activate('#desk-back[data-scope="backplane"]');
+    assert.equal(await state.innerText(), '完整装机');
+    assert.equal(await tray.count(), 0);
+
+    await activate('.part-row[data-part="drive-1"]');
+    for (const [index, thumbnail] of [[3, 'driveEmpty'], [13, 'sataEmpty']]) {
+      await activate('.numbers [data-part="drive-' + index + '"]');
+      assert.match(await page.locator('.pathlabel').innerText(), /导风占位件/);
+      assert.ok((await page.locator('#inspect-model img').getAttribute('src')).includes(thumbnail + '.'));
+    }
+    await activate('#back');
     const battery = '.part-row[data-part="battery-1"]';
     assert.match(await page.locator(battery).innerText(), /主板纽扣电池/);
     await activate(battery);

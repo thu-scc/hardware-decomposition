@@ -44,7 +44,7 @@ function openFlow(s){
  close.onclick=()=>dialog.close();
  dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
  dialog.onclose=()=>{dialog.remove();if(!document.activeElement||document.activeElement===document.body)document.querySelector('[data-dag]')?.focus({preventScroll:true})};
- const lane={psu:0,fan:1,loom:1,fanframe:1,dimm:2,sink:3,cpu:3,brace:4,nic:4,standby:4,
+ const lane={trim:0,hood:8,intake:8,cage:8,bpframe:7,backplane:7,psu:0,fan:1,loom:1,fanframe:1,dimm:2,sink:3,cpu:3,brace:4,nic:4,standby:4,
   cover:4.5,support:4.5,under:4.5,underB:4.5,daughter:4.5,main:4.5,battery:6,power:4,bridge:5,gpu:5,signal:5,riser:5,
   aiom:6,bp:7,sata:7,panel:8,drive:8,blank:8,cooling:9,ocp:9};
  const label=n=>stageName(n,install);

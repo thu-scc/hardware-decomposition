@@ -1,6 +1,6 @@
 // World millimetres. Slots on the left hold plates and cards. Drives
 // and cables return to their own numbered places on the right.
-const deskW=2520,deskD=2120;
+const deskW=2520,deskD=2560;
 function fixtureBoard(root,parts){
  const table=Xe(root),top=Xe(table),tray=Xe(table),trayBody=Xe(tray),hardware=Xe(tray),loose=Xe(table);
  const edge=kt(0x54737b,.39,.54),al=kt(0xbac7cb,.51,.37),feet=kt(0x353e45,.08,.59);
@@ -28,9 +28,15 @@ function fixtureBoard(root,parts){
   rule(-687,-517,450,962,'06    LID  /  上盖');
   rule(-1218,753,526,267,'07    AOM  /  扩展子板');
   rule(-674,465,500,555,'19    H13DSG-O-CPU  /  CPU 主板');
-  rule(-158,837,462,183,'20    FAN  /  双排风扇架');
+  rule(-158,863,462,167,'20    FAN  /  双排风扇架');
+  rule(-1218,1040,484,206,'21    FRAME  /  背板支架');
+  rule(-719,1040,458,206,'22    BPN  /  硬盘背板');
+  rule(-245,1040,463,206,'23    CAGE  /  前置硬盘笼');
+  rule(235,1040,470,206,'24    INTAKE  /  前进风网罩');
+  rule(722,1040,490,206,'25    HOOD  /  前舱短罩板');
+  rule(-1218,-1242,226,201,'26    L  /  R   前面板盖');
   rule(-238,-817,476,324,'08    NVLink  /  桥片与护盖');
-  rule(-153,497,393,318,'09    FASTENERS  /  分类紧固件');
+  rule(-153,497,393,354,'09    FASTENERS  /  分类紧固件');
   rule(260,-817,450,487,'10    MCIO  /  信号排线');
   rule(260,-312,450,475,'11    CPU  /  散热器与处理器');
   rule(260,182,450,633,'12    DDR5  /  内存条');
@@ -94,13 +100,18 @@ function fixtureBoard(root,parts){
   ...[1,3,5,7].map(i=>['GPU '+i+'–'+(i+1),[...screws('gpu-'+i),...screws('gpu-'+(i+1))],[i+'A',i+'B',(i+1)+'A',(i+1)+'B']]),
   ['网卡',screws('nic-1'),['S6']],['主板 6–10',board.slice(5),[6,7,8,9,10]],
   ...driveBays.slice(0,5),['空槽挡板',blankHomes.flatMap((_,i)=>screws('blank-'+(i+1))),blankHomes.map(b=>'S'+b[2])],
-  ...driveBays.slice(5),['BT1',[]]
+  ...driveBays.slice(5),['BT1',[]],
+  ['短罩后排',screws(hoodId).slice(0,4)],['短罩前排',screws(hoodId).slice(4)],
+  ['背板支架',screws(frontFrameId),['左','右','底1','底2','底3','底4']],
+  ['硬盘背板',screws(frontBoardId)],['盘笼',screws(cageId),['左后','左前','右后','右前']],
+  ['面板盖',[...screws('trim-1'),...screws('trim-2')],['左','右']]
  ];
  // Print the dividers, hole numbers and socket guides on a single liner.
  const bins=kt(0x2c515d,.12,.58);
- C(trayBody,bins,38,1.3,663,358,2.56,248,2);
- const liner=Ks(354,244,4,c=>{
-  c.fillStyle='#203f4c';c.fillRect(0,0,354,244);
+ const rows=Math.ceil(bays.length/6),depth=rows*61,trayZ=541+depth/2;
+ C(trayBody,bins,38,1.3,trayZ,358,2.56,depth+4,2);
+ const liner=Ks(354,depth,4,c=>{
+  c.fillStyle='#203f4c';c.fillRect(0,0,354,depth);
   c.textAlign='center';c.textBaseline='middle';
   for(const [slot,[title,rows,labels]] of bays.entries()){
    const x=29.5+59*(slot%6),z=30.5+61*Math.floor(slot/6);
@@ -122,28 +133,40 @@ function fixtureBoard(root,parts){
   }
  });
  liner.metalness=.02;liner.roughness=.86;
- qs(trayBody,liner,38,2.62,663,354,244);
+ qs(trayBody,liner,38,2.62,trayZ,354,depth);
  // Short sockets keep each screw upright. Even the shallow SATA heads
  // clear the rim so its cross recess stays visible from an angle.
  const sleeve=new $r([[2.72,0],[2.61,1.53],[2.46,1.72],[1.98,1.72],[1.8,1.53],[1.8,0]]
    .map(p=>new it(...p)),16);
  for(const [x,z] of sites.values())sl(trayBody,sleeve,bins,x,2.6,z);
  // Low retaining lips leave the row labels and short SATA heads in view.
- for(let j=0;j<=4;j++)C(trayBody,edge,38,4.7,541+61*j,358,6.6,3,.8);
- for(let i=0;i<=6;i++)C(trayBody,edge,-139+59*i,4.7,663,3,6.6,248,.8);
+ for(let j=0;j<=rows;j++)C(trayBody,edge,38,4.7,541+61*j,358,6.6,3,.8);
+ for(let i=0;i<=6;i++)C(trayBody,edge,-139+59*i,4.7,trayZ,3,6.6,depth+4,.8);
  Fo(top);
  top.traverse(v=>{v.userData.workSurface=true;v.receiveShadow=true});
  // The same numbered organizer rests on a compact stand in front of the
  // extended rack, preserving the BT1 pocket when changing work environments.
  const stand=Xe(tray);
- C(stand,al,38,-6,663,378,12,269,3);
- for(const d of xe)for(const z of [556,770]){
+ C(stand,al,38,-6,trayZ,378,12,depth+25,3);
+ for(const d of xe)for(const z of [556,526+depth]){
   C(stand,edge,38+d*162,-426,z,24,836,24,2);
   yt(stand,feet,38+d*162,-851,z,16,15,'y',16);
  }
- C(stand,al,38,-683,663,350,12,242,2);
+ C(stand,al,38,-683,trayZ,350,12,depth-2,2);
+ // A removed backplane uses the same two resting places in rack service.
+ // Its support follows the extended chassis coordinates, as does the BT1 tray.
+ const sideCart=Xe(parts.get(frontFrameId).parent,-734,0,1156);
+ C(sideCart,al,0,-13,0,1000,21,356,4);
+ C(sideCart,0x9bbdbb,0,-1.34,0,994,2.4,350,1.1);
+ C(sideCart,edge,-1,-.06,0,1.2,.12,314);
+ for(const side of xe)for(const z of [-140,140]){
+  C(sideCart,edge,side*456,-432,z,28,825,28,2);
+  yt(sideCart,feet,side*456,-851,z,19,15,'y',16);
+ }
+ C(sideCart,al,0,-685,0,926,12,293,2);
+ Fo(sideCart);sideCart.visible=false;
  Fo(stand);Fo(trayBody);stand.visible=false;
- for(const g of [stand,trayBody])g.traverse(v=>{v.userData.workSurface=true;v.receiveShadow=true});
+ for(const g of [stand,trayBody,sideCart])g.traverse(v=>{v.userData.workSurface=true;v.receiveShadow=true});
  function copy(src,parent){
   const mesh=src.clone(true);mesh.traverse(v=>{v.userData={deskLoose:true};v.castShadow=v.receiveShadow=true});
   mesh.visible=true;mesh.position.set(0,0,0);mesh.rotation.set(0,0,0);parent.add(mesh);return mesh;
@@ -161,7 +184,8 @@ function fixtureBoard(root,parts){
   // Side-mounted screws face opposite ways on the left and right walls.
   // The SATA pivot itself carried the rotation, already cleared by copy().
   if(key.startsWith('riser-'))q.rotation.z=-Math.PI/2;
-  else if(/^(lid|brace-1|fanframe-1)\//.test(key))q.rotation.z=Math.sign(j.g.position.x)*Math.PI/2;
+  else if(key.startsWith('backplane-')||key.startsWith('trim-'))q.rotation.x=-Math.PI/2;
+  else if(/^(lid|brace-1|fanframe-1|cage-1)\//.test(key)||/^bpframe-1\/bolt[12]$/.test(key))q.rotation.z=Math.sign(j.g.position.x)*Math.PI/2;
   const b=new ln().setFromObject(q),c=b.getCenter(new I());
   q.position.set(site[0]-c.x,2.7-b.min.y,site[1]-c.z);
   q.traverse(v=>{v.userData.control=key;v.userData.binScrew=true});
@@ -214,7 +238,11 @@ function fixtureBoard(root,parts){
    case 'ocp':return [-773,615];
    case 'daughter':return [-955,901];
    case 'main':return [-424,769];
-   case 'fanframe':return [73,934,0,Math.PI/2];
+   case 'fanframe':return [73,956,0,Math.PI/2];
+   case 'cage':return [-14,1157];
+   case 'hood':return [967,1157];
+   case 'intake':return [470,1157,0,-Math.PI/2];
+   case 'trim':return [-1148+ix*85,-1134,0,-Math.PI/2];
    case 'bridge':return [-181+72*(ix%6),-733+85*Math.floor(ix/6)];
    case 'brace':return [0,-456];
    case 'cpu':return [377+214*ix,83];
@@ -275,6 +303,9 @@ function fixtureBoard(root,parts){
   const base=rackBin?parts.get(batteryId).parent:table;
   if(tray.parent!==base)base.add(tray);
   stand.visible=!!rackBin;
+  sideCart.visible=state.rack&&!state.solo&&!state.railLab&&!state.exploded&&
+   (state.selected===frontFrameId||state.selected===frontBoardId)&&
+   (state.removed.has(frontFrameId)||all.find(p=>p.id===frontFrameId).t>0);
   const short=visible&&(state.table||state.removed.size>1&&bridgeSet.some(id=>state.removed.has(id)));
   for(const update of deskCordEnds)update(short);
 
@@ -336,6 +367,14 @@ function fixtureBoard(root,parts){
     p.node.position.copy(host.position).sub(base.home).add(p.home);p.node.userData.parked=true;p.node.visible=true;
     if(state.table)hold(state,device,p.node,true);
    }else p.node.userData.parked=false;
+  }
+  // While bolted together the bracket and PCB share one pickup and one footprint.
+  for(const id of [frontFrameId,frontBoardId]){
+   const node=parts.get(id),attached=id===frontBoardId&&!state.removed.has(id);
+   const owner=attached?frontFrameId:id;
+   node.userData.parked=visible&&state.removed.has(owner)&&
+    state.selected!==frontBoardId&&state.selected!==frontFrameId;
+   if(node.userData.parked&&state.table)hold(state,owner,node);
   }
   if(visible&&!layer)for(const n of [1,2]){
    const key='ocp-1/optic'+n,j=joints.get(key),g=j.g;

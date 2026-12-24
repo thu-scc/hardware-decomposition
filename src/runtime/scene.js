@@ -94,7 +94,7 @@ function k_() {
 }
 const { smoothstep: Ze } = fi,
   wc = {
-    battery:1.36,fanframe:.84,blank:.82,riser:.86,brace:.48,wire:.5,dimm:.56, main: .94,daughter: .55,cover: 0.62,
+    trim:.45,hood:.71,cage:.98,intake:.62,backplane:.94,bpframe:1.39,battery:1.36,fanframe:.84,blank:.82,riser:.86,brace:.48,wire:.5,dimm:.56, main: .94,daughter: .55,cover: 0.62,
     drive: 0.4,
     psu: 0.52,
     fan: 0.55,
@@ -127,7 +127,7 @@ function V_() {
       return {
         id: f,leads,
         kind: E,
-        internal: E !== "ocp" && E !== "drive" && E !== "psu" && E !== "cover",
+        internal: E !== "trim" && E !== "ocp" && E !== "drive" && E !== "psu" && E !== "cover",
         node: S,
         home: S.position.clone(),
         entry: E==='battery'?.5:E==='riser' ? .162 : E==='gpu' ? .18 : E==='bridge' ? .23 : E==='dimm' ? .26 : E==='sink' ? .142 : E==='drive' ? .58 :
@@ -161,6 +161,7 @@ function V_() {
     if(/^(?:gpu|sink)-\d+\/plug$/.test(key))cords.push(j);
     if(/^gpu-\d+\/clip$/.test(key))clips.push(j);
   }
+  const frontPair=s.find(part=>part.id===frontFrameId),cage=s.find(part=>part.id===cageId);
   const daughterPart=s.find(part=>part.kind==='daughter');
   const flatLeads=harness.filter(w=>w.follow);
   let prepared=false;
@@ -221,7 +222,10 @@ function V_() {
      const {id,node,kind}=part;
      if(solo){
       node.visible=id===state.selected;
-      if(kind==='cover'&&node.visible)node.position.copy(part.home);
+      if(node.visible&&(kind==='cover'||bayAccess.has(id))){
+       node.position.copy(part.home);
+       if(id===frontFrameId||id===frontBoardId)node.quaternion.identity();
+      }
       continue;
      }
      node.visible=kind!=='cover'||part.t<1;
@@ -231,8 +235,14 @@ function V_() {
      }
      // A neighbouring carrier left in its guides can screen the selected release or handle.
      const otherGuide=kind==='drive'&&state.selected?.startsWith('drive-')&&state.flags[id+'/seat'];
-     if(!state.exploded&&(part.t===1||otherGuide)&&state.removed.has(id)&&id!==state.selected&&(state.rack||state.selected)){node.visible=false;continue}
+     const benchPair=(id===frontFrameId&&state.selected===frontBoardId||id===frontBoardId&&state.selected===frontFrameId)&&state.removed.has(frontFrameId);
+     const carried=id===frontBoardId&&state.removed.has(frontFrameId)&&!state.removed.has(frontBoardId);
+     const setAside=carried?frontPair.t===1:state.removed.has(id)&&(part.t===1||otherGuide);
+     if(!benchPair&&!state.exploded&&setAside&&id!==state.selected&&(state.rack||state.selected)){node.visible=false;continue}
      if(!layer)continue;
+     // Cut through the front bay only in the fan wiring and guide close-ups.
+     if((isWire||fanCut)&&['hood','intake','cage','trim'].includes(kind))node.visible=false;
+     if((fanCut||shownWire?.to.startsWith('风扇座'))&&(id===frontFrameId||id===frontBoardId))node.visible=false;
      if(layer==='riser'){
        node.visible=kind==='riser'||kind==='main'&&!/\/(edge|bracket|bolt[123])$/.test(k);continue;
      }
@@ -309,6 +319,10 @@ function V_() {
     const f = Ze(l.t, 0, 1),
       S = o.visible && c.t === 0;
     previewRelease();
+    // In the exploded overview the drives first withdraw along their slots.
+    // Keep both the carriers and the grille ahead of the moving guide rails,
+    // including on the return stroke when the smaller parts finish first.
+    const guideShift=172*Ze(cage.t,0,1),followGuide=guideShift*Ze(prep.t,0,1);
     const trayLift=inspectState.removed.has('daughter-1')?0:58*Ze(daughterPart.t,0,1)*Ze(prep.t,0,.1);
     flexStandby(Math.max(prep.t,joints.get('wire-43/pull').t));
     for (const { kind: E, node: v, t: T, home: A, leads, wireCarry } of s) {
@@ -392,7 +406,7 @@ function V_() {
           break;
         }
         case "drive":
-          ((w.z += 164 * P + 62 * f), (w.x *= 1 + 0.53 * f));
+          ((w.z += 164 * P + followGuide + 160 * f), (w.x *= 1 + 0.53 * f));
           if(!f)joints.get(v.userData.partId+'/handle')?.apply();
           break;
         case "ocp": case "nic":networkPose(E,w,T,P,f,S);break;
@@ -431,6 +445,12 @@ function V_() {
             c.t === 0 && (w.z -= (36 + 14 * y) * f));
           break;
         }
+        case "hood":hoodPose(w,T,f,prep.t);break;
+        case "bpframe":case "backplane":
+          carrierPose(v,P,Ze(frontPair.t,0,1),E==='backplane',f,Ze(prep.t,0,1));break;
+        case "trim":w.z+=44*P+124*f;w.x+=Math.sign(A.x)*118*f;break;
+        case "intake":w.z+=102*P+followGuide+343*f;w.y+=116*f;break;
+        case "cage":w.z+=guideShift+160*f;break;
         case "fanframe":fanFramePose(w,T,f,prep.t);break;
         case "fan": {
           const y = A.z > 148;

@@ -840,7 +840,9 @@ function bc(n, t, e, i) {
     C(n, Ke, t, e, i + 0.56, 3.1, 0.61, 0.1).rotation.z = s;
 }
 function v_(n, t) {
-  C(n, Re, 0, 0.9, 0, 437, 1.8, 737, 0.5);
+  // Four through bores align with the folded feet of the removable carrier.
+  netSheet(n,Re,0,.9,0,[[-218.5,-368],[-218,-368.5],[218,-368.5],[218.5,-368],
+    [218.5,368],[218,368.5],[-218,368.5],[-218.5,368]],[],frontFeet.map(x=>[x,229,1.54]),1.8,'y');
   const e = Js(
     136,
     28,
@@ -884,13 +886,17 @@ function v_(n, t) {
 // MNL-2614 fig. 3-1. Four openings along each turned-down edge.
 // Coordinates are local to the cover, +Z towards the front.
 const lidReliefs=[-244,-75,94,247],lidStroke=16;
-function x_(n, t) {
+function x_(n, t, parts) {
   // Low fixed apron. Its rear half nests UNDER the sliding sheet.
   netSheet(n,Re,0,175.22,0,[[-218.3,204],[218.3,204],[218.3,245],[-218.3,245]],
     Li.map(d=>[d*167,209.8,7.45,4.55]),[],1.52,'y');
   // Two cut-outs let the spring noses pass below the apron during the rearward stroke.
   for(const [a,b] of [[-218,-172],[-162,162],[172,218]])C(n,Re,(a+b)/2,172.55,205,b-a,5.36,1.82);
-  C(n, Ke, 0, 176.6, 245.2, 435, 1.3, 2);
+  // This return supports the latch deck even with the drive cage out.
+  // It clears the upper backplane rail and stops ahead of the spring noses.
+  netSheet(n,Re,0,173.8,0,[[-216.65,206],[-172,206],[-172,214],[-162,214],[-162,206],
+    [162,206],[162,214],[172,214],[172,206],[216.65,206],[216.65,244],[-216.65,244]],[],[],1.32,'y');
+  C(n, Ke, 0, 176.6, 244.5, 435, 1.3, 1.8);
   for(const side of Li){
     const x=side*167;
     // Leave both rectangular latch windows open, as in the WEEE top photograph.
@@ -906,43 +912,10 @@ function x_(n, t) {
     ds(n,54.4*side,176.83,239.35,2.08);
   }
   for(const x of [-179,-94,0,94,179]){
-    C(n,qn,x,177.14,244.92,14.6,.73,3.45,.32);
-    C(n,oi,x,177.52,244.27,13.96,.1,.42);
+    C(n,qn,x,177.14,243.6,14.6,.73,3.45,.32);
+    C(n,oi,x,177.52,242.95,13.96,.1,.42);
   }
-  const e = new Zs();
-  (e.moveTo(-218.3, -61.5),
-    e.lineTo(-218.3, 61.5),
-    e.lineTo(218.3, 61.5),
-    e.lineTo(218.3, -61.5),
-    e.closePath());
-  const i = new $r(
-    [
-      [10.82, 178],
-      [10.18, 177.92],
-      [9.62, 177.56],
-      [8.3, 176.23],
-      [7.56, 175.92],
-      [6.8, 175.85],
-      [2.1, 175.85],
-      [1.4, 176.12],
-      [0, 176.12],
-    ].map(([c, l]) => new it(c, l)),
-    40,
-  );
-  for (const c of [277.6, 328.6])
-    for (const l of [-172, -50, 90, 174]) {
-      const h = new Gs();
-      (h.absarc(l, 307 - c, 10.8, 0, Math.PI * 2, !1), e.holes.push(h));
-      const u = new Kt(i, kt(10793145, 0.57, 0.32));
-      (u.position.set(l, 0, c), n.add(u));
-      ds(n,l,176.69,c,1.74);
-    }
-  const s = new vs(e, { depth: 1.45, bevelEnabled: !1, curveSegments: 20 }),
-    { position: r, uv: o } = s.attributes;
-  for (let c = 0; c < r.count; c++)
-    o.setXY(c, r.getX(c) / 436.6 + 0.5, r.getY(c) / 123 + 0.5);
-  const a = new Kt(s, t);
-  ((a.rotation.x = -Math.PI / 2), a.position.set(0, 176.55, 307), n.add(a));
+  buildHood(parts,t);
 }
 function M_(n,t){
   // MNL-2614 fig. 3-1 and SYS-420GP-TNR Lot 9 §7. Front release buttons, side screws.
@@ -1037,9 +1010,9 @@ function driveFascia(){
   return {face,arm,flank,floor};
 }
 function driveHeader(n){
-  // Recess the underside of the header above both cheeks. Retain the
-  // continuous upper web and the narrow witness line under the bay IDs.
-  C(n,pn,0,87.73,362.8,433,4.54,11);
+  // Keep the two grille tongues clear of the web during withdrawal.
+  // The underside still meets the drive rails and both ejector cheeks.
+  C(n,pn,0,87.32,362.8,433,3.72,11);
   for(let i=0;i<24;i++){
     const x=(i-11.5)*Da;
     C(n,pn,x,83.98,362.8,12.08,2.96,11);
@@ -1279,17 +1252,18 @@ function y_(n, t) {
     return {left,right:nvme?rail(true):left};
   });
   const labels={};
-  driveBackplane(n);
-  const rails=cutGroup(n,"driveRails");
-  C(rails,pn,0,3.3,305.5,432,2.8,125);
+  const cage=makePart(t,cageId);
+  driveBackplane(t);
+  const rails=cutGroup(cage,"driveRails");
+  C(rails,pn,0,3.3,307.5,432,2.8,121);
   trayGuideLands(rails);
   for(let index=0;index<=24;index++)C(rails,Xn,(index-12)*Da,43.5,306.5,1.15,78,121);
   for(let slot=0;slot<24;slot++){
     const id='drive-'+(slot+1),nvme=slot<4,loaded=driveLoaded(slot),x=(slot-11.5)*Da;
     const root=new Oe();root.position.set(x,43.5,307.5);t.set(id,root);
-    target(n,id+'/bay',x,43.5,367);
-    target(n,id+'/number',x,85.6,368.8);
-    Nn(n,String(slot).padStart(2,'0'),(slot===20||slot===21)?'#9de3db':nvme?'#ffcc66':'#c2c9cd',x,85.6,368.62,8.8,4.7);
+    target(cage,id+'/bay',x,43.5,367);
+    target(cage,id+'/number',x,85.6,368.8);
+    Nn(cage,String(slot).padStart(2,'0'),(slot===20||slot===21)?'#9de3db':nvme?'#ffcc66':'#c2c9cd',x,85.6,368.62,8.8,4.7);
     const slide=joint(root,id+'/slide',0,0,0,(g,p)=>{g.position.z+=7*p;joints.get(id+'/handle')?.apply()},[0,0,46]);
     let deck;
     {
@@ -1297,7 +1271,8 @@ function y_(n, t) {
       const bench=joint(slide,id+'/bench',0,0,0,(g,p)=>{
         const shift=Ze(p,0,.68),turn=Ze(p,.58,1);
         g.position.z+=191*shift;g.position.x+=(slot>=12?-43:43)*turn;
-        g.rotation.z=-Math.PI*.5*turn;
+        // Empty carriers finish with the moulded insert facing up.
+        g.rotation.z=(loaded?-1:1)*Math.PI*.5*turn;
       },[0,0,17]);
       deck=joint(bench,id+'/face',0,0,0,(g,p)=>g.rotation.z=Math.PI*p,[0,0,-10]);
     }
@@ -1324,10 +1299,9 @@ function y_(n, t) {
     if(nvme)u2Fasteners(deck,id,pinX,pinZ,sideBand);
     target(deck,id+'/frame',7.33,35.61,18);
     if(!loaded){
-      // Attach the cue to steel rather than the opening in the middle of the tray.
-      targets.set(id+'/bench',{g:deck,get point(){
-        return joints.get(id+'/bench').t>.5 ? new I(nvme?-7.41:-7.34,30.86,-10) : new I(7.39,36,18);
-      }});
+      driveFiller(deck,nvme,pinX,pinZ,labels);
+      // The exposed edge stays visible after the roll, clear of the U.2 window.
+      target(deck,id+'/bench',7.39,36,18);
     }else{
       const ssd=joint(deck,id+'/ssd',0,0,-6.7,nvme?u2Lift:(g,p)=>g.position.x+=53*p,[.84,0,0]);
       if(nvme)joints.get(id+'/ssd').duration=1.12;
@@ -1378,36 +1352,34 @@ function S_() {
   );
   return ((n.transparent = !0), (n.depthWrite = !1), n);
 }
-function E_(n) {
+function E_(parts) {
+  const n=parts.get(cageId),mesh=makePart(parts,intakeId);
   const t = S_();
-  C(n, Xn, 0, 87.3, 284, 429, 3.4, 158);
-  // Clearance at the two latch windows, continuous metal across the rest of the bay.
-  netSheet(n,Xn,0,172,0,[[-214.5,206],[-172,206],[-172,214],[-162,214],[-162,206],
-    [162,206],[162,214],[172,214],[172,206],[214.5,206],[214.5,362],[-214.5,362]],[],[],2.6,'y');
-  for (const e of [-207, -103.5, 0, 103.5, 207])
-    (C(n, pn, e, 129.8, 222, 2.4, 82, 36, 0.6),
-      C(n, ai, e, 129.8, 240, 3.2, 81, 1.8, 0.6));
-  for (let e = 0; e < 24; e++)
-    C(n, pn, (e - 11.5) * Da, 89.9, 298, 2.5, 2.7, 126, 0.6);
-  (C(n, pn, 0, 171.5, 363.5, 433, 9, 10, 0.86),
-    driveHeader(n),
-    C(n, ai, 0, 88.95, 368.17, 427, 1.15, 0.64));
+  intakeParts(n,mesh);
+  hoodSupports(n);
+  C(n,pn,0,171.94,363.5,433,8.12,10,.65);
+  // The two catches project just below the header and retain the upright
+  // leaves on the grille. Pressing the leaves releases both hooks.
+  for(const d of Li)C(n,pn,d*190,167.65,365.15,12.4,.46,1.12,.12);
+  driveHeader(n);
+  C(n,ai,0,88.70,368.17,427,.88,.64);
   for (const e of [-142, 0, 142]) {
-    Wr(n, t, e, 128.5, 366.45, 139, 78);
-    for (const i of [91, 166]) C(n, ai, e, i, 363, 138, 2.5, 6.6);
+    Wr(mesh, t, e, 128.5, 366.45, 139, 78);
+    for (const i of [91, 166]) C(mesh, ai, e, i, 363, 138, 2.5, 6.6);
   }
   for (const e of [-213, -71, 71, 213])
-    (C(n, Xn, e, 128.5, 359, 5.2, 78.6, 17),
-      C(n, ai, e, 128.5, 367.15, 3.9, 78, 2.5, 0.85),
-      C(n, pn, e, 128.5, 368.2, 1.25, 77, 0.58));
+    (C(mesh, Xn, e, 128.5, 359, 5.2, 78.6, 17),
+      C(mesh, ai, e, 128.5, 367.15, 3.9, 78, 2.5, 0.85),
+      C(mesh, pn, e, 128.5, 368.2, 1.25, 77, 0.58));
   for (const e of Li) {
-    (C(n, pn, e * 212.8, 43.5, 361, 7.4, 81, 14),
-      C(n, pn, e * 214.8, 128, 282, 3.2, 90, 154));
+    C(n,pn,e*212.8,43.5,361,7.4,81,14);
+    netSheet(n,pn,e*214.8,0,0,[[247,89],[349,89],[349,173.2],[247,173.2]],
+      baySides.filter(([d])=>d===e).map(([,z])=>[z,145,10,12]),[],3.2,'x');
     for (let i = 0; i < 8; i++)
       C(n, Xn, e * 212.8, 10.3 + i * 9.3, 368, 3.6, 5.4, 0.44);
   }
 }
-function b_(n) {
+function b_(n,parts) {
   // MNL-2614 figs. 1-1 and 1-3. Front is +Z. Both ears have a slotted
   // rack fastener below the handle, only the left ear carries the switches.
   const silver=kt(0xc8cdd0,.51,.38),ink=kt(0x22272c,.09,.6),
@@ -1465,16 +1437,16 @@ function b_(n) {
     sl(ear,handle,oi,dx+5.2,0,366.6).rotation.y=-pi/2;
     // Folded edges and the small lip below the oblong mounting slot.
     for(const d of Li){
-      C(ear,silver,d*9.98,29.59,358.16,2.6,58.32,15.92,.6);
+      C(ear,silver,d*10.18,29.59,358.16,2.2,58.32,15.92,.6);
       C(ear,oi,d*8.66,64.32,367.36,2.35,12.24,4.22,1.02).rotation.x=-.23;
       C(ear,Re,d*9.56,29.5,365.84,.58,56.2,.61,.24);
     }
-    C(ear,qn,0,1.46,358.15,18.9,2.29,15.95,.69);
-    C(ear,silver,0,58.96,366.82,17.91,2.58,4.66,1.02);
+    C(ear,qn,0,1.15,358.15,18.9,1.86,15.95,.69);
+    C(ear,silver,0,59.13,366.82,17.91,2.58,4.66,1.02);
     C(ear,oi,0,59.78,368.52,16.79,.88,1.99,.38);
+    const lamps=Array.from({length:6},(_,i)=>35.5-i*4.98),lx=5.04;
+    const {trim,face}=buildEarTrim(parts,ear,side,silver,lamps,lx);
     if(side>0){
-      C(ear,Re,0,30.1,357.7,18.8,55.69,15.2,.75);
-      C(ear,silver,0,30.1,365.5,18.1,55.2,1.09,.5);
       const badge=Js(51,12,16,c=>{
         c.fillStyle='#c8cdd0';c.fillRect(0,0,51,12);
         c.font='10px Georgia,serif';c.textBaseline='alphabetic';
@@ -1486,22 +1458,16 @@ function b_(n) {
         c.fillStyle='#be2331';c.beginPath();c.arc(.34+width-oWidth*.5,6.23,2.79,0,2*pi);c.fill();
         c.fillStyle='#212e72';c.font='bold 2.62px Arial,sans-serif';c.fillText('®',48.54,4.14,2.37);
       },.51,.38);
-      Wr(ear,badge,0,30.14,366.07,51,12).rotation.z=-pi/2;
+      Wr(trim,badge,0,33.2,366.07,46.9,12).rotation.z=-pi/2;
       continue;
     }
 
     // The switch plungers and all six light pipes pass through the face.
-    const lamps=Array.from({length:6},(_,i)=>35.5-i*4.98),lx=5.04,
-      face=netSheet(ear,silver,0,0,365.35,
-      [[-9,2.96],[-8.25,2.2],[8.25,2.2],[9,2.96],[9,56.97],[8.25,57.72],[-8.25,57.72],[-9,56.97]],
-      lamps.map(y=>[lx,y,3.52,2.16]),[[0,51.45,3.59],[0,44.44,1.34]],1.37);
-    const {position,uv}=face.geometry.attributes;
-    for(let j=0;j<position.count;j++)uv.setXY(j,position.getX(j)/18+.5,(position.getY(j)-2)/56);
-    face.material=Js(18,56,22,c=>{
+    trimLegend(face,Js(18,56,22,c=>{
       c.fillStyle='#cdd2d6';c.fillRect(0,0,18,56);
       c.fillStyle='#252b32';c.textAlign='center';c.font='bold 1.67px Arial,sans-serif';
       c.fillText('RESET',9,17.91,6.2);
-      c.fillStyle='#414851';c.beginPath();c.roundRect(1.12,20.22,15.76,32.75,1.11);c.fill();
+      c.fillStyle='#414851';c.beginPath();c.roundRect(1.12,20.22,15.76,28.94,1.11);c.fill();
       c.lineJoin='round';c.lineCap='round';c.lineWidth=.22;
       c.strokeStyle='#d8dee0';c.fillStyle='#d8dee0';
       function lines(...a){
@@ -1534,12 +1500,15 @@ function b_(n) {
         }else{c.font='italic bold 3.79px Georgia,serif';c.fillText('i',0,1.13)}
         c.restore();
       }
-    },.33,.5);
+    },.33,.5));
 
     // Recessed daughtercard, two retained mounting points and the FFC latch.
-    C(ear,green,0,29.97,359.1,16.02,53.92,1.34,.18);
-    for(const [x,y] of [[-4.97,5.97],[5.44,54.34]]){
-      C(ear,Re,x,y,362.22,4.56,4.33,4.93,.4);
+    // A clearance notch leaves the trim's threaded boss on the metal ear.
+    netSheet(ear,green,0,0,359.1,[[-8.01,3.01],[-2.61,3.01],[-2.61,7.48],
+      [-1.57,8.52],[1.57,8.52],[2.61,7.48],[2.61,3.01],[8.01,3.01],
+      [8.01,56.93],[-8.01,56.93]],[],[],1.34);
+    for(const [x,y] of [[-4.97,5.97],[5.69,54.49]]){
+      C(ear,Re,x,y,362.21,4.24,4.33,4.9,.4);
       yt(ear,gold,x,y,358.37,2.02,.14,'z',16);
       yt(ear,qn,x,y,357.93,1.51,.78,'z',14);
       for(const d of Li)C(ear,Ke,x,y,357.48,2.12,.41,.12).rotation.z=d*.785;
@@ -1548,7 +1517,7 @@ function b_(n) {
       const pwr=y>50;
       C(ear,ink,0,y,361.03,5.74,5.71,2.58,.32);
       C(ear,qn,0,y,362.34,5.53,5.49,.39,.19);
-      yt(ear,ink,0,y,363.57,1.78,2.25,'z',18);
+      yt(ear,ink,0,y,363.57,1.78,2.14,'z',18);
       yt(ear,pwr?red:ink,0,y,pwr?365.62:365.1,r,pwr?2.36:1.34,'z',28);
       for(const d of Li)for(const v of Li)C(ear,qn,d*2.01,y+v*1.91,358.29,.83,1.02,.35);
     }
@@ -1569,7 +1538,9 @@ function b_(n) {
   // TB826 reference photos show JP1, two plated mounting ears and a smaller
   // JP2 flex connector. The bracket location and flex bends are schematic.
   // In this frame +X is chassis up, +Y is inboard and +Z faces the rear.
-  const a=Xe(n,-204.7,28.5,220);
+  // Keep the fixed board behind the carrier travel and use JP1 as the datum.
+  const [px,py,pz]=panelLead.points.at(-1);
+  const a=Xe(n,px,py,pz);
   a.rotation.y=pi;a.rotation.z=pi/2;
   C(a,Re,0,-3,-9.64,41.94,15.34,1.4,.31);
   for(const d of Li){
@@ -1616,14 +1587,15 @@ function b_(n) {
 
   // Constant-width FFC. It passes between the sidewall and the drive cage,
   // folds through the sidewall slot and enters the latch behind the switches.
-  const path=[[-214.08,224.03],[-214.71,224.03]];
+  const path=[[-214.08,pz+4.03],[-214.71,pz+4.03]];
   function arc(x,z,r,from,to){
     for(let j=1;j<=8;j++){
       const q=from+(to-from)*j/8;path.push([x+r*Math.cos(q),z+r*Math.sin(q)]);
     }
   }
-  arc(-214.71,225.4,1.37,-pi/2,-pi);
-  path.push([-216.08,345.88]);arc(-218.7,345.88,2.62,0,pi/2);
+  arc(-214.71,pz+5.34,1.31,-pi/2,-pi);
+  // Keep both faces of the flex between the wall rib and the moving upright.
+  path.push([-216.02,345.82]);arc(-218.7,345.82,2.68,0,pi/2);
   path.push([-220.96,348.5]);arc(-220.96,350.58,2.08,-pi/2,-pi);
   path.push([-223.04,354.43]);arc(-225.56,354.43,2.52,0,pi/2);
   path.push([-227.31,356.95]);
@@ -1638,7 +1610,7 @@ function b_(n) {
   }
   netSheet(n,kt(0xe6e1d5,.14,.55),0,39.5,0,rim,[],[],8.92,'y');
   C(n,0x316999,-225.95,39.5,356.93,1.28,8.94,.32);
-  C(n,0x316999,-214.39,39.5,224.02,.91,8.94,.31);
+  C(n,0x316999,-214.39,39.5,pz+4.02,.91,8.94,.31);
 }
 
 const cutGroups=new Map();
@@ -1648,7 +1620,7 @@ function cutGroup(parent,id){
 function T_(n, t) {
   const e = __();
   const skin=cutGroup(n,"shell");
-  (v_(skin,e),x_(skin,e),y_(n,t),E_(skin),b_(cutGroup(n,"ears")),M_(t,e));
+  (v_(skin,e),x_(skin,e,t),y_(n,t),E_(t),b_(cutGroup(n,"ears"),t),M_(t,e));
 }
 const Ia = [0,1,2,3,6,7,8,9].map(i=>-174.5+40.64*i-13.5),
   cn = [-1, 1],

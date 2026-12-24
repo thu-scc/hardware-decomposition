@@ -83,7 +83,8 @@ function deskLinks(groups){
  for(const id of all){
   const [kind,n]=id.split('-');
   const needs=(...prereqs)=>prereqs.filter(k=>all.includes(k)).forEach(k=>links.push([id,k]));
-  if(!['drive','psu','ocp','cover'].includes(kind))needs('cover-1');
+  if(!['drive','psu','ocp','cover','trim'].includes(kind))needs('cover-1');
+  if(bayAccess.has(id))needs(...bayAccess.get(id));
   if(id===mainId)needs(...mainDependencies());
   if(id===fanFrameId)needs(...fanLoomIds,...fanFrameModules);
   if(kind==='gpu')needs('brace-1',...bridgeSet.slice(3*pairOf(+n),3*pairOf(+n)+3));
@@ -130,7 +131,7 @@ function deskNode(id){
  return i===9?'under':i===10?'underB':i<=18?'signal':i<=20?'aiom':i<=28?'power':
    i<=36?'loom':i<=40?'bp':i===41?'sata':i===42?'panel':'standby';
 }
-const batchNames={battery:'BT1 电池',cover:'上盖',brace:'横梁',bridge:'NVLink 桥',gpu:'H100',nic:'CX-7',blank:'挡板',
+const batchNames={trim:'前面板盖',hood:'前舱短罩',intake:'进风网罩',bpframe:'背板支架',backplane:'硬盘背板',cage:'硬盘笼',battery:'BT1 电池',cover:'上盖',brace:'横梁',bridge:'NVLink 桥',gpu:'H100',nic:'CX-7',blank:'挡板',
  fan:'风扇',fanframe:'风扇架',main:'主板',riser:'后置转接板',daughter:'移走子板',support:'扳锁并托板',
  cpu:'CPU',sink:'散热器',dimm:'内存',ocp:'OCP',drive:'托架与盘',psu:'电源',
  cooling:'散热器引线',under:'底面 09 号线',underB:'底面 10 号线',signal:'PCIe 信号线',aiom:'AIOM 排线',power:'GPU 供电线',
@@ -159,25 +160,58 @@ function serviceGraph(groups,links){
  }
  return order;
 }
-// Carry dependencies transitively across groups already in place. Only
-// nodes with moving parts or hardware consume a playback interval.
-function batchSchedule(waves){
+// Only pair small groups in a whole-machine run. Reserve a row for each
+// larger bank, and carry delays through idle nodes to all their dependants.
+const sharedBatchLimit=6;
+function batchSchedule(waves,whole=true){
  const groups=deskGroups(),order=serviceGraph(groups,deskLinks(groups));
- const active=new Set(waves.map(w=>deskNode(w.id))),done=new Map(),levels=[];
+ const sizes=new Map(),done=new Map(),levels=[],loads=[];
+ for(const {id} of waves){
+  const name=deskNode(id);
+  sizes.set(name,(sizes.get(name)||0)+1);
+ }
  for(const {name,needs} of order){
-  const level=Math.max(0,...[...needs].map(k=>done.get(k)));
-  if(active.has(name))(levels[level]??=[]).push(name);
-  done.set(name,level+Number(active.has(name)));
+  let level=Math.max(0,...[...needs].map(k=>done.get(k)));
+  const size=sizes.get(name);
+  if(size){
+   while(whole&&levels[level]&&(levels[level].length>=2||loads[level]+size>sharedBatchLimit))level++;
+   (levels[level]??=[]).push(name);
+   loads[level]=(loads[level]||0)+size;
+  }
+  done.set(name,level+Number(!!size));
  }
  for(const w of waves){
   const name=deskNode(w.id);
   if(!done.has(name))throw Error('未登记的拆装组 '+w.id);
   w.level=done.get(name)-1;
-  w.stagger=lowerLeads.includes(w.id)?0:((Number(w.id.split('-')[1])||1)-1)%8*.009;
  }
  return levels;
 }
-function resolveBatch(q,ids,install,hand,groups,links){
+// Keep one DAG row per operation, but move adjacent parts in smaller sets.
+// The largest banks (24 drives or DIMMs) take three passes of 640 ms.
+function batchTimeline(waves,levels,whole){
+ const rows=levels.map(()=>[]),steps=[];
+ for(const w of waves)rows[w.level].push(w);
+ const number=w=>Number(w.id.split('-')[1]);
+ let duration=0;
+ for(const [level,row] of rows.entries()){
+  const count=whole&&row.length>sharedBatchLimit?Math.max(2,Math.ceil(row.length/8)):1;
+  if(count>1)row.sort((a,b)=>number(a)-number(b));
+  const ms=!whole?nodeMs:count===1?1100:Math.min(800,1920/count);
+  for(let i=0;i<count;i++){
+   const peers=row.slice(Math.round(i*row.length/count),Math.round((i+1)*row.length/count));
+   for(const [j,w] of peers.entries()){
+    const rank=whole?j:lowerLeads.includes(w.id)?0:(number(w)-1)%8;
+    w.start=duration+ms*rank*.009;
+    w.span=ms*.934;
+   }
+   duration+=ms;
+   steps.push({level,peers,index:i,count,end:duration});
+  }
+ }
+ return {steps,duration};
+}
+function resolveBatch(q,ids,install,hand,groups,links,keepDisks=false){
  const order=serviceGraph(groups,links);
  for(const node of install?order.reverse():order){
   const prep=node.name==='support';
@@ -190,7 +224,13 @@ function resolveBatch(q,ids,install,hand,groups,links){
     if(install&&!prep&&(j0<7||j0>=9))continue;
    }
    const waitForCard=install&&yLeads.includes(id)&&!cardReady(q,harness[+id.slice(5)-1].device);
-   const target=install?(board&&!prep?9:waitForCard?10:0):prep?6:pr.split;
+   // Access to the backplane only needs the complete carriers withdrawn.
+   // Preserve drives and their fasteners unless the user explicitly strips them.
+   const carrier=keepDisks&&id.startsWith('drive-');
+   const parked=carrier?pr.ops.findIndex(a=>a.key===id+'/bench')+1:0;
+   if(carrier&&!install&&onMat(q,id)&&j0>=parked)continue;
+   if(carrier&&install&&j0===parked&&pr.split>parked)q.cursor[id]=pr.ops.findLastIndex(a=>a.key===id+'/bench');
+   const target=install?(board&&!prep?9:waitForCard?10:0):prep?6:carrier?parked:pr.split;
    if(waitForCard&&j0<=2)continue;
    if(install&&yLeads.includes(id)&&j0>0&&j0<=2){
     for(const op of pr.ops.slice(-2))Object.assign(q,operate(q,op));
@@ -264,7 +304,7 @@ function deskBatch(mode,kind=re.batchKind){
    for(const id of captiveFanIds)if(captiveReady(q,id)&&!!q.cursor[id]===install)
     Object.assign(q,operate(q,procedures.get(id).ops[+install]));
   }
-  resolveBatch(q,ids,install,hand,groups,links);
+  resolveBatch(q,ids,install,hand,groups,links,kind!=='all'&&kind!=='drive');
   if(install&&tailsOut&&!ids.has('cover-1')){
    for(const id of captiveFanIds)if(captiveReady(q,id)&&!q.cursor[id]&&ids.has(harness[+id.slice(5)-1].device))
     Object.assign(q,operate(q,procedures.get(id).ops[0]));

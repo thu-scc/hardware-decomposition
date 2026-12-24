@@ -20,6 +20,23 @@ lesson('paste','更换导热硅脂','sink-1','CPU 1 · 保持 SP5 压框锁紧',
 lesson('memory','更换 DDR5 内存','dimm-11','双端锁扣、缺口与插槽复核',inside('dimm-11'));
 lesson('fan','更换风扇','fan-1','两侧释放片与底部盲插接口',inside('fan-1'));
 lesson('sata','更换 SATA SSD','drive-21','20 号盘位 · 逐颗拆装托架螺钉',outside('drive-21'));
+lesson('front','拆装前舱罩板',intakeId,'短罩沉孔、两侧弹片和进风网罩',inside(hoodId,intakeId));
+// Backplane replacement withdraws complete carriers. Keep the disks, blanking
+// inserts and their fasteners attached throughout the service procedure.
+function backplaneLesson(){
+ const out=[...safety],back=[];
+ function add(id){
+  const pr=procedures.get(id),tray=id.startsWith('drive-');
+  const last=tray?pr.ops.findIndex(a=>a.key===id+'/bench')+1:pr.split;
+  const from=tray?pr.ops.findLastIndex(a=>a.key===id+'/bench'):pr.split;
+  out.push(...pr.ops.slice(0,last));
+  back.unshift(...pr.ops.slice(from));
+ }
+ ['cover-1',hoodId,...frontTrays,...fanFrameModules,...fanLoomIds,fanFrameId,
+  ...aiomLeads,'wire-41','wire-39','wire-40',frontFrameId,frontBoardId].forEach(add);
+ lesson('backplane','更换硬盘背板',frontBoardId,'整架退盘、断开线束、取出支架并分离背板',[...out,...back]);
+}
+backplaneLesson();
 lesson('nic','更换 ConnectX-7','nic-1','S6 单口网卡与 OSFP 直连铜缆',inside('brace-1','nic-1'));
 lesson('ocp','更换 OCP 光纤网卡','ocp-1','双芯 LC、两只 SFP28 模块与 AIOM 卡',outside('ocp-1'));
 lesson('blank','拆装 PCIe 空槽挡板','blank-1','S5 后窗 · 定位舌、折耳与固定螺钉',inside('blank-1'));

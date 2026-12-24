@@ -5,14 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
     <title>RackLab · 超微 AS-4125GS-TNRT 超算硬件实训</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3csvg%20xmlns='http://www.w3.org/2000/svg'%20width='40'%20height='40'%20viewBox='0%200%2040%2040'%3e%3cdefs%3e%3clinearGradient%20id='s'%20x1='0'%20y1='0'%20x2='1'%20y2='1'%3e%3cstop%20stop-color='%234097ff'/%3e%3cstop%20offset='1'%20stop-color='%231951ed'/%3e%3c/linearGradient%3e%3c/defs%3e%3cpath%20fill='url(%23s)'%20d='M18.4%201.8a3.5%203.5%200%200%201%203.2%200L36.4%2010%2020%2019%203.6%2010z'/%3e%3cpath%20fill='%231966fb'%20d='m3.4%2012.5%2015.3%208.6v6.2L3.4%2018.7zm0%208.9%2015.3%208.5v7.2L5.2%2029.5a3.5%203.5%200%200%201-1.8-3.1z'/%3e%3cpath%20fill='%23113fd5'%20d='M21.3%2021.1%2036.6%2012.5v6.2l-15.3%208.6zm0%208.8%2015.3-8.5v5a3.5%203.5%200%200%201-1.8%203.1l-13.5%207.6z'/%3e%3cpath%20fill='%23c3f0ff'%20d='m23.6%2022.6%204.1-2.3v2.1l-4.1%202.3zm0%209%204.1-2.3v2.1l-4.1%202.3z'/%3e%3c/svg%3e" />
-    <script type="module">###JS###</script>
-    <style>###CSS###</style>
+    <link rel="icon" type="image/svg+xml" href="###LOGO###" />
+    <link rel="stylesheet" href="###CSS###" />
+    <script defer src="###VENDOR###"></script>
+    <script defer src="###APP###"></script>
   </head>
   <body>
     <header class="app-header">
       <div class="identity">
-        <img src="data:image/svg+xml,%3csvg%20xmlns='http://www.w3.org/2000/svg'%20width='40'%20height='40'%20viewBox='0%200%2040%2040'%3e%3cdefs%3e%3clinearGradient%20id='s'%20x1='0'%20y1='0'%20x2='1'%20y2='1'%3e%3cstop%20stop-color='%234097ff'/%3e%3cstop%20offset='1'%20stop-color='%231951ed'/%3e%3c/linearGradient%3e%3c/defs%3e%3cpath%20fill='url(%23s)'%20d='M18.4%201.8a3.5%203.5%200%200%201%203.2%200L36.4%2010%2020%2019%203.6%2010z'/%3e%3cpath%20fill='%231966fb'%20d='m3.4%2012.5%2015.3%208.6v6.2L3.4%2018.7zm0%208.9%2015.3%208.5v7.2L5.2%2029.5a3.5%203.5%200%200%201-1.8-3.1z'/%3e%3cpath%20fill='%23113fd5'%20d='M21.3%2021.1%2036.6%2012.5v6.2l-15.3%208.6zm0%208.8%2015.3-8.5v5a3.5%203.5%200%200%201-1.8%203.1l-13.5%207.6z'/%3e%3cpath%20fill='%23c3f0ff'%20d='m23.6%2022.6%204.1-2.3v2.1l-4.1%202.3zm0%209%204.1-2.3v2.1l-4.1%202.3z'/%3e%3c/svg%3e" alt="" width="38" height="38" />
+        <img src="###LOGO###" alt="" width="38" height="38" />
         <strong>RackLab</strong>
         <span>超算硬件实训</span>
       </div>
@@ -21,6 +22,10 @@
         <button id="train" aria-pressed="false"><i data-icon="course"></i>拆装训练</button>
       </nav>
       <div class="header-tools">
+        <a class="repo-link" href="https://github.com/thu-scc/hardware-decomposition"
+           target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看项目源码" title="在 GitHub 查看项目源码">
+          <img src="###GITHUB###" width="19" height="19" alt="" /><span>GitHub</span>
+        </a>
         <button id="reset" title="重置为完整装机" aria-label="重置工作台">
           <i data-icon="reset"></i><span>重置</span>
         </button>
@@ -105,7 +110,7 @@
             <span><kbd>L</kbd>标注</span><span><kbd>F</kbd>定位</span>
           </dd>
         </dl>
-        <p class="reference">超微 AS-4125GS-TNRT 训练模型 · 基于 <a target="_blank" rel="noopener" href="https://www.supermicro.com/manuals/superserver/4U/MNL-2614.pdf#page=15">系统手册 · 图 1-5、3-4</a>，以机头朝向操作者为准。<br>H100、NVLink、CX-7 与双口 OCP 为教学选配，未核实整机兼容认证。<a href="https://www.nvidia.com/content/dam/en-zz/Solutions/gtcs22/data-center/h100/PB-11133-001_v01.pdf#page=12" target="_blank" rel="noopener">H100 外形与桥接</a>。<a href="https://networking-docs.nvidia.com/connectx7hw/specifications" target="_blank" rel="noopener">CX-7 规格</a> · <a href="https://www.supermicro.com/manuals/motherboard/H13/MNL-2560.pdf#page=12" target="_blank" rel="noopener">H13 通道分配</a>。本训练为教学示意，模拟设备断电状态，非原厂维修流程。实机须核对板卡版本、批准的线束和散热限制。示例线序为 8 个 GPU、CX-7 与 AIOM 各占一组 ×16，未给 NVMe 预留原生通道。</p>
+        <p class="reference">超微 AS-4125GS-TNRT 训练模型 · 基于 <a target="_blank" rel="noopener" href="https://www.supermicro.com/manuals/superserver/4U/MNL-2614.pdf#page=15">系统手册 · 图 1-5、3-4</a> 和 <a target="_blank" rel="noopener" href="https://www.supermicro.com/GreenComputing/EPEAT/Product_Disassembly_Instruction_AS-4125GS-TNRT.pdf#page=13">前舱拆解图 · 第 6、13 节</a>，以机头朝向操作者为准。<br>H100、NVLink、CX-7 与双口 OCP 为教学选配，未核实整机兼容认证。<a href="https://www.nvidia.com/content/dam/en-zz/Solutions/gtcs22/data-center/h100/PB-11133-001_v01.pdf#page=12" target="_blank" rel="noopener">H100 外形与桥接</a>。<a href="https://networking-docs.nvidia.com/connectx7hw/specifications" target="_blank" rel="noopener">CX-7 规格</a> · <a href="https://www.supermicro.com/manuals/motherboard/H13/MNL-2560.pdf#page=12" target="_blank" rel="noopener">H13 通道分配</a>。本训练为教学示意，模拟设备断电状态，非原厂维修流程。实机须核对板卡版本、批准的线束和散热限制。示例线序为 8 个 GPU、CX-7 与 AIOM 各占一组 ×16，未给 NVMe 预留原生通道。</p>
       </form>
     </dialog>
   </body>

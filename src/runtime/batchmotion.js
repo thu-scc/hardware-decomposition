@@ -45,7 +45,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   const near=mcio&&/\/(clipA|lift)$/.test(key);
   const pin=id+(near?'/lift':'/pull');
   const batteryRelease=key===batteryKey+'clip'&&!install&&!a&&changes.has(batteryId)&&!seated.flags[batteryKey+'tilt'];
-  const pulse=batteryRelease||strap&&!install&&!seated.flags[pin]&&loose.flags[pin];
+  const pulse=id===intakeId&&changes.has(id)&&!a&&!b||batteryRelease||strap&&!install&&!seated.flags[pin]&&loose.flags[pin];
   if(a===b&&!swap&&!pulse)continue;
   if(!changes.has(id)&&id.startsWith('gpu-')&&/\/(plug|clip)$/.test(key)){
     const y='wire-'+(+id.slice(4)+20);if(changes.has(y))id=y;
@@ -58,29 +58,31 @@ function makeBatchMotion(state,parts,solve,pose,desk){
     drive&&/\/(bolt|clip|latch)/.test(key)?[.5,.64]:
     drive&&key.endsWith('/ssd')?[.66,.87]:
     /\/rail$/.test(key)?[.08,.23]:/\/(lift|pull|prelift|slide|plug)/.test(key)?[.04,.18]:[0,.13];
-  const steps=batteryRelease?[0,.17]:id===batteryId?(a?[.4,.52]:[.1,.73]):key==='lid/slide'?[.145,.26]:plate&&!plate.resident&&plate.bolt===key&&a&&!b?[.87,1]:
+  const steps=id===intakeId?[0,.22]:batteryRelease?[0,.17]:id===batteryId?(a?[.4,.52]:[.1,.73]):key==='lid/slide'?[.145,.26]:plate&&!plate.resident&&plate.bolt===key&&a&&!b?[.87,1]:
    key==='daughter-1/lock'?[.21,.51]:key==='daughter-1/prelift'?[.53,1]:
    id==='support-1'?[0,.2]:mcio&&strap?(near?[.215,.32]:[0,.105]):
    mcio&&key===pin?(near?[.325,.43]:[.11,.215]):[start,end];
   controls.push({j,key,a,b,swap,pulse,clock:lane(id),start:steps[0],end:steps[1]});
  }
- const waves=[...changes.values()],levels=batchSchedule(waves);
+ const whole=state.batchKind==='all',waves=[...changes.values()],levels=batchSchedule(waves,whole);
+ const {steps,duration}=batchTimeline(waves,levels,whole);
  state.batchMotion.levels=levels;
  const hold=before.table&&!before.selected?0:90;
- const duration=nodeMs*levels.length;
- let elapsed=-hold,last,phase=-1;
- function report(i,progress){
+ let elapsed=-hold,last,current;
+ function report(step,progress){
   const bar=document.getElementById('batch-progress');
   if(!bar)return;
   bar.value=progress;
-  if(i===phase)return;
-  phase=state.batchMotion.phase=i;
+  if(step===current)return;
+  current=step;
+  const {level,peers,index,count}=step;
+  const i=state.batchMotion.phase=install?levels.length-1-level:level;
   document.getElementById("flow-dialog")?.updateFlow?.(i);
-  const level=install?levels.length-1-i:i,names=levels[level];
-  state.batchMotion.activeIds=[...new Set(waves.filter(w=>w.level===level).map(({id})=>
+  state.batchMotion.activeIds=[...new Set(peers.map(({id})=>
     id==='support-1'?'daughter-1':id.startsWith('cooling-')?captiveFanIds[Number(id.slice(8))-1]:id))];
   document.getElementById('batch-phase').textContent='第 '+(i+1)+' / '+levels.length+' 批';
-  document.getElementById('batch-names').textContent=names.map(n=>stageName(n,install)).join('、');
+  const pass=count>1?'（'+(install?count-index:index+1)+'/'+count+'）':'';
+  document.getElementById('batch-names').textContent=levels[level].map(n=>stageName(n,install)).join('、')+pass;
  }
  // Capture the two real solved endpoints, including tilted trays, parked
  // harnesses, the current partially seated joint and the installed bracket.
@@ -105,7 +107,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
  solve(seated);
  for(const t of tracks){
   t.on=capture(t);
-  if(t.kind==='drive')t.disk=joints.get(t.id+'/ssd')?.g;
+  if(t.kind==='drive'&&loose.flags[t.id+'/ssd'])t.disk=joints.get(t.id+'/ssd')?.g;
   if(t.kind==='sink')t.tail=parts.find(p=>p.id==='wire-'+(36+Number(t.id.slice(5)))).node;
  }
  for(const entry of desk.fast){
@@ -142,6 +144,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
  function transfer(t){
   const {kind,node,part,travel:u,on,off,deck}=t;
   t.rot.copy(node.quaternion);
+  if(kind==='backplane'||kind==='bpframe')return; // A rigid carrier until the PCB is free.
   if(kind==='battery'){
    // Start from the actual hand height when returning a carried cell.
    // hold() already supplies this offset at the exact tray endpoint.
@@ -157,7 +160,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    return;
   }
   const tray=board?aomServicePose(joints.get(daughterKey+'prelift').pose):null;
-  const drive=kind==='drive',rear=kind==='psu'||kind==='ocp',slide=rear||drive;
+  const drive=kind==='drive',rear=kind==='psu'||kind==='ocp',slide=rear||drive||kind==='trim'||kind==='cage'||kind==='intake';
   // Pull bays along their rails before turning them. A card first clears
   // its socket vertically. Side travel is deliberately shared across a row.
   const run=smooth(u,low?.42:slide?.35:.295,low?.9:.86),lift=smooth(u,slide||kind==='cover'?.26:.13,slide||kind==='cover'?.51:.405);
@@ -171,7 +174,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   // The two free S6 heads clear different obstacles. Their local travel
   // is handled by the braid solver before any sideways desk movement.
   at.y=fs(low?initialY+183*part.wireCarry:fs(initialY,height,lift),off.c.y,land);
-  const clear=drive?167:rear?(kind==='psu'?-258:-183):kind==='cover'?-21:kind==='main'?26:0;
+  const clear=kind==='trim'?53:kind==='cage'?158:kind==='intake'?71:drive?167:rear?(kind==='psu'?-258:-183):kind==='cover'?-21:kind==='main'?26:0;
   at.z+=clear*smooth(u,kind==='cover'?.145:.055,kind==='cover'?.26:.29)*(1-run);
   const original=delta.copy(node.position);
   // Rotations are around the piece itself, not the origin of the chassis.
@@ -201,11 +204,10 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   last=now;
   const time=elapsed;
   if(!duration||time>=duration||matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
-  const t=Math.max(0,time/duration);
-  const frame=(install?1-t:t)*levels.length;
-  report(Math.min(levels.length-1,Math.floor(t*levels.length)),t);
+  const played=Math.max(0,time),at=install?duration-played:played;
+  report(steps.find(s=>install?at<=s.end:at<s.end),played/duration);
   restore();
-  for(const a of waves)a.u=Math.max(0,Math.min(1,(frame-a.level-a.stagger)/.934));
+  for(const a of waves)a.u=Math.max(0,Math.min(1,(at-a.start)/a.span));
   for(const {j,key,a,b,clock,start,end,swap,pulse} of controls){
    const value=pulse&&key===batteryKey+'clip'?smooth(clock.u,0,end)*(1-smooth(clock.u,.37,.47)):
     pulse?fs(a,1,smooth(clock.u,start,end))*(1-smooth(clock.u,end+.052,end+.11)):
@@ -215,7 +217,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   for(const row of tracks){
    const {part,clock,on,off}=row;
    const u=row.travel=isMcioLead(row.id)?Math.max(0,(clock.u-.435)/.565):clock.u;
-   part.t=fs(on.t,off.t,row.kind==='battery'?smooth(u,.17,.99):smooth(u,row.kind==='cover'?.26:.14,.56));
+   part.t=fs(on.t,off.t,['backplane','bpframe','battery'].includes(row.kind)?smooth(u,.17,.99):smooth(u,row.kind==='cover'?.26:.14,.56));
    if(row.kind==='wire'){
     const low=lowerLeads.includes(row.id);
     if(low)part.wireCarry=smooth(u,0,.42);

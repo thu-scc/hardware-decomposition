@@ -112,6 +112,11 @@ function fastName(id,i){
  const n=i+1;
  if(id==='cover-1')return ['左侧','右侧'][i];
  if(id==='brace-1')return ['左端靠机头','左端靠机尾','右端靠机头','右端靠机尾'][i];
+ if(id.startsWith('trim-'))return '正面下方';
+ if(id===hoodId)return (i<4?'后排':'前排')+(i%4+1);
+ if(id===frontFrameId)return i<2?['左侧','右侧'][i]:'底部 '+(i-1);
+ if(id===frontBoardId)return '从左 '+n;
+ if(id===cageId)return ['左后','左前','右后','右前'][i];
  if(id==='fanframe-1')return ['左侧下孔','左侧上孔','右侧下孔','右侧上孔'][i];
  if(id==='riser-1')return ['机尾端','中部','金手指端'][i];
  if(id==='daughter-1')return ['机尾左侧','机尾右侧','板中左侧','板中右侧'][i];

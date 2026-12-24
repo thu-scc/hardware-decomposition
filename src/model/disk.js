@@ -327,10 +327,8 @@ function sataBolt(deck,key,y,z){
     g.visible=p<.998;
   },[0,.15,0]);
   bolt.rotation.order='ZYX';bolt.rotation.z=Math.PI/2;
-  const shank=sataTurning('m3',[[0,-3.70],[1.14,-3.70],[1.35,-3.48],
-    [1.35,-.91],[1.53,-.91],[2.38,-.10],[2.38,-.045],[0,-.045]]);
-  sl(bolt,shank,Ce,0,0,0);
-  // A right-hand, 0.5 mm pitch ridge. Share one indexed mesh for all 80 screws.
+  sataScrewBody(bolt);
+  // A right-hand, 0.5 mm pitch ridge, visible when removing the SSD.
   let thread=Vr.get('sata:thread');
   if(!thread){
     const xyz=[],faces=[];
@@ -344,6 +342,12 @@ function sataBolt(deck,key,y,z){
     thread.computeVertexNormals();Vr.set('sata:thread',thread);
   }
   sl(bolt,thread,Ln,0,0,0);
+  target(deck,key+'/hole',-7.325,y,z);
+}
+function sataScrewBody(bolt){
+  const shank=sataTurning('m3',[[0,-3.70],[1.14,-3.70],[1.35,-3.48],
+    [1.35,-.91],[1.53,-.91],[2.38,-.10],[2.38,-.045],[0,-.045]]);
+  sl(bolt,shank,Ce,0,0,0);
   // The cross is an opening with a dark floor, not a decal over the head.
   let face=Vr.get('sata:phillips');
   if(!face){
@@ -358,7 +362,112 @@ function sataBolt(deck,key,y,z){
   }
   sl(bolt,face,Ln,0,-.045,0).rotation.x=-Math.PI/2;
   yt(bolt,Pe,0,-.032,0,1.79,.022,'y',16);
-  target(deck,key+'/hole',-7.325,y,z);
+}
+
+// MNL-2614 p.46, fig. 3-8 and the 05-SC97335 ABS insert:
+// https://www.supermicro.com/manuals/superserver/4U/MNL-2614.pdf#page=46
+// https://i.ebayimg.com/images/g/42wAAeSwTVxpYOzt/s-l1600.jpg
+// All dimensions below are fitted to the carrier. The dummy and its hardware
+// stay on the deck during service, with no SSD joint or loose screw targets.
+function driveFiller(deck,nvme,pinX,pinZ,labels){
+  const resin=kt(0xd9d6bf,.04,.63),rim=kt(0xe8e5d3,.04,.63),shade=kt(0xc4c1ac,.04,.63);
+  const slab=(id,mat,x,depth,outline,holes=[])=>{
+    const m=sl(deck,trayStamp('filler:'+id,outline,holes,depth),mat,x,0,0);
+    m.rotation.y=-Math.PI/2;return m;
+  };
+  if(nvme){
+    // MCP-220-00167-0B has an open centre, raised lip and four side sockets.
+    // https://www.ebay.com/itm/255977730110 (views 1–4 and 9)
+    const loop=(length,width,r)=>{
+      const points=[];
+      for(const [j,[a,b]] of [[1,1],[-1,1],[-1,-1],[1,-1]].entries())
+        for(let i=0;i<=5;i++){
+          const t=(j+i/5)*Math.PI/2;
+          points.push([-5.55+a*(length/2-r)+r*Math.cos(t),b*(width/2-r)+r*Math.sin(t)]);
+        }
+      return points;
+    };
+    const window=loop(58.2,39.6,4.9);
+    slab('frame',resin,-5.25,1.32,loop(87.8,69.6,1.2),[window]);
+    slab('lip',rim,-2.24,3.01,loop(61.1,42.5,6.35),[window]);
+    const wall=u2Shape('filler:rail',[[-5.25,-48.26],[-.52,-48.26],[-.52,37.16],[-5.25,37.16]],
+      1.35,pinZ.map(z=>[pinX,z,1.36]));
+    const lug=u2Shape('filler:lug',[[-5.25,-3.06],[-.52,-3.06],[-.52,3.06],[-5.25,3.06]],
+      4.1,[[pinX,0,1.36]]);
+    for(const s of Li){
+      sl(deck,wall,resin,0,s>0?34.8:-33.45,0).rotation.x=Math.PI/2;
+      for(const z of pinZ){
+        sl(deck,lug,resin,0,s>0?33.45:-29.35,z).rotation.x=Math.PI/2;
+        yt(deck,rim,-2.94,s*29.35,z,3.05,4.62,'x');
+      }
+      C(deck,resin,-2.89,0,-5.55+s*43.29,4.72,67.02,1.22,.22);
+      yt(deck,shade,-5.225,s*10.9,30,3.07,.06,'x',24);
+    }
+    return;
+  }
+
+  // The six arched vents at each end turn the corner into the floor.
+  // Keep the rear row well in front of the live backplane guideposts.
+  const floor=[],bottom=-6.34,top=-4.94;
+  for(const s of Li){
+    const z=s<0?-49.4:37.86,wall=[[bottom,-33.45]],notches=[[z,-33.45]];
+    for(let j=0;j<6;j++){
+      const y=(j-2.5)*8.36,r=s<0?[3.3,2.88,1.58,1.58,2.88,3.3][j]:1.58;
+      wall.push([bottom,y-r]);notches.push([z,y-r]);
+      for(let k=0;k<=8;k++){
+        const a=Math.PI*k/8,v=y-r*Math.cos(a);
+        wall.push([-3.66+r*Math.sin(a),v]);
+        notches.push([z-s*(1.44+r*Math.sin(a)),v]);
+      }
+      wall.push([bottom,y+r]);notches.push([z,y+r]);
+    }
+    wall.push([bottom,33.45],[6.18,33.45],[6.18,30.6],[5.8,30],[4.1,29.6],[3.62,28.9],
+      [3.62,-28.9],[4.1,-29.6],[5.8,-30],[6.18,-30.6],[6.18,-33.45]);
+    notches.push([z,33.45]);
+    floor.push(...(s<0?notches:notches.reverse()));
+    sl(deck,u2Shape('filler:vents'+s,wall,1.42),resin,0,0,s<0?z-1.42:z);
+  }
+  slab('floor',resin,top,top-bottom,floor);
+  // Recessed sides with sloping inner walls and five transverse stiffeners.
+  const rib=u2Shape('filler:rib',[[bottom,27.54],[bottom,34.8],[4.9,34.8],[4.9,31.4]],.98);
+  const ramp=u2Shape('filler:ramp',[[bottom,27.05],[bottom,28.59],[4.9,32.45],[4.9,30.91]],62.2);
+  for(const s of Li){
+    sl(deck,ramp,resin,0,0,-36.65).scale.y=s;
+    for(let j=-2;j<=2;j++)sl(deck,rib,shade,0,0,-6.04+j*10.35).scale.y=s;
+    C(deck,rim,5.54,s*32.9,-5.55,1.28,3.8,62.2,.27);
+    for(const [a,b] of [[-50.82,-36.65],[25.55,39.28]])
+      C(deck,resin,-.08,s*34.125,(a+b)/2,12.52,1.35,b-a,.36);
+    for(const z of pinZ){
+      const y=s*30.86;
+      yt(deck,resin,-2.19,y,z,2.55,5.5,'x',20);
+      yt(deck,rim,.73,y,z,2.15,.34,'x',20);
+      const screw=Xe(deck,-7.325,y,z);
+      screw.rotation.z=Math.PI/2;sataScrewBody(screw);
+    }
+  }
+  // Shallow mould impressions and raised material legend on the inside.
+  if(!labels.filler){
+    const marks=Js(49,55,10,c=>{
+      c.lineWidth=.28;c.font='bold 2.6px Arial';c.textAlign='center';
+      for(const [d,color] of [[.18,'#aaa791'],[0,'#efecdb']]){
+        c.save();c.translate(d,d);c.fillStyle=c.strokeStyle=color;
+        c.beginPath();c.roundRect(3.2,4.2,42.6,10,5);c.stroke();
+        for(const x of [8.3,24.5,40.7]){
+          c.beginPath();c.arc(x,27.2,4.93,0,2*Math.PI);c.stroke();
+          for(let j=0;j<12;j++){
+            c.save();c.translate(x,27.2);c.rotate(j*Math.PI/6);
+            c.fillRect(-.14,3.18,.28,1.1);c.restore();
+          }
+        }
+        c.fillText('05-SC97335-XX00C001',24.5,38.3);
+        c.fillText('MATERIAL:ABS',24.5,43.1);
+        c.restore();
+      }
+    },.04,.63);
+    marks.alphaTest=.4;labels.filler=marks;
+  }
+  const mark=Wr(deck,labels.filler,top+.044,0,4,49,55);
+  mark.rotation.y=Math.PI/2;mark.rotateZ(-Math.PI/2);
 }
 
 // SFF-8639 rev 2.2, figures 5-1..5-5 and table 6-1. All offsets

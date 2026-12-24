@@ -9,7 +9,7 @@ function pinFamily(id){
 const pinTitles={u2Disk:'U.2 SSD',u2Tray:'U.2 空托架',sataDisk:'SATA SSD',sataTray:'SATA 空托架',
  nic:'CX-7 网卡',ocp:'OCP 光纤网卡',riser:'后置转接板',blank:'PCIe 挡板',brace:'GPU 横梁',
  'lead-under':'子板底面线','lead-cooling':'散热器引线'};
-const smallTitles={battery:'纽扣电池',main:'主板',daughter:'子板',cover:'上盖',fanframe:'风扇架',gpu:'H100',bridge:'NVLink',
+const smallTitles={hood:'短罩板',backplane:'背板',bpframe:'背板架',intake:'网罩',cage:'盘笼',battery:'纽扣电池',main:'主板',daughter:'子板',cover:'上盖',fanframe:'风扇架',gpu:'H100',bridge:'NVLink',
  dimm:'DDR5',sink:'散热器',nic:'CX-7',ocp:'OCP',riser:'转接板',blank:'挡板',brace:'横梁',
  fan:'风扇',psu:'电源',u2Tray:'U.2 空架',sataTray:'SATA 空架','lead-under':'底面线','lead-signal':'PCIe 线','lead-cooling':'散热器线'};
 function pinTitle(family,id,compact){

@@ -1,9 +1,62 @@
 // BPN-NVME5-HS219N-S24, AS-4125GS-TNRT disassembly pp.13–14,
 // and board drawings in MNL-2598 figs. 3-18/19. SFF-8639 receptacles accept either drive type.
-function driveBackplane(n){
+const frontFrameId='bpframe-1',frontBoardId='backplane-1';
+const frontFeet=[-185,-78,50,159],frontBoardHoles=[-195.2,-70.2,70.2,191.8];
+// Seat coordinates are in the chassis frame. Both roots start at the origin.
+const frontMounts={
+  [frontFrameId]:[[-218.5,154.5,238,'x'],[218.5,154.5,238,'x'],...frontFeet.map(x=>[x,3.2,229,'y'])],
+  [frontBoardId]:frontBoardHoles.map(x=>[x,79.2,245.8,'z'])
+};
+const frontBoltKey=(id,i)=>id+'/bolt'+(i+1);
+function frontBackplaneOps(){
+  for(const id of [frontFrameId,frontBoardId]){
+    const frame=id===frontFrameId,grip=id+'/grip';
+    function turn(i,out){
+      const key=frontBoltKey(id,i),side=frame&&i<2;
+      const site=side?(i?'右侧':'左侧'):frame?'底部左起第 '+(i-1)+' 颗':'左起第 '+(i+1)+' 颗';
+      const guide=side?'面向机头辨认左右，从机箱外侧对准支架侧孔。':
+        frame?'面向机头计数，从机箱内侧垂直对准底部折脚。':
+          '在防静电垫上固定支架。硬盘插座朝上，沿背板上缘找到金色焊盘。';
+      return act((out?'卸下':'装回')+(frame?'支架':'背板')+site+'螺钉',guide+(out?
+        '扶稳'+(frame?'支架':'板边')+'，用十字起子逆时针旋出螺钉，按原孔位收好。':
+        '对齐孔位，放入原螺钉，顺时针拧紧。若有错位，先重新对正。'),key,{[key]:+out});
+    }
+    const order=frontMounts[id].map((_,i)=>i);
+    define(id,[
+      ...order.map(i=>turn(i,true)),
+      frame?act('将支架连同背板提离机箱','确认背板线缆已断开，机箱两侧和底部共六颗螺钉已取下。双手托住支架两端，向机尾稍移，避开上方折边后竖直提起。将组件放在防静电垫上。',grip,{},1):
+        act('从支架上取下背板','确认四颗板上螺钉都已取下。握住板边，沿垂直于板面的方向平稳提起，让背面的插座穿过支架开口。避免触碰插针。',grip,{},1)
+    ],[
+      frame?act('放回背板和支架','确认背板已固定，硬盘插座朝向机头。握住支架两端，避开上沿放入机箱，向机头推至底部四孔和两侧螺孔全部对齐。',grip,{},-1):
+        act('将背板放回支架','让硬盘插座朝上，背面的信号和供电插座穿过支架下部开口。托住板边平放，对齐上缘四个安装孔。',grip,{},-1),
+      ...order.reverse().map(i=>turn(i,false))
+    ]);
+  }
+}
+function frontBackplaneSurface(key,hit,action,point,mark,flags,ray){
+  const [id,op]=key.split('/');
+  if(op==='grip')return hit===id;
+  if(!flags[key])return action===key;
+  // An empty through hole may expose the chassis or mat. Test the ray against
+  // its seat in local space, including when the assembly is flat on the bench.
+  const axis=frontMounts[id][Number(op.slice(4))-1][3];
+  const r=ray.clone().applyMatrix4(new ae().copy(mark.g.matrixWorld).invert());
+  if(Math.abs(r.direction[axis])<1e-6)return false;
+  const t=(mark.point[axis]-r.origin[axis])/r.direction[axis];
+  if(t<=0||t>r.origin.distanceTo(mark.g.worldToLocal(point.clone()))+.08)return false;
+  return r.at(t,new I()).distanceTo(mark.point)<1.86;
+}
+function driveBackplane(parts){
+  const n=makePart(parts,frontBoardId),frame=makePart(parts,frontFrameId);
+  frontCarrier(frame);
+  frontFasteners(parts);
+  // Use the exposed edge of the same folded rail in each orientation.
+  targets.set(frontFrameId+'/grip',{g:frame,get point(){
+    return new I(0,87.36,re.removed.has(frontFrameId)?246.5:234.5);
+  }});
+  target(n,frontBoardId+'/grip',0,75,245.8);
   const box=(...v)=>C(n,...v), resin=kt(0x22272c,.09,.6), gold=kt(0xcfa757,.59,.32);
   const pitch=Da, mid=-2.94, slot=i=>(i-11.5)*pitch+mid;
-  const screws=[-195.2,-70.2,70.2,191.8];
   const pcb=new Zs(), trace=(path,pts)=>{
     path.moveTo(...pts[0]);
     for(let k=1;k<pts.length;k++)path.lineTo(...pts[k]);
@@ -24,7 +77,10 @@ function driveBackplane(n){
       if(k!==4&&k!==16)cut(x,56,4.12,15.4,2.61);
     }
   }
-  const geo=new vs(pcb,{depth:1.5,bevelEnabled:false,curveSegments:1});
+  for(const x of frontBoardHoles){
+    const hole=new Gs();hole.absarc(x,79.2,1.86,0,Math.PI*2,false);pcb.holes.push(hole);
+  }
+  const geo=new vs(pcb,{depth:1.5,bevelEnabled:false,curveSegments:10});
   // One atlas for both faces. Keep the routed edges dark green.
   const {position:p,normal:norm,uv}=geo.attributes;
   for(let k=0;k<p.count;k++){
@@ -68,6 +124,10 @@ function driveBackplane(n){
         rect(x-1.25,77.33,2.5,1.06,'#e1d5ad');
         rect(x+2,77.33,1.14,1.06,'#7cb297');
       }
+      for(const [i,x] of frontBoardHoles.entries()){
+        const width=i===1||i===2?24.8:12.8;
+        rect((rear?-x:x)-width/2,1.14,width,7.57,'#d9b861');
+      }
       if(!rear){
         txt('SUPER',84,7.7,5.52,22);txt('BPN-NVME5-HS219N-S24',111,8.78,4.65,68);
         txt('REV 1.00',142,4.19,1.84);txt('DESIGNED IN USA',76,12.64,1.79);
@@ -84,17 +144,6 @@ function driveBackplane(n){
     }
   },.19,.58);
   sl(n,geo,mask,0,0,244.3);
-  // Stamped carrier channel, brass grounding lands and four captive heads.
-  box(Re,0,83.86,243.4,430,1.4,5.2);
-  box(qn,0,3.22,243.1,430,1.45,5.4);
-  for(const d of Li)box(Ke,d*214.7,43.4,243.5,1.35,82,5.6);
-  for(const x of screws){
-    box(Re,x,79.25,243.6,13.2,8,1.4);
-    box(gold,x,79.2,245.88,13.9,7.6,.2);
-    yt(n,Ke,x,79.2,246.32,3.48,.75,'z',12);
-    yt(n,qn,x,79.2,246.95,2.85,.79,'z',12);
-    for(const d of Li)box(Xn,x,79.2,247.41,3.65,.63,.15).rotation.z=.79*d;
-  }
   // The same physical receptacle accepts both 68-contact and 22-contact plugs.
   for(let i=0;i<24;i++)u2Socket(n,slot(i),resin,gold);
   // Rear connectors. Leave the physical socket in place when a lead is hidden.
@@ -124,5 +173,127 @@ function driveBackplane(n){
     const socket=Xe(n,x,16,235.3);
     socket.rotation.set(0,Math.PI,-Math.PI/2);
     bpSocket(socket);
+  }
+}
+
+// WEEE §6, items 6.1 and 6.2. The aperture, folded feet and relative screw
+// positions follow the photos. Sheet thickness and hidden returns are illustrative.
+function frontCarrier(g){
+  const metal=kt(0xbac1c5,.59,.35),lip=kt(0xd1d6d8,.54,.34);
+  const bosses=[[1.57,0],[2.74,0],[2.74,.42],[2.43,.78],[2.43,2.56],[2.17,2.82],[1.57,2.82],[1.57,0]];
+  const barrel=new $r(bosses.map(p=>new it(...p)),24);
+  // The two long punched edges carry different holes. Only the lower set
+  // lines up with the board. The upper four collars remain on the frame.
+  function rail(xList,bottom,top,z){
+    const edge=[[-214.9,bottom]],holes=[];
+    for(const x of xList){
+      edge.push([x-10,bottom],[x-8.6,bottom-1.4],[x-8.6,bottom-7.6],[x-7.2,bottom-9],
+        [x+7.2,bottom-9],[x+8.6,bottom-7.6],[x+8.6,bottom-1.4],[x+10,bottom]);
+      const y=bottom-4;
+      holes.push([x,y,1.65],[x+5.38,y+.6,1.38]);
+      sl(g,barrel,Ce,x,y,z-.7).rotation.x=-Math.PI/2;
+    }
+    edge.push([214.9,bottom],[214.9,top],[-214.9,top]);
+    if(xList===frontBoardHoles)for(const x of [-199,-87,19,117,198])holes.push([x,90,1.6]);
+    netSheet(g,metal,0,0,z,edge,[],holes,1.4);
+  }
+  rail(frontBoardHoles,83.2,93.1,243.6);
+  rail([-198,-71,71,194],164.1,168,239.4);
+  C(g,lip,0,168.7,239,429.8,1.4,10,.23);
+  C(g,an,0,167.12,234.65,161.1,1.86,1.3,.25);
+  C(g,lip,0,87.36,240.5,430,1.54,12,.31);
+  C(g,an,0,86.08,235.18,429.8,1.3,1.36,.23);
+  for(const d of Li){
+    // Uprights with stopped returns and one tapped chassis seat per side.
+    const cheek=[[232.5,3.7],[233.6,2.6],[244.6,2.6],[246,4],[246,166.8],
+      [244.4,168.4],[233.6,168.4],[232.5,167.3]];
+    netSheet(g,an,d*215.12,0,0,cheek,[],[[238,154.5,1.78],[238,87.4,2.25]],1.36,'x');
+    sl(g,barrel,Ce,d*214.44,154.5,238).rotation.z=d*Math.PI/2;
+    const fold=[[214.78,86.8],[214.78,168],[199.5,168],[199.5,155.1],[203,155.1],
+      [204.6,153.5],[204.6,140],[207.4,137.2],[207.4,112.4],[204.6,109.6],
+      [204.6,98.7],[203.1,97.2],[198.6,97.2],[194.5,93.1],[194.5,86.8]];
+    netSheet(g,metal,0,0,239.4,fold.map(([x,y])=>[d*x,y]),[],[],1.4);
+    C(g,metal,d*211.75,43.2,243.6,6.1,80,1.4);
+    C(g,lip,d*214.23,84.86,233.14,1.3,163.9,1.28,.23);
+  }
+  // The heads face up inside the chassis. Each foot projects towards the tail.
+  const base=[[-215.1,235.9]];
+  for(const x of frontFeet)base.push([x-11,235.9],[x-8.3,233.2],[x-8.3,224.1],[x-6.8,222.6],
+    [x+6.8,222.6],[x+8.3,224.1],[x+8.3,233.2],[x+11,235.9]);
+  base.push([215.1,235.9],[215.1,246.1],[-215.1,246.1]);
+  netSheet(g,metal,0,2.5,0,base,[],frontFeet.map(x=>[x,229,1.86]),1.4,'y');
+  C(g,lip,0,3.59,245.14,429.8,.78,1.81,.24);
+  C(g,an,0,5.58,243.6,429.8,4.76,1.4);
+  for(const x of [-184,-116,-51,27,91,165,206]){
+    C(g,metal,x,4.05,239.15,9.1,1.7,4.54,.36);
+    C(g,lip,x,5.14,239.64,6.7,.58,3.57,.25);
+  }
+  frontCarrierLead(g);
+}
+// The small board and its coiled pigtail in the top left of the factory
+// photograph stay with the metalwork when item 6.2 is lifted away.
+function frontCarrierLead(g){
+  C(g,0x114636,-199,156.64,241,13.8,22.2,1.5,.32);
+  C(g,In,-199,155.4,242.55,4.7,4.36,1.59,.23);
+  for(const d of Li)for(let i=0;i<4;i++)C(g,an,-199+d*2.68,153.8+i,242.14,1.02,.42,.46);
+  yt(g,Ce,-199,163.36,242.63,3.47,1.67,'z',20);
+  for(const d of Li)C(g,Pe,-199,163.36,243.51,3.6,.62,.1).rotation.z=d*.78;
+  C(g,0x303637,-199,148.2,243,12.6,5.7,2.36,.45);
+  const path=[[-203,146,243],[-199,126,243],[-187,111,243],[-169,102,243],
+    [-130,95,243],[-92,110,243],[-83,133,243],[-92,157,243],[-131,162,243],
+    [-157,150,243],[-157,120,243],[-135,104,243],[-105,105,243],[-88,128,243],
+    [-95,153,243],[-121,158,243],[-144,145,243],[-146,129,243],[-133,119,243]];
+  // Offset each strand about the cable centreline, keeping the loop within
+  // the front face of the side returns and clear of the board screw row.
+  const curve=new Qa(path.map(p=>new I(...p))),pts=curve.getSpacedPoints(224);
+  for(const [j,col] of [0x17191c,0xbe9030,0x34221f].entries()){
+    const strand=pts.map((p,i)=>{
+      const a=i*.79+j*2*Math.PI/3,t=curve.getTangentAt(i/224),s=.57*Math.sin(a);
+      return [p.x-s*t.y,p.y+s*t.x,p.z+.57*Math.cos(a)];
+    });
+    tube(g,strand,col,.36,224);
+  }
+  const plug=Xe(g,-128.7,116.4,243);plug.rotation.z=-.48;
+  C(plug,0xe4e1d8,0,0,0,10.2,6.4,4.8,.26);
+  C(plug,0xbdbdb5,.82,0,2.63,5.3,2.6,.72,.21);
+  for(const y of [-1.98,0,1.98])C(plug,Pe,5.12,y,0,.13,1.14,1.86);
+}
+
+// Use one recessed head and three shank lengths across the removable front
+// parts. Each screw turns about its local outward axis before withdrawal.
+function frontFasteners(parts){
+  const head=new Zs(),cross=new Gs();
+  head.absarc(0,0,2.53,0,2*Math.PI,false);
+  for(let i=0;i<4;i++){
+    const a=i*Math.PI/2,c=Math.cos(a),s=Math.sin(a);
+    for(const [x,y] of [[1.92,-.42],[1.92,.42],[.87,.42],[.62,.62],[.42,.87]])
+      cross[!i&&x===1.92&&y<0?'moveTo':'lineTo'](x*c-y*s,x*s+y*c);
+  }
+  cross.closePath();head.holes.push(cross);
+  const crown=new vs(head,{depth:.83,bevelEnabled:false,curveSegments:10});
+  const rim=new $r([[0,0],[3.15,0],[3.31,.12],[3.31,.39],[3.18,.51],[3.02,.51],
+    [2.98,1.07],[2.8,1.39],[2.53,1.62],[2.53,.79],[0,.79]].map(p=>new it(...p)),28);
+  const thread=new $r([[1.26,-.14],[1.52,0],[1.26,.14]].map(p=>new it(...p)),16);
+  for(const [id,seats] of Object.entries(frontMounts)){
+    const root=parts.get(id);
+    for(const [i,[x,y,z,axis]] of seats.entries()){
+      const key=frontBoltKey(id,i),sign=axis==='x'?Math.sign(x):1;
+      const screw=joint(root,key,x,y,z,(node,t)=>{
+        const turns=Math.min(1,t/.7);
+        node.rotation[axis]=sign*(.27+i*.59+6*Math.PI*turns);
+        node.position[axis]+=sign*(1.62*turns+10.4*Ze(t,.7,1));
+        node.visible=t<.997;
+      });
+      joints.get(key).duration=.7;
+      target(root,key,x,y,z);
+      const body=Xe(screw),len=axis==='x'?6.5:axis==='y'?3.1:5.52;
+      if(axis==='x')body.rotation.z=-sign*Math.PI/2;
+      if(axis==='z')body.rotation.x=Math.PI/2;
+      sl(body,rim,an,0,0,0);
+      sl(body,crown,Ln,0,.79,0).rotation.x=-Math.PI/2;
+      yt(body,Pe,0,.79,0,2.1,.04,'y',24);
+      yt(body,Ce,0,-len/2,0,1.28,len,'y',20);
+      for(let h=.38;h<len-.12;h+=.54)sl(body,thread,an,0,-h,0);
+    }
   }
 }
