@@ -886,7 +886,7 @@ function v_(n, t) {
 // MNL-2614 fig. 3-1. Four openings along each turned-down edge.
 // Coordinates are local to the cover, +Z towards the front.
 const lidReliefs=[-244,-75,94,247],lidStroke=16;
-function x_(n, t, parts) {
+function x_(n, t) {
   // Low fixed apron. Its rear half nests UNDER the sliding sheet.
   netSheet(n,Re,0,175.22,0,[[-218.3,204],[218.3,204],[218.3,245],[-218.3,245]],
     Li.map(d=>[d*167,209.8,7.45,4.55]),[],1.52,'y');
@@ -915,7 +915,7 @@ function x_(n, t, parts) {
     C(n,qn,x,177.14,243.6,14.6,.73,3.45,.32);
     C(n,oi,x,177.52,242.95,13.96,.1,.42);
   }
-  buildHood(parts,t);
+  buildHood(n,t);
 }
 function M_(n,t){
   // MNL-2614 fig. 3-1 and SYS-420GP-TNR Lot 9 §7. Front release buttons, side screws.
@@ -1010,7 +1010,7 @@ function driveFascia(){
   return {face,arm,flank,floor};
 }
 function driveHeader(n){
-  // Keep the two grille tongues clear of the web during withdrawal.
+  // Keep each pair of grille tongues clear of the web during withdrawal.
   // The underside still meets the drive rails and both ejector cheeks.
   C(n,pn,0,87.32,362.8,433,3.72,11);
   for(let i=0;i<24;i++){
@@ -1350,27 +1350,16 @@ function S_() {
     0.3,
     0.46,
   );
-  return ((n.transparent = !0), (n.depthWrite = !1), n);
+  n.transparent=true;n.depthWrite=false;n.side=wn;
+  return n;
 }
 function E_(parts) {
-  const n=parts.get(cageId),mesh=makePart(parts,intakeId);
-  const t = S_();
-  intakeParts(n,mesh);
+  const n=parts.get(cageId);
+  intakeParts(n,parts,S_());
   hoodSupports(n);
   C(n,pn,0,171.94,363.5,433,8.12,10,.65);
-  // The two catches project just below the header and retain the upright
-  // leaves on the grille. Pressing the leaves releases both hooks.
-  for(const d of Li)C(n,pn,d*190,167.65,365.15,12.4,.46,1.12,.12);
   driveHeader(n);
   C(n,ai,0,88.70,368.17,427,.88,.64);
-  for (const e of [-142, 0, 142]) {
-    Wr(mesh, t, e, 128.5, 366.45, 139, 78);
-    for (const i of [91, 166]) C(mesh, ai, e, i, 363, 138, 2.5, 6.6);
-  }
-  for (const e of [-213, -71, 71, 213])
-    (C(mesh, Xn, e, 128.5, 359, 5.2, 78.6, 17),
-      C(mesh, ai, e, 128.5, 367.15, 3.9, 78, 2.5, 0.85),
-      C(mesh, pn, e, 128.5, 368.2, 1.25, 77, 0.58));
   for (const e of Li) {
     C(n,pn,e*212.8,43.5,361,7.4,81,14);
     netSheet(n,pn,e*214.8,0,0,[[247,89],[349,89],[349,173.2],[247,173.2]],
@@ -1620,7 +1609,7 @@ function cutGroup(parent,id){
 function T_(n, t) {
   const e = __();
   const skin=cutGroup(n,"shell");
-  (v_(skin,e),x_(skin,e,t),y_(n,t),E_(t),b_(cutGroup(n,"ears"),t),M_(t,e));
+  (v_(skin,e),x_(skin,e),y_(n,t),E_(t),b_(cutGroup(n,"ears"),t),M_(t,e));
 }
 const Ia = [0,1,2,3,6,7,8,9].map(i=>-174.5+40.64*i-13.5),
   cn = [-1, 1],

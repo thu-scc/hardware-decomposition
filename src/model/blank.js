@@ -4,8 +4,8 @@
 const blankHomes=[[-37.54,16.51,5],[5.04,18.9,7],[25.36,18.9,8],[207.47,17.2,13]];
 const blankControls=new Map(),blankPieces=[];
 Nr.splice(Nr.findIndex(v=>v.kind==='nic')+1,0,{
- kind:'blank',name:'PCIe 空槽挡板',count:4,spec:'S5、S7、S8、S13 · 全高单槽',
- description:'本机有四个空槽。每个后窗各装一块带三个通风长孔的金属挡板，由下端定位舌和上沿一颗螺钉固定。双宽 H100 拔出后需要两块备用挡板，ConnectX-7 需要一块。',
+ kind:'blank',name:'PCIe 空槽挡板',count:blankHomes.length,spec:blankHomes.map(([,,slot])=>'S'+slot).join('、')+' · 全高单槽',
+ description:'每个空槽都预装一块带三个通风长孔的金属挡板。整机拆解时保留这些挡板，也可以单独选择槽位拆装。每取下一张双宽 H100，用两块备用挡板补位。取下 ConnectX-7 时用一块。',
  tip:'先扶住挡板，卸下折耳螺钉，再沿导槽向上提。装回时先插入下舌，确认折耳平贴后再锁紧。切勿用螺钉强行拉入。'
 });
 function slotFiller(g,b){

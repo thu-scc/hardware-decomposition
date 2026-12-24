@@ -20,7 +20,7 @@ lesson('paste','更换导热硅脂','sink-1','CPU 1 · 保持 SP5 压框锁紧',
 lesson('memory','更换 DDR5 内存','dimm-11','双端锁扣、缺口与插槽复核',inside('dimm-11'));
 lesson('fan','更换风扇','fan-1','两侧释放片与底部盲插接口',inside('fan-1'));
 lesson('sata','更换 SATA SSD','drive-21','20 号盘位 · 逐颗拆装托架螺钉',outside('drive-21'));
-lesson('front','拆装前舱罩板',intakeId,'短罩沉孔、两侧弹片和进风网罩',inside(hoodId,intakeId));
+lesson('front','拆装前进风网罩',intakeIds.at(-1),'左、中、右三片网罩和各自的弹片',[...safety,...cycle(intakeIds)]);
 // Backplane replacement withdraws complete carriers. Keep the disks, blanking
 // inserts and their fasteners attached throughout the service procedure.
 function backplaneLesson(){
@@ -32,12 +32,12 @@ function backplaneLesson(){
   out.push(...pr.ops.slice(0,last));
   back.unshift(...pr.ops.slice(from));
  }
- ['cover-1',hoodId,...frontTrays,...fanFrameModules,...fanLoomIds,fanFrameId,
+ ['cover-1',...frontTrays,...fanFrameModules,...fanLoomIds,fanFrameId,
   ...aiomLeads,'wire-41','wire-39','wire-40',frontFrameId,frontBoardId].forEach(add);
  lesson('backplane','更换硬盘背板',frontBoardId,'整架退盘、断开线束、取出支架并分离背板',[...out,...back]);
 }
 backplaneLesson();
-lesson('nic','更换 ConnectX-7','nic-1','S6 单口网卡与 OSFP 直连铜缆',inside('brace-1','nic-1'));
+lesson('nic','更换 ConnectX-7','nic-1','S6 单口网卡与 OSFP 直连铜缆',inside('nic-1'));
 lesson('ocp','更换 OCP 光纤网卡','ocp-1','双芯 LC、两只 SFP28 模块与 AIOM 卡',outside('ocp-1'));
 lesson('blank','拆装 PCIe 空槽挡板','blank-1','S5 后窗 · 定位舌、折耳与固定螺钉',inside('blank-1'));
 lesson('cpu','更换 EPYC 处理器','cpu-1','散热器、压框、载架与 SP5 插座',inside('sink-1','cpu-1'));
@@ -53,9 +53,9 @@ function cableLesson(){
  const riser=procedures.get('riser-1').ops,board=procedures.get('daughter-1').ops;
  pair(riser.slice(0,4),riser.slice(20));
  part('cover-1');part('brace-1');bridgeSet.forEach(part);
+ for(const id of yLeads)pair(splitOps(id).slice(0,2),splitOps(id,false).slice(-2));
  for(const id of yLeads){
   const gpu=harness[+id.slice(5)-1].device;
-  pair(splitOps(id).slice(0,2),splitOps(id,false).slice(-2));
   pair(splitOps(gpu).slice(2),splitOps(gpu,false).slice(0,-2));
  }
  part('nic-1');upperLeads.forEach(part);
@@ -65,10 +65,10 @@ function cableLesson(){
  aiomLeads.forEach(part);
  pair([riser[4],{...riser[5],nextIndex:18}],riser.slice(18,20));
  for(const id of yLeads)pair(splitOps(id).slice(2),splitOps(id,false).slice(0,-2));
- for(const id of fanLoomIds){part(fanLoomFan(id));part(id)}
+ fanLoomIds.map(fanLoomFan).forEach(part);fanLoomIds.forEach(part);
  captiveFanIds.forEach(part);
  ['wire-41','wire-42',...bpFeeds.map(h=>h.id)].forEach(part);
- lesson('wiring','逐根拆装机内线缆','wire-19','43 根线缆逐端拔插，含 Y 线分支与风扇盲插座',[...out,...back]);
+ lesson('wiring','拆装机内线缆','wire-19','43 根线缆分组示范，含 Y 线分支与风扇盲插座',[...out,...back]);
  lessons.get('wiring').split=out.length;
 }
 cableLesson();
@@ -80,6 +80,9 @@ for(const item of lessons.values()){
  item.split??=steps.findIndex(a=>
    a.part===(id==='all'?'psu-1':part)&&a.remove===false);
  if(item.split<1)throw Error('Invalid task boundary '+id);
+ // Keep the original phase boundary even when a group spans many parts.
+ const out=compactLesson(steps.slice(0,item.split)),back=compactLesson(steps.slice(item.split));
+ item.steps=[...out,...back];item.split=out.length;
 }
 An.push(...lessons.get('all').steps);
 function taskTitle(s){

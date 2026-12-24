@@ -54,7 +54,7 @@ for (const [device, width, height, mobile] of [
     }
     await activate('#desk-out');
     assert.equal(await state.innerText(), '完全拆开');
-    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 95 颗', '补位挡板 17 颗', '随件保留 23 颗']);
+    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 83 颗', '补位挡板 17 颗', '随件保留 23 颗']);
     await activate('#desk-back');
     assert.equal(await state.innerText(), '完整装机');
     assert.equal(await tray.count(), 0);
@@ -62,10 +62,15 @@ for (const [device, width, height, mobile] of [
     await activate('[data-dag]');
     const graph = page.locator('#flow-dialog');
     assert.equal(await graph.locator('[data-node="battery"]').innerText(), 'BT1 电池');
+    assert.equal(await graph.locator('[data-node="hood"]').count(), 0);
     const chains = [
       ['support', 'under', 'underB', 'daughter', 'battery', 'main'],
       ['drive', 'bpframe', 'backplane'],
-      ['hood', 'intake', 'cage'],
+      ['drive', 'disk'],
+      ['bridge', 'gpuFeed', 'gpu', 'gpuBlank'],
+      ['optics', 'ocp'],
+      ['cover', 'nic', 'nicBlank'],
+      ['intake', 'cage'],
       ['fanframe', 'bpframe', 'cage'],
     ];
     for (const chain of chains) {
@@ -75,19 +80,39 @@ for (const [device, width, height, mobile] of [
         assert.equal(await edge.count(), 1, `${from} → ${to}`);
       }
     }
+    assert.equal(await graph.locator('path[data-from="brace"][data-to="nic"]').count(), 0);
     const rowSizes = await graph.locator('[data-node]').evaluateAll(nodes => {
       const rows = new Map();
       for (const { dataset: { row } } of nodes) rows.set(row, (rows.get(row) ?? 0) + 1);
       return Array.from(rows.values());
     });
-    assert.ok(rowSizes.length > 0 && Math.max(...rowSizes) <= 2, '整机同一批最多两组');
+    assert.ok(rowSizes.length > 0 && Math.max(...rowSizes) === 1, '同一批只演示一组关联动作');
     await activate('#flow-dialog [aria-label="关闭依赖图"]');
+
+    await activate('.part-row[data-part="intake-1"]');
+    const grilles = page.locator('.numbers [data-part^="intake-"]');
+    assert.equal(await grilles.count(), 3);
+    for (const [index, side] of [[1, '中间'], [2, '右侧'], [0, '左侧']]) {
+      await activate('.numbers [data-part="intake-' + (index + 1) + '"]');
+      assert.ok((await page.locator('.detail-heading h2').innerText()).includes(side));
+    }
+    await activate('#desk-out[data-scope="intake"]');
+    await activate('.part-row[data-part="intake-1"]');
+    await activate('#desk-back[data-scope="intake"]');
+    assert.equal(await state.innerText(), '完整装机');
+
+    await activate('.part-row[data-part="nic-1"]');
+    await activate('#desk-out[data-scope="nic"]');
+    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 2 颗', '补位挡板 1 颗'], '单换 IB 卡只卸上盖，四颗 GPU 横梁螺钉留在机箱上');
+    await activate('.part-row[data-part="nic-1"]');
+    await activate('#desk-back[data-scope="nic"]');
+    assert.equal(await state.innerText(), '完整装机');
 
     // Servicing the PCB clears the complete carriers, leaving all 12 disks attached.
     await activate('.part-row[data-part="backplane-1"]');
     assert.ok(await page.locator('#toggle').isDisabled());
     await activate('#desk-out[data-scope="backplane"]');
-    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 24 颗', '随件保留 8 颗']);
+    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 16 颗', '随件保留 8 颗']);
     await activate('.part-row[data-part="drive-1"]');
     await activate('.numbers [data-part="drive-21"]');
     assert.ok(await page.locator('#toggle').isEnabled(), '背板移走后仍可操作已抽出的托架');

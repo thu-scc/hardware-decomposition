@@ -1,4 +1,5 @@
 function driveLoaded(slot){return slot===0||slot===1||(slot>=4&&slot<=11)||slot===20||slot===21}
+const intakeNames=['左侧','中间','右侧'];
 const Nr = [
   {kind:"main",name:"CPU 主板",count:1,spec:"H13DSG-O-CPU · Motherboard",description:"从机头朝机尾看，左侧是 CPU2，右侧是 CPU1。两颗 SP5 处理器各连 12 个 DDR5 插槽。后缘两排 8 针接口为 GPU 供电，PCIe 信号经黑色竖装 MCIO 插座和带金属罩的直角插座传输。",tip:"选中 CPU 主板后，在局部剖视中找到向机尾伸出的窄段。AIOM 与 JMCIO-RA1、RA2 位于这里。拆板前移开所有线束、风扇架、散热器、处理器、内存和插接件。十处孔位按主板手册图 2-1 标出，移动行程为教学示意。"},
   {kind:"daughter",name:"PCIe 扩展子板",count:1,spec:"AOM-PCIE5-418N-1-P · Daughterboard",description:"机尾上层的独立子板承载 GPU 与 PCIe 网卡。直连型子板有 13 个物理槽位。1–4 接 CPU2，9–12 接 CPU1，本例中央 6 号位使用 CX-7。物理槽数不代表可同时使用的通道数。",tip:"移开板面线束，卸下四颗螺钉，扳起机尾中央锁柄。先抬离直柱，再斜托子板操作底面 09、10 号插头。复装时先接好底面，再放平并锁紧。"},
@@ -11,16 +12,14 @@ const Nr = [
     spec: "4U · CSE-418G2TS",
     description:
       "上盖封闭机箱风道，让冷空气流经散热器和加速卡。训练开始后先关机，再逐路断开四个交流输入。",
-    tip: "本例演示双按钮上盖。先拆两侧固定螺钉，同时按住前缘两个圆钮，向机尾滑开后再抬起。紧固件以实机为准。",
+    tip: "本例演示双按钮上盖。先拆两侧固定螺钉，同时按住前缘两个圆钮，向机尾滑开后再抬起。前舱短板的八处铆点保留在机箱上。",
   },
-  {kind:"hood",name:"前舱短罩板",count:1,spec:"两排沉孔 · 机头上方",
-    description:"独立短盖封闭前舱进风通道，位于可滑动机箱上盖和前网罩之间。",tip:"先移开机箱上盖。八处固定座按原厂插图还原，螺钉结构和拆装顺序为教学示意。"},
   {kind:"trim",name:"前面板盖",count:2,spec:"左侧控制面板 · 右侧标牌",
     description:"机头两个把手下方各有一块可独立取下的面盖。控制板和排线固定在机箱上。",tip:"卸下底端螺钉，沿机头方向取下盖板。回装时对正灯窗、按键和定位柱。"},
-  {kind:"intake",name:"前进风网罩",count:1,spec:"三联蜂窝网 · 进风侧",
-    description:"三片网面和立柱组成进风罩，后方是通向风扇的进风通道。",tip:"先移开短罩板。握住边框，避开网面。弹片和导向片为教学示意。"},
+  {kind:"intake",name:"前进风网罩",count:3,spec:"独立蜂窝网 · 进风侧",
+    description:"面向机头，硬盘托架上方有左、中、右三块独立网罩。每块都有自己的边框，可单独取下。",tip:"上方短板固定在机箱上，直接按下所选网罩的两处弹片，握住边框向外平拉。弹片、插舌和拆装顺序为教学示意。"},
   {kind:"cage",name:"前置硬盘笼",count:1,spec:"24 槽 · 上下导轨",
-    description:"盘笼包含托架导轨、分隔片和前舱风道支撑。盘位编号与笼体一同移出。",tip:"先清空托架，移开网罩、背板支架和前面板线束。侧耳孔位与滑出路径为教学示意。"},
+    description:"盘笼包含托架导轨、分隔片和前舱风道支撑。盘位编号与笼体一同移出。",tip:"先清空托架，移开三块网罩、背板支架和前面板线束。侧耳孔位与滑出路径为教学示意。"},
   {kind:"bpframe",name:"硬盘背板支架",count:1,spec:"左右侧孔 · 四处底脚",
     description:"背板装在金属支架上。左右各一颗侧面螺钉和底部四颗螺钉将整套组件固定到底盘。",tip:"先抽出全排托架，移走背板接线和挡住操作路径的风扇架。连板取出，平放后再拆板上四颗螺钉。"},
   {kind:"backplane",name:"硬盘背板",count:1,spec:"BPN-NVME5-HS219N-S24 · 24 口",
@@ -100,6 +99,7 @@ function es(n) {
   return Nr.find((t) => n.startsWith(`${t.kind}-`));
 }
 function Dn(n) {
+  if(n.startsWith('intake-'))return intakeNames[Number(n.slice(7))-1]+'前进风网罩';
   if(n.startsWith('trim-'))return n==='trim-1'?'左侧控制面板盖':'右侧标牌盖';
   if(n.startsWith('blank-'))return 'S'+blankHomes[Number(n.slice(6))-1][2]+' 空槽挡板';
   if(n.startsWith("drive-")){const slot=+n.split('-')[1]-1;return '盘位 '+String(slot).padStart(2,'0')+' · '+(slot<4?'U.2':'SATA')+(driveLoaded(slot)?(slot<4?' NVMe SSD':' SSD'):' 空托架')}

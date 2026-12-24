@@ -19,17 +19,20 @@ function captiveReady(s,id){
  const host=harness[+id.slice(5)-1].device;
  return !s.removed.has(host)&&((s.cursor[host]||0)<=1||s.cursor[host]===procedures.get(host).ops.length-1);
 }
+// The four factory fillers stay bolted to the empty chassis. They are
+// individually serviceable and can still be restored by an all-parts refit.
+const servicePart=id=>!id.startsWith('blank-');
 function batchState(s,active){
- const {ids}=active;
+ const ids=active.kind==='all'?active.ids.filter(servicePart):active.ids;
  const count=ids.filter(id=>onMat(s,id)).length;
  const aligned=ids.filter(id=>s.removed.has(id)&&!onMat(s,id)).length;
  const held=ids.filter(id=>onMat(s,id)&&s.hand.has(id)).length;
  const tails=active.kind==='wire'?captiveFanIds.filter(id=>captiveReady(s,id)):[];
  const out=count===ids.length&&ids.every(id=>s.cursor[id]===procedures.get(id).split)&&tails.every(id=>s.cursor[id]);
- const back=!count&&!aligned&&!ids.some(id=>s.cursor[id]||loosePort(s,id))&&!tails.some(id=>s.cursor[id]);
- return {count,aligned,held,out,back};
+ const back=!count&&!aligned&&!active.ids.some(id=>s.cursor[id]||loosePort(s,id))&&!tails.some(id=>s.cursor[id]);
+ return {count,aligned,held,out,back,total:ids.length};
 }
-const speedChoices=[.25,.5,1,2],nodeMs=1350;
+const speedChoices=[.25,.5,1,2];
 let playbackRate=1;
 function setPlayRate(value){
  if(!speedChoices.includes(value))return;
@@ -54,7 +57,7 @@ function trayCount(s){
 }
 function groupBar(s,active,detail){
  const status=batchState(s,active),{count,aligned,held}=status;
- const progress=held?'已拿起 '+held:aligned&&!count?'待就位 '+aligned:'已拆 '+count+' / '+active.ids.length;
+ const progress=held?'已拿起 '+held:aligned&&!count?'待就位 '+aligned:'已拆 '+count+' / '+status.total;
  const group=active.kind!=='all';
  const reset=group&&!detail?'<button id="desk-all" title="返回整机拆装">'+Te('back')+'整机</button>':'';
  return `<div class="batch-range">${reset}<strong>${group?active.name:'整机拆装'}</strong><span>${progress}</span></div>
@@ -83,12 +86,11 @@ function deskLinks(groups){
  for(const id of all){
   const [kind,n]=id.split('-');
   const needs=(...prereqs)=>prereqs.filter(k=>all.includes(k)).forEach(k=>links.push([id,k]));
-  if(!['drive','psu','ocp','cover','trim'].includes(kind))needs('cover-1');
+  if(!['drive','psu','ocp','cover','trim','intake'].includes(kind))needs('cover-1');
   if(bayAccess.has(id))needs(...bayAccess.get(id));
   if(id===mainId)needs(...mainDependencies());
   if(id===fanFrameId)needs(...fanLoomIds,...fanFrameModules);
   if(kind==='gpu')needs('brace-1',...bridgeSet.slice(3*pairOf(+n),3*pairOf(+n)+3));
-  if(kind==='nic')needs('brace-1');
   if(fanLoomIds.includes(id))needs(fanLoomFan(id));
   if(id==='wire-42')needs('wire-41');
   if(id==='wire-10')needs('wire-9');
@@ -131,7 +133,7 @@ function deskNode(id){
  return i===9?'under':i===10?'underB':i<=18?'signal':i<=20?'aiom':i<=28?'power':
    i<=36?'loom':i<=40?'bp':i===41?'sata':i===42?'panel':'standby';
 }
-const batchNames={trim:'前面板盖',hood:'前舱短罩',intake:'进风网罩',bpframe:'背板支架',backplane:'硬盘背板',cage:'硬盘笼',battery:'BT1 电池',cover:'上盖',brace:'横梁',bridge:'NVLink 桥',gpu:'H100',nic:'CX-7',blank:'挡板',
+const batchNames={gpuFeed:'H100 供电',gpuBlank:'GPU 补位挡板',nicBlank:'网卡补位挡板',disk:'托架内 SSD',optics:'LC 与光模块',ioPlate:'竖板支架',trim:'前面板盖',intake:'进风网罩',bpframe:'背板支架',backplane:'硬盘背板',cage:'硬盘笼',battery:'BT1 电池',cover:'上盖',brace:'横梁',bridge:'NVLink 桥',gpu:'H100',nic:'CX-7',blank:'挡板',
  fan:'风扇',fanframe:'风扇架',main:'主板',riser:'后置转接板',daughter:'移走子板',support:'扳锁并托板',
  cpu:'CPU',sink:'散热器',dimm:'内存',ocp:'OCP',drive:'托架与盘',psu:'电源',
  cooling:'散热器引线',under:'底面 09 号线',underB:'底面 10 号线',signal:'PCIe 信号线',aiom:'AIOM 排线',power:'GPU 供电线',
@@ -156,62 +158,71 @@ function serviceGraph(groups,links){
  while(left.size){
   const ready=[...left].filter(name=>![...nodes.get(name).needs].some(k=>left.has(k)));
   if(!ready.length)throw Error('拆装依赖成环 '+[...left].join('、'));
-  for(const name of ready){order.push(nodes.get(name));left.delete(name)}
+  const name=ready.sort((a,b)=>workOrder.indexOf(a)-workOrder.indexOf(b))[0];
+  order.push(nodes.get(name));left.delete(name);
  }
  return order;
 }
-// Only pair small groups in a whole-machine run. Reserve a row for each
-// larger bank, and carry delays through idle nodes to all their dependants.
-const sharedBatchLimit=6;
-function batchSchedule(waves,whole=true){
- const groups=deskGroups(),order=serviceGraph(groups,deskLinks(groups));
- const sizes=new Map(),done=new Map(),levels=[],loads=[];
- for(const {id} of waves){
-  const name=deskNode(id);
-  sizes.set(name,(sizes.get(name)||0)+1);
- }
- for(const {name,needs} of order){
-  let level=Math.max(0,...[...needs].map(k=>done.get(k)));
-  const size=sizes.get(name);
-  if(size){
-   while(whole&&levels[level]&&(levels[level].length>=2||loads[level]+size>sharedBatchLimit))level++;
-   (levels[level]??=[]).push(name);
-   loads[level]=(loads[level]||0)+size;
-  }
-  done.set(name,level+Number(!!size));
- }
- for(const w of waves){
-  const name=deskNode(w.id);
-  if(!done.has(name))throw Error('未登记的拆装组 '+w.id);
-  w.level=done.get(name)-1;
+// Follow one work area at a time. A later operation can move ahead only
+// when all of its physical prerequisites have been satisfied.
+const workOrder=('cover trim intake drive fan loom fanframe brace bridge gpu nic ocp psu '+
+ 'standby signal aiom sata panel bp bpframe backplane cage support under underB daughter '+
+ 'power riser dimm cooling sink cpu battery main blank').split(' ');
+function deskNodeStages(name,peers){
+ const stages=batchPrograms[name]?.stages;
+ if(!stages)return [name];
+ // When replacing the backplane, filled carriers stay assembled.
+ return stages.filter(([part])=>!peers||peers.some(p=>!p.stages||p.stages.has(part))).map(([part])=>part);
+}
+function batchSchedule(waves){
+ const groups=deskGroups(),order=serviceGraph(groups,deskLinks(groups)),levels=[];
+ for(const {name} of order){
+  const peers=waves.filter(w=>deskNode(w.id)===name);
+  if(!peers.length)continue;
+  for(const p of peers)p.level=levels.length;
+  for(const stage of deskNodeStages(name,peers))levels.push([stage]);
  }
  return levels;
 }
-// Keep one DAG row per operation, but move adjacent parts in smaller sets.
-// The largest banks (24 drives or DIMMs) take three passes of 640 ms.
-function batchTimeline(waves,levels,whole){
- const rows=levels.map(()=>[]),steps=[];
- for(const w of waves)rows[w.level].push(w);
- const number=w=>Number(w.id.split('-')[1]);
+// A group shares the same clock, including identical operations on both CPUs.
+// Each named mechanical stage has its own DAG row, independent of part count.
+function batchTimeline(waves,levels){
+ const steps=[];
  let duration=0;
- for(const [level,row] of rows.entries()){
-  const count=whole&&row.length>sharedBatchLimit?Math.max(2,Math.ceil(row.length/8)):1;
-  if(count>1)row.sort((a,b)=>number(a)-number(b));
-  const ms=!whole?nodeMs:count===1?1100:Math.min(800,1920/count);
-  for(let i=0;i<count;i++){
-   const peers=row.slice(Math.round(i*row.length/count),Math.round((i+1)*row.length/count));
-   for(const [j,w] of peers.entries()){
-    const rank=whole?j:lowerLeads.includes(w.id)?0:(number(w)-1)%8;
-    w.start=duration+ms*rank*.009;
-    w.span=ms*.934;
-   }
-   duration+=ms;
-   steps.push({level,peers,index:i,count,end:duration});
-  }
+ for(const [level,[stage]] of levels.entries()){
+  const name=stageOwner(stage),peers=waves.filter(w=>deskNode(w.id)===name&&(!w.stages||w.stages.has(stage)));
+  const plan=batchPrograms[name],phases=plan?.stages??[[name,1,plan?.ms??1350]];
+  const index=phases.findIndex(x=>x[0]===stage),[,end,span]=phases[index],start=phases[index-1]?.[1]??0;
+  // A reversal may require just one latch or screw. Skip the idle part
+  // of the stage and don't describe work the user has already completed.
+  const spans=peers.flatMap(w=>w.spans??[]).filter(s=>s.at>=start&&s.at<end);
+  const travel=plan.travel&&start<=plan.travel[0]&&plan.travel[0]<end;
+  const partial=travel&&spans.length&&spans.every(s=>s.key);
+  const from=partial?Math.min(...spans.map(s=>s.at)):start;
+  const to=partial?Math.max(...spans.map(s=>s.until)):end;
+  const ms=partial?Math.max(360,span*(to-from)/(end-start)):span;
+  const step={level,stage,name,peers,from,to,start:duration,end:duration+ms,spans};
+  for(const peer of peers)(peer.steps??=[]).push(step);
+  steps.push(step);duration+=ms;
  }
  return {steps,duration};
 }
-function resolveBatch(q,ids,install,hand,groups,links,keepDisks=false){
+function batchClock(w,time){
+ for(const step of w.steps){
+  if(time<=step.end)return step.from+(step.to-step.from)*Math.max(0,(time-step.start)/(step.end-step.start));
+ }
+ return w.steps.at(-1).to;
+}
+function applyBatchAction(q,op,log){
+ if(log)for(const [key,value] of Object.entries(op.flags??{})){
+  const from=q.flags[key]??0;
+  if(from===value||!joints.has(key))continue;
+  if(!log.has(key))log.set(key,[]);
+  log.get(key).push({from,value,op});
+ }
+ Object.assign(q,operate(q,op));
+}
+function resolveBatch(q,ids,install,hand,groups,links,keepDisks=false,log){
  const order=serviceGraph(groups,links);
  for(const node of install?order.reverse():order){
   const prep=node.name==='support';
@@ -233,16 +244,16 @@ function resolveBatch(q,ids,install,hand,groups,links,keepDisks=false){
    const target=install?(board&&!prep?9:waitForCard?10:0):prep?6:carrier?parked:pr.split;
    if(waitForCard&&j0<=2)continue;
    if(install&&yLeads.includes(id)&&j0>0&&j0<=2){
-    for(const op of pr.ops.slice(-2))Object.assign(q,operate(q,op));
+    for(const op of pr.ops.slice(-2))applyBatchAction(q,op,log);
     continue;
    }
    for(let n=0;n<=pr.ops.length&&(q.cursor[id]||0)!==target;n++){
     const j=q.cursor[id]||0;
-    Object.assign(q,operate(q,cableBatchOp(q,fastBatchOp(q,pr.ops[j]),install)));
+    applyBatchAction(q,cableBatchOp(q,fastBatchOp(q,pr.ops[j]),install),log);
    }
    if(install&&loosePort(q,id)){
     for(const e of cableByPart.get(id))if(e.link&&(q.flags[e.flag]||q.flags[e.catchKey])){
-     Object.assign(q,operate(q,{...e.insert,flags:{[e.flag]:0,[e.catchKey]:0},nextIndex:0}));
+     applyBatchAction(q,{...e.insert,flags:{[e.flag]:0,[e.catchKey]:0},nextIndex:0},log);
     }
    }
    hand.delete(id);
@@ -255,7 +266,8 @@ function deskBatch(mode,kind=re.batchKind){
  if(!move&&!re.table)return;
  const groups=deskGroups(),all=groups[0].ids,active=groups.find(g=>g.kind===kind);
  if(!active)return;
- const requested=new Set(active.ids),ids=new Set(requested);
+ const log=new Map();
+ const requested=new Set(kind==='all'&&mode==='out'?active.ids.filter(servicePart):active.ids),ids=new Set(requested);
  const hand=new Set(re.table?re.hand:[]),q={...re};
  const autoParts=new Set(re.autoParts);
  // A cable batch unplugs the two captive tails but leaves the coolers in
@@ -302,12 +314,12 @@ function deskBatch(mode,kind=re.batchKind){
    // The two captive fan tails have no mat footprint. Operate their
    // motherboard plugs alone, without moving a heatsink or its screws.
    for(const id of captiveFanIds)if(captiveReady(q,id)&&!!q.cursor[id]===install)
-    Object.assign(q,operate(q,procedures.get(id).ops[+install]));
+    applyBatchAction(q,procedures.get(id).ops[+install],log);
   }
-  resolveBatch(q,ids,install,hand,groups,links,kind!=='all'&&kind!=='drive');
+  resolveBatch(q,ids,install,hand,groups,links,kind!=='all'&&kind!=='drive',log);
   if(install&&tailsOut&&!ids.has('cover-1')){
    for(const id of captiveFanIds)if(captiveReady(q,id)&&!q.cursor[id]&&ids.has(harness[+id.slice(5)-1].device))
-    Object.assign(q,operate(q,procedures.get(id).ops[0]));
+    applyBatchAction(q,procedures.get(id).ops[0],log);
   }
  }
  // A single action commits the final pose. No intermediate "held"
@@ -324,7 +336,7 @@ function deskBatch(mode,kind=re.batchKind){
  const next={cursor:q.cursor,flags:q.flags,removed:q.removed,hand,autoParts,tailsOut:tailsOut&&!(install&&ids.has('cover-1')),table,view,nearWork:!move&&re.nearWork,autoOverhead:!move&&re.autoOverhead,batchKind:active.kind,
    patch:null,fastKey:null,cableEnd:null,selected:null,solo:false,exploded:false};
  if(move&&we.stage&&we.stage.dataset.webgl!=='unavailable'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-  const batchMotion={before:re,install,result,table};
+  const batchMotion={before:re,install,result,table,log};
   rn({...next,batchMotion,busy:true,table:true},false,true);
  }else{
   rn(next,false,move);
@@ -347,7 +359,7 @@ function stopStates(){
  const groups=deskGroups(),links=deskLinks(groups);
  stopsCache=deskStops.map(([name,kinds])=>{
   const q={...Na(),cursor:{},flags:{...disconnected},removed:new Set()};
-  const ids=new Set(kinds?groups.filter(g=>kinds.includes(g.kind)).flatMap(g=>g.ids):groups[0].ids.filter(id=>id!==mainId));
+  const ids=new Set(kinds?groups.filter(g=>kinds.includes(g.kind)).flatMap(g=>g.ids).filter(servicePart):groups[0].ids.filter(id=>id!==mainId&&servicePart(id)));
   extendBatch(ids,links,false);
   resolveBatch(q,ids,false,q.hand,groups,links);
   return {name,cursor:q.cursor,flags:q.flags,removed:q.removed,signature:deskSignature(q)};

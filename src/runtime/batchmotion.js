@@ -2,7 +2,7 @@
 // Times are offsets within the teardown. Installation runs the same paths
 // in reverse, using the actual positions at the start and end of this batch.
 function makeBatchMotion(state,parts,solve,pose,desk){
- const {before,install}=state.batchMotion;
+ const {before,install,log}=state.batchMotion;
  const neutral=s=>({...s,selected:null,solo:false,patch:null,batchMotion:null,
   table:true,exploded:false,busy:false,transition:false,hand:s.table?s.hand:new Set()});
  const seated=neutral(install?state:before),loose=neutral(install?before:state);
@@ -12,9 +12,11 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   if(!changes.has(id))changes.set(id,{id,u:0});
   return changes.get(id);
  };
- // A batch can start while the inspection drawing is expanded. Keep
- // those exact visible transforms before either endpoint is solved.
- const expanded=before.exploded?parts.filter(p=>p.node.visible).map(p=>({
+ // Keep the visible pose of a part held at the inspection point. Switching
+ // into a batch must not first teleport it to the storage mat.
+ const inHand=!before.table&&before.removed.has(before.selected);
+ const expanded=before.exploded||inHand?parts.filter(p=>p.node.visible&&
+  (before.exploded||p.id===before.selected||p.id===frontBoardId&&before.selected===frontFrameId)).map(p=>({
   id:p.id,node:p.node,start:p.node.position.clone(),turn:p.node.quaternion.clone(),
   base:p.node.quaternion.clone(),leads:p.leads,leadStart:p.leads?.position.clone()
  })):[];
@@ -22,8 +24,10 @@ function makeBatchMotion(state,parts,solve,pose,desk){
  for(const part of parts){
   const {id,kind,node}=part;
   if(kind==='blank')continue; // Folded rear plates have their own keyed paths.
-  // A cell held above BT1 is neither in the tray nor seated in its socket.
-  if(onMat(seated,id)!==onMat(loose,id)||kind==='battery'&&seated.removed.has(id)!==loose.removed.has(id)){
+  // Capture both the handoff to the mat and a partial insertion at a guide.
+  if(onMat(seated,id)!==onMat(loose,id)||seated.removed.has(id)!==loose.removed.has(id)){
+   const plan=batchPrograms[deskNode(id)];
+   batchMark(lane(id),...plan.travel);
    tracks.push({part,id,kind,node,clock:lane(id),deck:kind==='drive'?joints.get(id+'/face').g:null});
   }
  }
@@ -31,58 +35,37 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   const host=captiveFanIds.includes(item.id)?harness[+item.id.slice(5)-1].device:item.id;
   item.clock=changes.get(host);
  }
+ const travelling=new Set(tracks.map(t=>t.id));
+ const changed=k=>(seated.flags[k]??0)!==(loose.flags[k]??0);
  for(const [key,j] of joints){
   const a=seated.flags[key]??0,b=loose.flags[key]??0;
-  // The card's screw is reused on the replacement blank. Both endpoints
-  // are locked, but the screw still has to clear the bracket in between.
-  const plate=blankControls.get(key);
-  const swap=plate&&!plate.resident&&key===plate.bolt&&!a&&!b&&
-   !!seated.flags[plate.plate]!==!!loose.flags[plate.plate];
+  if(a===b&&(a||!batchPulse(key,log.get(key),install,changed,travelling)))continue;
   let id=owner(key);
-  // A loaded MCIO latch starts and finishes relaxed. Give the strap
-  // its own stroke before withdrawing the shell, even in a parallel batch.
-  const mcio=isMcioLead(id),strap=mcio&&/\/clip[AB]$/.test(key);
-  const near=mcio&&/\/(clipA|lift)$/.test(key);
-  const pin=id+(near?'/lift':'/pull');
-  const batteryRelease=key===batteryKey+'clip'&&!install&&!a&&changes.has(batteryId)&&!seated.flags[batteryKey+'tilt'];
-  const pulse=id===intakeId&&changes.has(id)&&!a&&!b||batteryRelease||strap&&!install&&!seated.flags[pin]&&loose.flags[pin];
-  if(a===b&&!swap&&!pulse)continue;
-  if(!changes.has(id)&&id.startsWith('gpu-')&&/\/(plug|clip)$/.test(key)){
-    const y='wire-'+(+id.slice(4)+20);if(changes.has(y))id=y;
-  }
   if(/^sink-[12]\/plug$/.test(key)&&!changes.has(id))id='cooling-'+id.slice(5);
   if(/^daughter-1\/(bolt|lock|prelift)/.test(key))id='support-1';
-  const drive=id.startsWith('drive-');
-  const [start,end]=/\/blank[AB]?$/.test(key)?(id.startsWith('blank-')?[.14,.96]:[.38,.86]):
-    /\/cap[12]$/.test(key)?[.78,.97]:drive&&/\/(bench|face)$/.test(key)?[.44,.73]:
-    drive&&/\/(bolt|clip|latch)/.test(key)?[.5,.64]:
-    drive&&key.endsWith('/ssd')?[.66,.87]:
-    /\/rail$/.test(key)?[.08,.23]:/\/(lift|pull|prelift|slide|plug)/.test(key)?[.04,.18]:[0,.13];
-  const steps=id===intakeId?[0,.22]:batteryRelease?[0,.17]:id===batteryId?(a?[.4,.52]:[.1,.73]):key==='lid/slide'?[.145,.26]:plate&&!plate.resident&&plate.bolt===key&&a&&!b?[.87,1]:
-   key==='daughter-1/lock'?[.21,.51]:key==='daughter-1/prelift'?[.53,1]:
-   id==='support-1'?[0,.2]:mcio&&strap?(near?[.215,.32]:[0,.105]):
-   mcio&&key===pin?(near?[.325,.43]:[.11,.215]):[start,end];
-  controls.push({j,key,a,b,swap,pulse,clock:lane(id),start:steps[0],end:steps[1]});
+  controls.push(batchJoint(lane(id),key,j,a,b,install));
  }
- const whole=state.batchKind==='all',waves=[...changes.values()],levels=batchSchedule(waves,whole);
- const {steps,duration}=batchTimeline(waves,levels,whole);
+ const waves=[...changes.values()],levels=batchSchedule(waves);
+ const {steps,duration}=batchTimeline(waves,levels);
  state.batchMotion.levels=levels;
  const hold=before.table&&!before.selected?0:90;
- let elapsed=-hold,last,current;
+ let elapsed=-hold,last,current,caption;
  function report(step,progress){
   const bar=document.getElementById('batch-progress');
   if(!bar)return;
   bar.value=progress;
-  if(step===current)return;
-  current=step;
-  const {level,peers,index,count}=step;
-  const i=state.batchMotion.phase=install?levels.length-1-level:level;
-  document.getElementById("flow-dialog")?.updateFlow?.(i);
-  state.batchMotion.activeIds=[...new Set(peers.map(({id})=>
-    id==='support-1'?'daughter-1':id.startsWith('cooling-')?captiveFanIds[Number(id.slice(8))-1]:id))];
-  document.getElementById('batch-phase').textContent='第 '+(i+1)+' / '+levels.length+' 批';
-  const pass=count>1?'（'+(install?count-index:index+1)+'/'+count+'）':'';
-  document.getElementById('batch-names').textContent=levels[level].map(n=>stageName(n,install)).join('、')+pass;
+  const {level,peers,stage}=step;
+  if(step!==current){
+   current=step;
+   const i=state.batchMotion.phase=install?levels.length-1-level:level;
+   document.getElementById("flow-dialog")?.updateFlow?.(i);
+   state.batchMotion.stage=stage;
+   state.batchMotion.activeIds=[...new Set(peers.map(({id})=>
+     id==='support-1'?'daughter-1':id.startsWith('cooling-')?captiveFanIds[Number(id.slice(8))-1]:id))];
+   document.getElementById('batch-phase').textContent='第 '+(i+1)+' / '+levels.length+' 批';
+  }
+  const text=batchCaption(step,install);
+  if(text!==caption)document.getElementById('batch-names').textContent=caption=text;
  }
  // Capture the two real solved endpoints, including tilted trays, parked
  // harnesses, the current partially seated joint and the installed bracket.
@@ -107,7 +90,6 @@ function makeBatchMotion(state,parts,solve,pose,desk){
  solve(seated);
  for(const t of tracks){
   t.on=capture(t);
-  if(t.kind==='drive'&&loose.flags[t.id+'/ssd'])t.disk=joints.get(t.id+'/ssd')?.g;
   if(t.kind==='sink')t.tail=parts.find(p=>p.id==='wire-'+(36+Number(t.id.slice(5)))).node;
  }
  for(const entry of desk.fast){
@@ -120,15 +102,35 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   if(c)caps.push({node:entry.q,c,home:entry.q.position.clone()});
  }
  for(const c of controls)if(/^ocp-1\/optic[12]$/.test(c.key)&&c.b){
-  modules.push({c,node:c.j.g,from:c.j.g.getWorldPosition(new I())});
+  modules.push({c,node:c.j.g});
+ }
+ // The tray and network riser arrive as a unit. Their later disassembly
+ // changes the centre of the remaining assembly on the mat. Capture the
+ // landing pose with the disk or bracket still attached, in both directions.
+ const units=tracks.filter(t=>t.kind==='drive'&&t.clock.stages.has('disk')||
+  t.kind==='riser'&&t.clock.stages.has('ioPlate'));
+ if(units.length){
+  const flags={...loose.flags};
+  for(const t of units){
+   const end=batchPrograms[t.kind].travel[1];
+   for(const c of controls)if(c.clock===t.clock&&c.start>=end)flags[c.key]=c.a;
+  }
+  solve({...loose,flags});
+  for(const t of units)t.off=capture(t);
  }
  solve(loose);
  for(const t of tracks){
-  t.off=capture(t);
+  t.off??=capture(t);
   t.rot=t.node.quaternion.clone();
-  if(t.disk)t.diskTo=t.disk.getWorldPosition(new I());
  }
  for(const item of modules)item.to=item.node.getWorldPosition(new I());
+ for(const c of controls)c.j.target=install?c.a:c.b;
+ // A disk may still need separate travel after its carrier is already parked.
+ const disks=[];
+ for(const c of controls)if(c.key.endsWith('/ssd')&&c.b){
+  const id=c.clock.id,part=parts.find(p=>p.id===id);
+  disks.push({part,c,node:c.j.g,to:c.j.g.getWorldPosition(new I())});
+ }
  // Restore temporary presentation transforms before a reset or the next
  // native solve. No animated pose is used as a new mechanical datum.
  function restore(){
@@ -138,7 +140,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   // The expanded view is applied after transfer(). Unwind it first, then
   // restore the native joint pose, before solving the next frame.
   for(const t of tracks)t.node.quaternion.copy(t.rot);
-  if(expanded.length)desk.table.position.y=0;
+  if(before.exploded)desk.table.position.y=0;
  }
  const smooth=(t,a,b)=>{const x=Math.max(0,Math.min(1,(t-a)/(b-a)));return x*x*(3-2*x)};
  function transfer(t){
@@ -151,50 +153,74 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    if(part.t>.9&&part.t<1)node.position.y+=(off.origin.y-cellTray[1])*Ze(part.t,.9,1);
    return;
   }
-  if(u>=1)return;
+  if(u>=1||off.t<1)return;
   // While the other groups work, the native pose holds the tray at its
   // actual service angle, including partial free-mode starts and returns.
   const board=kind==='daughter',low=lowerLeads.includes(t.id);
-  if(u<=0){
-   if(!board){node.position.copy(on.origin);node.quaternion.copy(on.q)}
-   return;
-  }
+  if(u<=0)return;
   const tray=board?aomServicePose(joints.get(daughterKey+'prelift').pose):null;
+  // Start from the released guide, not the fully seated position. The CPU
+  // carrier is still vertical as it leaves the hinged SP5 rail.
+  const cpu=kind==='cpu';
+  const startQ=cpu?t.rot:tray?.q??on.q;
   const drive=kind==='drive',rear=kind==='psu'||kind==='ocp',slide=rear||drive||kind==='trim'||kind==='cage'||kind==='intake';
   // Pull bays along their rails before turning them. A card first clears
   // its socket vertically. Side travel is deliberately shared across a row.
-  const run=smooth(u,low?.42:slide?.35:.295,low?.9:.86),lift=smooth(u,slide||kind==='cover'?.26:.13,slide||kind==='cover'?.51:.405);
+  const clearVertical=['dimm','gpu','fan','cpu','sink','riser','nic'].includes(kind);
+  const run=smooth(u,low?.42:clearVertical?.406:slide?.35:.295,low?.9:.86);
+  const lift=smooth(u,slide?.26:.015,slide?.51:.405);
   const land=smooth(u,.76,1),turn=smooth(u,low?.42:.4,.78);
   const index=Number(t.id.split('-')[1])-1;
   const height=({cover:394,brace:388,bridge:330,main:252,daughter:298,drive:225,
     fanframe:349,psu:308,dimm:232,sink:332,gpu:300,wire:259}[kind]??275)+(index%4)*12;
-  const at=tray?tmp.copy(on.offset).applyQuaternion(tray.q).add(tray.offset):tmp.copy(on.c);
+  const at=tmp.copy(on.c);
+  if(tray)at.copy(on.offset).applyQuaternion(tray.q).add(tray.offset);
+  else if(cpu){
+   const angle=joints.get(t.id+'/rail').g.rotation.x;
+   at.copy(on.offset).applyQuaternion(startQ).add(part.home);
+   at.y-=46*Math.sin(angle);at.z+=46*(Math.cos(angle)-1);
+  }else if(!on.t){
+   // A manual release may already have moved the part to its guide stop.
+   // Only add travel that was not present in the captured starting pose.
+   const remaining=k=>1-(seated.flags[k]??0);
+   if(kind==='main'){
+    const r=remaining(t.id+'/clear');at.y+=5.2*r;at.z+=26*r;
+   }else if(kind==='nic')at.y+=13*remaining(t.id+'/lift');
+   else if(kind==='fanframe')at.y+=fanFrameStroke*remaining(t.id+'/guide');
+   else if(kind==='ocp')at.z-=12*remaining(t.id+'/release');
+   else if(kind==='cover')at.z-=lidStroke*remaining('lid/slide');
+   else if(drive)at.z+=7*remaining(t.id+'/slide');
+  }
   const initialY=at.y;
-  at.lerp(off.c,run);
+  if(drive){
+   // Withdraw clear of the cage, then carry the bank toward the centre of
+   // the mat. Separate rows above the chassis before folding into columns.
+   const z=fs(at.z,part.home.z+174,smooth(u,.012,.27));
+   const rows=smooth(u,.44,.65),columns=smooth(u,.65,.85);
+   at.z=fs(z,-410,smooth(u,.44,.86))+(off.c.z+410)*rows;
+   at.x=fs(at.x,off.c.x-960,columns)+960*run;
+  }else{
+   at.lerp(off.c,run);
+   // Spread the two banks as soon as they clear the guide walls. The
+   // housings need more fore-aft room while rolling onto their faces.
+   if(kind==='fan')at.z=fs(on.c.z,off.c.z,smooth(u,.39,.59));
+  }
   // The two free S6 heads clear different obstacles. Their local travel
   // is handled by the braid solver before any sideways desk movement.
   at.y=fs(low?initialY+183*part.wireCarry:fs(initialY,height,lift),off.c.y,land);
-  const clear=kind==='trim'?53:kind==='cage'?158:kind==='intake'?71:drive?167:rear?(kind==='psu'?-258:-183):kind==='cover'?-21:kind==='main'?26:0;
-  at.z+=clear*smooth(u,kind==='cover'?.145:.055,kind==='cover'?.26:.29)*(1-run);
+  const clear=kind==='trim'?53:kind==='cage'?158:kind==='intake'?71:rear?(kind==='psu'?-258:-183):0;
+  at.z+=clear*smooth(u,.012,.27)*(1-run);
   const original=delta.copy(node.position);
   // Rotations are around the piece itself, not the origin of the chassis.
   if(deck){
    const offset=deck.getWorldPosition(new I()).sub(node.getWorldPosition(new I()));
    node.position.copy(at).sub(offset);
   }else{
-   node.quaternion.copy(tray?.q??on.q).slerp(off.q,turn);
+   node.quaternion.copy(startQ).slerp(off.q,turn);
    const pivot=on.offset.clone().lerp(off.offset,kind==='wire'?part.wireBlend:turn);
    node.position.copy(at).sub(pivot.applyQuaternion(node.quaternion));
   }
   if(t.tail)t.tail.position.add(delta.sub(node.position).negate());
-  // The SSD travels in its carrier until the carrier is clear, then
-  // goes from its released position to its separate numbered footprint.
-  if(t.disk&&u>.64){
-   const j=joints.get(t.id+'/ssd');
-   j.apply();
-   const p=t.disk.getWorldPosition(new I()).lerp(t.diskTo,smooth(u,.68,.98));
-   t.disk.position.copy(t.disk.parent.worldToLocal(p));
-  }
  }
  let opened;
  function tick(){
@@ -205,26 +231,32 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   const time=elapsed;
   if(!duration||time>=duration||matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
   const played=Math.max(0,time),at=install?duration-played:played;
-  report(steps.find(s=>install?at<=s.end:at<s.end),played/duration);
   restore();
-  for(const a of waves)a.u=Math.max(0,Math.min(1,(at-a.start)/a.span));
-  for(const {j,key,a,b,clock,start,end,swap,pulse} of controls){
-   const value=pulse&&key===batteryKey+'clip'?smooth(clock.u,0,end)*(1-smooth(clock.u,.37,.47)):
-    pulse?fs(a,1,smooth(clock.u,start,end))*(1-smooth(clock.u,end+.052,end+.11)):
-    swap?smooth(clock.u,0,.106)*(1-smooth(clock.u,.894,1)):fs(a,b,smooth(clock.u,start,end));
+  for(const a of waves)a.u=batchClock(a,at);
+  report(steps.find(s=>install?at<=s.end:at<s.end),played/duration);
+  for(const c of controls){
+   const j=c.j,value=batchValue(c,smooth);
    if(j.t!==value||j.pose!==value){j.t=value;j.apply()}
   }
   for(const row of tracks){
    const {part,clock,on,off}=row;
-   const u=row.travel=isMcioLead(row.id)?Math.max(0,(clock.u-.435)/.565):clock.u;
-   part.t=fs(on.t,off.t,['backplane','bpframe','battery'].includes(row.kind)?smooth(u,.17,.99):smooth(u,row.kind==='cover'?.26:.14,.56));
+   const [from,to]=batchPrograms[deskNode(row.id)].travel;
+   const u=row.travel=fi.clamp((clock.u-from)/(to-from),0,1);
+   part.t=fs(on.t,off.t,u);
    if(row.kind==='wire'){
     const low=lowerLeads.includes(row.id);
     if(low)part.wireCarry=smooth(u,0,.42);
     part.wireBlend=smooth(u,low?.42:.38,.86);
    }
   }
+  for(const {part,c} of disks)part.separating=c.j.t>0&&c.clock.u<1;
   pose();
+  for(const {part,c,node,to} of disks){
+   if(!part.separating)continue;
+   delete part.separating;
+   const p=node.getWorldPosition(tmp).lerp(to,smooth(c.clock.u,.937,1));
+   node.position.copy(node.parent.worldToLocal(p));
+  }
   for(const row of tracks){
    transfer(row);
    if(row.kind==='wire'){delete row.part.wireBlend;delete row.part.wireCarry}
@@ -234,10 +266,10 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   if(expanded.length){
    opened??=Math.min(time+hold,140);
    const merge=smooth(time+hold,opened,555);
-   desk.table.position.y=-170*(1-merge);
+   if(before.exploded)desk.table.position.y=-170*(1-merge);
    for(const item of expanded){
     const {node,start,turn,clock,base,leads,leadStart}=item;
-    const blend=clock&&((install?levels.length-1-clock.level:clock.level)===0)?smooth(install?1-clock.u:clock.u,.005,.68):merge;
+    const blend=!before.exploded?smooth(time,0,Math.min(515,duration*.65)):clock&&((install?levels.length-1-clock.level:clock.level)===0)?smooth(install?1-clock.u:clock.u,.005,.68):merge;
     base.copy(node.quaternion);
     if(blend<1){
      node.position.lerp(start,1-blend);node.quaternion.slerp(turn,1-blend);
@@ -247,14 +279,20 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   }
   // The stationary tray copy takes over exactly when the moving screw
   // leaves its bore. A carrier may itself already be above the workbench.
-  for(const {node,c,to} of spares){
-   const screw=c.j.g;
+  for(const bolt of spares){
+   const {node,c,to}=bolt,screw=c.j.g;
    node.visible=!screw.visible;
-   if(!node.visible)continue;
-   const end=c.end,open=c.swap?smooth(c.clock.u,.106,.38)*(1-smooth(c.clock.u,.62,.894)):
-    c.b?smooth(c.clock.u,end,Math.min(1,end+.53)):1-smooth(c.clock.u,.32,c.start);
-   if(open>=1)continue;
-   const src=node.parent.worldToLocal(screw.getWorldPosition(tmp));
+   if(!node.visible){bolt.exit=null;continue}
+   const u=c.clock.u,[out,back]=c.segments;
+   const from=out.value===1?out.end:null,until=(back??out).value===0?(back??out).start:null;
+   const rise=from==null?1:smooth(u,from,Math.min(1,from+.14));
+   const drop=until==null?1:1-smooth(u,Math.max(0,until-.115),until);
+   const open=rise*drop;
+   if(open>=1){bolt.exit=null;continue}
+   // Record the bore when the head clears it so a moving card or rail
+   // cannot drag a released screw through the air on the way to its bin.
+   bolt.exit??=node.parent.worldToLocal(screw.getWorldPosition(new I()));
+   const src=bolt.exit;
    node.position.copy(src).lerp(to,open);
    node.position.y+=Math.max(65,343-src.y)*4*open*(1-open);
   }
@@ -270,9 +308,13 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    node.position.copy(home).lerp(dest,lift);
    node.position.y+=185*4*lift*(1-lift);
   }
-  for(const {c,node,from,to} of modules){
-   const u=smooth(c.clock.u,.015,.94),p=tmp.copy(from).lerp(to,smooth(u,.26,.92));
-   p.z-=105*smooth(u,0,.25)*(1-smooth(u,.26,.92));p.y+=218*Math.sin(Math.PI*u);
+  for(const {c,node,to} of modules){
+   // Keep the optical paddle on the cage axis until it is fully clear.
+   if(c.clock.u<c.end)continue;
+   const u=smooth(c.clock.u,c.end,.552);
+   c.j.apply();
+   const p=node.getWorldPosition(tmp).lerp(to,u);
+   p.y+=212*Math.sin(Math.PI*u);
    node.visible=true;node.position.copy(node.parent.worldToLocal(p));
   }
   return true;

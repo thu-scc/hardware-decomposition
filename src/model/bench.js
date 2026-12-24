@@ -33,8 +33,14 @@ function fixtureBoard(root,parts){
   rule(-719,1040,458,206,'22    BPN  /  硬盘背板');
   rule(-245,1040,463,206,'23    CAGE  /  前置硬盘笼');
   rule(235,1040,470,206,'24    INTAKE  /  前进风网罩');
-  rule(722,1040,490,206,'25    HOOD  /  前舱短罩板');
-  rule(-1218,-1242,226,201,'26    L  /  R   前面板盖');
+  c.save();c.textAlign='center';c.font='bold 13px sans-serif';c.strokeStyle='#d7f3f094';
+  for(const [i,name] of intakeNames.entries()){
+   const x=intakeSlot(i);
+   c.strokeRect(x-73,1086,146,135);
+   c.fillText(name,x,1106);
+  }
+  c.restore();
+  rule(-1218,-1242,226,201,'25    L  /  R   前面板盖');
   rule(-238,-817,476,324,'08    NVLink  /  桥片与护盖');
   rule(-153,497,393,354,'09    FASTENERS  /  分类紧固件');
   rule(260,-817,450,487,'10    MCIO  /  信号排线');
@@ -101,7 +107,6 @@ function fixtureBoard(root,parts){
   ['网卡',screws('nic-1'),['S6']],['主板 6–10',board.slice(5),[6,7,8,9,10]],
   ...driveBays.slice(0,5),['空槽挡板',blankHomes.flatMap((_,i)=>screws('blank-'+(i+1))),blankHomes.map(b=>'S'+b[2])],
   ...driveBays.slice(5),['BT1',[]],
-  ['短罩后排',screws(hoodId).slice(0,4)],['短罩前排',screws(hoodId).slice(4)],
   ['背板支架',screws(frontFrameId),['左','右','底1','底2','底3','底4']],
   ['硬盘背板',screws(frontBoardId)],['盘笼',screws(cageId),['左后','左前','右后','右前']],
   ['面板盖',[...screws('trim-1'),...screws('trim-2')],['左','右']]
@@ -231,7 +236,7 @@ function fixtureBoard(root,parts){
   switch(kind){
    case 'cover':return [-462,-32];
    case 'gpu':return [-1149+128*(ix%4),-354+Math.floor(ix/4)*302,Math.PI/2];
-   case 'fan':return [-1149+128*(ix%4),240+Math.floor(ix/4)*122,0,Math.PI/2];
+   case 'fan':return [-1149+128*(ix%4),362-Math.floor(ix/4)*122,0,Math.PI/2];
    case 'nic':return [-572,-662,Math.PI/2];
    case 'riser':return [-374,-670,Math.PI/2];
    case 'psu':return [-1160+96*ix,615];
@@ -240,8 +245,7 @@ function fixtureBoard(root,parts){
    case 'main':return [-424,769];
    case 'fanframe':return [73,956,0,Math.PI/2];
    case 'cage':return [-14,1157];
-   case 'hood':return [967,1157];
-   case 'intake':return [470,1157,0,-Math.PI/2];
+   case 'intake':return [intakeSlot(ix),1157,0,-Math.PI/2];
    case 'trim':return [-1148+ix*85,-1134,0,-Math.PI/2];
    case 'bridge':return [-181+72*(ix%6),-733+85*Math.floor(ix/6)];
    case 'brace':return [0,-456];
@@ -347,11 +351,12 @@ function fixtureBoard(root,parts){
    const slot=landing(p.kind,Number(p.id.split('-')[1]));
    if(!slot)continue;
    const disk=p.kind==='drive'&&joints.get(p.id+'/ssd');
-   if(disk&&disk.t===1){
+   if(disk&&(disk.t===1||p.separating)){
     // Keep the drive in the same hierarchy, with its own mat location.
     const order=[1,2,5,6,7,8,9,10,11,12,21,22].indexOf(+p.id.slice(6));
     const g=disk.g;
     g.visible=false;storePart(p,...slot);g.visible=true;
+    if(p.separating){disk.apply();continue}
     g.rotation.set(0,0,0);g.position.set(0,0,0);g.updateWorldMatrix(true,true);
     const d=preciseBounds(g,new ln()),c=d.getCenter(new I());
     const to=new I(772+(order%6)*79-c.x,.28-d.min.y,70+Math.floor(order/6)*106-c.z);

@@ -94,7 +94,7 @@ function k_() {
 }
 const { smoothstep: Ze } = fi,
   wc = {
-    trim:.45,hood:.71,cage:.98,intake:.62,backplane:.94,bpframe:1.39,battery:1.36,fanframe:.84,blank:.82,riser:.86,brace:.48,wire:.5,dimm:.56, main: .94,daughter: .55,cover: 0.62,
+    trim:.45,cage:.98,intake:.62,backplane:.94,bpframe:1.39,battery:1.36,fanframe:.84,blank:.82,riser:.86,brace:.48,wire:.5,dimm:.56, main: .94,daughter: .55,cover: 0.62,
     drive: 0.4,
     psu: 0.52,
     fan: 0.55,
@@ -127,7 +127,7 @@ function V_() {
       return {
         id: f,leads,
         kind: E,
-        internal: E !== "trim" && E !== "ocp" && E !== "drive" && E !== "psu" && E !== "cover",
+        internal: E !== "intake" && E !== "trim" && E !== "ocp" && E !== "drive" && E !== "psu" && E !== "cover",
         node: S,
         home: S.position.clone(),
         entry: E==='battery'?.5:E==='riser' ? .162 : E==='gpu' ? .18 : E==='bridge' ? .23 : E==='dimm' ? .26 : E==='sink' ? .142 : E==='drive' ? .58 :
@@ -241,7 +241,7 @@ function V_() {
      if(!benchPair&&!state.exploded&&setAside&&id!==state.selected&&(state.rack||state.selected)){node.visible=false;continue}
      if(!layer)continue;
      // Cut through the front bay only in the fan wiring and guide close-ups.
-     if((isWire||fanCut)&&['hood','intake','cage','trim'].includes(kind))node.visible=false;
+     if((isWire||fanCut)&&['intake','cage','trim'].includes(kind))node.visible=false;
      if((fanCut||shownWire?.to.startsWith('风扇座'))&&(id===frontFrameId||id===frontBoardId))node.visible=false;
      if(layer==='riser'){
        node.visible=kind==='riser'||kind==='main'&&!/\/(edge|bracket|bolt[123])$/.test(k);continue;
@@ -445,7 +445,6 @@ function V_() {
             c.t === 0 && (w.z -= (36 + 14 * y) * f));
           break;
         }
-        case "hood":hoodPose(w,T,f,prep.t);break;
         case "bpframe":case "backplane":
           carrierPose(v,P,Ze(frontPair.t,0,1),E==='backplane',f,Ze(prep.t,0,1));break;
         case "trim":w.z+=44*P+124*f;w.x+=Math.sign(A.x)*118*f;break;
@@ -688,8 +687,14 @@ function X_(n, t) {
     (a.maxDistance = 25e3));
   const l = V_();
   r.add(l.root);
+  // Budget multisample storage before reducing display resolution. A sample
+  // of the HDR color and depth pair costs up to 12 bytes per pixel.
+  const compactGPU = navigator.deviceMemory <= 4 || matchMedia("(pointer: coarse)").matches,
+    maxPixels = (compactGPU ? 12 : 24) * 1024 ** 2,
+    maxBufferSize = Math.min(i.getParameter(i.MAX_TEXTURE_SIZE),
+      i.getParameter(i.MAX_RENDERBUFFER_SIZE), ...i.getParameter(i.MAX_VIEWPORT_DIMS));
   const h = W_(r, s),
-    u = jg(s, r, o, l.parts),
+    u = jg(s, r, o, l.parts, maxPixels),
     p = n_(l.root, l.parts, o, s);
   // Keep the light set stable across the unlit selection mask and the
   // main pass, so Three.js can reuse the main materials' light uniforms.
@@ -769,13 +774,58 @@ function X_(n, t) {
       d && d.view !== "free" && t.orbit(),
       k());
   });
+  const panKeys = new Set(), panOffset = new I();
+  let pendingPan = false;
+  function stopPan() {
+    panKeys.clear();
+    pendingPan = false;
+  }
+  function panCamera(seconds) {
+    pendingPan = false;
+    if (!panKeys.size) return false;
+    const x = panKeys.has("d") - panKeys.has("a"),
+      y = panKeys.has("w") - panKeys.has("s");
+    if (!x && !y) return false;
+    // Move both ends of the orbit in the camera plane, at half a viewport
+    // height per second at the target depth, independent of playback speed.
+    const height = 2 * a.getDistance() * Math.tan(on(o.fov) / 2);
+    panOffset.set(x, y, 0).normalize().applyQuaternion(o.quaternion)
+      .multiplyScalar(height * 0.5 * seconds);
+    o.position.add(panOffset);
+    a.target.add(panOffset);
+    return true;
+  }
+  document.addEventListener("keydown", event => {
+    if (event.repeat) return;
+    if (shortcutsBlocked(event)) return stopPan();
+    const key = event.key.toLowerCase();
+    if (!/^[wasd]$/.test(key)) return;
+    event.preventDefault();
+    panKeys.add(key);
+    pendingPan = true;
+    k();
+  });
+  document.addEventListener("keyup", event => {
+    const key = event.key.toLowerCase();
+    if (!panKeys.has(key)) return;
+    // A quick tap can begin and end between two animation frames.
+    if (pendingPan && panCamera(1 / 60)) a.update();
+    panKeys.delete(key);
+    if (panKeys.size) k();
+  });
+  document.addEventListener("focusin", event => {
+    if (panKeys.size && shortcutsBlocked(event)) stopPan();
+  });
+  document.addEventListener("visibilitychange", stopPan);
+  window.addEventListener("blur", stopPan);
   let toolbarClearance=0,barBounds;
   // The last row of carriers and the rear supplies sit below the frame
   // when separated. Measure the toolbar once per resize, outside the draw loop.
   function gt() {
-    const ut = n.clientWidth,
-      H = n.clientHeight;
-    if (!ut || !H || ut===_&&H===m) return;
+    // Keep fractional CSS pixels until the backing store is sized.
+    const { width: ut, height: H } = n.getBoundingClientRect();
+    if (!ut || !H) return;
+    if (ut === _ && H === m) return k();
     const bar=document.querySelector('.toolbar');
     // Use layout offsets so the dock's entrance animation does not affect the hit area.
     barBounds={x:(ut-bar.offsetWidth)/2,y:bar.closest('.dock').offsetTop+bar.offsetTop};
@@ -794,17 +844,37 @@ function X_(n, t) {
       "change", () => { trackPixelRatio(); k() }, { once: true });
   }
   trackPixelRatio();
-  const maxBufferSize = Math.min(i.getParameter(i.MAX_TEXTURE_SIZE), i.getParameter(i.MAX_RENDERBUFFER_SIZE));
-  const compactGPU = navigator.deviceMemory <= 4 || matchMedia("(pointer: coarse)").matches;
   (new ResizeObserver(gt).observe(n),
     window.addEventListener("resize", gt),
+    window.visualViewport?.addEventListener("resize", k),
     gt());
   // Fit the chassis and the vertical lift, independent of where the moving
   // parts land. A preset started just before the last frame keeps this fit.
   const serviceBounds=[new ln(new I(-242,0,-413),new I(242,246,413))];
-  function serviceView(view) {
+  // The default overview follows the current working area. Free orbit,
+  // zoom or a named view immediately hands framing back to the operator.
+  const shots=new Map();
+  function shot(names,yaw,tilt,low,high){
+    const frame={yaw:on(yaw),tilt:on(tilt),bounds:[new ln(new I(...low),new I(...high))]};
+    for(const name of names.split(' '))shots.set(name,frame);
+  }
+  shot('trim intake drive',14,26,[-252,0,225],[252,238,451]);
+  shot('disk',-81,71,[730,-5,-803],[1207,109,218]);
+  shot('fan loom fanframe',20,49,[-224,14,8],[224,233,246]);
+  shot('brace bridge gpuFeed',15,54,[-214,65,-363],[214,215,-26]);
+  shot('gpu gpuBlank nic nicBlank blank',155,47,[-225,45,-398],[225,260,-90]);
+  shot('optics ocp psu',170,19,[-229,-12,-534],[229,165,-294]);
+  shot('standby signal aiom sata panel bp',58,58,[-228,0,-359],[228,192,251]);
+  shot('bpframe',159,61,[-231,0,125],[231,207,279]);
+  shot('cage',28,46,[-231,0,114],[231,238,395]);
+  shot('backplane',10,66,[-1211,0,1047],[-709,176,1260]);
+  shot('support under underB daughter power riser',124,46,[-230,0,-374],[230,264,-36]);
+  shot('ioPlate',27,45,[-460,0,-778],[-249,134,-562]);
+  shot('dimm cooling sink cpu',9,61,[-220,4,-119],[220,168,115]);
+  shot('battery main',35,55,[-218,0,-378],[218,177,125]);
+  function serviceView(view,follow=false) {
     const {yaw,tilt}=view==="free"?W():yc(view,o.aspect);
-    return {yaw,tilt,service:true};
+    return {yaw,tilt,service:true,follow};
   }
   function St(ut) {
     if (((M = 0), !d || !_ || !m)) return;
@@ -816,12 +886,19 @@ function X_(n, t) {
       const Jt = h(p.bodies);
       (g !== Jt && f && !P && w && !w.service && st(w), (g = Jt), (S = !1), (E = v = A = !0));
     }
-    const pt = !P && !w && a.update(H);
+    if(j&&d.batchMotion&&w?.follow){
+      const frame=shots.get(d.batchMotion.stage);
+      if(frame&&frame!==w.shot){
+        st({...frame,service:true,follow:true,shot:frame});
+        if(P)P.duration=Math.min(530,420/playbackRate);
+      }
+    }
+    const pt = (panCamera(H) || !P && !w) && a.update(H);
     if (P || (E && w)) {
       // Returning the last part changes the contact shadow and desk bounds.
       // Keep the chosen framing until the viewport or the preset changes.
       const Jt = P?.zoom ?? (w?.service
-        ? (w.pose ??= Qg(w, o, _, m, serviceBounds, g, p.partBounds, toolbarClearance))
+        ? (w.pose ??= Qg(w, o, _, m, w.bounds??serviceBounds, g, p.partBounds, toolbarClearance))
         : Qg(w, o, _, m, p.bodies, g, p.partBounds, toolbarClearance));
       // Two ports on opposite faces of a board use different cutaways.
       // Crossing the board with a close camera would leave only a blank plane.
@@ -854,18 +931,25 @@ function X_(n, t) {
         (e.style.cursor = et ? "pointer" : "grab"),
         t.hover(et ? { id: et, x: Jt, y: D } : null));
     }
-    // Native display pixels at rest, with 2x supersampling on 1x panels.
-    // Limit total color/depth/MSAA storage on large and mobile screens.
+    // Motion keeps native pixels. Only low-density displays need an extra
+    // supersampled pass at rest, and only when the additional pixels fit.
     const Et = j || pt || !!P,
       moving = Et || gestureTimer !== 0 || d.busy,
-      density = window.devicePixelRatio || 1,
-      target = moving ? Math.min(1.35, Math.max(1, density))
-                      : density < 1.4 ? Math.max(1, density) * 2 : Math.min(3, density),
-      budget = moving ? (compactGPU ? 1e6 : 1.65e6) : (compactGPU ? 4.2e6 : 8.4e6),
-      Wt = Math.min(target, Math.sqrt(budget / (_ * m)), maxBufferSize / Math.max(_, m));
-    ((e.width !== Math.floor(_ * Wt) || e.height !== Math.floor(m * Wt)) &&
-      (s.setDrawingBufferSize(_, m, Wt), (v = !0)),
-      (v || T) && (u(d.solo||d.step!==null||cutaway(d)==="latch"||currentOp(d)&&!d.blocked&&!d.exploded?null:d.selected,d.solo?null:U,v), (v = T = !1), (f = !0)));
+      // Page zoom changes devicePixelRatio, pinch zoom changes viewport scale.
+      displayScale = (window.devicePixelRatio || 1) * (window.visualViewport?.scale || 1),
+      extra = !moving && displayScale < 2
+        ? Math.min(displayScale < 1.4 ? 2 * displayScale : 2, Math.sqrt(maxPixels / (3 * _ * m)))
+        : 0,
+      ratio = Math.min(Math.max(displayScale, extra), Math.sqrt(maxPixels / (_ * m)),
+        maxBufferSize / Math.max(_, m));
+    if (e.width !== Math.floor(_ * ratio) || e.height !== Math.floor(m * ratio)) {
+      s.setDrawingBufferSize(_, m, ratio);
+      // Three floors the drawing buffer but rounds the viewport. Match them
+      // exactly so a fractional browser zoom cannot stretch the final pass.
+      s.setViewport(0, 0, e.width / ratio, e.height / ratio);
+      v = true;
+    }
+    (v || T) && (u(d.solo||d.step!==null||cutaway(d)==="latch"||currentOp(d)&&!d.blocked&&!d.exploded?null:d.selected,d.solo?null:U,v), (v = T = !1), (f = !0));
     if(A || refineAnchors && !moving){
       const hide=!d.batchMotion&&currentOp(d)?.key&&!d.blocked&&!d.exploded;
       t.project(hide?[]:p.anchors(d, _, m, moving));
@@ -916,10 +1000,15 @@ function X_(n, t) {
     const frame=/^cpu-[12]\/(rail|force)$/.test(key);
     const lead=d.selected.startsWith('wire-')?d.selected:null;
     const ac=key?.startsWith('ac/')?key.at(-1):null;
-    if(!slot&&!screw&&!frame&&!lead&&!ac&&!/^(?:battery|drive|fan|dimm|bridge|psu|gpu|nic|ocp|sink)-/.test(d.selected))return;
+    if(!slot&&!screw&&!frame&&!lead&&!ac&&!/^(?:intake|battery|drive|fan|dimm|bridge|psu|gpu|nic|ocp|sink)-/.test(d.selected))return;
     const q=Ot(source),hit=p.pick(q.x,q.y,_,m);
     // At low zoom the ring can cover a different rear screw, link or cap.
     const surface=p.surfaceKey(),other=blankControls.get(surface),cap=nvCapInfo(key);
+    if(intakeIds.includes(d.selected)){
+      if(hit?.startsWith('intake-')&&hit!==d.selected||
+         /\/(left|right)$/.test(surface)&&surface!==key)ev.stopImmediatePropagation();
+      return;
+    }
     // The old and new cells share one pocket. A large touch ring must
     // never turn a tap on the used cell into a pickup of the new one.
     if(d.selected===batteryId){
@@ -1133,13 +1222,16 @@ function X_(n, t) {
           if(H?.batchMotion!==d.batchMotion){
             Nt=$t=null;
             revealDesk=!d.batchMotion.install&&d.batchKind==="all"&&d.view==="iso";
-            if(d.view!=="free"||w)st(serviceView(d.view));
+            const demo=shots.get(d.batchMotion.example);
+            if(demo){
+              if(H?.batchMotion?.example!==d.batchMotion.example)st({...demo,shot:demo,service:true});
+            }else if(d.view!=="free"||w)st(serviceView(d.view,d.view==="iso"));
           }
         }
         else if(H?.batchMotion&&H.removed===d.removed){
           // Completing a batch swaps the final mechanical pose only. Offer
           // one wider end view for an uninterrupted default teardown.
-          if(revealDesk)st(d.view);
+          if(revealDesk||w?.follow)st(d.view);
           revealDesk=false;
         }
         else if(d.transition){
@@ -1147,7 +1239,7 @@ function X_(n, t) {
         }
         else if(d.busy){
           // A button press can arrive before the pan to the opposite lid screw ends.
-          if(P&&!P.zoom&&w?.focus==='cover-1'&&currentOp(d)?.key?.startsWith('lid/'))
+          if(P&&!P.zoom&&w?.focus==='cover-1'&&(currentOp(d)?.key?.startsWith('lid/')||currentOp(d)?.demo?.kind==='ac'))
             Z(Qg(w,o,_,m,p.bodies,g,p.partBounds,toolbarClearance));
           P=w=null;
         }
@@ -1162,13 +1254,15 @@ function X_(n, t) {
           k());
       },
       view(ut) {
+        stopPan();
         revealDesk=false;
         st(d?.batchMotion?serviceView(ut):ut);
       },
       // Switching from the part list to its details changes the mobile viewport
       // before ResizeObserver delivers the new size. Project the first ring correctly.
-      focus(ut) {gt();st({ focus: ut })},
+      focus(ut) {stopPan();gt();st({ focus: ut })},
       zoom(ut) {
+        stopPan();
         revealDesk=false;
         const H = W(),
           j = P?.zoom?.distance ?? H.distance;

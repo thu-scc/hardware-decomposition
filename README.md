@@ -4,13 +4,19 @@
 
 **[打开在线实训 →](https://thu-scc.github.io/hardware-decomposition/)**
 
+## 使用方式
+
+- 拖动鼠标旋转视角，滚轮缩放。W、A、S、D 分别向上、向左、向下和向右平移镜头。
+- 训练中遇到重复操作，点一次就能先看一件示范，再看其余同类部件同步完成。四路交流断电合为一步，仍须在此前关机、在此后复核。自由探索保留每根线、每颗螺钉的独立操作。
+- 画布依据可见区域、屏幕像素比和缩放比例分配像素。移动设备及低显存设备限制在约 1,260 万像素，其他设备约 2,520 万像素，并受 WebGL 硬件上限约束。
+
 ## 前舱拆装
 
-- 在部件清单中选择前舱短罩板、进风网罩、左右前面板盖、盘笼、背板支架或背板，可逐件操作，也可按组拆装。
+- 前舱短板和八处铆点固定在机箱上。进风网罩分左、中、右三片。选择任一网罩、左右前面板盖、盘笼、背板支架或背板，可逐件操作，也可按组拆装。
 - “更换硬盘背板”会将 24 个托架整架抽出，盘体和导风占位件随架保留。移开风扇架和相应线束后，先解除支架两侧和底部固定，再把背板连同支架移到工作台，卸下板上四颗螺钉。
-- 整机拆装按依赖图分批播放，同一批最多两组。托架和内存等大组再分段移动。可选择 0.25×、0.5×、1× 或 2×，也可直接跳到指定装配状态。
+- 整机拆装按依赖图逐组播放，同类部件同步动作。24 根内存先打开两端卡扣再拔出，8 张 H100 同步完成断开供电、松开固定螺钉、拔卡及安装补位挡板。原有的四块空槽挡板保留在后窗，可单独拆装。单换 S6 的 ConnectX-7 网卡时，GPU 固定横梁留在机箱上。可选择 0.25×、0.5×、1× 或 2×，也可直接跳到指定装配状态。
 
-背板和面板盖参考超微 [AS-4125GS-TNRT 拆解图第 6 节](https://www.supermicro.com/GreenComputing/EPEAT/Product_Disassembly_Instruction_AS-4125GS-TNRT.pdf#page=13)及[第 13 节](https://www.supermicro.com/GreenComputing/EPEAT/Product_Disassembly_Instruction_AS-4125GS-TNRT.pdf#page=19)。短罩紧固件、进风网罩弹片、盘笼固定孔和部分运动路径为教学示意。实际维护以[系统手册](https://www.supermicro.com/manuals/superserver/4U/MNL-2614.pdf)和实机为准。
+背板和面板盖参考超微 [AS-4125GS-TNRT 拆解图第 6 节](https://www.supermicro.com/GreenComputing/EPEAT/Product_Disassembly_Instruction_AS-4125GS-TNRT.pdf#page=13)及[第 13 节](https://www.supermicro.com/GreenComputing/EPEAT/Product_Disassembly_Instruction_AS-4125GS-TNRT.pdf#page=19)。[整机分解图](https://www.supermicro.com/GreenComputing/EPEAT/Product_Disassembly_Instruction_AS-4125GS-TNRT.pdf#page=9)中短板随机箱保留，圆形铆点依据第 4 页实拍建模，原厂未注明铆接工艺。网罩弹片、盘笼固定孔和部分运动路径为教学示意。实际维护以[系统手册](https://www.supermicro.com/manuals/superserver/4U/MNL-2614.pdf)和实机为准。
 
 ## 本地构建
 
@@ -56,9 +62,9 @@ npm run deploy
 | [src/ui/](./src/ui/) | 部件目录、面板、标注、依赖图与缩略图清单 |
 | [assets/](./assets/) | WOFF2 字体、SVG 图标和 WebP 部件缩略图 |
 | [scripts/build.mjs](./scripts/build.mjs)、[scripts/deploy.mjs](./scripts/deploy.mjs) | 构建与发布 |
-| [tests/offline.test.mjs](./tests/offline.test.mjs) | 离线冒烟测试 |
+| [tests/](./tests/) | 离线流程、动画时序、键盘操作和绘制分辨率测试 |
 
-应用脚本共享一个私有作用域，三维运行库通过 [导出清单](./src/vendor/exports.json) 提供接口。[src/entry.json](./src/entry.json) 决定加载顺序，添加或移动脚本时也要更新它。页面版本取自 [package.json](./package.json)，例如 `10.53.0` 显示为 `v10.53`。
+应用脚本共享一个私有作用域，三维运行库通过 [导出清单](./src/vendor/exports.json) 提供接口。[src/entry.json](./src/entry.json) 决定加载顺序，添加或移动脚本时也要更新它。页面版本取自 [package.json](./package.json)，例如 `10.54.0` 显示为 `v10.54`。
 
 ## 第三方资源
 

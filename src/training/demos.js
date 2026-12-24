@@ -1,0 +1,72 @@
+// A lesson can demonstrate a bank without changing the manual procedures.
+// Preserve the actual operations for installation-only starts, reduced motion
+// and both passes of the animated example.
+const demoNames={
+ bridge:['NVLink 桥','片','握住两端同步拔起，盖回两张卡的保护帽。','先取下两端护帽，对正同一桥位，平稳压到底。'],
+ gpuFeed:['H100 卡端供电','路','按住锁舌，握住 16 针插头朝机头拔出。','按原线签对准防呆键，插到底并复查锁舌。'],
+ gpu:['H100 加速卡','张','卸下两颗固定螺钉，垂直拔卡，再用原螺钉固定补位挡板。','先卸补位挡板，对准槽键压入，再用原螺钉固定。'],
+ power:['GPU 主板端供电','组','按线签解锁两支 8 针插头，依次拔出，再移开 Y 线。','按原路径放回 Y 线，对照两支线签，分别接回 8 针插头。'],
+ signal:['PCIe 信号线','根','先拉紧拉带，再握壳退出插头。两端离座后移开排线。','按原线号理顺折返段，依次接回主板和子板端。'],
+ drive:['硬盘托架','个','按释放钮，打开把手，沿导轨抽出。盘体和占位件留在架内。','对准原盘位推入，压合把手，检查面板齐平。'],
+ fan:['系统风扇','只','捏住两侧释放片，竖直提离盲插座。','核对风向，对准导向槽压入，确认两侧锁片回弹。'],
+ loom:['风扇线座','组','退出主板插头，捏住线座卡舌，再取下线座。','对正座孔扣紧线座，按线签接回主板端。'],
+ bp:['背板供电线','根','按下锁舌，握住插壳，分两端拔出。','核对两端标号和键位，逐端插回并确认锁止。'],
+};
+function demoKind(a){
+ const id=a.part;
+ if(id.startsWith('gpu-')&&/\/(clip|plug)$/.test(a.key))return 'gpuFeed';
+ if(yLeads.includes(id)&&a.key.startsWith('gpu-'))return 'gpuFeed';
+ if(id.startsWith('wire-')&&cardLeads.includes(id))return 'signal';
+ if(yLeads.includes(id))return 'power';
+ if(fanLoomIds.includes(id))return 'loom';
+ if(frontLeads.slice(0,2).includes(id))return 'bp';
+ return /^(bridge|gpu|drive|fan)-/.test(id)?id.split('-')[0]:null;
+}
+function demoStep(kind,items){
+ const first=items[0][0],out=first.remove;
+ const [noun,unit,remove,install]=demoNames[kind];
+ const connector=kind==='gpuFeed'||kind==='signal'||kind==='power'||kind==='bp';
+ const verb=connector?(out?'断开':'接回'):(out?'拆下':'装回');
+ const label=verb+(/^[A-Z]/.test(noun)?' ':'')+noun+' × '+items.length;
+ const sample=Dn(first.part),repeat='其余 '+(items.length-1)+' '+unit+'同步操作';
+ return {...first,move:0,flags:{},label,title:label,button:'示范并完成本组',
+  text:'先示范 '+sample+'。'+(out?remove:install)+repeat+'。',
+  demo:{kind,sample,repeat,passes:[items[0],items.slice(1).flat()]}};
+}
+function compactLesson(steps){
+ // All card plugs are reachable before the first GPU moves. In reverse,
+ // keep them aside until all brackets have been secured.
+ const bank=steps.filter(a=>a.part.startsWith('gpu-'));
+ if(new Set(bank.map(a=>a.part)).size>1){
+  const first=steps.indexOf(bank[0]);
+  if(steps.indexOf(bank.at(-1))-first===bank.length-1){
+   const feeds=bank.filter(a=>demoKind(a)==='gpuFeed'),cards=bank.filter(a=>demoKind(a)==='gpu');
+   steps.splice(first,bank.length,...(bank[0].remove?[...feeds,...cards]:[...cards,...feeds]));
+  }
+ }
+ const result=[];
+ for(let i=0;i<steps.length;){
+  const a=steps[i],kind=demoKind(a);
+  if(!kind){result.push(a);i++;continue}
+  const items=[];
+  while(i<steps.length&&demoKind(steps[i])===kind&&steps[i].remove===a.remove){
+   const op=steps[i++];
+   if(items.at(-1)?.[0].part!==op.part)items.push([]);
+   items.at(-1).push(op);
+  }
+  if(items.length===1)result.push(...items[0]);
+  else result.push(demoStep(kind,items));
+ }
+ return result;
+}
+function powerDemo(){
+ const isolate=[],unplug=[];
+ for(let i=1;i<=4;i++){
+  const step=flags=>({part:'cover-1',safety:true,remove:true,flags});
+  isolate.push(step({['isolated/'+i]:1,['patch/ac'+i+'/far']:1}));
+  unplug.push(step({['ac/'+i]:1}));
+ }
+ return {...act('断开四路交流电源','先核对并断开四路供电端。握住机尾插头本体，沿轴线拔出 AC 1，再同样拔出 AC 2、3、4。','ac/1'),
+  button:'示范并断开四路电源',demo:{kind:'ac',sample:'AC 1',repeat:'AC 2、3、4 同步拔出',
+   passes:[[...isolate,unplug[0]],unplug.slice(1)]}};
+}

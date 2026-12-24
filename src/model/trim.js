@@ -1,3 +1,31 @@
+// A low head fits entirely inside the pressing. A real cross-shaped cutout
+// leaves a dark floor below the crown. The rolled thread advances 0.6 mm/turn.
+function trimHardware(){
+ if(trimHardware.geometry)return trimHardware.geometry;
+ const cap=new Zs(),drive=new Gs(),w=.39;
+ cap.absarc(0,0,2.37,0,2*Math.PI,false);
+ const quarter=[[1.81,-w],[1.81,w],[.86,w],[.57,.57],[w,.86]];
+ for(let j=0;j<4;j++){
+  const a=j*Math.PI/2,c=Math.cos(a),s=Math.sin(a);
+  quarter.forEach(([x,y],i)=>drive[i||j?'lineTo':'moveTo'](c*x-s*y,s*x+c*y));
+ }
+ drive.closePath();cap.holes.push(drive);
+ const crown=new vs(cap,{depth:.83,bevelEnabled:false,curveSegments:12});
+ const body=new $r([[0,-5.45],[1.18,-5.45],[1.32,-5.20],[1.32,0],[3.04,0],[3.20,.12],
+  [3.20,.29],[3.10,.39],[2.84,.39],[2.81,1.02],[2.62,1.31],[2.37,1.48],
+  [2.37,.65],[0,.65]].map(p=>new it(...p)),32);
+ const points=[],indices=[];
+ for(let k=0;k<=164;k++){
+  const a=k*Math.PI/10;
+  for(const [r,h] of [[1.31,-.15],[1.55,0],[1.31,.15]])
+   points.push(r*Math.cos(a),-5.09+k*.03+h,-r*Math.sin(a));
+  if(k<164)for(let i=3*k;i<3*k+2;i++)indices.push(i,i+3,i+1,i+3,i+4,i+1);
+ }
+ const thread=new Ye();thread.setAttribute('position',new he(points,3));
+ thread.setIndex(indices);thread.computeVertexNormals();
+ return trimHardware.geometry={body,crown,thread};
+}
+
 // WEEE §13, pp. 17–18. The two lower covers have separate front fasteners.
 // The ears, handles and control electronics stay on the chassis. Internal
 // guide pins, threaded seats and the clearance notch are illustrative.
@@ -46,7 +74,6 @@ function buildEarTrim(parts,ear,side,silver,lamps,lx){
    yt(trim,qn,0,y,356.54,1.58,1.74,'z',24);
   }
  }
- // The low cross-recess head and helical thread share the hood hardware.
  // Rotate the shank onto +Z, leaving the moving joint's origin at the bore.
  const screw=joint(panel,bolt,0,seatY-30,.685,(g,u)=>{
   const turn=Math.min(1,u/.76);
@@ -55,7 +82,7 @@ function buildEarTrim(parts,ear,side,silver,lamps,lx){
   g.visible=u<.997;
  });
  joints.get(bolt).duration=.88;
- const {body,crown,thread}=hoodHardware();
+ const {body,crown,thread}=trimHardware();
  sl(screw,body,Ce,0,0,0).rotation.x=Math.PI/2;
  sl(screw,thread,an,0,0,0).rotation.x=Math.PI/2;
  sl(screw,crown,Ln,0,0,.65);

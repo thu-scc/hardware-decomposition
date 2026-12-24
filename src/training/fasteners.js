@@ -113,7 +113,6 @@ function fastName(id,i){
  if(id==='cover-1')return ['左侧','右侧'][i];
  if(id==='brace-1')return ['左端靠机头','左端靠机尾','右端靠机头','右端靠机尾'][i];
  if(id.startsWith('trim-'))return '正面下方';
- if(id===hoodId)return (i<4?'后排':'前排')+(i%4+1);
  if(id===frontFrameId)return i<2?['左侧','右侧'][i]:'底部 '+(i-1);
  if(id===frontBoardId)return '从左 '+n;
  if(id===cageId)return ['左后','左前','右后','右前'][i];

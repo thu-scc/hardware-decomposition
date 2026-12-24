@@ -5,11 +5,9 @@ const frontLeads=['wire-39','wire-40','wire-41'];
 // Edges mean that the items in the list clear the named part first.
 // The PCB is serviced on the bench, after the complete carrier is out.
 const bayAccess=new Map([
- [hoodId,['cover-1']],
- [intakeId,[hoodId]],
- [frontFrameId,[hoodId,...frontTrays,...frontLeads,fanFrameId]],
+ [frontFrameId,[...frontTrays,...frontLeads,fanFrameId]],
  [frontBoardId,[frontFrameId]],
- [cageId,[intakeId,frontFrameId,...frontTrays,'wire-42']],
+ [cageId,[...intakeIds,frontFrameId,...frontTrays,'wire-42']],
 ]);
 function frontBlock(s,id){
  const off=k=>onMat(s,k);
@@ -38,10 +36,13 @@ function frontCamera(id,key,center,box){
   if(re.removed.has(id)){yaw=13;tilt=66}
  }else if(id===frontBoardId){
   size=[467,88,181];tilt=68;
- }else if(id===intakeId&&key!==intakeId+'/grip'){
-  size=[66,48,45];tilt=29;yaw=Math.sign(center.x)*12;
- }else if(id===intakeId){
-  center.x-=71;
+ }else if(intakeIds.includes(id)){
+  if(key.endsWith('/grip')){
+   center.y-=35;center.z+=re.removed.has(id)?-58:44;
+   size=[179,110,137];tilt=14;yaw=Math.sign(center.x)*12;
+  }else{
+   size=[66,48,45];tilt=18;yaw=Math.sign(center.x)*9;
+  }
  }else if(id===cageId){
   center.y-=80;center.z-=58;size=[486,222,260];yaw=-16;tilt=29;
  }

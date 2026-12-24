@@ -26,8 +26,8 @@ function disconnectedDevice(state,id){
 }
 function partsOutOfPlace(state){
  // Read mechanical state, so a visual check alone cannot lock the cover.
- if([...state.removed].some(id=>! /^(cover|trim|drive|psu|ocp)-/.test(id)))return true;
- return Object.entries(state.flags).some(([k,value])=>value&&!/^(ac|isolated|lid)\/|^(drive|psu|ocp|trim)-|^riser-1\/(plug|tab)[12]$|^nic-1\/(plug|tab)$|^patch\//.test(k));
+ if([...state.removed].some(id=>! /^(cover|trim|intake|drive|psu|ocp)-/.test(id)))return true;
+ return Object.entries(state.flags).some(([k,value])=>value&&!/^(ac|isolated|lid)\/|^(drive|psu|ocp|trim|intake)-|^riser-1\/(plug|tab)[12]$|^nic-1\/(plug|tab)$|^patch\//.test(k));
 }
 function ov() {
   if(re.fastRails)return fastRailBlock(re);
@@ -44,7 +44,7 @@ function ov() {
   // Rear jacks are reachable from the outside with the lid closed.
   const rearPort=r==='riser'&&/\/(tab|plug|jack)[12]$/.test(key)||
     r==='nic'&&/\/(tab|plug|port)$/.test(key);
-  if (e && !i && !s?.safety && !rearPort && !["drive","psu","ocp","trim"].includes(r)) return "请先沿滑轨拉出机箱，再操作上盖或内部部件。";
+  if (e && !i && !s?.safety && !rearPort && !["drive","psu","ocp","trim","intake"].includes(r)) return "请先沿滑轨拉出机箱，再操作上盖或内部部件。";
   if (!s?.safety && Object.keys(disconnected).some(k=>re.flags[k]!==1))return '请先从训练开头完成四路断电，或重置至已断电工作台。';
   const boardIssue=mainBlock(re,n);if(boardIssue)return boardIssue;
   const wireIssue=cableBlock(re,n);if(wireIssue)return wireIssue;
@@ -52,7 +52,7 @@ function ov() {
   if(!s?.safety){
     const frontIssue=frontBlock(re,n);if(frontIssue)return frontIssue;
   }
-  if (r === "ocp" || r === "drive" || r === "psu" || r === "trim") return null;
+  if (r === "ocp" || r === "drive" || r === "psu" || r === "trim" || r === "intake") return null;
   if (r === "cover"){
    if(t.has(n)&&partsOutOfPlace(re))return '请先复原机内部件，检查所有桥接和接线后再合盖。';
    return null;
@@ -63,8 +63,6 @@ function ov() {
   if(off)return Dn(off)+' 的插头已断开。请先将部件装好并接回原线，再复查线缆。';
   const o = Number(n.split("-")[1]);
   if(r==='brace'&&t.has(n)&&Array.from(procedures.keys()).some(id=>id.startsWith('gpu-')&&re.cursor[id]))return '请先将 GPU 与辅助供电恢复到位。';
-  if(r==='brace'&&t.has(n)&&(t.has('nic-1')||re.flags['nic-1/bolt']||re.flags['nic-1/lift']))return '请先将 S6 网卡放回并固定后窗螺钉。';
-  if(r==='nic'&&!t.has('brace-1')&&!/\/(tab|plug|port)$/.test(currentOp(re)?.key??''))return '请先拆下 GPU 固定横梁，留出 S6 网卡的上提空间。';
   if(r==='gpu'&&!t.has('brace-1'))return '请先拆下 GPU 固定横梁，留出向上取卡的空间。';
   if(r==="gpu"&&!t.has(n)&&currentOp(re)?.remove!==false){
     const k=pairOf(o)*3;
@@ -110,7 +108,28 @@ function rn(n, t = !1,reset=false) {
 // Wait for the last rendered joint/part pose before showing the next target.
 // A reset or a mode change cancels the continuation without leaving a timer behind.
 let pending=null,lastPress=-Infinity;
+// One syllabus entry, two passes. Wait for the first mechanism to settle
+// before the other members move. The normal renderer animates the AC heads,
+// the existing batch timeline handles multi-joint pieces and their fasteners.
+function playExample(){
+ const {demo}=pending,pass=pending.pass++;
+ const ops=demo.passes[pass],log=new Map();
+ const q={...re,batchMotion:null};
+ for(const op of ops)applyBatchAction(q,op,log);
+ const heading=document.querySelector('.course-step h3');
+ if(heading)heading.textContent=pass?demo.repeat:'先示范 · '+demo.sample;
+ const button=document.getElementById('toggle');
+ if(button)button.disabled=true;
+ document.getElementById('hotspot').hidden=true;
+ if(demo.kind!=='ac')q.batchMotion={example:demo.kind,before:{...re,batchMotion:null,selected:null},install:!ops[0].remove,log};
+ re={...q,busy:true,exploded:false};
+ rs.render(re);
+}
 function finishMove(wide=false){
+ if(pending?.demo){
+  if(pending.pass<pending.demo.passes.length)return playExample();
+  re={...re,batchMotion:null};
+ }
  if(re.batchMotion){
   const {table,result}=re.batchMotion;
   rn({busy:false,batchMotion:null,table,nearWork:table&&!wide},false,true);
@@ -180,6 +199,11 @@ const Ah = {
         next.autoParts=new Set(re.autoParts);next.autoParts.delete(n);
       }
       pending={next,step:t,id:n};
+      if(a.demo){
+       if(matchMedia('(prefers-reduced-motion: reduce)').matches||we.stage.dataset.webgl==='unavailable')return finishMove();
+       pending.demo=a.demo;pending.pass=0;
+       return playExample();
+      }
       const moving=a.move||Object.keys(a.flags??{}).some(key=>(joints.has(key)||key.endsWith('/seat'))&&re.flags[key]!==a.flags[key]);
       if(!moving||matchMedia('(prefers-reduced-motion: reduce)').matches||we.stage.dataset.webgl==='unavailable'){
        finishMove();return;
@@ -268,7 +292,7 @@ const Ah = {
       }
       if(pending&&!n&&re.step!==null&&!Th()?.safety){
        const {next}=pending;pending=null;
-       rn({...next,busy:false,step:null},true);
+       rn({...next,busy:false,batchMotion:null,step:null},true,true);
        we.notify("已退出训练，保留当前拆装状态。");return;
       }
       pending=null;lastPress=-Infinity;

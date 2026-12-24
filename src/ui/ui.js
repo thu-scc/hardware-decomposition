@@ -137,6 +137,7 @@ function pendingMount(n,id){
  if(/^(fan|psu)-/.test(id)&&f[id+'/release'])return '待锁定';
  if(id.startsWith('psu-')&&f[id+'/handle'])return '拉环打开';
  if(id.startsWith('drive-')&&(n.flags[id+'/handle']||n.flags[id+'/slide']))return '待锁定';
+ if(intakeIds.includes(id)&&(f[id+'/left']||f[id+'/right']))return '待锁定';
  if(id.startsWith('dimm-')&&(n.flags[id+'/rear']||n.flags[id+'/front']))return '待锁定';
  if(n.flags[id+'/prelift'])return '已托起';
  if(n.flags[id+'/clear']||n.flags[id+'/guide'])return '待就位';
@@ -174,7 +175,7 @@ function K_(n, t) {
       .map((r, o) => {
         const a=partStatus(n,r);
         return `${e.kind==="dimm"&&o%12===0?'<b class="bank">CPU '+(o/12+1)+'</b>':""}<button data-part="${r}" title="${Dn(r)}" aria-pressed="${t === r}" aria-label="${Dn(r)}，${a}"
-      class="${a==="已安装"?"":"vacant"}">${e.kind==="dimm"?slotNames[o%12]:e.kind==="blank"?"S"+blankHomes[o][2]:e.kind==="bridge"?((1+Math.floor(o/3))+"·"+bridgeKey[o%3]):Sh(e.kind==="drive"?o:o+1)+(e.kind==="drive"&&!driveLoaded(o)?" 空":"")}</button>`;
+      class="${a==="已安装"?"":"vacant"}">${e.kind==="intake"?intakeNames[o][0]:e.kind==="dimm"?slotNames[o%12]:e.kind==="blank"?"S"+blankHomes[o][2]:e.kind==="bridge"?((1+Math.floor(o/3))+"·"+bridgeKey[o%3]):Sh(e.kind==="drive"?o:o+1)+(e.kind==="drive"&&!driveLoaded(o)?" 空":"")}</button>`;
       })
       .join("");
   return `<div class="panel-head">
@@ -192,7 +193,7 @@ function K_(n, t) {
       ${
         e.count > 1
           ? `<div class="selection">
-        <h3>${e.kind==="wire"?"选择线号":e.kind==="dimm"?"按主板丝印选槽":e.kind==="bridge"?"选择卡对与桥位":"选择编号"}</h3><div class="numbers ${e.kind}">${s}</div>
+        <h3>${e.kind==="intake"?"面向机头选择位置":e.kind==="wire"?"选择线号":e.kind==="dimm"?"按主板丝印选槽":e.kind==="bridge"?"选择卡对与桥位":"选择编号"}</h3><div class="numbers ${e.kind}">${s}</div>
       </div>`
           : ""
       }
@@ -305,7 +306,7 @@ function Q_(n, t) {
     e.querySelector("#next-phase")?.addEventListener("click",()=>t.training(true,n.lesson,"back",true)),
     e.querySelector("#other-task")?.addEventListener("click", () => pickLesson(t)),
     (()=>{const exit=e.querySelector("#exit");if(exit)exit.onclick=()=>t.training(!1)})());
-  if(n.batchMotion){
+  if(n.batchMotion&&!n.batchMotion.example){
     for(const b of e.querySelectorAll('button:not([data-rate],[data-stop],[data-dag])'))b.disabled=true;
   }
   const a = e.querySelector(".current");
@@ -516,6 +517,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     free: ["cube", "自由视角"],
   },
   Bo = ["iso", "front", "rear", "top"];
+function shortcutsBlocked(event) {
+  return event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
+    event.target?.isContentEditable || event.target?.matches?.("input, textarea, select") ||
+    document.querySelector("dialog[open]");
+}
 function rv(n) {
   const t = (_) => document.getElementById(_),
     e = t("stage"),
@@ -602,7 +608,7 @@ ${sv}`));
     (t("zoom-in").onclick = () => n.zoom(1)),
     (t("fit").onclick = () => p("iso")),
     document.addEventListener("keydown", (_) => {
-      if (i.open || document.getElementById("flow-dialog")?.open || document.getElementById("lesson-dialog")?.open || _.altKey || _.ctrlKey || _.metaKey || _.repeat) return;
+      if (_.repeat || shortcutsBlocked(_)) return;
       if (_.key === "Escape") {
         s.hidden
           ? l.selected && !document.fullscreenElement && n.select(null)

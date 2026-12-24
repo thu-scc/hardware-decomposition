@@ -6,10 +6,12 @@ function dagButton(){
 function stageName(n,install){
  return install&&n==='daughter'?'斜托子板':install&&n==='support'?'落板并锁紧':batchNames[n];
 }
-function flowData(motion,install){
+function flowData(motion,install,includeBlanks=false){
  const groups=deskGroups(),order=serviceGraph(groups,deskLinks(groups));
- const levels=motion?.levels||batchSchedule([...groups[0].ids,'support-1'].map(id=>({id})));
- const present=new Set(levels.flat()),parents=new Map(),edges=[];
+ const levels=motion?.levels||batchSchedule([...groups[0].ids.filter(id=>includeBlanks||servicePart(id)),'support-1'].map(id=>({id})));
+ const present=new Set(levels.flat().map(stageOwner)),parents=new Map(),edges=[];
+ const stages=name=>levels.flat().filter(k=>stageOwner(k)===name);
+ const link=(from,to)=>edges.push(install?[to,from]:[from,to]);
  for(const {name,needs} of order){
   const ancestors=new Set();
   for(const pre of needs){
@@ -18,9 +20,11 @@ function flowData(motion,install){
   }
   parents.set(name,ancestors);
   if(!present.has(name))continue;
+  const row=stages(name);
+  for(let i=1;i<row.length;i++)link(row[i-1],row[i]);
   // Omit transitive shortcuts, keeping the same reachability.
   for(const from of ancestors)if(![...ancestors].some(v=>parents.get(v).has(from)))
-   edges.push(install?[name,from]:[from,name]);
+   link(from==='drive'?stages(from)[0]:stages(from).at(-1),row[0]);
  }
  return {rows:install?levels.slice().reverse():levels,edges};
 }
@@ -33,7 +37,7 @@ function openFlow(s){
  dialog.innerHTML='<div class="flow-top"><h2 id="flow-title">拆装依赖图 <small>DAG</small></h2>'+
   (motion?'<strong id="flow-phase" role="status"></strong>':'<div class="flow-toggle" role="group" aria-label="查看顺序"><button>拆下</button><button>装回</button></div>')+
   '<button class="square" aria-label="关闭依赖图" autofocus>'+Te('close')+'</button></div>'+
-  '<div class="flow-help">箭头指向后续操作，同一行可并行。点选节点查看关联。<span class="flow-pan" hidden>可左右滚动查看其他分支</span>'+
+  '<div class="flow-help">箭头指向后续操作，同类部件同步操作。点选节点查看关联。<span class="flow-pan" hidden>可左右滚动查看其他分支</span>'+
   (motion?'<span><i></i>已完成<i></i>进行中</span>':'')+'</div>'+
   '<div class="flow-scroll" tabindex="0" aria-label="依赖图，可滚动查看"><div class="flow-plot"></div></div>'+
   '<div class="flow-info" aria-live="polite"></div>';
@@ -44,13 +48,13 @@ function openFlow(s){
  close.onclick=()=>dialog.close();
  dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
  dialog.onclose=()=>{dialog.remove();if(!document.activeElement||document.activeElement===document.body)document.querySelector('[data-dag]')?.focus({preventScroll:true})};
- const lane={trim:0,hood:8,intake:8,cage:8,bpframe:7,backplane:7,psu:0,fan:1,loom:1,fanframe:1,dimm:2,sink:3,cpu:3,brace:4,nic:4,standby:4,
+ const lane={gpuFeed:5,gpuBlank:5,nicBlank:5,disk:8,optics:9,ioPlate:5,trim:0,intake:8,cage:8,bpframe:7,backplane:7,psu:0,fan:1,loom:1,fanframe:1,dimm:2,sink:3,cpu:3,brace:4,nic:4,standby:4,
   cover:4.5,support:4.5,under:4.5,underB:4.5,daughter:4.5,main:4.5,battery:6,power:4,bridge:5,gpu:5,signal:5,riser:5,
   aiom:6,bp:7,sata:7,panel:8,drive:8,blank:8,cooling:9,ocp:9};
  const label=n=>stageName(n,install);
  function draw(){
   toggles.forEach((b,i)=>b.setAttribute('aria-pressed',String(!!i===install)));
-  const {rows,edges}=flowData(motion,install);
+  const {rows,edges}=flowData(motion,install,s.selected?.startsWith('blank-')||s.batchKind==='blank');
   // Keep chains in the same lane when a partially assembled machine
   // omits rows. Only independent leaves can share a preferred column.
   const used=new Set(rows.flat().map(n=>lane[n]));

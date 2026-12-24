@@ -3892,10 +3892,15 @@ void main() {
       gl_FragColor = mix(gl_FragColor, vec4(line, 1.), max(edge.r * .98, edge.g * .76));
     }
   }
-`;function jg(n,t,e,i){const s=n.getContext(),r=t.environment?s.RGBA16F:s.RGBA8,o=s.getInternalformatParameter(s.RENDERBUFFER,r,s.SAMPLES),a=new Zn(1,1,{type:t.environment?ms:Sn,samples:o.find(g=>g<=4)??0,depthTexture:new kr(1,1,$n)}),c=new Zn(1,1,{magFilter:Ge,minFilter:Ge,depthTexture:new kr(1,1,$n)}),l={beauty:{value:a.texture},depthMap:{value:a.depthTexture},maskMap:{value:null},maskDepth:{value:null},texel:{value:new it},planes:{value:new it},pixelSlope:{value:0},lineWidth:{value:1},marked:{value:!1}},h=new Kt(new gn(2,2),new jn({uniforms:l,fragmentShader:Zg,vertexShader:`
+`;function jg(n,t,e,i,maxSamples){const s=n.getContext(),r=t.environment?s.RGBA16F:s.RGBA8,o=s.getInternalformatParameter(s.RENDERBUFFER,r,s.SAMPLES),a=new Zn(1,1,{type:t.environment?ms:Sn,depthTexture:new kr(1,1,$n)}),c=new Zn(1,1,{magFilter:Ge,minFilter:Ge,depthTexture:new kr(1,1,$n)}),l={beauty:{value:a.texture},depthMap:{value:a.depthTexture},maskMap:{value:null},maskDepth:{value:null},texel:{value:new it},planes:{value:new it},pixelSlope:{value:0},lineWidth:{value:1},marked:{value:!1}},h=new Kt(new gn(2,2),new jn({uniforms:l,fragmentShader:Zg,vertexShader:`
       varying vec2 vUv;
       void main() {
         vUv = uv;
         gl_Position = vec4(position.xy, 0., 1.);
       }
-    `,depthTest:!1,depthWrite:!1}));h.frustumCulled=!1;const u=new tl(-1,1,1,-1,0,1),p=new Ui;function d(g,_){const m=i.get(g);m.traverseVisible(f=>f.layers.enable(1)),p.color.setHex(_),n.render(t,e),m.traverseVisible(f=>f.layers.disable(1))}return(g,_,m)=>{const{width:f,height:S}=n.domElement;m&&(a.setSize(f,S),n.setRenderTarget(a),n.render(t,e)),l.marked.value=!!(g||_),l.marked.value&&(c.setSize(f,S),n.setRenderTarget(c),e.layers.set(1),t.overrideMaterial=p,g&&d(g,16711680),n.autoClear=!g,_&&_!==g&&d(_,65280),n.autoClear=!0,t.overrideMaterial=null,e.layers.set(0),l.maskMap.value=c.texture,l.maskDepth.value=c.depthTexture),l.texel.value.set(1/f,1/S),l.planes.value.set(e.near,e.far),l.pixelSlope.value=2*Math.tan(fi.degToRad(e.fov/2))/S,l.lineWidth.value=Math.max(1,n.getPixelRatio()),n.setRenderTarget(null),n.render(h,u)}}
+    `,depthTest:!1,depthWrite:!1}));h.frustumCulled=!1;const u=new tl(-1,1,1,-1,0,1),p=new Ui;function d(g,_){const m=i.get(g);m.traverseVisible(f=>f.layers.enable(1)),p.color.setHex(_),n.render(t,e),m.traverseVisible(f=>f.layers.disable(1))}return(g,_,m)=>{const{width:f,height:S}=n.domElement;
+  if(a.width!==f||a.height!==S){
+    // Prefer fewer MSAA samples to upscaling the entire scene.
+    a.samples=o.find(count=>count<=4&&count*f*S<=maxSamples)??0;
+  }
+  m&&(a.setSize(f,S),n.setRenderTarget(a),n.render(t,e)),l.marked.value=!!(g||_),l.marked.value&&(c.setSize(f,S),n.setRenderTarget(c),e.layers.set(1),t.overrideMaterial=p,g&&d(g,16711680),n.autoClear=!g,_&&_!==g&&d(_,65280),n.autoClear=!0,t.overrideMaterial=null,e.layers.set(0),l.maskMap.value=c.texture,l.maskDepth.value=c.depthTexture),l.texel.value.set(1/f,1/S),l.planes.value.set(e.near,e.far),l.pixelSlope.value=2*Math.tan(fi.degToRad(e.fov/2))/S,l.lineWidth.value=Math.max(1,n.getPixelRatio()),n.setRenderTarget(null),n.render(h,u)}}

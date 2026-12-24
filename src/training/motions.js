@@ -30,6 +30,12 @@ function currentOp(s){
  return cableOperation(s)??fastStep(s,serviceOperation(s,procedures.get(s.selected)));
 }
 function operate(s,a){
+ if(a.demo){
+  const state={...s};
+  for(const pass of a.demo.passes)for(const op of pass)Object.assign(state,operate(state,op));
+  const {cursor,removed,flags}=state;
+  return {cursor,removed,flags,exploded:false};
+ }
  if(a.inspection)return {removed:s.removed,cursor:s.cursor,flags:s.flags,exploded:false};
  const id=a.part,changed=!!a.move||(!a.safety&&a.index==null);
  const removed=changed?new Set(s.removed):s.removed,cursor={...s.cursor};
@@ -81,8 +87,7 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
   const v=r.at(t,new I()).sub(mark.point);return Math.hypot(v.x,v.z)<2.4;
  }
  if(id.startsWith('trim-'))return trimSurface(key,hit,action,point,mark,flags,ray);
- if(id===hoodId)return hoodSurface(key,hit,action,point,mark,flags,ray);
- if(id===intakeId)return op==='grip'?item:action===key;
+ if(intakeIds.includes(id))return op==='grip'?item:action===key;
  if(id===frontFrameId||id===frontBoardId||id===cageId)
   return frontBackplaneSurface(key,hit,action,point,mark,flags,ray);
  if(id===fanFrameId)return fanFrameSurface(key,hit,action,point,mark,flags,ray);
@@ -419,7 +424,7 @@ function cameraAtStep(id,box,extension){
  const action=currentOp(re),k=action?.key,mark=targets.get(k);
  if(action?.patch)return rackLinkCamera(re,box);
  if(action?.rails)return rackLessonCamera(action,box);
- if(action?.safety&&!k&&re.flags['ac/4']&&!re.exploded&&!re.blocked){
+ if(action?.safety&&(action.demo||!k&&re.flags['ac/4'])&&!re.exploded&&!re.blocked){
   const middle=joints.get('ac/1').g.parent.localToWorld(new I(0,39,-365));
   box.setFromCenterAndSize(middle,new I(457,107,74));
   return {yaw:on(180),tilt:on(7)};
@@ -432,7 +437,6 @@ function cameraAtStep(id,box,extension){
   box.setFromCenterAndSize(center,k.endsWith('/grip')?new I(60,85,66):new I(39,36,24));
   return {yaw:on(Math.sign(center.x)*12),tilt:on(7)};
  }
- if(id===hoodId)return hoodCamera(k,center,box);
  if(bayAccess.has(id))return frontCamera(id,k,center,box);
  if(id===fanFrameId)return fanFrameCamera(k,center,box);
  if(id===mainId)return mainCamera(k,center,box);
@@ -631,12 +635,12 @@ function splitOps(id,remove=true){
 
 function portrait(id,box){
  const kind=es(id).kind;
- const [yaw,tilt]=({trim:[24,11],hood:[-13,68],intake:[24,15],bpframe:[12,18],backplane:[14,21],cage:[32,26],blank:[214,22],riser:[-104,13],main:[3,76],battery:[-12,56],daughter:[-7,73],gpu:[-57,26],nic:[-139,-14],dimm:[78,10],wire:[17,53],ocp:[215,36],bridge:[96,-69],fanframe:[21,23],fan:[22,17],drive:[53,20],psu:[212,22],cover:[34,46]})[kind]??[32,36];
+ const [yaw,tilt]=({trim:[24,11],intake:[24,15],bpframe:[12,18],backplane:[14,21],cage:[32,26],blank:[214,22],riser:[-104,13],main:[3,76],battery:[-12,56],daughter:[-7,73],gpu:[-57,26],nic:[-139,-14],dimm:[78,10],wire:[17,53],ocp:[215,36],bridge:[96,-69],fanframe:[21,23],fan:[22,17],drive:[53,20],psu:[212,22],cover:[34,46]})[kind]??[32,36];
  box.expandByScalar(1.7);
  return {yaw:on(yaw),tilt:on(tilt)};
 }
 function cutaway(s){
- if(s.solo||!s.selected||s.exploded||s.transition||s.blocked||s.patch)return '';
+ if(s.solo||!s.selected||s.exploded||s.transition||s.blocked||s.patch||s.batchMotion?.example)return '';
  if(currentOp(s)?.key?.endsWith('/pins'))return 'pins';
  if(s.rack&&s.extended&&s.selected.startsWith('psu-'))return 'supplyAccess';
  if(!s.removed.has('cover-1'))return '';
