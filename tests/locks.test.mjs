@@ -16,7 +16,7 @@ test('自动锁舌仅在拆卸时手动释放，保留把手、内存卡扣和�
   // Exercise the real solver, including AUTO deflection of the internal
   // catches. Reading only the final logical flags would miss a reverse pulse.
   writeFileSync(app, source.replace(/return\s*\{\s*tick,\s*restore\s*\};/, `
-    window.motion={controls,steps,joints,duration,
+    window.motion={controls,steps,joints,duration,sampleClock,
       seek(ms){elapsed=ms;last=undefined;return tick()}};
     $&`).replace('function W() {', `
     window.lab={procedures,lessons,select:Ah.select,step:Ah.togglePart,
@@ -60,7 +60,7 @@ test('自动锁舌仅在拆卸时手动释放，保留把手、内存卡扣和�
       const { controls, steps, joints, duration, seek } = motion;
       const at = (stage, u) => {
         const step = steps.find(s => s.stage === stage);
-        const ms = step.begin + (step.finish - step.begin) * (u - step.from) / (step.to - step.from);
+        const ms = step.clock ? motion.sampleClock(step.clock, u, 0) : step.begin + (step.finish - step.begin) * (u - step.from) / (step.to - step.from);
         seek(install ? duration - ms : ms);
         return step.peers[0].id;
       };
@@ -101,7 +101,7 @@ test('自动锁舌仅在拆卸时手动释放，保留把手、内存卡扣和�
       }
       assert.equal(sample.lid,0);
     } else {
-      for (const key of ['psu-1/release','fan-1/release','intake-1/left','wire-43/clipA','wire-43/clipB','wire-41/clipA','wire-1/clipB','gpu-1/clip','lid/release'])
+      for (const key of ['psu-1/release','fan-1/release','intake-1/left','wire-43/clipA','wire-43/clipB','wire-44/clipA','wire-45/clipB','wire-1/clipB','gpu-1/clip','lid/release'])
         assert.ok(sample.release.includes(key), key);
       assert.ok(sample.pad > -23);
     }

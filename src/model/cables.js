@@ -432,7 +432,11 @@ function signalRoute(cpu,pair,leg,slot){
   points.push([x,33.9,z],[x,39,z]);
   const outer=left?-1:1,side=outer*(aiom?209:leg?202.6:211.5),up=leg||aiom?59.2:70.4;
   const y=left?37.5:29.8,run=leg?-139.03:aiom?-159.5:-162;
-  points.push([x,up,86.6],[side,up,86.6],[side,up,52],[side,up,-21],[side,up,-92],
+  // The direct-channel NVMe plug has to travel straight up past S6 A.
+  // Turn the latter towards the DIMM ends before crossing the other port.
+  if(!withRaid&&slot===6&&!leg)points.push([x,60,86.6],[x,up,68],[-163,up,68],[side,up,68]);
+  else points.push([x,up,86.6],[side,up,86.6]);
+  points.push([side,up,52],[side,up,-21],[side,up,-92],
     [side,up-2,-116]);
   // Guide the A bundle between the two corner posts, above its B partner.
   if(aiom)points.push([side,44,-120],[199.6,y+5,-136],[199.6,y+5,-160],[167,y,run]);
@@ -467,14 +471,13 @@ function trayFanPath(i){
  const p=[[u,24,103.2],[u,28.2,103.2],[u,39,103.2]];
  if(!rear){
   const bend=[12,23,14.5,12][i>>1];
-  p.push([u,49,109],[bend,49,109],[bend,49,136],[80,49,136],[80,30,left?139:136]);
-  if(!left)p.push([48,30,136],[48,30,149],[48,30,177],[0,40,177]);
-  else p.push([6,30,139],[-4,30,142],[-4,30,168],[0,40,177]);
+  p.push([u,49,109],[bend,49,109],[bend,49,136],[80,49,136],[80,30,136],
+   [46,31,136],[46,31,149],[46,31,177],[0,40,177]);
  }else{
   const bend=[80,76,68,56][i>>1];
   p.push([u,39,115],[bend,39,115],[bend,39,133],[12,39,133],[12,20.5,132]);
-  if(!left)p.push([40,23.5,132],[40,30,149],[40,30,166],[0,41,166],[0,41,145],[0,41,119]);
-  else p.push([12,21,113],[49,21,113],[49,21,140],[0,21,140],[0,25,119]);
+  if(!left)p.push([42,23.5,132],[42,27,149],[42,27,166],[0,41,166],[0,41,145],[0,41,119]);
+  else p.push([12,21,113],[49,21,113],[49,21,135],[17,21,135],[14,21,120],[0,25,119]);
  }
  p.push([0,56.15,z],[0,62,z]);
  return p.map(([x,y,d])=>[x+cx,y,d]);
@@ -498,8 +501,8 @@ function slimRoute(){
  }
  // Rise above TB826, then pass outboard of the fan shelf's centre plate.
  route.push([-207,49,-74],[-209,44,-59],[-209,44,38],[-209.75,45,72],
-   [-210.75,54,113],[-211.6,53.5,133],[-213,53.5,147],[-213,53.5,156],[-206,49.5,187],
-   [-192,49,195],[-176,49,210],[-165,49,210],[-143,49,210],[-118,49,210],[-87,49,210],[0,50,214],[119,59,214],[143,66,214],[156,70,214]);
+   [-210.75,54,113],[-211.6,53.5,133],[-213,53.5,147],[-213,53.5,156],[-211,37,175],[-208,21,187],
+   [-191,15,202],[-176,15,210],[-165,15,210],[-143,15,210],[-118,15,210],[-102,46,210],[-87,49,210],[0,50,214],[119,59,214],[143,66,214],[156,70,214]);
  for(let k=1;k<=6;k++){
   const a=k*Math.PI/12;
   route.push([156+15*Math.sin(a),70,229-15*Math.cos(a)]);
@@ -531,18 +534,32 @@ function standbyRoute(d,bow){
 lead('standby','JPW_STBY1','子板 STBY PWR',[standbyEnds[0],...standbyRoute(0,standbyBends[0][0]),standbyEnds[1]],'CBL-PWEX-1080-10，双排 4 针 MiniFit，10 cm，16 AWG。线色和走线仅供辨认，复接时请核对原机线签和锁扣方向。');
 // Storage-side links of the S8 upgrade. Numbering is independent of the
 // host cable (20) and of the motherboard's two SATA lanes (41).
+if(withRaid){
 lead('array','J17 · C0 · SlimSAS ×8','背板 MCIO · NVMe 00–01',[raidPorts[0],[-2.94-11*Da,38.2,234.1]],
  '上层 44 号线。两路 PCIe ×4 经 U.2 适配线接入阵列卡，供 00、01 号 NVMe 盘使用。按背板核对引脚、侧带信号和固件。');
-lead('array','J18 · C1 · SlimSAS ×8','背板 SAS · 04–07 / 08–11',[raidPorts[1],[-2.94-6*Da,64,240]],
- '下层 45 号线从 ×8 拆成两支 ×4，分别接 04–07 和 08–11 号 SATA 盘。按线签区分两支，不能与主板的 41 号线混插。');
+lead('array','J18 · C1 · SlimSAS ×8','SAS 扩展器 · 上行 A / B',[raidPorts[1],[-2.94-6*Da,64,240]],
+ '下层 45 号线从 ×8 拆成两支 ×4，分别接到背板 SAS 扩展器的上行 A、B。02–23 号盘共享上行带宽，主板 SATA 口留空。');
 harness.at(-1).branch=[-2.94-2*Da,69,240];
-Nr.push({kind:'wire',name:'内部线缆',count:harness.length,fixed:true,spec:'信号 · 供电 · 风扇 · 前面板',description:'',tip:'此处展示一套教学线序，实机以线标、板卡版本及厂商线表为准。逐根对照两端，不能只按颜色插线。板间接插件与电源盲插座不计作软线。'});
+}else{
+ // Two independent x8 MCIO cables. The former S6 B and S8 A host
+ // connections are unpopulated, so each root port has exactly one owner.
+ for(const [i,source] of [9,19].entries()){
+  const {from,points}=harness[source],pair=i?'02–03':'00–01';
+  lead('array',from,'背板 MCIO · NVMe '+pair,[points[0],[-2.94+(2*i-11)*Da,38.2,234.1]],
+   '主板 '+from+' 经一根 MCIO ×8 线直连背板，分为两路 ×4，分别接入 '+pair+' 号 U.2 盘。');
+  Object.assign(harness.at(-1),{direct:true,pair});
+ }
+ harness[8].desc='本例只接 S6 A，CX-7 使用 PCIe ×8。P2-PCIe5B 经 44 号线直连 00、01 号盘。';
+}
+// Keep the socket numbers stable across variants, including gaps.
+const activeHarness=harness.filter(h=>withRaid?h.id!=='wire-41':!['wire-10','wire-20'].includes(h.id));
+Nr.push({kind:'wire',name:'内部线缆',count:activeHarness.length,ids:activeHarness.map(h=>h.id),fixed:true,spec:'信号 · 供电 · 风扇 · 前面板',description:'',tip:'此处展示一套教学线序，实机以线标、板卡版本及厂商线表为准。逐根对照两端，不能只按颜色插线。板间接插件与电源盲插座不计作软线。'});
 // Both halves share the same shoulder datum. A vacant board socket has no
 // training target. Use the endpoint itself so A and B cannot be interchanged.
 function tagTerminal(group){
  const {x,y,z}=group.position;
  const same=v=>Math.abs(x-v[0])<.005&&Math.abs(y-v[1])<.005&&Math.abs(z-v[2])<.005;
- for(const h of harness){
+ for(const h of activeHarness){
   const key=same(h.points[0])?'a':same(h.points.at(-1))?'b':h.branch&&same(h.branch)?'branch':null;
   if(key){group.userData.terminal=h.id+'/'+key;return}
  }
@@ -716,7 +733,8 @@ function drawCoolerFan(g,h){
 }
 
 function drawHarness(parts,body){
- for(const [index,h] of harness.entries()){
+ for(const h of activeHarness){
+  const index=Number(h.id.slice(5))-1;
   const g=makePart(parts,h.id),pts=h.points,start=pts[0],end=pts.at(-1);
   if(h.type==='standby'){standbyBundle(g,h);continue}
   if(h.type==='array'){raidHarness(g,h);continue}
@@ -1520,7 +1538,7 @@ function slimTail(g,leaf,pad){
 }
 function slimLabel(g){
  // Folded paper wrap on the straight inspection span. The inside is hollow.
- const paper=kt(0xf2f3ed,.01,.73),tag=Xe(g,-143,49,210);
+ const paper=kt(0xf2f3ed,.01,.73),tag=Xe(g,-143,15,210);
  const profile=[[-4.8,2.86],[4.8,2.86],[4.8,2.57],[3.18,-2.86],[-3.18,-2.86],[-4.8,2.57]];
  const sheet=new Zs(),slot=new Gs();
  for(const [shape,inset] of [[sheet,0],[slot,.1]]){

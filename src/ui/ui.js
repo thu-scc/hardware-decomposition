@@ -1,15 +1,16 @@
 function yh(kind,id=''){
- let key=kind;
+ let key=kind==='backplane'&&withRaid?'raidBackplane':kind;
  if(kind==='wire'&&id){
   const h=harness[+id.split('-')[1]-1];
   key=({array:h.branch?'raidSas':'raidNvme',storage:'storage',standby:'standby',control:'panel',power:'power',fan:'cooling'})[h.type]??'wire';
+  if(h.direct)key='direct'+id.slice(5);
   if(h.type==='fan'&&!h.device)key='fanLoom';
   if(h.type==='power'&&!h.device)key='bpFeed';
   if(h.type==='aiom'||h.below)key='longMcio';
  }
  if(kind==='drive'&&id){
   const slot=+id.split('-')[1]-1;
-  key=slot<4?'drive':'sata';
+  key=isNvmeBay(slot)?'drive':'sata';
   if(!driveLoaded(slot))key+='Empty';
  }
  return '<img class="hardware" alt="" draggable="false" width="320" height="224" src="'+modelThumbs[key]+'">';
@@ -64,6 +65,7 @@ function Te(n) {
 const Z_ = Nr.reduce((n, t) => n + t.count, 0),
   Sh = (n) => String(n).padStart(2, "0");
 function Eh(n) {
+  if(n.ids)return n.ids;
   return Array.from({ length: n.count }, (t, e) => `${n.kind}-${e + 1}`);
 }
 function j_(n) {
@@ -156,7 +158,7 @@ function pendingMount(n,id){
  if(n.flags[id+'/lock']&&id==='daughter-1')return '待锁定';
  if(n.cursor[id]&&Object.keys(n.flags).some(k=>n.flags[k]&&k.startsWith(id+'/bolt')))return '待固定';
  if(id.startsWith('wire-')){
-  if(isMcioLead(id)&&(f[id+'/clipA']||f[id+'/clipB']))return '已解锁';
+  if(isDataLoom(id)&&(f[id+'/clipA']||f[id+'/clipB']||f[id+'/clipC']))return '已解锁';
   const host=harness[+id.slice(5)-1].device;
   if(f[id+'/lift']||f[id+'/pull']||f[id+'/liftA']||f[id+'/liftB']||host&&f[host+'/plug'])return '已断开';
   if(f[id+'/lock/b'])return '待固定';
@@ -168,6 +170,7 @@ function pendingMount(n,id){
  return '';
 }
 function partStatus(n,id){
+ if(fanOnFrame(n,id))return '随架取出';
  if(id===frontBoardId&&n.removed.has(frontFrameId)&&!n.removed.has(id))return '随架取出';
  if(n.removed.has(id))return onMat(n,id)?'已拆下':'待就位';
  const mount=pendingMount(n,id);if(mount)return mount;
@@ -185,7 +188,7 @@ function K_(n, t) {
       .map((r, o) => {
         const a=partStatus(n,r);
         return `${e.kind==="dimm"&&o%12===0?'<b class="bank">CPU '+(o/12+1)+'</b>':""}<button data-part="${r}" title="${Dn(r)}" aria-pressed="${t === r}" aria-label="${Dn(r)}，${a}"
-      class="${a==="已安装"?"":"vacant"}">${e.kind==="intake"?intakeNames[o][0]:e.kind==="dimm"?slotNames[o%12]:e.kind==="blank"?"S"+blankHomes[o][2]:e.kind==="bridge"?((1+Math.floor(o/3))+"·"+bridgeKey[o%3]):Sh(e.kind==="drive"?o:o+1)+(e.kind==="drive"&&!driveLoaded(o)?" 空":"")}</button>`;
+      class="${a==="已安装"?"":"vacant"}">${e.kind==="intake"?intakeNames[o][0]:e.kind==="dimm"?slotNames[o%12]:e.kind==="blank"?"S"+blankHomes[o][2]:e.kind==="bridge"?((1+Math.floor(o/3))+"·"+bridgeKey[o%3]):Sh(e.kind==="drive"?o:+r.split("-")[1])+(e.kind==="drive"&&!driveLoaded(o)?" 空":"")}</button>`;
       })
       .join("");
   return `<div class="panel-head">
@@ -209,7 +212,7 @@ function K_(n, t) {
           : ""
       }
       ${!n.batchMotion&&!n.solo&&!unplugged&&currentOp(n)?.label?`<section class="live-op"><h3>${currentOp(n).label}</h3><p>${currentOp(n).text}</p></section>`:""}
-      <div class="description">${e.kind==="drive"?'<div class="pathlabel">'+(!driveLoaded(+t.split('-')[1]-1)?'空托架 · 带导风占位件':+t.split('-')[1]<=4?'Solidigm D7-PS1010 · 3.84 TB · 阵列卡 J17 · 44 号线':'Solidigm D3-S4620 · 3.84 TB · '+([21,22].includes(+t.split('-')[1])?'主板 SATA0–1 · 41 号线':'阵列卡 J18 · 45 号线'))+'</div>':''}${e.kind==="wire"?wireInfo(+t.split("-")[1]):e.description}</div>
+      <div class="description">${e.kind==="drive"?'<div class="pathlabel">'+diskDescription(+t.split('-')[1]-1)+'</div>':''}${e.kind==="wire"?wireInfo(+t.split("-")[1]):e.description}</div>
       <div class="tips"><h3>${Te("tip")}拆装要点</h3><p>${e.tip}</p></div>
     </div>
     ${bh(n)}`;
@@ -533,6 +536,11 @@ const speedChoices = [.25, .5, 1, 2];
 // Mechanical timelines retain their authored offsets. The normal teaching
 // pace now takes twice as long, independently of orbit and selection gestures.
 let playbackRate = 1;
+try{
+ const remembered=Number(sessionStorage.getItem('racklab.nextSpeed'));
+ if(speedChoices.includes(remembered))playbackRate=remembered;
+ sessionStorage.removeItem('racklab.nextSpeed');
+}catch{}
 function animationRate(){return playbackRate*.5}
 function setPlayRate(value) {
   if (!speedChoices.includes(value)) return;
@@ -704,7 +712,7 @@ ${sv}`));
     const cue=t("context-view"), section=cutaway(l);
     cue.hidden=!l.solo&&!section;
     cue.disabled=!!section&&!l.solo;
-    cue.innerHTML=l.solo?Te("back")+"返回整机":section==="underside"?"托稳子板 · 底面剖视":section?"局部剖视 · 隐去遮挡件":"";
+    cue.innerHTML=l.solo?Te("back")+"返回整机":section==="underside"?"托稳子板 · 外壳已淡化":section==="wire"?"走线剖视 · 外壳已淡化":section?"局部剖视 · 隐去遮挡件":"";
     const f = (S, E) => t(S).setAttribute("aria-pressed", String(E));
     if (
       (f("explore", l.step === null),

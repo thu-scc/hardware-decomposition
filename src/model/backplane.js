@@ -71,6 +71,8 @@ function driveBackplane(parts){
   };
   for(let k=0;k<23;k++){
     const x=mid+(k-11)*pitch;
+    // The expander option carries an unbroken pad for the SAS ASIC.
+    if(withRaid&&(x>-108&&x<-48||x>20&&x<117))continue;
     if(k%2)cut(x,24,3.48,k%4===3?36:28,1.1);
     else{
       cut(x,15,2.99,5,0.49);
@@ -129,15 +131,18 @@ function driveBackplane(parts){
         rect((rear?-x:x)-width/2,1.14,width,7.57,'#d9b861');
       }
       if(!rear){
-        txt('SUPER',84,7.7,5.52,22);txt('BPN-NVME5-HS219N-S24',111,8.78,4.65,68);
+        txt('SUPER',84,7.7,5.52,22);txt(withRaid?'SAS EXP / NVMe  ·  LAB':'BPN-NVME5-HS219N-S24',111,8.78,4.65,68);
         txt('REV 1.00',142,4.19,1.84);txt('DESIGNED IN USA',76,12.64,1.79);
         rect(-43,4,25.6,6.58,'#e7e9df');
         for(let j=0;j<52;j++)rect(-41.5+j*.43,4.65,.15+(j%3)*.08,2.56,'#2d332e');
         txt('WARRANTY VOID IF REMOVED',-41.3,9.71,1.49,22.1,'#252d2d');
       }else{
-        for(let i=0;i<12;i++)txt('NVMe '+(2*i)+'/'+(2*i+1),-(mid+(2*i-11)*pitch)-6.6,61.5,1.66,13);
+        for(let i=0;i<(withRaid?1:12);i++)txt('NVMe '+(2*i)+'/'+(2*i+1),-(mid+(2*i-11)*pitch)-6.6,61.5,1.66,13);
         g.textAlign='center';
-        for(let i=0;i<6;i++)txt('SAS '+(4*i)+'–'+(4*i+3),-(mid+(4*i-10)*pitch),30.6,1.79,14.2);
+        if(withRaid){
+          txt('UPLINK A',-(mid-6*pitch),30.6,1.95,16);txt('UPLINK B',-(mid-2*pitch),30.6,1.95,16);
+          txt('SAS EXPANDER    /    SATA 02–23',-69,44,3.13,72);
+        }else for(let i=0;i<6;i++)txt('SAS '+(4*i)+'–'+(4*i+3),-(mid+(4*i-10)*pitch),30.6,1.79,14.2);
       }
       rect(-213.6,78.81,427.2,.77,'#d6b563');
       g.restore();
@@ -164,10 +169,31 @@ function driveBackplane(parts){
       box(Ke,x,y+1.62,front+.86,2.03,.79,.55);
     }
   };
-  for(let j=0;j<12;j++)ports(mid+(2*j-11)*pitch,38.2,8.22,26.9,10.2,true);
+  for(let j=0;j<(withRaid?1:12);j++)ports(mid+(2*j-11)*pitch,38.2,8.22,26.9,10.2,true);
   for(let j=0;j<6;j++){
+    if(withRaid&&j!==1&&j!==2)continue;
     const x=j===5?171:mid+(4*j-10)*pitch, y=[64,64,69,64,69,70][j];
     slimSocket(slimFrame(n,[x,y,240],true),4.3);
+  }
+  if(withRaid){
+    // Integrated teaching expander. The two x4 ports are upstream, not
+    // eight single-drive sockets. All 22 SATA bays share those uplinks.
+    const sink=kt(0x5c6670,.59,.39),ox=-77;
+    box(resin,ox,40,243.62,30,30,1.32,.38);
+    box(sink,ox,40,242.14,32,32,1.74,.28);
+    for(let j=-8;j<=8;j++)box(sink,ox+j*1.86,40,238.25,.83,31.6,6.1,.13);
+    for(const d of Li){
+      for(const y of [25,55]){
+        yt(n,Ce,ox+18*d,y,242.52,1.92,3.41,'z',16);
+        yt(n,resin,ox+18*d,y,240.54,1.28,.62,'z',16);
+      }
+      for(let i=0;i<8;i++)box(qn,ox+19*d,29+i*3,243.74,2.75,1.1,.99,.12);
+    }
+    for(let i=0;i<3;i++){
+      const x=36+i*32;
+      box(resin,x,40,243.44,22,12,1.57,.28);
+      for(const d of Li)for(let j=0;j<18;j++)box(qn,x-9.35+j*1.1,40+6.51*d,244.01,.42,1.43,.41);
+    }
   }
   for(const x of [138,-2]){
     const socket=Xe(n,x,16,235.3);

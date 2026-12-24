@@ -18,7 +18,7 @@ function captiveReady(s,id){
  const host=harness[+id.slice(5)-1].device;
  return !s.removed.has(host)&&((s.cursor[host]||0)<=1||s.cursor[host]===procedures.get(host).ops.length-1);
 }
-// The three factory fillers stay bolted to the empty chassis. They are
+// Factory fillers stay bolted to the empty chassis. They are
 // individually serviceable and can still be restored by an all-parts refit.
 const servicePart=id=>!id.startsWith('blank-');
 function batchState(s,active){
@@ -64,7 +64,7 @@ function batchBar(s){
 function detailBatch(s,kind){
  if(s.rack||s.solo||s.step!==null)return '';
  const group=deskGroups().find(g=>g.kind===kind);
- return group?`<section class="detail-batch">${groupBar(s,group,true)}${kind==='wire'?'<p class="batch-note">43 根可取出，另 2 根固定引线只拔插主板端。</p>':''}</section>`:'';
+ return group?`<section class="detail-batch">${groupBar(s,group,true)}${kind==='wire'?'<p class="batch-note">'+(activeHarness.length-captiveFanIds.length)+' 根可取出，另 2 根固定引线只拔插主板端。</p>':''}</section>`:'';
 }
 function deskLinks(groups){
  const all=groups[0].ids;
@@ -75,14 +75,14 @@ function deskLinks(groups){
   if(!['drive','psu','ocp','cover','trim','intake'].includes(kind))needs('cover-1');
   if(bayAccess.has(id))needs(...bayAccess.get(id));
   if(id===mainId)needs(...mainDependencies());
-  if(id===fanFrameId)needs(...fanLoomIds,...fanFrameModules);
   if(kind==='gpu')needs('brace-1',...bridgeSet.slice(3*pairOf(+n),3*pairOf(+n)+3));
-  if(fanLoomIds.includes(id))needs(fanLoomFan(id));
+  if(fanLoomIds.includes(id))needs(fanFrameId,fanLoomFan(id));
+  if(id==='wire-41')needs('wire-45');
   if(id==='wire-42')needs('wire-41');
   if(id==='wire-10')needs('wire-9');
   if(id==='wire-9')needs('wire-20');
   if(aiomLeads.includes(id))needs('daughter-1');
-  if(bpEnds.has(id))needs(...aiomLeads,'wire-41');
+  if(bpEnds.has(id))needs(...aiomLeads,...sataLeads,...(!withRaid?['wire-45']:[]));
   if(yLeads.includes(id))needs('daughter-1');
   if(kind==='cpu')needs('sink-'+n);
   if(id===raidId)needs(...raidLeads);
@@ -129,8 +129,8 @@ function deskNode(id){
  return i===9?'under':i===10?'underB':i<=18?'signal':i===20?'underRaid':i===19?'aiom':i<=28?'power':
    i<=36?'loom':i<=40?'bp':i===41?'sata':i===42?'panel':'standby';
 }
-const batchNames={nvme:'44 号 U.2 线',sas:'45 号 SATA 分线',raid:'S8 阵列卡',raidBlank:'阵列卡补位挡板',lan:'RJ45 网线',fiber:'双工 LC 光纤',dac:'OSFP 直连线',underRaid:'底面 20 号线',gpuCaps:'盖回保护盖',gpuFeed:'H100 供电',gpuBlank:'GPU 补位挡板',nicBlank:'网卡补位挡板',disk:'托架内 SSD',optics:'SFP28 光模块',ioPlate:'竖板支架',trim:'前面板盖',intake:'进风网罩',bpframe:'背板支架',backplane:'硬盘背板',cage:'硬盘笼',battery:'BT1 电池',cover:'上盖',brace:'横梁',bridge:'NVLink 桥',gpu:'H100',nic:'CX-7',blank:'挡板',
- fan:'风扇',fanframe:'风扇架',main:'主板',riser:'后置转接板',daughter:'移走子板',support:'扳锁并托板',
+const batchNames={nvme:'44 号 U.2 线',sas:withRaid?'45 号 SAS 上行线':'45 号 U.2 线',raid:'S8 阵列卡',raidBlank:'阵列卡补位挡板',lan:'RJ45 网线',fiber:'双工 LC 光纤',dac:'OSFP 直连线',underRaid:'底面 20 号线',gpuCaps:'盖回保护盖',gpuFeed:'H100 供电',gpuBlank:'GPU 补位挡板',nicBlank:'网卡补位挡板',disk:'托架内 SSD',optics:'SFP28 光模块',ioPlate:'竖板支架',trim:'前面板盖',intake:'进风网罩',bpframe:'背板支架',backplane:'硬盘背板',cage:'硬盘笼',battery:'BT1 电池',cover:'上盖',brace:'横梁',bridge:'NVLink 桥',gpu:'H100',nic:'CX-7',blank:'挡板',
+ fanPlug:'风扇主板端',fan:'风扇',fanframe:'风扇架',main:'主板',riser:'后置转接板',daughter:'移走子板',support:'扳锁并托板',
  cpu:'CPU',sink:'散热器',dimm:'内存',ocp:'OCP',drive:'托架与盘',psu:'电源',
  cooling:'散热器引线',under:'底面 09 号线',underB:'底面 10 号线',signal:'PCIe 信号线',aiom:'AIOM 排线',power:'GPU 供电线',
  loom:'风扇线座',bp:'背板供电线',sata:'SATA 线',panel:'前面板排线',standby:'待机供电线'};
@@ -147,9 +147,14 @@ function serviceGraph(groups,links){
   node(host).needs.add(link);
  }
  node('cooling').needs.add('cover');
+ // A cartridge can be replaced in place. When the whole cage is also
+ // leaving, keep its loaded bays together until it has landed on the mat.
+ node('fanPlug').needs.add('cover');
+ node('fanframe').needs.add('fanPlug');
+ node('fan').needs.add('fanframe');
  const support=node('support');
- node('underRaid').needs.add('support');
- node('daughter').needs.add('underB');
+ node(deskNode(lowerLeads[0])).needs.add('support');
+ node('daughter').needs.add(deskNode(lowerLeads.at(-1)));
  for(const [id,pre] of links){
   const name=deskNode(id),dep=deskNode(pre);
   if(name==='daughter'&&!lowerLeads.includes(pre))support.needs.add(dep);
@@ -166,7 +171,7 @@ function serviceGraph(groups,links){
 }
 // Follow one work area at a time. A later operation can move ahead only
 // when all of its physical prerequisites have been satisfied.
-const workOrder=('lan fiber dac cover trim intake drive fan loom fanframe nvme sas raid brace bridge gpu nic ocp psu '+
+const workOrder=('lan fiber dac cover trim intake drive fanPlug fanframe fan loom nvme sas raid brace bridge gpu nic ocp psu '+
  'standby signal aiom sata panel bp bpframe backplane cage support underRaid under underB daughter '+
  'power riser dimm cooling sink cpu battery main blank').split(' ');
 function deskNodeStages(name,peers){
@@ -188,7 +193,7 @@ function batchSchedule(waves){
 // One DAG row per mechanism. The sample completes the whole stroke before
 // the remaining parts start. Installation reads the clock from right to left.
 // A guided lesson already supplies its own sample and repeat passes.
-function batchTimeline(waves,levels,install,example,single=false){
+function batchTimeline(waves,levels,install,example,single,prepare){
  const steps=[];
  let duration=0;
  for(const [level,[stage]] of levels.entries()){
@@ -227,8 +232,10 @@ function batchTimeline(waves,levels,install,example,single=false){
    const ms=Math.min(2000,approach+stroke*(role==='rest'?.74:1));
    const step={level,stage,name,peers:active,role,from,to,approach,start:duration,end:duration+ms,spans,
     begin:duration+(install?0:approach),finish:duration+ms-(install?approach:0)};
+   prepare(step);
+   driverTiming(step,install);
    for(const peer of active)(peer.steps??=[]).push(step);
-   steps.push(step);duration+=ms;
+   steps.push(step);duration=step.end;
   }
  }
  return {steps,duration};
@@ -238,6 +245,8 @@ function batchClock(w,time){
   if(time<=step.end){
    if(time<=step.begin)return step.from;
    if(time>=step.finish)return step.to;
+   if(step.screw)return driverClock(step,time);
+   if(step.clock)return sampleClock(step.clock,time,1);
    return fs(step.from,step.to,(time-step.begin)/(step.finish-step.begin));
   }
  }
@@ -279,7 +288,11 @@ function resolveBatch(q,ids,install,groups,links,keepDisks=false,log){
    const parked=carrier?pr.ops.findIndex(a=>a.key===id+'/bench')+1:0;
    if(carrier&&!install&&onMat(q,id)&&j0>=parked)continue;
    if(carrier&&install&&j0===parked&&pr.split>parked)q.cursor[id]=pr.ops.findLastIndex(a=>a.key===id+'/bench');
-   const target=install?(board&&!prep?9:waitForCard?10:0):prep?6:carrier?parked:pr.split;
+   // The board plug belongs to the separate fanPlug pass. Never reconnect
+   // it during a bench refit, even if the rest of the cage is staying out.
+   const onFrame=install&&fanLoomIds.includes(id)&&q.removed.has(fanFrameId);
+   if(onFrame&&!q.removed.has(id)&&!q.flags[id+'/pull']&&!q.flags[id+'/lock/b'])continue;
+   const target=install?(onFrame?pr.ops.length-1:board&&!prep?9:waitForCard?10:0):prep?6:carrier?parked:pr.split;
    if(waitForCard&&j0<=2)continue;
    if(install&&yLeads.includes(id)&&j0>0&&j0<=2){
     for(const op of pr.ops.slice(-2))applyBatchAction(q,op,log);
@@ -332,6 +345,7 @@ function deskBatch(mode,kind=re.batchKind){
    if(ids.has(id)||autoParts.has(id))return false;
    if(re.removed.has(id))return true;
    if(!re.cursor[id])return false;
+   if(fanOnFrame(re,id)&&fanLoomIds.includes(id)&&!re.flags[id+'/pull']&&!re.flags[id+'/lock/b'])return false;
    if(bpEnds.has(id)&&autoParts.has(bpEnds.get(id).flag)&&!re.flags[id+'/lift']&&!re.flags[id+'/clipA'])return false;
    if(kind==='wire'&&id.startsWith('sink-')&&re.cursor[id]===1)return false;
    if(yLeads.includes(id)&&[2,10].includes(re.cursor[id])){

@@ -6,19 +6,28 @@ const fanFrameScrews=[[-1,112.6],[-1,154.5],[1,112.6],[1,154.5]];
 const fanFrameKey=i=>fanFrameId+'/bolt'+(i+1);
 const fanFrameBores=fanFrameScrews.slice(0,2).map(([,y])=>[fanFrameZ,y-88.7,1.85]);
 const fanFrameModules=fanLoomIds.map(fanLoomFan);
+const fanFrameContents=[...fanFrameModules,...fanLoomIds];
+const fanOnFrame=(s,id)=>fanFrameContents.includes(id)&&s.removed.has(fanFrameId)&&!s.removed.has(id);
+function fanPlugOp(out){
+ const flags=Object.fromEntries(fanLoomIds.map(id=>[id+'/lift',+out]));
+ return {...act((out?'拔下':'接回')+' FAN1–8 主板端',out?
+  '确认风扇停转。按线签逐一握稳 29–36 号灰色插壳，沿主板排针垂直拔出。盲插座和风扇留在架内。':
+  '检查支架两端已固定，导线未被夹住。按线签将 29–36 号插头对正 FAN1–8 的导向筋，垂直按到底。',
+  fanLoomIds[0]+'/a',flags),fanPlugs:true};
+}
 function fanFrameBlock(state,id){
  if(currentOp(state)?.inspection)return null;
  if(id===fanFrameId){
-  const away=n=>state.removed.has(n)&&!state.flags[n+'/seat'];
-  const fan=fanFrameModules.find(n=>!away(n));
-  if(fan)return '先提离系统风扇 '+fan.slice(4)+'。两排共八只风扇都取出后，才能拆空架。';
-  const line=fanLoomIds.find(n=>!away(n));
-  if(line)return '先取出 '+line.slice(5)+' 号风扇延长线和盲插座，确认护线圈内不再穿线。';
+  const fan=fanFrameModules.find(n=>state.flags[n+'/seat']||state.flags[n+'/release']);
+  if(fan)return '先将系统风扇 '+fan.slice(4)+' 压到底或完全取出。';
+  const line=fanLoomIds.find(n=>state.removed.has(n)||state.flags[n+'/pull']||state.flags[n+'/lock/b']);
+  if(line)return '先在工作台装回 '+line.slice(5)+' 号风扇延长线和盲插座，锁紧压片。';
+  if(!currentOp(state)?.fanPlugs&&fanLoomIds.some(n=>!state.flags[n+'/lift']))return '先拔下 FAN1–8 的全部主板端插头。';
   if(state.removed.has('main-1')||state.cursor['main-1'])return '先装好并固定 CPU 主板，再落下风扇架。';
  }
- if((fanLoomIds.includes(id)||fanFrameModules.includes(id))&&
-    (state.removed.has(fanFrameId)||state.cursor[fanFrameId]||state.flags[fanFrameId+'/guide']))
-  return '先将系统风扇架沿左右定位销放到底，并装好两侧固定螺钉。';
+ if(fanFrameContents.includes(id)&&!state.removed.has(fanFrameId)&&
+    (state.flags[fanFrameId+'/guide']||fanFrameScrews.some((_,i)=>state.flags[fanFrameKey(i)])))
+  return '请先将风扇架放稳在工作台上，或沿定位销放到底并固定两侧螺钉。';
  return null;
 }
 function fanFrameBoltOp(i,out){
@@ -30,13 +39,15 @@ function fanFrameBoltOp(i,out){
    '扶稳中梁，确认'+site+'与架端螺孔同心。从侧面顺时针装回原螺钉，勿靠螺钉强拉对位。'+(i===0?'轻提两端，确认支架已固定。':'')),key,{[key]:+out});
 }
 define(fanFrameId,[
+ fanPlugOp(true),
  ...[0,1,2,3].map(i=>fanFrameBoltOp(i,true)),
  act('提起两端，退出定位销','剖面展示左端，右端同步。双手托住中梁两端，竖直抬起，让两侧开口槽越过机箱内壁的定位销。若有牵扯，放回原位检查线束。',fanFrameId+'/guide',{[fanFrameId+'/guide']:1}),
- act('移出双排风扇架','保持两端等高，避开前方硬盘背板与后方主板。连同八处金属夹座和底部护线圈一起提离机箱。',fanFrameId+'/grip',{},1)
+ act('连同风扇和延长线移出整架','保持两端等高，托住架底余线，确认八个主板端插头全部脱开。垂直提离机箱，直立放稳在工作台上。',fanFrameId+'/grip',{},1)
 ],[
- act('按气流方向放回空架','让隔板上的 FRONT 朝向硬盘，黄色气流箭头指向机尾。托稳两端，对正侧壁导入口，垂直下放至定位销上方。',fanFrameId+'/grip',{},-1),
+ act('按气流方向放回整架','核对各盲插座与压片。让 FRONT 朝向硬盘，黄色箭头指向机尾。托住架底余线，对正侧壁导入口，垂直下放至定位销上方。',fanFrameId+'/grip',{},-1),
  act('将开口槽落到定位销上','从左端剖面查看槽口。两端同步垂直放下，确认定位销进入槽顶，两端平齐，护线圈完整，底部无导线受压。',fanFrameId+'/guide',{[fanFrameId+'/guide']:0}),
- ...[3,2,1,0].map(i=>fanFrameBoltOp(i,false))
+ ...[3,2,1,0].map(i=>fanFrameBoltOp(i,false)),
+ fanPlugOp(false)
 ]);
 // Punched and folded cheeks. The top windows line up with the two ivory
 // latch ramps at y=157.7. Leave the tips of the fan thumb levers exposed.
@@ -142,12 +153,12 @@ function buildFanFrame(body,parts){
  target(group,fanFrameId+'/guide',-216.69,fanFramePin,148);
  target(group,fanFrameId+'/grip',0,166.45,148);
 }
-function fanFramePose(w,t,f,prep){
- // An exploded preview leaves connected looms and their holder in register.
- const guide=joints.get(fanFrameId+'/guide').t;
- const travel=re.removed.has(fanFrameId)||!prep?t:0;
- w.y+=fanFrameStroke*Ze(guide,0,1)+171*Ze(travel,0,1);
- if(travel&&f)w.z+=331*f;
+function fanFramePose(w,t,prep,away){
+ // All three assemblies use this datum. Keep the cage upright on its
+ // folded feet so the plugs, fans and guides remain accessible on the mat.
+ const guide=fanFrameStroke*Ze(joints.get(fanFrameId+'/guide').t,0,1);
+ const u=away||!prep?t:0,move=Ze(u,.32,.84),land=Ze(u,.81,1);
+ w.set(73*move,fs(guide+237*Ze(u,0,.32),-6.74,land),808*move);
 }
 function fanFrameCamera(key,center,box){
  if(key.includes('/bolt')){
@@ -160,11 +171,12 @@ function fanFrameCamera(key,center,box){
   box.setFromCenterAndSize(center,new I(31,71,51));
   return {yaw:on(-79),tilt:on(9)};
  }
- center.y+=re.removed.has(fanFrameId)?-151:7;
+ center.y+=re.removed.has(fanFrameId)?-73:7;
  box.setFromCenterAndSize(center,new I(451,339,154));
  return {yaw:on(11),tilt:on(37)};
 }
 function fanFrameSurface(key,hit,action,point,mark,flags,ray){
+ if(key.endsWith('/a'))return fanLoomIds.includes(hit)&&action===hit+'/a';
  if(key.endsWith('/grip'))return hit===fanFrameId;
  if(key.endsWith('/guide')){
   const q=mark.g.worldToLocal(point.clone());

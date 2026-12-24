@@ -1,7 +1,7 @@
 frontBackplaneOps();
 intakeOps();
 const frontTrays=Array.from({length:24},(_,i)=>'drive-'+(i+1));
-const frontLeads=['wire-39','wire-40','wire-41',...raidLeads];
+const frontLeads=['wire-39','wire-40',...sataLeads,...raidLeads];
 // Edges mean that the items in the list clear the named part first.
 // The PCB is serviced on the bench, after the complete carrier is out.
 const bayAccess=new Map([

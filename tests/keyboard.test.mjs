@@ -18,6 +18,12 @@ test('W/S 改变观察深度，A/D 和 Q/E 随视角移动，Shift 慢移，松�
   // Approach the front: the two drive pins must move apart, not pan together.
   await page.keyboard.press('2');
   await page.locator('.part-pin[data-id="drive-5"]').waitFor({ state: 'attached' });
+  // Both carriers can already be visible in the initial oblique view.
+  // Wait for the front preset to project the two pins onto the same row.
+  await page.waitForFunction(() => {
+    const pin = n => document.querySelector('.part-pin[data-id="drive-' + n + '"]')?.getBoundingClientRect();
+    return Math.abs(pin(5)?.y - pin(20)?.y) < 1;
+  });
   const depth = await page.evaluate(async () => {
     const pinX = id => document.querySelector('.part-pin[data-id="drive-' + id + '"]').getBoundingClientRect().x;
     const sample = () => [pinX(5), pinX(20)];

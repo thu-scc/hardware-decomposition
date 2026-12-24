@@ -1,10 +1,9 @@
-function driveLoaded(slot){return slot===0||slot===1||(slot>=4&&slot<=11)||slot===20||slot===21}
 const intakeNames=['左侧','中间','右侧'];
 const Nr = [
   {kind:"main",name:"CPU 主板",count:1,spec:"H13DSG-O-CPU · Motherboard",description:"从机头朝机尾看，左侧是 CPU2，右侧是 CPU1。两颗 SP5 处理器各连 12 个 DDR5 插槽。后缘两排 8 针接口为 GPU 供电，PCIe 信号经黑色竖装 MCIO 插座和带金属罩的直角插座传输。",tip:"选中 CPU 主板后，在局部剖视中找到向机尾伸出的窄段。AIOM 与 JMCIO-RA1、RA2 位于这里。拆板前移开所有线束、风扇架、散热器、处理器、内存和插接件。十处孔位按主板手册图 2-1 标出，移动行程为教学示意。"},
-  {kind:"daughter",name:"PCIe 扩展子板",count:1,spec:"AOM-PCIE5-418N-1-P · Daughterboard",description:"机尾上层的独立子板承载 GPU、PCIe 网卡和阵列卡。直连型子板有 13 个物理槽位。1–4 接 CPU2，9–12 接 CPU1，本例 S6 接 CX-7，S8 接阵列卡，前置 NVMe 改由阵列卡接管。物理槽数不代表可同时使用的通道数。",tip:"移开板面线束，卸下四颗螺钉，扳起机尾中央锁柄。保持整板水平，沿前缘四根直柱垂直上提。托稳后拔下底面的 20、09、10 号线。移走子板后才能操作下方的 19 号排线和 GPU 主板端供电线。"},
+  {kind:"daughter",name:"PCIe 扩展子板",count:1,spec:"AOM-PCIE5-418N-1-P · Daughterboard",description:!withRaid?"机尾上层子板承载 8 张 H100 和 S6 的 CX-7。S8 保留空槽挡板。两路 ×8 分别直连前置 00–01、02–03 号盘。":"机尾上层的独立子板承载 GPU、PCIe 网卡和阵列卡。直连型子板有 13 个物理槽位。1–4 接 CPU2，9–12 接 CPU1，本例 S6 接 CX-7，S8 接阵列卡，前置 NVMe 改由阵列卡接管。物理槽数不代表可同时使用的通道数。",tip:"移开板面线束，卸下四颗螺钉，扳起机尾中央锁柄。保持整板水平，沿前缘四根直柱垂直上提。托稳后拔下底面的 "+(withRaid?"20、09、10":"09")+" 号线。移走子板后才能操作下方的 19 号排线和 GPU 主板端供电线。"},
 
-  {kind:"battery",name:"主板纽扣电池",count:1,spec:"BT1 · CR2032 · 3 V",description:"卧装在 CPU 主板机尾侧的 BT1 电池座内。拆下上方的 PCIe 扩展子板后，才能拨动金属弹片。",tip:"先断开所有电源并做好防静电防护。捏住电池边缘，单独放入螺丝盘右下角的 BT1 格。安装时正极朝上，右缘先入固定唇，再压下弹片侧。"},
+  {kind:"battery",name:"主板纽扣电池",count:1,spec:"BT1 · CR2032 · 3 V",description:"卧装在 CPU 主板机尾侧的 BT1 电池座内。拆下上方的 PCIe 扩展子板后，才能拨动金属弹片。",tip:"先断开所有电源并做好防静电防护。捏住电池边缘，单独放入螺丝盘中标有 BT1 的格内。安装时正极朝上，右缘先入固定唇，再压下弹片侧。"},
   {
     kind: "cover",
     name: "机箱上盖",
@@ -22,12 +21,12 @@ const Nr = [
     description:"盘笼包含托架导轨、分隔片和前舱风道支撑。盘位编号与笼体一同移出。",tip:"先清空托架，移开三块网罩、背板支架和前面板线束。侧耳孔位与滑出路径为教学示意。"},
   {kind:"bpframe",name:"硬盘背板支架",count:1,spec:"左右侧孔 · 四处底脚",
     description:"背板装在金属支架上。左右各一颗侧面螺钉和底部四颗螺钉将整套组件固定到底盘。",tip:"先抽出全排托架，移走背板接线和挡住操作路径的风扇架。连板取出，平放后再拆板上四颗螺钉。"},
-  {kind:"backplane",name:"硬盘背板",count:1,spec:"BPN-NVME5-HS219N-S24 · 24 口",
-    description:"正面有 24 个盘尾插座，背面为数据和供电接口。39、40 号接背板供电。41 号直连主板的两路 SATA，44、45 号分接阵列卡的两路 NVMe 和八路 SATA。",tip:"在防静电工作台上拆分。握住板边，不要拉扯插座或触碰端子。"},
+  {kind:"backplane",name:"硬盘背板",count:1,spec:withRaid?"24 口 · SAS 扩展背板（教学配置）":"BPN-NVME5-HS219N-S24 · 24 口",
+    description:"正面有 24 个盘尾插座，背面为数据和供电接口。39、40 号接背板供电。"+(withRaid?"44 号接 NVMe 00–01。45 号的两支 ×4 接 SAS 扩展器的上行 A、B，由扩展器连接 SATA 02–23。主板 SATA 口留空。":"44、45 号各接两块 NVMe。41 号直连主板 SATA0–1，启用 20、21 号盘位。"),tip:"在防静电工作台上拆分。握住板边，不要拉扯插座或触碰端子。"},
   {
     kind:"fanframe",name:"系统风扇架",count:1,spec:"双排八位 · 可拆式金属风扇架",
-    description:"前后两排各四个导槽，架底的金属夹座固定八只盲插座。隔板下缘有六只黑色护线圈，FRONT 朝向硬盘。",
-    tip:"本例先移开八个风扇及 29–36 号线束，再松两侧固定件。侧孔数量与定位销按同系列照片示意，实机请核对固定方式。"
+    description:"前后两排各四个导槽，架底的金属夹座固定八只盲插座。隔板下缘的黑色护线圈保护延长线，FRONT 朝向硬盘。",
+    tip:"先拔下 FAN1–8 主板端，再松两侧固定件。整架带风扇和 29–36 号线束移到工作台，拆下风扇后可分离盲插座。整架移出、侧孔和定位销为教学示意。"
   },
   {
     kind: "fan",
@@ -72,11 +71,11 @@ const Nr = [
     count: 1,
     spec: "CX-7 · 单口 OSFP · PCIe ×16",
     description:
-      "MCX75310AAS-NEAT。半高半长 PCB 配全高挡板，一个 OSFP 笼口。卡端支持 NDR / 400GbE，实际吞吐受本机 PCIe 5.0 ×16 与链路条件限制。",
+      "MCX75310AAS-NEAT。半高半长 PCB 配全高挡板，一个 OSFP 笼口。卡端支持 NDR / 400GbE，本例 S6 "+(withRaid?"接入 PCIe 5.0 ×16":"仅接 A 路 ×8，B 路让给前置 NVMe")+"，实际带宽受协商速率和通道数限制。",
     tip: "先解锁 OSFP 拉环并沿端口轴线取出线缆组件，再卸下挡板螺钉。握住板卡边缘拔出，避开金手指和端口内的触点。",
   },
   {kind:"raid",name:"三模阵列卡",count:1,spec:"MegaRAID 9560-16i · S8 · PCIe 4.0 ×8",
-   description:"教学改线方案。原厂默认提供 4 路前置 NVMe 和 2 路 SATA。这里把直连 NVMe 的通道改配给 S8 和 AIOM，各用 ×8。20 号线接 S8 A。J17 接 00、01 两块 U.2，J18 接 04–11 八块 SATA，20、21 仍直连主板。NVMe 和 SATA 分属不同盘组。",
+   description:"教学改线方案。原厂默认提供 4 路前置 NVMe 和 2 路 SATA。这里把直连 NVMe 的两组 ×8 改接 S6 B 和 S8 A，分别用 10、20 号线。19 号 AIOM 排线保持不变。J17 接 00、01 两块 U.2，J18 以两路 ×4 上联 SAS 扩展器，接入 02–23 共 22 块 SATA。主板 SATA 口留空。NVMe 和 SATA 分属不同盘组。",
    tip:"先移开风扇架，再拔上层 44 号和下层 45 号线。核对卡、背板、固件和 U.2 适配线的侧带信号。本例仅演示物理接法，未经整机兼容性验证。"},
   {kind:"ocp",name:"OCP 双口光纤网卡",count:1,spec:"AOC-A25G-i2SM · 2 × 25GbE SFP28",description:"教学选配。机尾下层中央的 AIOM / OCP 3.0 SFF 网卡采用 Intel E810-XXVAM2，主机接口为 PCIe 4.0 ×8。每个 SFP28 笼内插一只 25GBASE-SR 光模块，连接一对水绿色 OM4 多模光纤。本例 19 号线从 P1-PCIe5A_VPP 接 JMCIO-RA1，RA2 留空。",tip:"按下双联弹片拔出 LC，再翻下金属拉环抽出光模块。两口都清空后，松开蓝色手拧螺钉，沿导轨抽卡。装回先锁卡，再插模块，最后接光纤。不要直视光口。"},
   {
@@ -94,10 +93,10 @@ const Nr = [
     count: 24,
     spec: "前置 2.5 英寸 · 热插拔",
     description:
-      "前置 24 个托架中，00、01 装 U.2 SSD，04–11、20、21 装 SATA SSD。其余 2 个 U.2 和 10 个 SATA 托架装有导风占位件，用于维持风道。20、21 从主板直连，其余十块由 S8 阵列卡接入。",
+      withRaid?"00、01 号位装 U.2 NVMe，02–23 号位装 SATA SSD。24 块盘均接入阵列卡，主板 SATA 口留空。":"00–03 号位装 U.2 NVMe。20、21 号位通过主板 SATA 口接入两块 SSD。其余 18 个托架内保留导风占位件。",
     tip: "核对盘位后按释放钮，等把手弹出再平直抽拉。取出 U.2 盘时向外掰开左侧两枚蓝色卡扣，取出 SATA 盘时卸下托架底部四颗螺钉。复位时先推托架，再合上把手。",
   },
-];
+].filter(e=>withRaid||e.kind!=="raid");
 function es(n) {
   return Nr.find((t) => n.startsWith(`${t.kind}-`));
 }
@@ -105,7 +104,7 @@ function Dn(n) {
   if(n.startsWith('intake-'))return intakeNames[Number(n.slice(7))-1]+'前进风网罩';
   if(n.startsWith('trim-'))return n==='trim-1'?'左侧控制面板盖':'右侧标牌盖';
   if(n.startsWith('blank-'))return 'S'+blankHomes[Number(n.slice(6))-1][2]+' 空槽挡板';
-  if(n.startsWith("drive-")){const slot=+n.split('-')[1]-1;return '盘位 '+String(slot).padStart(2,'0')+' · '+(slot<4?'U.2':'SATA')+(driveLoaded(slot)?(slot<4?' NVMe SSD':' SSD'):' 空托架')}
+  if(n.startsWith("drive-")){const slot=+n.split('-')[1]-1;return '盘位 '+String(slot).padStart(2,'0')+' · '+(isNvmeBay(slot)?'U.2':'SATA')+(driveLoaded(slot)?(isNvmeBay(slot)?' NVMe SSD':' SSD'):' 空托架')}
   if(n.startsWith("wire-"))return leadName(+n.split("-")[1]);
   if(n.startsWith("dimm-"))return dimmName(+n.split("-")[1]);
   if(n.startsWith("bridge-"))return linkName(+n.split("-")[1]);

@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { test } from 'node:test';
+import { chromium } from 'playwright-core';
+
+test('三台交换机各接两路 PDU，U42 朝向冷通道，插拔时双股 DAC 保持间距及弯曲半径',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'racklab-switches-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  cpSync(new URL('../dist/',import.meta.url),dir,{recursive:true});
+  const assets=join(dir,'assets');
+  const app=join(assets,readdirSync(assets).find(n=>/^app\..+\.js$/.test(n)));
+  writeFileSync(app,readFileSync(app,'utf8').replace('  function W() {',`
+    window.fixture={I,ln,Ah,links:l.patchwork,camera:o,targets,joints,state:()=>re,pan:()=>P,frame:W};
+    function W() {`));
+  const browser=await chromium.launch({channel:'chrome'});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({offline:true,reducedMotion:'reduce'});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(pathToFileURL(join(dir,'index.html')).href);
+  await page.waitForFunction(()=>window.fixture);
+  await page.locator('#rack').click();
+  await page.evaluate(()=>fixture.Ah.patch('ib/far'));
+  await page.getByText(/MQM9700-NS2R/).first().waitFor();
+  for(const [index,off] of [false,true,false].entries()){
+    const result=await page.evaluate(async()=>{
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      const {I,links:{power,items,rack},camera,targets}=fixture;
+      const {far}=items.find(p=>p.item.id==='ib');
+      const mark=targets.get('patch/ib/far'),ndc=far.localToWorld(mark.point.clone()).project(camera);
+      const wires=[];
+      rack.traverse(m=>{if(m.userData.control?.startsWith('patch/ib')&&m.userData.route)wires.push(m.userData)});
+      const separation=(a,b)=>{
+        let gap=Infinity;
+        for(let i=1;i<b.length;i++){
+          const ab=b[i].clone().sub(b[i-1]),d=ab.lengthSq();
+          if(!d)continue;
+          for(const p of a){
+            const t=p.clone().sub(b[i-1]).dot(ab)/d;
+            gap=Math.min(gap,p.distanceTo(b[i-1].clone().lerp(b[i],Math.min(1,Math.max(0,t)))));
+          }
+        }
+        return gap;
+      };
+      const outlets=[];
+      for(const [i,{name,point,outlet,number,direction,coupler,points}] of power.entries()){
+        const [x,y,z]=point,[a,b,c]=outlet;
+        if(points[0].distanceTo(new I(x,y,z+direction*48.3))>.01||
+           points.at(-1).distanceTo(new I(a,b,c-51.3))>.01)throw Error('电源线没有接在护套上 '+name);
+        if(Math.sign(a)!==Math.sign(x)||Math.sign(a)!==(name.endsWith('A')?-1:1))throw Error('PDU 侧错误 '+name);
+        for(const other of power.slice(i+1))if(separation(points,other.points)<9.48)throw Error('电源线交叉 '+name);
+        for(const {route} of wires)if(separation(points,route)<9.19)throw Error('DAC 穿过电源线 '+name);
+        outlets.push([name,number,direction,coupler]);
+      }
+      const branches=wires.map(({route,mm})=>{
+        let radius=Infinity;
+        for(let i=1;i<route.length-1;i++){
+          const a=route[i-1],b=route[i],c=route[i+1],u=b.clone().sub(a),v=c.clone().sub(b);
+          if(!u.lengthSq()||!v.lengthSq())continue;
+          radius=Math.min(radius,a.distanceTo(c)/(2*Math.sin(u.angleTo(v))));
+        }
+        const end=far.worldToLocal(route.at(-1).clone());
+        return mm>2790&&mm<2820&&radius>=89&&Math.abs(end.z+48)<.01&&Math.abs(Math.abs(end.x)-4.61)<.01;
+      });
+      return {outlets,branches,gap:separation(wires[0].route,wires[1].route),z:far.position.z,
+        front:camera.position.z>far.position.z&&new I(0,0,1).transformDirection(far.matrixWorld).z<-.99,
+        visible:Math.abs(ndc.x)<.9&&Math.abs(ndc.y)<.9};
+    });
+    assert.deepEqual(result.outlets,[
+      ['U40 / A',6,1,'C13'],['U40 / B',6,1,'C13'],['U41 / A',4,1,'C13'],['U41 / B',4,1,'C13'],['U42 / A',1,-1,'C15'],['U42 / B',1,-1,'C15']
+    ]);
+    assert.deepEqual(result.branches,[true,true]);
+    assert.ok(result.gap>=8.9);
+    assert.ok(Math.abs(result.z-(off?434:355))<.01&&result.front&&result.visible);
+    if(index<2)await page.locator('#toggle').dispatchEvent('click');
+  }
+  // A parked branch can block the pointer even with ample separation
+  // between the two cable jackets. Exercise the actual server-end hotspot.
+  await page.evaluate(()=>fixture.Ah.patch('ac1/near'));
+  const hotspot=page.locator('#hotspot');
+  const initial=await page.evaluate(()=>!!fixture.state().flags['ac/1']);
+  await hotspot.click();
+  await page.waitForFunction(off=>!fixture.state().busy&&!!fixture.state().flags['ac/1']!==off&&
+    !document.querySelector('#hotspot').hidden,initial);
+  const sweep=await page.evaluate(()=>{
+    const {ln,joints,state,links:{items,rack}}=fixture;
+    const clip=rack.getObjectByName('IB B / parking clip');
+    const bounds=new ln().setFromObject(clip,true).expandByScalar(5);
+    const box=new ln(),hits=[];
+    for(const {item,j,pose,near,far} of items){
+      const farJoint=joints.get(item.farKey),a=j.t,b=farJoint.t;
+      for(let k=0;k<=12;k++){
+        j.t=farJoint.t=k/12;
+        pose(state(),false);
+        for(const plug of [near,far])if(box.setFromObject(plug,true).intersectsBox(bounds))hits.push([item.id,k]);
+      }
+      j.t=a;farJoint.t=b;pose(state(),false);
+    }
+    return hits;
+  });
+  assert.deepEqual(sweep,[],'机柜接头不得碰到备用 DAC 及其支架');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const crossing=await page.evaluate(async()=>{
+    const {Ah,pan,frame}=fixture;
+    const next=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    Ah.patch('ib/near');await next();
+    Ah.patch('ib/far');
+    const motion=pan();
+    if(motion?.route!=='nic-1')throw Error('未跟踪机架走线');
+    motion.start=performance.now()-motion.duration*.46;
+    await next();
+    const {yaw,distance}=frame();
+    return {yaw,distance};
+  });
+  assert.ok(crossing.yaw<0&&crossing.distance>3000,'从机架左侧观察跨越前后通道的 IB 线');
+  assert.deepEqual(errors,[]);
+});

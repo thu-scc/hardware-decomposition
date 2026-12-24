@@ -1,6 +1,6 @@
 // MNL-2614 §3.4. The lab starts with the AC cables removed; safety owns their individual joints.
 function storageOps(slot){
-  const id='drive-'+(slot+1),sata=slot>=4,nvme=slot<4;
+  const id='drive-'+(slot+1),sata=!isNvmeBay(slot),nvme=isNvmeBay(slot);
   const loaded=driveLoaded(slot),bay=String(slot).padStart(2,'0');
   const key=name=>id+'/'+name,button=key('release'),lever=key('handle'),slide=key('slide');
   const bench=key('bench'),face=key('face'),ssd=key('ssd');
@@ -19,8 +19,7 @@ function storageOps(slot){
   define(id,[
     act('核对 '+bay+' 号盘位','面对机头，从左到右为 00–23 号。'+(!loaded?
       '这是一个'+(nvme?' U.2 免工具':' SATA ')+'空托架，内有导风占位件。记录编号，保留占位件和固定件以维持风道。':
-      (nvme?'本位为 Solidigm D7-PS1010，左轨有两枚蓝色卡扣。':'本位装有 Solidigm D3-S4620 3.84 TB SATA SSD。')+
-      ([20,21].includes(slot)?'本例已接入数据线，记录盘号和槽位。':'本盘仅供装配，未连数据通道。'))+'确认已停机并断电。',key('number')),
+      diskDescription(slot)+'。'+(nvme?'左轨有两枚蓝色卡扣。':'托架底部有四颗固定螺钉。')+'记录盘号和槽位。')+'确认已停机并断电。',key('number')),
     act('按下托架释放钮','向机箱内按压'+(nvme?'黄色':'暗红色')+'释放钮。观察把手下端弹出，不要用工具撬动。',button,{[button]:1,[lever]:.34}),
     act('打开托架把手','松开释放钮，握把手向外转至打开位置。'+(!loaded?'让定位扣退出卡槽，空托架会向前退出少许。':sata?'托架向前退出少许，盘尾接口与背板分开。':'让定位扣退出机箱卡槽，U.2 接口与背板分开。'),lever,{[button]:0,[lever]:1,[slide]:1}),
     act('抽出 '+bay+' 号托架','握住打开的把手，另一手托住框体。沿上下导轨向机头平直拉出，避免横向摆动。',lever,{},1),
@@ -117,7 +116,7 @@ function storageCamera(id,box,extension){
       return fit(pos('slide').add(new I(side*21.5,2,78)),154,116,364,36,41);
     }
     if(key.startsWith('retainer'))return fit(center.lerp(p,.62),76,40,98,key.endsWith('-1')?-70:-110,39);
-    if(Number(id.slice(6))<=4&&(key==='ssd'||key==='inspect')){
+    if(isNvmeBay(Number(id.slice(6))-1)&&(key==='ssd'||key==='inspect')){
       return fit(center.add(new I(0,23,0)),104,76,128,-125,24);
     }
     if(key.includes('bolt')&&Th()?.demo)return fit(center,100,35,128,4,76);
@@ -127,14 +126,14 @@ function storageCamera(id,box,extension){
     }
     if(key==='connector'){
       const drive=targets.get(id+'/ssd').g;
-      const nvme=Number(id.slice(6))<=4;
+      const nvme=isNvmeBay(Number(id.slice(6))-1);
       const plug=drive.localToWorld(new I(-3,-4.8,-48));
       return nvme?fit(plug,42,18,19,180,-41):fit(plug,66,24,28,184,-26);
     }
     if(key==='inspect')return fit(center.lerp(pos('ssd'),.48),112,89,154,49,26);
     if(key==='face'||key==='ssd'){
       const pivot=center.lerp(pos('ssd'),.50);
-      if(key==='face'&&Number(id.slice(6))<=4&&joints.get(id+'/face').t>.5)return fit(pivot,121,84,151,-52,33);
+      if(key==='face'&&isNvmeBay(Number(id.slice(6))-1)&&joints.get(id+'/face').t>.5)return fit(pivot,121,84,151,-52,33);
       return fit(pivot,121,84,151,22,key==='face'?63:43);
     }
     if(key==='handle'&&a.move===1)return fit(pos('slide').add(new I(0,5,97)),102,118,265,42,20);

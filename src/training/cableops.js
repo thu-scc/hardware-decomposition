@@ -14,15 +14,15 @@ function addCableEnd(id,name,flag,catchKey,link){
  cableBySurface.set(flag,end);
  if(lock)cableByCode.set(catchKey,end);
 }
-for(const h of harness){
+for(const h of activeHarness){
  const {id,from,to,device}=h;
  if(captiveFanIds.includes(id)){
   addCableEnd(id,from,device+'/plug');
   cableBySurface.set(id+'/a',cableByCode.get(device+'/plug'));
  }else if(h.type==='array'){
   addCableEnd(id,from,id+'/lift',id+'/clipA');
-  addCableEnd(id,h.branch?'背板 SAS 04–07':to,id+'/pull',id+'/clipB');
-  if(h.branch)addCableEnd(id,'背板 SAS 08–11',id+'/liftB',id+'/clipC');
+  addCableEnd(id,h.branch?'SAS 扩展器上行 A':to,id+'/pull',id+'/clipB');
+  if(h.branch)addCableEnd(id,'SAS 扩展器上行 B',id+'/liftB',id+'/clipC');
  }else if(yLeads.includes(id)){
   const [a,b]=from.split(' / ');
   addCableEnd(id,a,id+'/lift',id+'/clipA');
@@ -53,7 +53,7 @@ function cableReturnIndex(ends,flags){
 }
 // A pull strap has no detent. Leaving that plug releases the spring.
 // Returning to the same loom resumes from the actual seated ends.
-function mcioNext(id,f){
+function dataLoomNext(id,f){
  const ends=cableByPart.get(id),seated=ends.filter(e=>!f[e.flag]);
  const held=seated.find(e=>f[e.catchKey]);
  if(held)return held.pull.index;
@@ -62,9 +62,9 @@ function mcioNext(id,f){
  // B release via cableOperation. Keep cursor zero for fully seated looms.
  return seated[0]?.release.index||procedures.get(id).split-1;
 }
-function releaseMcioGrip(prev,next){
+function releaseDataGrip(prev,next){
  const id=prev.selected;
- if(!isMcioLead(id))return;
+ if(!isDataLoom(id))return;
  const lesson=next.step!==null;
  if(lesson&&(prev.step!==next.step||prev.lesson!==next.lesson||prev.phase!==next.phase))return;
  for(const e of cableByPart.get(id)){
@@ -77,14 +77,14 @@ function releaseMcioGrip(prev,next){
    next.step--;
   }
   next.flags={...next.flags,[e.catchKey]:0};
-  next.cursor={...next.cursor,[id]:mcioNext(id,next.flags)};
+  next.cursor={...next.cursor,[id]:dataLoomNext(id,next.flags)};
  }
 }
 function cableProgress(s,op,cursor,flags,removed){
  const id=op.part;
- if(isMcioLead(id)&&s.step===null&&op.remove&&!op.move&&op.index!=null){
+ if(isDataLoom(id)&&s.step===null&&op.remove&&!op.move&&op.index!=null){
   for(const e of cableByPart.get(id))if(e.catchKey!==op.key&&flags[e.catchKey])flags[e.catchKey]=0;
-  cursor[id]=mcioNext(id,flags);
+  cursor[id]=dataLoomNext(id,flags);
   return;
  }
  if(!op.cableDirect){
@@ -230,7 +230,7 @@ function cablePanel(s,id){
   if(s.rack&&e.link)continue;
   const on=cableBySurface.get(active?.key)===e;
   const screw=e.lock&&active?.key===e.catchKey&&s.cableEnd===e.catchKey;
-  const state=f[e.flag]?'已拔 · 接回':e.lock&&f[e.catchKey]&&s.cursor[id]===e.lock.index?'已接 · 固定压片':e.release&&f[e.catchKey]?'已解锁 · 拔下':isMcioLead(id)?'已接 · 拉带解锁':'已接 · 拔下';
+  const state=f[e.flag]?'已拔 · 接回':e.lock&&f[e.catchKey]&&s.cursor[id]===e.lock.index?'已接 · 固定压片':e.release&&f[e.catchKey]?'已解锁 · 拔下':pullStrap(id,e.catchKey?.split('/')[1])?'已接 · 拉带解锁':raidLeads.includes(id)?'已接 · 压片解锁':'已接 · 拔下';
   choice(e.flag,e.name,state,on&&!screw);
   if(e.lock)choice(e.catchKey,'线座压片螺钉',f[e.flag]?'先装回盲插座':f[e.catchKey]?'已松 · 拧紧':'已紧 · 松开',!!screw,!!f[e.flag]);
  }

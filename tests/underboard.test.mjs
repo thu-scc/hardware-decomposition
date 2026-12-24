@@ -16,14 +16,33 @@ test('底面线随托板升降，拆装时视线到达每只拉带和插壳', as
   const app = join(assets, readdirSync(assets).find(name => /^app\..+\.js$/.test(name)));
   const src = readFileSync(app, 'utf8');
   writeFileSync(app, src.replace('function followService(batch){', `function followService(batch){
+    window.freePlug = {
+      prepare(){
+        Ah.reset();Ah.training(true,'battery','back');
+        const group=An.findIndex(a=>a.demo?.passes.flat().some(op=>op.part==='wire-10'));
+        for(let i=0;i<group;i++)Ah.togglePart();
+        Ah.training(false);Ah.select('wire-10',true);
+        Ah.togglePart(); // pick up the loom while the tray is supported
+      },
+      insert:Ah.togglePart,
+      read:()=>({busy:re.busy,key:currentOp(re)?.key,pan:P?.route,
+        lift:joints.get('wire-10/lift').t,pull:joints.get('wire-10/pull').t})
+    };
+    window.routeView = () => {
+      p.update();followService(re.batchMotion);Z(w.pose);
+      o.near=Math.max(.3,a.getDistance()*.025);o.far=a.getDistance()+6000;
+      o.updateProjectionMatrix();o.updateMatrixWorld();l.workbench.display(o);
+      return W();
+    };
     window.tracePlug = key => {
       const mark=targets.get(key), v=mark.g.localToWorld(mark.point.clone()).project(o);
       const hit=p.pick((1+v.x)*_/2,(1-v.y)*m/2,_,m);
       return {hit, surface:p.surfaceKey(), x:v.x, y:v.y};
     };`).replace('return {tick,restore};', `
-    window.tray={steps,tracks,duration,joints,I,ln,jf,install,seek(t){
-      elapsed=install?duration-t:t;last=undefined;return tick();
-    }};
+    window.tray={steps,tracks,duration,joints,I,ln,jf,install,
+      time:(s,u)=>s.clock?sampleClock(s.clock,u,0):s.begin+(s.finish-s.begin)*u,
+      seek(t){elapsed=install?duration-t:t;last=undefined;return tick()}
+    };
     return {tick,restore};`));
   const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());
@@ -39,6 +58,7 @@ test('底面线随托板升降，拆装时视线到达每只拉带和插壳', as
     await wait();
     assert.equal(await page.evaluate(() => tray.install), install);
     if (!install) await page.evaluate(sampleBraid);
+    await page.evaluate(sampleRoutes);
     const phases = ['underRaid', 'under', 'underB', 'aiom', 'power'];
     for (const stage of install ? phases.reverse() : phases) {
       const power = stage === 'power';
@@ -46,7 +66,7 @@ test('底面线随托板升降，拆装时视线到达每只拉带和插壳', as
       for (const i of install ? [3, 1] : [0, 1, 2, 3]) {
         const id = await page.evaluate(([stage, u]) => {
           const s = tray.steps.find(s => s.stage === stage && s.role !== 'rest');
-          tray.seek(s.begin + (s.finish - s.begin) * u);
+          tray.seek(tray.time(s, u));
           return s.peers[0].id;
         }, [stage, [.055, .18, .32, .44][i]]);
         await wait();
@@ -60,8 +80,77 @@ test('底面线随托板升降，拆装时视线到达每只拉带和插壳', as
     await page.evaluate(() => tray.seek(tray.install ? -1 : tray.duration + 1));
     await wait();
   }
+  // Free operation publishes the destination flags before the insertion
+  // finishes. Its camera must still follow A until it is physically seated.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => { delete performance.now; freePlug.prepare(); });
+  await wait();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await wait();
+  const poses = await page.evaluate(async () => {
+    const rows = [];
+    freePlug.insert();
+    do {
+      await new Promise(requestAnimationFrame);
+      rows.push(freePlug.read());
+    } while (rows.length < 500 && (rows.at(-1).busy || rows.at(-1).pan));
+    return rows;
+  });
+  const inserting = poses.filter(p => p.lift > .01 && p.lift < .99);
+  assert.ok(inserting.length && inserting.every(p => p.key === 'wire-10/a' && !p.pan));
+  const pan = poses.filter(p => p.pan);
+  assert.ok(pan.length > 2 && pan.every(p => !p.lift && p.pull === 1));
+  assert.equal(poses.at(-1).key, 'wire-10/b');
   assert.deepEqual(errors, []);
 });
+
+// Follow the real camera in each direction, including both handoffs of
+// the branched SAS loom. Verify the support before, during and after each pan.
+function sampleRoutes() {
+  const { steps, tracks, seek, install } = tray;
+  const board = tracks.find(t => t.id === 'daughter-1').node;
+  const stages = new Set(['underRaid', 'under', 'underB', 'bp', 'signal', 'standby', 'power', 'panel', 'aiom', 'nvme', 'sas']);
+  for (const step of install ? steps.toReversed() : steps) {
+    const { stage, peers, clock } = step;
+    if (!stages.has(stage)) continue;
+    const id = peers[0].id;
+    if (clock?.length !== (stage === 'sas' ? 6 : 4)) throw Error(id + ' 缺少端点间运镜');
+    const checkTray = () => {
+      if (!stage.startsWith('under')) return;
+      const { position: p, quaternion: q } = board;
+      if (!board.visible || Math.max(Math.abs(p.x), Math.abs(p.y - 116), Math.abs(p.z),
+        Math.abs(q.x), Math.abs(q.y), Math.abs(q.z)) > .001) throw Error(id + ' 子板未水平托稳');
+    };
+    for (let i = 0; i <= 12; i++) {
+      seek(step.begin + (step.finish - step.begin) * i / 12);
+      checkTray();
+    }
+    for (let k = 1; k < clock.length - 1; k += 2) {
+      const start = clock[k][1], end = clock[k + 1][1];
+      if (end - start < 750) throw Error(id + ' 端点间运镜过快');
+      let last;
+      for (let i = 0; i <= 20; i++) {
+        seek(start + (end - start) * (install ? 20 - i : i) / 20);
+        checkTray();
+        const pose = routeView();
+        if (last) {
+          const yaw = pose.yaw - last.yaw;
+          if (Math.abs(Math.atan2(Math.sin(yaw), Math.cos(yaw))) > .43 ||
+            Math.abs(pose.tilt - last.tilt) > .25 || pose.center.distanceTo(last.center) > 110 ||
+            Math.abs(Math.log(pose.distance / last.distance)) > .52) throw Error(id + ' 视角跳变 ' + i);
+        }
+        if (i === 10) {
+          for (const suffix of ['a', 'b', ...(['sas', 'power'].includes(stage) ? ['branch'] : [])]) {
+            const key = id + '/' + suffix, v = tracePlug(key);
+            if (Math.max(Math.abs(v.x), Math.abs(v.y)) >= .92) throw Error(key + ' 运镜中景未展示整条线');
+            if (stage.startsWith('under') && v.hit !== id) throw Error(key + ' 中景被遮挡 ' + v.hit);
+          }
+        }
+        last = pose;
+      }
+    }
+  }
+}
 
 // Test the moving, rendered sleeves in world coordinates, including pieces
 // temporarily hidden by a cutaway. Each band is a twelve-sided oval.
@@ -113,7 +202,7 @@ function sampleBraid() {
     const s = steps.find(s => s.stage === stage);
     for (let j = 0; j <= 18; j++) {
       const u = index ? .56 + .18 * j / 18 : .645 + .352 * j / 18;
-      seek(s.begin + (s.finish - s.begin) * u);
+      seek(tray.time(s, u));
       const active = ids.slice(Math.max(0, index - 1));
       if (!index) {
         const y = tracks.find(t => t.id === 'daughter-1').node.position.y;

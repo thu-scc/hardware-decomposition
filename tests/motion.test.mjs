@@ -61,7 +61,7 @@ function sampleBatch(install) {
   check(bolts.length > 0, 'GPU 固定螺钉');
   const hardware = { dimm: ['rear', 'front'], gpu: ['plug', ...bolts] };
   const diskType = id => joints.has(id + '/retainer1') ? 'U.2' : 'SATA';
-  const counts = { drive: 24, 'U.2': 2, SATA: 10, fan: 8, dimm: 24, gpuFeed: 8, gpu: 8 };
+  const counts = { drive: 24, 'U.2': 2, SATA: 22, fan: 8, dimm: 24, gpuFeed: 8, gpu: 8 };
   const motions = {
     drive: ['handle', 'travel'], fan: ['travel'],
     'U.2': ['face', 'retainer1', 'retainer-1', 'ssd'],
@@ -82,9 +82,13 @@ function sampleBatch(install) {
   check(rear.length === leads.size && new Set(rear).size === leads.size, '机尾五路应分别演示 ' + rear);
   if (!install) check(rear.join() === [...leads.keys()].join(), '机尾拔线顺序错误 ' + rear);
   const tray = tracks.find(t => t.id === 'daughter-1');
+  const cage = tracks.find(t => t.kind === 'fanframe');
+  const contents = tracks.filter(t => t.kind === 'fan' || /^wire-(29|3[0-6])$/.test(t.id));
+  check(cage && contents.length === 16, '双排风扇架应带八只风扇、八条延长线');
   const order = steps.map(step => step.stage);
   for (const [a, b] of [
     ['lan', 'riser'], ['fiber', 'optics'], ['dac', 'nic'],
+    ['fanPlug', 'fanframe'], ['fanframe', 'fan'], ['fan', 'loom'],
     ['support', 'underRaid'], ['underRaid', 'under'], ['under', 'underB'], ['underB', 'daughter'], ['daughter', 'aiom'], ['daughter', 'power'],
   ]) {
     check(order.includes(a) && order.lastIndexOf(a) < order.indexOf(b), a + ' → ' + b);
@@ -106,13 +110,23 @@ function sampleBatch(install) {
     const seen = new Set();
     const lead = leads.get(peers[0].id);
     // The latch is fully depressed for only 2% of the stroke before withdrawal.
-    const samples = lead ? 72 : keys || stage === 'support' || stage === 'daughter' ? 24 : 1;
+    const samples = lead ? 72 : keys || ['support','daughter','fanframe'].includes(stage) ? 24 : 1;
     let firstZ, firstAngle;
     for (let i = 0; i < samples; i++) {
       const f = (i + 0.5) / samples;
       const time = install ? duration - end + f * (end - start) : start + f * (end - start);
       check(seek(time) && state.batchMotion.stage === stage && state.batchMotion.role === role, stage);
       if (!i) stages.push(group);
+      if (stage === 'fanframe') {
+        for (const { id, node, part, kind } of contents) {
+          const delta = node.position.clone().sub(part.home).sub(cage.node.position);
+          check(delta.length() < 1e-5 && !part.t && node.visible, id + ' 没有随整架移动');
+          if (kind === 'wire') check(joints.get(id + '/lift').t === 1 &&
+            !joints.get(id + '/pull').t && !joints.get(id + '/lock/b').t, id + ' 双端状态错误');
+        }
+      }
+      if (stage === 'fan' || stage === 'loom')
+        check(cage.part.t === 1 && cage.node.position.z > 750, '整架落桌前操作了 ' + stage);
       for (const [id, other] of leads) {
         if (other !== lead) check(other.plug.t === other.expected && !other.tab.t, stage + ' 误动了 ' + id);
       }
@@ -421,15 +435,15 @@ test('风扇线先近看主板插头，再从下方看压片和线座，同组�
   await page.locator('#desk-out').dispatchEvent('click');
   const samples = await page.evaluate(async () => {
     const samples=[];
-    for(const step of motion.steps.filter(s => s.stage === 'loom')){
+    for(const step of motion.steps.filter(s => s.stage === 'fanPlug'||s.stage === 'loom')){
       const visible = node => {
         for(let n=node;n;n=n.parent)if(!n.visible)return false;
         return true;
       };
-      for(const [u,op] of [[.08,'a'],[.27,'lock/b'],[.47,'b']]){
+      for(const [u,op] of step.stage==='fanPlug'?[[.42,'a']]:[[.17,'lock/b'],[.47,'b']]){
         motion.seek(step.begin+(step.finish-step.begin)*(u-step.from)/(step.to-step.from));
         await new Promise(requestAnimationFrame);
-        for(const {id} of step.peers){
+        for(const id of motion.state.batchMotion.activeIds){
           const probe=frameProbe(id+'/'+op);
           const screw=motion.joints.get(id+'/lock/b').g;
           samples.push({op,id,role:step.role,point:probe.point,holder:visible(screw),

@@ -5,7 +5,7 @@ const rackLinks=[
  ...[1,2,3,4].map(n=>({id:'ac'+n,type:'ac',owner:'psu-'+n,name:'AC '+n,port:'PSU '+n,far:'PDU '+(n<3?'A':'B')+' · '+([1,4].includes(n)?12:13),nearKey:'ac/'+n,colour:0x26282e,r:4.75})),
  ...[1,2].map(n=>({id:'lan'+n,type:'lan',owner:'riser-1',name:'LAN '+n,port:'万兆电口 '+n,far:'U40 · '+(2*n-1)+' 口',nearKey:'riser-1/plug'+n,colour:n===1?0x286fbd:0x148695,r:2.79})),
  ...[1,2].map(n=>({id:'lc'+n,type:'lc',owner:'ocp-1',name:'LC '+n,port:'SFP28 · P'+n,far:'U41 · '+(43+2*n)+' 口',nearKey:'ocp-1/plug'+n,colour:n===1?0x23beba:0x47ccc8,r:1})),
- {id:'ib',type:'ib',owner:'nic-1',name:'IB DAC',port:'CX-7 · OSFP',far:'U42 · 1 号笼',nearKey:'nic-1/plug',colour:0x25272e,r:3.6}
+ {id:'ib',type:'ib',owner:'nic-1',name:'IB DAC',port:'CX-7 · OSFP',far:'U42 前侧 · 1 号笼',nearKey:'nic-1/plug',colour:0x25272e,r:4.45}
 ];
 for(const item of rackLinks){
  item.farKey='patch/'+item.id+'/far';
@@ -73,7 +73,7 @@ function rackLinkCamera(s,box){
  let tilt=near?ib?18:ac?34:lc?43:27:ib?31:ac?29:42;
  if(near&&item.type==='lan'&&item.n===1)yaw=222;
  if(!near&&lc){yaw=189;tilt=13}
- if(!near&&ib){yaw=209;tilt=-13}
+ if(!near&&ib){yaw=29;tilt=-13}
  if(near&&ac&&item.n>2)yaw=204;
  if(near&&off&&ac){tilt=5;yaw=180}
  if(near&&off&&item.type==='lan'){yaw=item.n===1?175:185;tilt=5}
@@ -81,7 +81,7 @@ function rackLinkCamera(s,box){
  if(!near&&ac&&(item.n===2||item.n===3)){yaw=item.n===2?158:202;tilt=19}
  if(!near&&off&&ac){yaw=[204,165,190,156][item.n-1];tilt=35}
  if(!near&&off&&lc){yaw=188;tilt=25}
- if(!near&&off&&ib){yaw=235;tilt=-20}
+ if(!near&&off&&ib){yaw=55;tilt=-20}
  const w=ib?123:ac?96:lc?64:62,h=ib?78:ac?65:43,d=ib?135:ac?98:73;
  const bounds=new ln().setFromCenterAndSize(v,new I(w,h,d));
  if(!s.blocked||!near)bounds.expandByPoint(face);
@@ -94,7 +94,7 @@ function rackLinksPanel(s){
  const note=item.type==='ac'?'本例上游已隔离。握住绝缘壳体，沿轴线操作。PDU 侧是 C14 公头，电源模块侧是 C13 母头。':
   item.type==='lan'?'握住水晶头护套。拔线时先压下弹片，插入时沿导向平推至弹片回弹。':
   item.type==='lc'?'双芯 LC 的两个插芯同时进退。压住双联弹片拔出，接回前确认极性和端面清洁。勿直视光口。':
-  '交换机端为带散热鳍片的双口 OSFP。平顶分支接单口 CX-7，另一股带防尘保护。先拉解锁带，再沿轴线拔出。';
+  'U42 的 MQM9700-NS2R 从前侧端口进冷风，后侧电源排热风。交换机端为带散热鳍片的双口 OSFP。平顶分支接单口 CX-7，另一股带防尘保护。先拉解锁带，再沿轴线拔出。';
  const focus=off?'已断开':'已接入';
  return `<div class="panel-head"><button id="back">${Te('back')}部件清单</button><span class="status ${off?'out':''}">${focus}</span></div>
  <div class="panel-scroll patch-scroll">
@@ -179,8 +179,54 @@ function cloneCordHead(source,parent,control){
  q.position.set(0,0,0);q.rotation.set(0,0,0);q.visible=true;parent.add(q);
  return tabs;
 }
+// Infrastructure feeds stay connected during server removal. They belong
+// to the fixed rack, not the nine removable server leads or their interlocks.
+function switchPowerCords(frame,ports){
+ // NVIDIA QM97xx installation manual, ACC001899: C14 to C15.
+ const c13=iecCordHead(),c15=iecCordHead(true),cords=[];
+ for(const u of [40,41,42])for(const feed of ['A','B']){
+  const name='U'+u+' / '+feed;
+  const {point,direction,psu}=ports['switch'+u+feed];
+  const {point:outlet,number}=ports['pdu'+u+feed];
+  const g=Xe(frame),supply=Xe(g,...point),pdu=Xe(g,...outlet);
+  g.name=name+' — PSU '+psu+' / PDU '+feed+'-'+number;
+  supply.rotation.set(0,direction>0?Math.PI:0,Math.PI/2,'YXZ');
+  const coupler=u===42?'C15':'C13';
+  supply.add((u===42?c15:c13).clone());pduPlug(pdu);
+  const [x,y,z]=point,[a,b,c]=outlet,d=Math.sign(a);
+  const end=z+direction*48.3;
+  // Leave strain reliefs straight. The Arista pair drops below U40
+  // before crossing the side rails. The C2P unit exits into the hot aisle.
+  const lane=d*(u===40?326:349),h=u===40?688:744,front=u===40?175:240,loop=u===40?-764:-712;
+  const path=u===42?
+    [[x,y,end],[x,y,end-21],[x,y,-492],[x,y,-658],[x,y-61,-739],
+     [x,756,-739],[x,636,-739],[a,563,-739],[a,b,-722],[a,b,c-130]]:
+    [[x,y,end],[x,y,end+18],[x,y,front],[x,y-68,front+25],[x,h,front+25],
+     [d*241,h,front+25],[lane,h,front+25],[lane,h,front-83],
+     [lane,h,-255],[lane,h-12,-508],[lane,h-87,loop+46],[lane,b+80,loop],[lane,b,loop],[a,b,loop],[a,b,c-122]];
+  path.push([a,b,c-70],[a,b,c-51.3]);
+  const tone=feed==='A'?0x2468aa:0xc9681c;
+  for(const [plug,depth] of [[supply,56],[pdu,59]]){
+   const sleeve=hi(30,13,7,ctx=>{
+    ctx.fillStyle=feed==='A'?'#2468aa':'#c9681c';ctx.fillRect(0,0,30,13);
+    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 3.53px Arial';
+    for(const n of [7.5,22.5]){
+     ctx.fillText('U'+u,n,4.02);ctx.fillText(feed+number,n,7.92);
+     ctx.fillText(plug===supply?coupler:'C14',n,11.86);
+    }
+   });
+   yt(plug,sleeve,0,0,-depth,4.94,12,'z',24);
+   yt(plug,tone,0,0,-depth-7,4.94,1.55,'z',24);
+  }
+  const points=ribbonPath(path,8);
+  sl(g,new Zr(new Qa(points),points.length,4.74,12,false),kt(0x292c33,.04,.55),0,0,0);
+  Fo(g);
+  cords.push({name,point,outlet,number,psu,direction,coupler,points});
+ }
+ return cords;
+}
 function cableHarness(frame,host,ports){
- const rack=Xe(frame),items=[];
+ const rack=Xe(frame),items=[],power=switchPowerCords(frame,ports);
  for(const item of rackLinks){
   const {id,type,n,nearKey,farKey}=item,j=joints.get(nearKey);
   const nose=j.g,origin=nose.getWorldPosition(new I()),axis=nose.rotation.z;
@@ -191,8 +237,12 @@ function cableHarness(frame,host,ports){
   let farTabs=[],ends,spare;
   if(type==='ac')pduPlug(far);
   else if(type==='ib'){
+   far.rotation.y=Math.PI;
    const q=rackIbPlug(far);farTabs=[q.tab];ends=q.ends;
-   spare=Xe(rack,211,-71,-528);cloneCordHead(nose,spare,'patch/ib/far');spare.rotation.z=Math.PI/2;
+   // Park branch B three rack units below the former AC1 withdrawal
+   // lane. The cap, clamp and rail bracket share one mounting datum.
+   spare=Xe(rack,-211,-71-3*44.45,-528);spare.name='IB B / parking clip';
+   const capped=Xe(spare);cloneCordHead(nose,capped,'patch/ib/far');capped.rotation.z=Math.PI/2;
    const secondStamp=hi(23,10,12,c=>{
     c.fillStyle='#edece8';c.fillRect(0,0,23,10);c.fillStyle='#292827';c.textAlign='center';
     for(const x of [5.75,17.25]){
@@ -202,20 +252,20 @@ function cableHarness(frame,host,ports){
    });
    const red={frame:kt(0xa72732,.1,.46),rib:kt(0xcf3940,.1,.46)};
    const spareFinish=m=>m.userData.dacWrap?secondStamp:red[m.userData.dacLoop]||m;
-   spare.traverse(v=>{if(v.isMesh)v.material=Array.isArray(v.material)?v.material.map(spareFinish):spareFinish(v.material)});
-   C(spare,0x2b3640,0,0,29.83,12.1,24.64,61.68,.94);
-   C(spare,0x3b4650,0,0,1.21,13.25,25.66,3.1,.35);
-   C(spare,0x90a4b2,0,0,27,12.34,24.84,5,.63);
+   capped.traverse(v=>{if(v.isMesh)v.material=Array.isArray(v.material)?v.material.map(spareFinish):spareFinish(v.material)});
+   C(capped,0x2b3640,0,0,29.83,12.1,24.64,61.68,.94);
+   C(capped,0x3b4650,0,0,1.21,13.25,25.66,3.1,.35);
+   C(capped,0x90a4b2,0,0,27,12.34,24.84,5,.63);
    // Clip the protected unused branch to the side rail, clear of the PDU.
-   const support=Xe(rack),rubber=kt(0x2e363b,.12,.68);
-   C(support,Rs,234.7,-81,-497,74.2,3.1,21,1);
-   C(support,Rs,262,-81,-467,18,3.1,46,1);
-   C(support,Rs,262,-69,-445,17.7,25.4,2.1,.6);
+   const support=Xe(spare,0,0,27),rubber=kt(0x2e363b,.12,.68);
+   C(support,Rs,-23.7,-10,4,74.2,3.1,21,1);
+   C(support,Rs,-51,-10,34,18,3.1,46,1);
+   C(support,Rs,-51,2,56,17.7,25.4,2.1,.6);
    for(const side of xe){
-    C(support,rubber,211+side*14.6,-70.9,-501,3.45,17.3,11,.85);
-    C(support,rubber,211+side*12.7,-62.5,-501,7.2,3.1,11,.68);
+    C(support,rubber,side*14.6,.1,0,3.45,17.3,11,.85);
+    C(support,rubber,side*12.7,8.5,0,7.2,3.1,11,.68);
    }
-   C(support,rubber,211,-78.1,-501,27,1.5,11,.41);Fo(support);
+   C(support,rubber,0,-7.1,0,27,1.5,11,.41);Fo(support);
   }else farTabs=cloneCordHead(nose,far,farKey);
   near.userData.control=nearId;far.userData.control=farId;
   const farJ=joints.get(farKey);
@@ -250,7 +300,7 @@ function cableHarness(frame,host,ports){
    near.position.z-=pull*({ib:89,ac:72,lc:42,lan:45})[type];
    near.position.y+=({ib:55,ac:-110,lc:-29,lan:41})[type]*move;
    if(type==='ac')near.position.x+=(n<=2?-1:1)*move*13;
-   far.position.set(...ports[id]);far.position.z-=end*({ib:79,ac:44,lc:29,lan:34})[type];
+   far.position.set(...ports[id]);far.position.z-=end*({ib:-79,ac:44,lc:29,lan:34})[type];
    release(nearTabs,a,j.target,tab);release(farTabs,b,farJ.target);
    const tip=(p,x,y,z)=>new I(x,y,z).applyQuaternion(p.quaternion).add(p.position).toArray();
    if(type==='ac'){
@@ -264,10 +314,17 @@ function cableHarness(frame,host,ports){
    }else if(type==='ib'){
     for(const [i,p] of [near,spare].entries()){
      const [x,y,z]=tip(p,0,0,-38),[u,v,w]=tip(far,...ends[i]);
-     const t=i?211:171,back=(i?-798:-735)-36*end-(i?0:45*pull+35*move);
-     (i?second:run)([[x,y,z],[x,y,z-28],[x,y,z-71],[x,y,z-(i?110:150)],
-      [x+(t-x)*.47,y+(i?51:5),back],[t,y+(i?151:83),back],[t,y+272,back],[t,626,back],[t,790,back],
-      [u,v-92,back],[u,v,w-158],[u,v,w-75],[u,v,w-35],[u,v,w-11],[u,v,w]]);
+     // Front-mounted cage, rear-mounted HCA. Bypass the PDU and all
+     // three switch chassis outside the left posts, then come back to
+     // the OSFP on its own +Z axis. Both 26 AWG branches stay separate.
+     const side=i?-431:-450,back=(i?-901:-803)-(i?0:47*pull+16*move),front=(i?654:674)+end*39;
+     const R=(u-side)/2,zc=front-R,xc=(u+side)/2;
+     (i?second:run)([[x,y,z],[x,y,z-32],[x,y,z-106],[x,y,back+75],
+      [x-108,y+20,back],[side+(i?41:86),y+94,back],[side,y+176,back+47],
+      [side,i?350:410,-560],[side,577,-248],[side,760,45],
+      [side,840,230],[side,927,zc-123],[side,v-20,zc],
+      [xc-.77*R,v,zc+.77*R],[xc,v,zc+1.087*R],[xc+.77*R,v,zc+.77*R],
+      [u,v,zc],[u,v,w+55],[u,v,w]]);
     }
    }else{
     const fibre=type==='lc',sign=fibre?-1:1;
@@ -297,5 +354,5 @@ function cableHarness(frame,host,ports){
    }else if(p.item.type==='ac')p.original.visible=p.j.t<1;
   }
  }
- return {set,rack,items};
+ return {set,rack,items,power};
 }

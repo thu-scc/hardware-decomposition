@@ -15,6 +15,9 @@ function Na() {
   };
 }
 let re = Na(),beforeCardLab=null;
+// A stripped bench chassis cannot be slid into a live rack. Keep both
+// work areas independent during the visit, including partially turned screws.
+let benchSession=null,rackSession=null;
 function Th() {
   return re.step === null ? void 0 : An[re.step];
 }
@@ -104,7 +107,7 @@ function rn(n, t = !1,reset=false) {
   if(n.benchChoice===undefined&&(n.selected!==undefined&&n.selected!==re.selected||
      n.rack||n.exploded||n.busy||n.fastKey||n.cableEnd||n.step!=null))n={...n,benchChoice:null};
   ((re = { ...re, ...n }),
-    releaseMcioGrip(before,re),
+    releaseDataGrip(before,re),
     (re.blocked = ov()),
     t && re.selected && (re.view = !browsingMat(re)&&re.blocked&&!re.solo&&!re.exploded&&!re.removed.has('cover-1')&&re.step===null&&!re.patch&&!re.railLab?'iso':'free'),
     rs.render(re,reset),
@@ -148,6 +151,7 @@ function browsingMat(s){
 }
 function deskOwner(s,id){
  if(s.step!==null||s.rack||s.solo||s.exploded)return id;
+ if(fanOnFrame(s,id)&&s.selected!==fanFrameId)return fanFrameId;
  if(captiveFanIds.includes(id)){
   const host=harness[Number(id.slice(5))-1].device;
   if(onMat(s,host))return host;
@@ -177,7 +181,7 @@ function piecePlan(s){
   if(reason){
    // A supported board or a lead with its board end seated must wait for
    // another component. Stop at the reachable state without moving its peer.
-   if((id==='daughter-1'||yLeads.includes(id))&&i&&(log.size||q.removed!==s.removed))
+   if((id==='daughter-1'||yLeads.includes(id)||fanLoomIds.includes(id))&&i&&(log.size||q.removed!==s.removed))
     return {next:q,log,install,message:reason};
    return {reason};
   }
@@ -347,7 +351,11 @@ const Ah = {
       if(!moving||matchMedia('(prefers-reduced-motion: reduce)').matches||we.stage.dataset.webgl==='unavailable'){
        finishMove();return;
       }
-      re={...re,benchChoice:null,removed:next.removed,flags:next.flags,busy:true,exploded:false};
+      // Socket flags describe the destination. Keep showing the plug in
+      // hand until its joint settles, even when the next socket is loose.
+      const playing=t===null&&n.startsWith('wire-')?a:null;
+      if(playing)next.playing=null;
+      re={...re,benchChoice:null,removed:next.removed,flags:next.flags,playing,busy:true,exploded:false};
       const button=document.getElementById('toggle');
       if(button)button.disabled=true;
       const labEntry=document.getElementById('h100-lab');
@@ -357,6 +365,21 @@ const Ah = {
     },
     toggleRack() {
       if(re.busy||re.railLab||isH100Lab(re))return;
+      if(re.step===null){
+       if(!re.rack&&(re.removed.has(mainId)||re.removed.has('daughter-1')||re.table&&re.removed.size>1)){
+        benchSession=re;
+        const target=rackSession??{...Na(),flags:{},rack:true,extended:false,railStage:0};
+        rn({...target,labels:re.labels},false,true);rs.view('iso');
+        we.notify('工作台拆装进度已保留，当前查看机架中的独立样机。');return;
+       }
+       if(re.rack&&benchSession){
+        const previous=benchSession;benchSession=null;
+        rackSession={...re,patch:null,selected:null,fastKey:null,cableEnd:null,view:'iso',solo:false,exploded:false};
+        rn({...previous,labels:re.labels},!!previous.selected,true);
+        if(!previous.selected)rs.view(previous.view==='free'?'iso':previous.view);
+        we.notify('已回到工作台，保留原拆装进度。');return;
+       }
+      }
       const n = !re.rack,
         t = !n || re.removed.has("cover-1") || !!re.cursor["cover-1"];
       const flags={...re.flags};
@@ -418,13 +441,14 @@ const Ah = {
       rs.zoom(n);
     },
     reset() {
-      beforeCardLab=null;pending=null;lastPress=-Infinity;
+      benchSession=rackSession=null;beforeCardLab=null;pending=null;lastPress=-Infinity;
       (rn(Na(),false,true), rs.view("iso"), we.notify("已重置，全部部件已装回"));
     },
     training(n,id='all',phase='both',keep=false) {
       if(!n&&re.fastRails)return fastRailExit();
       const task=lessons.get(id);
       if(n&&(!task||id==='h100'&&re.busy))return;
+      if(n&&id!=='h100')benchSession=rackSession=null;
       if(n&&id==='h100'&&!isH100Lab(re))beforeCardLab=re.step===null?re:Na();
       if(!n&&isH100Lab(re)){
        pending=null;lastPress=-Infinity;

@@ -3,7 +3,7 @@ const joints=new Map(), targets=new Map(), procedures=new Map();
 function joint(parent,key,x,y,z,animate,tip=[0,0,0]){
  const g=Xe(parent,x,y,z);g.userData.joint=true;g.userData.control=key;
  const home=g.position.clone();
- const link={g,key,t:0,target:0,apply(t=this.t){this.pose=t;g.position.copy(home);animate(g,Ze(t,0,1))}};
+ const link={g,key,t:0,target:0,apply(t=this.t){this.pose=t;g.position.copy(home);animate(g,Ze(driverStroke(this,t),0,1))}};
  joints.set(key,link);targets.set(key,{g,point:new I(...tip)});return g;
 }
 function target(parent,key,x,y,z){targets.set(key,{g:parent,point:new I(x,y,z)})}
@@ -57,7 +57,14 @@ function operate(s,a){
   if(id===wid)cursor[sid]=flags[a.key]?1:0;
  }
  if(a.index!=null&&/^(?:gpu-[1-8]|wire-2[1-8])$/.test(id))syncYProgress(a,cursor,flags);
+ if(a.fanPlugs)for(const key of Object.keys(a.flags))cursor[key.split('/')[0]]=a.flags[key];
  cableProgress(s,a,cursor,flags,removed);
+ // A plug serviced individually is the same physical joint as the bank.
+ if(fanLoomIds.includes(id)&&a.key===id+'/a'&&!removed.has(fanFrameId)){
+  const frame=procedures.get(fanFrameId);
+  if((cursor[fanFrameId]||0)<=1||cursor[fanFrameId]===frame.ops.length-1)
+   cursor[fanFrameId]=fanLoomIds.every(w=>flags[w+'/lift'])?1:0;
+ }
  return {removed,cursor,flags,exploded:false};
 }
 // A cutaway can expose the socket on a different part. Constrain the hit
@@ -342,7 +349,7 @@ function fanTabs(fan,i){
     const broad=side===1, width=broad?24:18;
     const tab=joint(fan,'fan-'+i+(broad?'/release':'/release2'),side*46.9,21.4,0,
       (arm,t)=>{
-       const lift=fan.position.y-116;
+       const lift=fan.position.y-116-(fan.userData.trayHeight||0);
        const flex=Math.max(t,Ze(lift,.12,2.32)*(1-Ze(lift,9.2,14.4)));
        // Limit the inward stroke so the wide thumb pad clears the corner web.
        arm.rotation.z=side*.122*flex;arm.position.y-=.48*flex;
@@ -436,7 +443,7 @@ function serviceHardware(frame,parts){
   const fan=parts.get('fan-'+i);
   fanTabs(fan,i);
   target(fan,'fan-'+i+'/grip',0,47,0);
-  target(frame,'fan-'+i+'/seat',fan.position.x-40.3,67.2,fan.position.z);
+  target(parts.get(fanFrameId),'fan-'+i+'/seat',fan.position.x-40.3,67.2,fan.position.z);
  }
  for(let i=1;i<=12;i++){
   const id='bridge-'+i,bridge=parts.get(id);
@@ -463,7 +470,7 @@ function cameraAtStep(id,box,extension){
   return {yaw:on(Math.sign(center.x)*12),tilt:on(7)};
  }
  if(bayAccess.has(id))return frontCamera(id,k,center,box);
- if(id===fanFrameId)return fanFrameCamera(k,center,box);
+ if(id===fanFrameId)return action.fanPlugs?fanLoomCamera(fanLoomIds[0],action,center,box):fanFrameCamera(k,center,box);
  if(id===mainId)return mainCamera(k,center,box);
  if(blankControls.has(k))return blankCamera(k,center,box);
  if(id===raidId||raidLeads.includes(id))return raidCamera(action,center,box);
@@ -539,11 +546,11 @@ function cameraAtStep(id,box,extension){
   // Use the actual endpoints of the A/B pair, including the reversed front banks.
   const paired=h.type==='signal'||h.type==='aiom',mate=paired?harness[index^1]:null;
   width=142;depth=135;tilt=near?74:69;yaw=near?6:-15;
-  if(action.move&&Th()?.demo?.kind==='sequence'&&(h.below||h.type==='aiom')){
+  if(action.move&&(h.below||h.type==='aiom')){
    const left=h.points[0][0]<0;
    center.copy(targets.get(daughterKey+'prelift').g.parent.localToWorld(new I(left?-93:92,130,-82)));
    width=282;height=319;depth=420;yaw=left?-49:49;tilt=52;
-  }else if(action.move&&Th()?.demo?.kind==='sequence'&&(paired||h.type==='standby')){
+  }else if(action.move&&(paired||h.type==='standby')){
    // The loose cable travels 183 mm between the bench and its connector.
    center.y+=action.move*91.5;width=209;depth=238;height=220;yaw=39;tilt=43;
   }else if(h.poseY&&/\/(a|branch|clipA|clipB)$/.test(k)){
@@ -650,8 +657,8 @@ function cameraAtStep(id,box,extension){
  else if(k.startsWith('fan-')){
     width=167;depth=153;tilt=67;
     if(k.endsWith('/grip')&&!action.move){
-     const x=103.5-mark.g.position.x;
-     center.x+=x*.5;center.z-=Math.sign(mark.g.position.z-148)*13;
+     const x=103.5-gh[(Number(id.slice(4))-1)%4];
+     center.x+=x*.5;center.z-=Number(id.slice(4))<=4?13:-13;
      width=Math.abs(x)+110;depth=145;tilt=73;yaw=2;
     }
     if(k.endsWith('/seat')){

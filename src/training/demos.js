@@ -13,7 +13,7 @@ const demoNames={
  u2Disk:['U.2 SSD','块','翻至标签朝上，依次掰开左轨两枚蓝色卡扣。抬起左侧，向左移出右侧定位柱。','先将右侧孔套上定位柱，放平左侧，再依次扣回两枚蓝色卡扣。'],
  sataDisk:['SATA SSD','块','托稳盘体，卸下底部四颗螺钉。翻至标签朝上，垂直提起盘体。','对准底部四个孔位放平盘体，托稳后翻至底面，装回四颗螺钉。'],
  fan:['系统风扇','只','捏住两侧释放片，竖直提离盲插座。','核对风向，对准导向槽压入，确认两侧锁片回弹。'],
- loom:['风扇线座','组','拔出主板插头，松开线座压片螺钉，向下取出线座。','从下方装回线座，锁紧压片螺钉，按线签接回主板端。'],
+ loom:['风扇线座','组','在工作台松开压片螺钉，向下取出盲插座，理出延长线。','按原走向穿好延长线，从下方装回盲插座，锁紧压片螺钉。'],
  bp:['背板供电线','根','按下锁舌，握住插壳，分两端拔出。','核对两端标号和键位，逐端插回并确认锁止。'],
 };
 function demoKind(a){
@@ -65,6 +65,11 @@ function compactLesson(steps){
  const result=[];
  for(let i=0;i<steps.length;){
   const a=steps[i],kind=demoKind(a);
+  if(a.fanPlugs){
+   const ops=fanLoomIds.map(id=>({...a,key:id+'/a',flags:{[id+'/lift']:+a.remove}}));
+   result.push({...a,button:a.label,demo:{kind:'fanPlug',sample:'FAN1 主板端',repeat:'其余 7 个主板端同步操作',passes:[[ops[0]],ops.slice(1)]}});
+   i++;continue;
+  }
   if(!kind){result.push(a);i++;continue}
   const items=[];
   while(i<steps.length&&demoKind(steps[i])===kind&&steps[i].remove===a.remove){

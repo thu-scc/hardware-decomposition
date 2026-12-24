@@ -207,11 +207,11 @@ function h100Station(root){
   const row=kind==='rim'?(y>0?-159:-149):side?-189:-115;
   const col=kind==='rim'?4-Math.floor(i/2):i;
   const base=pivot(kind+(i+1),x,y,z,(m,t)=>{
-   const turn=Ze(t,0,.33),travel=Ze(t,.36,.83);
-   m.position.x=fs(x+(side?0:9*turn),kind==='load'?-12.4:-12.22,travel)+31*Math.sin(Math.PI*Ze(t,.31,1));
+   const turn=Ze(t,0,.5),travel=Ze(t,.56,.87);
+   m.position.x=fs(x+(side?0:9*turn),kind==='load'?-12.4:-12.22,travel)+31*Math.sin(Math.PI*Ze(t,.49,1));
    m.position.y=fs(y,-row,travel);
    m.position.z=fs(z-(side?13*turn:0),-202-10*col,travel);
-   m.rotation.set(side?0:-6*Math.PI*turn,side?-Math.PI/2*travel:0,side?6*Math.PI*turn:0,'YXZ');
+   m.rotation.set(side?0:6*Math.PI*turn,side?-Math.PI/2*travel:0,side?-6*Math.PI*turn:0,'YXZ');
   },[0,0,0],kind==='load'?.42:.58);
   const v=Xe(base,-x,-y,-z),len=kind==='load'?6.1:5.6;
   const shaft=(mat,r,h,u)=>yt(v,mat,x-(side?0:u),y,z+(side?u:0),r,h,side?'z':'x',10);

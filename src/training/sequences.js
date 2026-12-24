@@ -92,8 +92,13 @@ function cableRun(a){
 }
 function cableSequence(run,ops){
  const out=ops[0].remove,verb=out?'断开':'接回';
+ if(!withRaid&&raidLeads.includes(run)){
+  const h=harness[+run.slice(5)-1];
+  return orderedSequence(ops,verb+' '+run.slice(5)+' 号 NVMe 直连线',
+   h.from+' → '+h.to+'。'+(out?'两端分别拉紧拉带，主板端垂直向上拔出，背板端向机尾平移退出。':'沿原路径布放，先插背板端，再垂直压入主板端。'));
+ }
  const [name,text]={
-  under:['子板底面线 '+(out?'20、09、10':'10、09、20'),
+  under:!withRaid?['子板底面线 09','保持子板水平悬空。09 号线连接 P2-PCIe5A_VPP 和 S6 A。'+(out?'拉紧拉带，先拔子板端，再拔主板端。':'先接回主板端，再对正底面插座，垂直压入。')]:['子板底面线 '+(out?'20、09、10':'10、09、20'),
    '请同伴始终水平托稳子板。09 对应 P2-PCIe5A_VPP 与 S6 A，10 对应 P2-PCIe5B 与 S6 B，20 对应 P1-PCIe5B 与 S8 A。'+
    (out?'按 20、09、10 的顺序。每根先拔子板端，再拔主板端，先拉紧拉带再握壳直退。':'按 10、09、20 的顺序。每根先接主板端，再从板底垂直插紧，拉带留在外侧。')],
   aiom:['AIOM 信号线 19',
@@ -103,7 +108,7 @@ function cableSequence(run,ops){
   'wire-41':['41 号 SATA 线',out?'从背板端开始，再到主板端。每端按住锁片、握壳拔出，最后移走线束。':'按原路径放回线束。先插主板端，再插背板端，两端都要确认锁片回弹。'],
   'wire-42':['42 号前面板排线',ops.map(op=>op.text).join('')],
   'wire-44':['44 号 U.2 数据线',out?'在 J17 压下锁片并握壳拔出，再拉紧背板 MCIO 拉带，拔下 00–01 端插头。':'沿原路径布线，先接背板 NVMe 00–01，再接阵列卡上层 J17。检查锁片回弹。'],
-  'wire-45':['45 号 SATA 分线',out?'逐端压下锁片，握壳拔出 J18 和背板 04–07、08–11 两支。按线签分清盘组。':'先按线签接回背板 08–11、04–07 两支，再插入阵列卡下层 J18。检查三处锁片回弹。'],
+  'wire-45':['45 号 SAS 上行线',out?'逐端压下锁片，握壳拔出 J18 和扩展器上行 A、B 两支。按线签区分两端。':'先按线签接回扩展器上行 B、A 两支，再插入阵列卡下层 J18。检查三处锁片回弹。'],
   'wire-43':['43 号待机供电线',ops.map(op=>op.text).join('')]
  }[run];
  return orderedSequence(ops,verb+(run==='under'?'':' ')+name,text);

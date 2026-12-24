@@ -1,5 +1,6 @@
-// Rack coordinates in mm. The port faces point towards -Z, so the readable
-// left edge of each panel is on the +X side. No harness or moving plug here.
+// The two Aristas face the rear. U42 is an MQM9700-NS2R with C2P
+// airflow. Rotate the complete unit, rails, cages and power bay together.
+// https://networking-docs.nvidia.com/qm97x0hw
 function switchStack(parent){
  const rack=Xe(parent),ports={},dies=new Map(),pitch=44.45;
  rack.name='U40–42 • Network switches';
@@ -72,13 +73,13 @@ function switchStack(parent){
    }
    for(const z of [10,end*.37,end*.69,end-12])yt(g,nv?nickel:bright,d*205.8,21.8,z,2.1,.15,'y',8);
   }
-  C(g,inner,0,0,(end+68)/2,435.6,41.68,end-68);
+  C(g,inner,0,0,(end-15+68)/2,435.6,41.68,end-15-68);
   for(const d of xe)C(g,inner,d*217.4,0,34,.4,41.7,72);
  }
  // A common fan/PSU atlas is used by both 7050s. The grilles and legends
  // are screen printed here, the fan carriers, latches and sockets are solid.
  const serviceSkins=[];
- function service(g,nv,end){
+ function service(g,nv,end,u){
   const count=nv?7:4,step=nv?44.8:55.25,ps=nv?184.8:173.2;
   const tint=nv?amber:handle;
   const mat=serviceSkins[+nv]??=hi(436,42,4,c=>{
@@ -107,6 +108,8 @@ function switchStack(parent){
     for(let j=0;j<10;j++)for(let k=0;k<(nv?14:20);k++)
      dot(x+(k-(nv?6.5:9.5))*3.67+(j%2)*1.63,-16.4+j*3.65,1.52,'#1c242a');
     box(x,14,23,5.5,'#262b32');mark('PSU '+(d<0?'1':'2'),x,15.4,3.5,'#e0e5e8');
+    c.clearRect(x-11.42,-10.79,22.84,18.18);
+    dot(x-d*17,14,1.75,nv?'#df362d':'#568fba');
    }
    if(!nv){
     for(const d of xe){
@@ -119,6 +122,7 @@ function switchStack(parent){
     }
    }
   });
+  mat.alphaTest=.5;
   Le(g,mat,0,0,end+.1,436,42,'front');
   for(let i=0;i<count;i++){
    const x=(i-(count-1)/2)*step;
@@ -128,9 +132,17 @@ function switchStack(parent){
   }
   for(const d of xe){
    const x=d*ps;
-   C(g,paint,x,1.7,end+1.8,28,20,3.6);
-   C(g,voidMat,x,1.7,end+3.7,23,15,.65);
-   for(const k of [-1,0,1])C(g,bright,x+7*k,k?.2:5.6,end+5.3,1.52,4.2,2.5);
+   // The QM9700 uses keyed C16 inlets, the 7050s use C14.
+   const inlet=Xe(g,x,1.7,end),bezel=pduProfile(29.4,22.4,0,1.73);
+   inlet.rotation.z=Math.PI;
+   bezel.holes.push(pduProfile(22.85,18.2,4.62,.54,true));
+   pduPart(inlet,bezel,paint,-13.5,3.4,.13);
+   C(inlet,voidMat,0,0,-13.99,28,20,.96);
+   if(nv)C(inlet,paint,0,7.48,-5.21,4.12,3.37,16.21,.21);
+   for(const k of [-1,0,1])C(inlet,bright,k*7,k?2.9:-3.1,k?-7.42:-6.55,1.85,4.4,k?12.4:14.1,.14);
+   const point=g.localToWorld(new I(x,1.7,end+2));
+   const feed=point.x<0?'A':'B';
+   ports['switch'+u+feed]={point:point.toArray(),direction:nv?-1:1,psu:d<0?1:2};
    for(const k of xe)C(g,tint,x+d*20,k*11,end+5.5,2.2,2.3,11);
    C(g,tint,x+d*20,0,end+11.1,2.2,24,2.25);
   }
@@ -196,11 +208,23 @@ function switchStack(parent){
  }
  function unit(kind,u,depth){
   const nv=kind==='ib',lan=kind==='lan',cy=-844.45+pitch*(u-.5),front=nv?-5:-4,end=depth+front;
-  const g=Xe(rack,0,cy,-420),name=nv?'QM9700':lan?'7050TX3-48C8':'7050SX3-48YC8';
-  g.name='U'+u+' '+name;
-  mount(g,nv,end);service(g,nv,end);
+  const g=Xe(rack,0,cy,nv?350:-420),name=nv?'QM9700':lan?'7050TX3-48C8':'7050SX3-48YC8';
+  if(nv)g.rotation.y=Math.PI;
+  g.name='U'+u+' '+(nv?'MQM9700-NS2R':name);
+  mount(g,nv,end);service(g,nv,end,u);
+  if(nv){
+   const legend=hi(142,36,6,c=>{
+    c.fillStyle='#e5e9ec';c.fillRect(0,0,142,36);
+    c.fillStyle='#243136';c.font='bold 7px Arial';c.fillText('MQM9700-NS2R',7,11);
+    c.font='4px Arial';c.fillText('U42    •    OSFP  /  NDR    •    32 × 2',7,19);
+    c.fillStyle='#176995';c.font='bold 5px Arial';c.fillText('COLD   /   IN',7,29);
+    c.fillStyle='#ab371f';c.fillText('HOT   /   OUT',103,29);
+    c.fillStyle='#303a42';c.fillText('C2P     →',60,29);
+   });
+   qs(g,legend,0,21.84,101,142,36).rotation.z=Math.PI;
+  }
   function locate(name,x,y,z){
-   ports[name]=[x,cy+y,z-420].map(v=>Math.round(v*1000)/1000);
+   ports[name]=g.localToWorld(new I(x,y,z)).toArray().map(v=>Math.round(v*1000)/1000);
   }
   const holes=[];
   const face=hi(width,44,7,c=>{

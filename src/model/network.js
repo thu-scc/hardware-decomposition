@@ -693,7 +693,7 @@ function osfpLead(frame,nic){
  const label=hi(29,14,12,c=>{
   c.fillStyle='#efefe9';c.fillRect(0,0,29,14);c.fillStyle='#262d32';
   c.font='bold 3.08px sans-serif';c.fillText('OSFP   400G',1.5,4.1);
-  c.font='2.1px monospace';c.fillText('PASSIVE DAC  30AWG',1.5,7.21);
+  c.font='2.1px monospace';c.fillText('PASSIVE DAC  26AWG',1.5,7.21);
   for(let i=0;i<55;i++)c.fillRect(1.6+i*.47,8.73,.13+(i*19%7)*.039,3.87);
  });
  Le(p,label,4.769,0,24.17,29,14,'right');
@@ -733,9 +733,9 @@ function osfpLead(frame,nic){
  const tail=new Ye();tail.setAttribute('position',new Fe(new Float32Array(v),3));tail.setIndex(idx);tail.computeVertexNormals();
  sl(p,tail,boot,0,0,0);
  yt(p,boot,0,0,-32.46,4.04,.11,'z',20);
- yt(p,sleeve,0,0,-37.92,3.91,11.24,'z',20);
- yt(p,boot,0,0,-46.22,4.16,10.92,'z',20);
- for(const z of [-41.17,-51.25])yt(p,sleeve,0,0,z,4.21,.47,'z',20);
+ yt(p,sleeve,0,0,-37.92,4.56,11.24,'z',20);
+ yt(p,boot,0,0,-46.22,4.71,10.92,'z',20);
+ for(const z of [-41.17,-51.25])yt(p,sleeve,0,0,z,4.75,.47,'z',20);
  const wrap=hi(23,10,12,c=>{
   c.fillStyle='#e3e4de';c.fillRect(0,0,23,10);c.fillStyle='#242a31';c.textAlign='center';
   for(const u of [5.75,17.25]){
@@ -744,11 +744,11 @@ function osfpLead(frame,nic){
   }
  });
  wrap.userData.dacWrap=true;
- yt(p,wrap,0,0,-58.36,3.72,10,'z',20);
- // 7.2 mm DAC. A straight ferrule, circular bend and tangent form a constant-length
+ yt(p,wrap,0,0,-58.36,4.56,10,'z',20);
+ // 8.9 mm DAC. A straight ferrule, circular bend and tangent form a constant-length
  // run. The loose loop opens beyond the plug as the contact paddle clears the cage.
  const steps=82,sides=16,route=Array.from({length:steps+1},(_,i)=>new I(0,0,-38-5*i));
- const tubeGeo=new Zr(new Qa(route),steps,3.6,sides,false);
+ const tubeGeo=new Zr(new Qa(route),steps,4.45,sides,false);
  externalLead(p,tubeGeo,jacket,.62);
  const posAttr=tubeGeo.attributes.position,norm=tubeGeo.attributes.normal;
  const ring=Array.from({length:sides+1},(_,i)=>[Math.cos(i*2*Math.PI/sides),Math.sin(i*2*Math.PI/sides)]);
@@ -762,7 +762,7 @@ function osfpLead(frame,nic){
    for(let j=0;j<=sides;j++){
     const [u,v]=ring[j],l=i*(sides+1)+j;
     const nx=ey*u+ex*cs*v,ny=-ex*u+ey*cs*v,nz=sn*v;
-    posAttr.setXYZ(l,x+3.6*nx,y+3.6*ny,z+3.6*nz);
+    posAttr.setXYZ(l,x+4.45*nx,y+4.45*ny,z+4.45*nz);
     norm.setXYZ(l,nx,ny,nz);
    }
   }

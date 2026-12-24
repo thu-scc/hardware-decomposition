@@ -519,7 +519,8 @@ function n_(n, t, e, renderer) {
     previous={width:T,height:A,closed,result};
     return result;
   }
-  return { update: h, pick: S, surfaceKey, panelKey:()=>surface?.userData.panelKey, hitDistance:()=>p.far, hitRay:()=>p.ray, hitPoint:()=>p.ray.at(p.far,new I()), anchors: E, bodies: l, partBounds: u };
+  return { update: h, pick: S, surfaceKey, panelKey:()=>surface?.userData.panelKey, hitDistance:()=>p.far, hitRay:()=>p.ray, hitPoint:()=>p.ray.at(p.far,new I()), anchors: E, bodies: l, partBounds: u,
+    visibleBounds: id => s.get(id) };
 }
 const ws = new I();
 function dn(n, t, e, i, s, r) {

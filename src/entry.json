@@ -1,4 +1,5 @@
 [
+  "ui/storage.js",
   "ui/catalog.js",
   "runtime/canvas.js",
   "model/disk.js",
@@ -9,6 +10,7 @@
   "model/nvcaps.js",
   "model/h100pcb.js",
   "model/h100service.js",
+  "model/driver.js",
   "model/network.js",
   "model/memory.js",
   "model/raid.js",
@@ -52,6 +54,7 @@
   "runtime/choreography.js",
   "runtime/servicecamera.js",
   "runtime/batchmotion.js",
+  "runtime/cutaway.js",
   "runtime/scene.js",
   "training/groups.js",
   "training/fasteners.js",

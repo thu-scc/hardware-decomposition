@@ -13,16 +13,58 @@ function undersideCamera(id,box){
  // Look at S8 from aft of S6 so the 09 braid clears the 20 pull tab.
  return {yaw:on(mate.below?-64:-119),tilt:on(-24)};
 }
+// Use the same mechanical windows in both directions. Add viewing time
+// only between two active plugs, after the first one has stopped moving.
+const cablePanMs=1150;
+function cableTiming(step){
+ const {spans,from,to,begin,finish}=step;
+ const changes=step.frames?.filter(f=>f.route);
+ if(!changes?.length)return;
+ // A hand-serviced loom may have only one live socket left. Never pan
+ // to a connector that the operator has already finished, including
+ // the middle plug of a three-headed SAS lead.
+ const portAt=t=>changes.findLastIndex(f=>f.time<=t);
+ const ports=new Set(spans.filter(s=>s.key).map(s=>portAt(s.at)));
+ const lift=spans.find(s=>!s.key);
+ const frames=step.frames.filter(f=>ports.has(portAt(f.time))||lift&&f.time>=lift.at);
+ step.frames=frames.length?frames:null;
+ const unit=(finish-begin)/(to-from);
+ const clock=[[from,begin]];
+ for(let i=1;i<frames.length;i++){
+  if(!frames[i].route)continue;
+  const a=frames[i-1].time,b=frames[i].time;
+  if(a<=from||b>=to)continue;
+  const start=begin+(a-from)*unit+step.finish-finish;
+  clock.push([a,start],[b,start+cablePanMs]);
+  const extra=cablePanMs-(b-a)*unit;
+  step.end+=extra;step.finish+=extra;
+ }
+ if(clock.length>1){clock.push([to,step.finish]);step.clock=clock}
+}
+// Knots are [mechanical fraction, playback milliseconds].
+function sampleClock(clock,value,index){
+ for(let i=1;i<clock.length;i++){
+  const a=clock[i-1],b=clock[i];
+  if(value<=b[index])return fs(a[1-index],b[1-index],(value-a[index])/(b[index]-a[index]));
+ }
+ return clock.at(-1)[1-index];
+}
 function serviceFrames(step){
  const {stage,peers,role}=step;
- if(role==='rest'&&stage!=='loom'&&stage!=='aiom'&&stage!=='power'&&!patchHosts[stage])return;
- const id=patchHosts[stage]?patchHosts[stage]+'-1':peers[0].id.replace(/^cooling-/,'sink-').replace(/^support-/,'daughter-');
+ if(role==='rest'&&!['fan','fanPlug','loom','aiom','signal','power','bp'].includes(stage)&&!patchHosts[stage])return;
+ const id=patchHosts[stage]?patchHosts[stage]+'-1':peers[0].id.replace(/^cooling-/,'sink-').replace(/^support-/,'daughter-').replace(/^fanPlug-/,'wire-');
  const frames=[];
  function at(time,key,size,yaw,tilt,dx=0,dy=0,dz=0){
   const mark=typeof key==='string'&&targets.get((id==='cover-1'?'lid':id)+'/'+key);
   if(!mark&&!Array.isArray(key))return;
   const center=mark?mark.g.localToWorld(mark.point.clone()):new I(...key);
   const box=new ln().setFromCenterAndSize(center.add(new I(dx,dy,dz)),new I(...size));
+  if(peers.length>1&&mark&&id.startsWith('wire-')){
+   for(const peer of peers){
+    const other=targets.get(peer.id+'/'+key);
+    if(other)box.union(new ln().setFromCenterAndSize(other.g.localToWorld(other.point.clone()),new I(...size)));
+   }
+  }
   frames.push({time,yaw:on(yaw),tilt:on(tilt),bounds:[box],shot:true});
  }
  switch(stage){
@@ -49,22 +91,26 @@ function serviceFrames(step){
    }
    break;
   case 'fan':
+   if(role==='rest'){
+    const center=targets.get(fanFrameId+'/grip').g.localToWorld(new I(0,141,148));
+    at(0,center.toArray(),[472,255,205],16,55);break;
+   }
    at(.21,'grip',[142,78,120],8,61,0,-15);
    at(.48,'grip',[167,265,155],28,43,0,58);break;
+  case 'fanPlug':
+   if(role==='rest')at(0,[0,38,103],[446,77,90],6,65);
+   else at(0,'a',[44,36,38],151,34,0,4,1.7);
+   break;
   case 'loom':{
-   // The board plugs face upward. The fastener faces along Z and the
-   // removable blind-mate socket leaves through the bottom of the shelf.
+   const tray=targets.get(fanFrameId+'/grip').g.localToWorld(new I(0,57,148)).toArray();
    if(role==='rest'){
-    at(.17,[0,38,83],[442,77,90],6,65);
-    at(.18,[0,57,148],[438,92,155],-8,-52);
-    at(.57,[0,57,148],[438,92,155],-8,-52);
+    at(.57,tray,[452,92,155],-8,-52);
    }else{
     const front=harness[Number(id.slice(5))-1].points.at(-1)[2]>148;
-    at(.17,'a',[44,36,38],151,34,0,4,1.7);
-    for(const t of [.18,.375])at(t,'lock/b',[28,22,24],front?-36:-145,-21,0,-1,front?2:-2);
-    for(const t of [.39,.57])at(t,'b',[40,42,41],front?-67:-113,-28,1.48,-6);
+    at(.31,'lock/b',[28,22,24],front?-36:-145,-21,0,-1,front?2:-2);
+    for(const t of [.33,.57])at(t,'b',[40,42,41],front?-67:-113,-28,1.48,-6);
    }
-   at(.61,[0,62,134],[450,163,248],19,53);
+   at(.61,tray,[450,163,248],19,53);
    break;
   }
   case 'bpframe':
@@ -78,7 +124,7 @@ function serviceFrames(step){
    at(.37,'grip',[475,brace?107:204,brace?127:197],-24,52,0,brace?24:-19,cage?-49:0);break;
   }
   case 'bridge':at(0,'grip',[106,88,75],16,38,0,19,0);break;
-  case 'gpuFeed':at(0,'clip',[70,55,68],-18,34,0,1,8);break;
+  case 'gpuFeed':at(0,'clip',[70,55,68],-64,22,0,1,4);break;
   case 'gpuCaps':{
    const mark=targets.get(gpuCapKeys(Number(id.slice(4)))[1]);
    const point=mark.g.localToWorld(mark.point.clone());
@@ -99,14 +145,15 @@ function serviceFrames(step){
    at(.18,'bolt',[88,67,69],165,39,0,-8);
    at(.37,'grip',[142,213,210],-116,48,0,51);break;
   case 'nvme':case 'sas':{
-   const sas=stage==='sas';
-   at(sas?.19:.23,'a',[55,57,69],-59,27,0,0,5);
+   const sas=withRaid&&stage==='sas';
+   if(!withRaid)at(.23,'a',[48,65,54],42,52);
+   else at(sas?.19:.23,'a',[55,57,69],-59,27,0,0,5);
    at(sas?.25:.305,'b',[49,48,61],134,26,0,0,-5);
-   frames.at(-1).cut=true;
+   frames.at(-1).route=true;
    at(sas?.45:.56,'b',[49,48,61],134,26,0,0,-5);
    if(sas){
     at(.49,'branch',[49,48,61],134,26,0,0,-5);
-    frames.at(-1).cut=true;
+    frames.at(-1).route=true;
     at(.708,'branch',[49,48,61],134,26,0,0,-5);
    }
    at(sas?.77:.654,[-42,79,12],[450,174,495],-19,67);break;
@@ -120,42 +167,62 @@ function serviceFrames(step){
    at(psu?.28:.65,key,[132,73,61],184,12,psu?15:35);
    at(psu?.56:.79,key,[214,123,303],216,25,psu?0:33,16,-110);break;
   }
-  case 'standby':at(0,'b',[134,72,106],-12,58,-22,0,14);break;
+  case 'standby':
+   at(.27,'b',[66,42,68],-12,66,-12,-3,10);
+   at(.275,'a',[52,42,53],22,35,0,4,-3.5);
+   frames.at(-1).route=true;
+   break;
   case 'aiom':case 'under':case 'underB':case 'underRaid':{
-   // Hold each face for the complete release and extraction stroke. Cut
-   // between the two ends only once the first plug has cleared its seat.
+   // Finish the spring return before tracking from one plug to the other.
    const below=stage!=='aiom';
    if(below){
     const box=new ln();
-    frames.push({time:.265,...undersideCamera(id,box),bounds:[box],shot:true});
-   }else at(.265,'b',[73,45,71],-10,64,0,1,5);
+    frames.push({time:.27,...undersideCamera(id,box),bounds:[box],shot:true});
+   }else at(.27,'b',[73,45,71],-10,64,0,1,5);
    at(.275,'a',[60,46,56],38,42,0,8,-5.8);
-   frames.at(-1).cut=true;
+   frames.at(-1).route=true;
    at(.55,'a',[60,46,56],38,42,0,8,-5.8);
    at(.655,stage==='underRaid'||!below?[92,110,-82]:[-93,110,-82],[282,226,416],stage==='underRaid'||!below?49:-49,52);break;
   }
-  case 'signal':case 'sata':
-   at(.19,'b',[86,56,88],-9,69,0,6);
-   at(.36,'a',[88,72,94],stage==='sata'?1:16,stage==='sata'?83:64,0,9);break;
-  case 'panel':at(0,'carry',[86,92,163],-5,75);break;
+  case 'signal':{
+   // Sight along the fold from the open side of the A/B pair. The other
+   // return hides the shorter pull strap when looking down from above.
+   const outer=Number(id.slice(5))%2===0;
+   at(.27,'b',[72,48,87],outer?66:20,outer?16:64,-6,3,-6);
+   at(.275,'a',[64,46,59],outer?38:30,outer?42:25,0,6,-5.8);
+   frames.at(-1).route=true;
+   break;
+  }
+  case 'sata':
+   at(.27,'b',[44,38,44],108,19,-1.6,-4.7,1);
+   at(.275,'a',[45,38,40],224,43,-4.7,2,2);
+   frames.at(-1).route=true;
+   break;
+  case 'panel':
+   at(.205,'a',[44,36,48],-65,20,0,4,3);
+   at(.22,'b',[56,47,43],-139,17,0,0,-3);
+   frames.at(-1).route=true;
+   break;
   case 'power':
    if(role==='rest'&&peers.length>1){
     // The upright returns mask alternate connectors from above. View
     // each row from its open side as the two banks of plugs come free.
-    at(.265,[0,49,-124],[343,95,91],-170,54);
+    at(.27,[0,49,-124],[343,95,91],-170,54);
     at(.275,[0,49,-124],[343,95,91],10,26);
-    frames.at(-1).cut=true;
+    frames.at(-1).route=true;
     at(.55,[0,49,-124],[343,95,91],10,26);
    }else{
-    at(.265,'a',[53,46,53],158,40,0,4);
+    at(.27,'a',[53,46,53],158,40,0,4);
     at(.275,'branch',[53,46,53],-65,22,0,4);
-    frames.at(-1).cut=true;
+    frames.at(-1).route=true;
     at(.55,'branch',[53,46,53],-65,22,0,4);
    }
    at(.68,[0,118,-99],[388,253,158],-25,46);break;
   case 'bp':
-   if(step.spans.some(s=>s.key==='lift'||s.key==='clipA'))at(.2,'a',[103,88,103],22,69,0,10);
-   at(.38,'b',[117,112,122],145,69,0,12);break;
+   if(step.spans.some(s=>s.key==='lift'||s.key==='clipA'))at(.27,'a',[53,44,53],-64,46,2.4,4);
+   at(.275,'b',[53,44,53],-119,43,2.4,0,-3);
+   frames.at(-1).route=true;
+   break;
   case 'support':
    at(.32,'lock',[430,100,252],-7,71,0,0,107);
    at(.47,'lock',[76,52,65],-7,45);
@@ -164,12 +231,14 @@ function serviceFrames(step){
   case 'daughter':at(0,[0,199,-215],[456,366,273],-26,28);break;
   case 'main':at(0,[0,53,-135],[456,148,531],12,68);break;
   case 'riser':
-   at(.11,'jack1',[115,71,95],-176,16,0,0,-12);
-   at(.22,'com',[96,71,112],-56,69,0,7,12);
+   at(.207,'com',[54,36,52],-52,32,2,1,-3.7);
+   at(.212,'vga',[54,36,52],-54,29,2,1,-3.7);
+   frames.at(-1).cut=true;
+   at(.30,'vga',[54,36,52],-54,29,2,1,-3.7);
    at(.42,'grip',[144,220,292],-54,46,0,53);break;
   case 'ioPlate':at(0,'bolt2',[129,111,307],22,62,0,14);break;
   case 'dimm':
-   at(.35,'edge',[65,51,174],-11,80,0,-7);
+   at(.35,'edge',[65,51,174],0,89,0,-7);
    at(.61,'edge',[111,193,188],-19,58,0,66);break;
   case 'cooling':at(0,'plug',[49,43,47],-13,44,0,5);break;
   case 'sink':
@@ -180,7 +249,7 @@ function serviceFrames(step){
   case 'cpu':
    at(.27,'bolt',[132,95,145],7,77,0,0,-44);
    at(.52,'handle',[155,188,177],22,41,0,54,-38);break;
-  case 'battery':at(0,'take',[63,57,58],-18,63,0,8);break;
+  case 'battery':at(0,'clip',[51,35,47],-16,54,9,1);break;
  }
  return frames.length?frames:null;
 }

@@ -33,7 +33,7 @@ function backplaneLesson(){
   out.push(...pr.ops.slice(0,last));
   back.unshift(...pr.ops.slice(from));
  }
- ['cover-1',...frontTrays,...raidService,'wire-41'].forEach(add);
+ ['cover-1',...frontTrays,...raidService,...sataLeads].forEach(add);
  for(const end of bpEnds.values()){
   out.push(...end.out);back.unshift(...end.back);
  }
@@ -41,13 +41,20 @@ function backplaneLesson(){
  lesson('backplane','更换硬盘背板',frontBoardId,'整架退盘、断开背板端、取出支架并分离背板',[...out,...back]);
 }
 backplaneLesson();
-lesson('raid','更换阵列卡',raidId,'风扇架、两束数据线、S8 固定螺钉和补位挡板',inside(...raidService,raidId));
+if(withRaid)lesson('raid','更换阵列卡',raidId,'风扇架、两束数据线、S8 固定螺钉和补位挡板',inside(...raidService,raidId));
 lesson('nic','更换 ConnectX-7','nic-1','S6 单口网卡与 OSFP 直连铜缆',inside('nic-1'));
 lesson('ocp','更换 OCP 光纤网卡','ocp-1','双芯 LC、两只 SFP28 模块与 AIOM 卡',outside('ocp-1'));
 lesson('blank','拆装 PCIe 空槽挡板','blank-1','S5 后窗 · 定位舌、折耳与固定螺钉',inside('blank-1'));
 lesson('cpu','更换 EPYC 处理器','cpu-1','散热器、压框、载架与 SP5 插座',inside('sink-1','cpu-1'));
 lesson('psu','更换电源模块','psu-1','拆下时按住释放片，装回时推入自动锁定',outside('psu-1'));
 lesson('lid','拆装机箱上盖','cover-1','侧面螺钉、双按钮和滑动锁舌',inside());
+// The cage owns the board plugs. Strip only the keepers and blind sockets
+// on the bench, then refit them before the cartridges on the reverse pass.
+function fanServiceSteps(out=true){
+ const groups=[splitOps(fanFrameId,out),...fanFrameModules.map(id=>splitOps(id,out)),
+  ...fanLoomIds.map(id=>out?splitOps(id).slice(1):splitOps(id,false).slice(0,-1))];
+ return (out?groups:groups.reverse()).flat();
+}
 // The two S6 leads stay attached until the daughterboard is supported.
 // Each card-end operation belongs to the numbered Y lead and updates the GPU's
 // existing shared cursor. The two lower 8-pin heads are handled after access.
@@ -57,7 +64,8 @@ function cableLesson(){
  const part=id=>pair(splitOps(id),splitOps(id,false));
  const riser=procedures.get('riser-1').ops,board=procedures.get('daughter-1').ops;
  pair(riser.slice(0,4),riser.slice(20));
- part('cover-1');raidService.forEach(part);part(raidId);part('brace-1');bridgeSet.forEach(part);
+ part('cover-1');pair(fanServiceSteps(),fanServiceSteps(false));
+ raidLeads.forEach(part);arrayCards.forEach(part);part('brace-1');bridgeSet.forEach(part);
  for(const id of yLeads)pair(splitOps(id).slice(0,2),splitOps(id,false).slice(-2));
  for(const id of yLeads){
   const gpu=harness[+id.slice(5)-1].device;
@@ -71,16 +79,17 @@ function cableLesson(){
  pair([riser[4],{...riser[5],nextIndex:18}],riser.slice(18,20));
  for(const id of yLeads)pair(splitOps(id).slice(2),splitOps(id,false).slice(0,-2));
  captiveFanIds.forEach(part);
- ['wire-41','wire-42',...bpFeeds.map(h=>h.id)].forEach(part);
- lesson('wiring','拆装机内线缆','wire-19','45 根线缆分组示范，含阵列卡分线和 Y 线',[...out,...back]);
+ [...sataLeads,'wire-42',...bpFeeds.map(h=>h.id)].forEach(part);
+ lesson('wiring','拆装机内线缆','wire-19',activeHarness.length+' 根线缆，含'+(withRaid?'阵列卡分线':'主板直连线')+'和 Y 线',[...out,...back]);
  lessons.get('wiring').split=out.length;
 }
 cableLesson();
 addBoardLessons();
-const assembly=['fan-1','brace-1',...bridgeSet.slice(0,3),'gpu-1','nic-1','ocp-1','dimm-11','sink-1','cpu-1','drive-1','drive-21','psu-1'];
+const assembly=['brace-1',...bridgeSet.slice(0,3),'gpu-1','nic-1','ocp-1','dimm-11','sink-1','cpu-1','drive-1','drive-21','psu-1'];
 const lanOps=procedures.get('riser-1').ops;
-lesson('all','整机综合拆装','main-1','机尾网线、板卡、U.2 侧扣和 SATA 底部螺钉',
- [...safety,...lanOps.slice(0,4),...cycle(['cover-1',...assembly]),...lanOps.slice(-2)]);
+lesson('all','整机综合拆装','main-1','机尾网线、风扇架和线座、板卡、U.2 侧扣和 SATA 底部螺钉',
+ [...safety,...lanOps.slice(0,4),...splitOps('cover-1'),...fanServiceSteps(),...cycle(assembly),
+  ...fanServiceSteps(false),...splitOps('cover-1',false),...lanOps.slice(-2)]);
 for(const item of lessons.values()){
  const {steps,id,part}=item;
  item.split??=steps.findIndex(a=>

@@ -2,7 +2,7 @@
 // nearby peers with the same function, splitting cables and disk types.
 function pinFamily(id){
  const [kind,k]=id.split('-');
- if(kind==='drive')return (+k<=4?'u2':'sata')+(driveLoaded(+k-1)?'Disk':'Tray');
+ if(kind==='drive')return (isNvmeBay(+k-1)?'u2':'sata')+(driveLoaded(+k-1)?'Disk':'Tray');
  if(kind==='wire')return 'lead-'+(+k===37||+k===38?'cooling':deskNode(id));
  return kind;
 }

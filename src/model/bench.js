@@ -41,9 +41,9 @@ function fixtureBoard(root,parts){
   }
   c.restore();
   rule(-1218,-1242,226,201,'25    L  /  R   前面板盖');
-  rule(-971,-1242,958,201,'26    J17  /  U.2    44');
-  rule(2,-1242,957,201,'27    J18  /  SATA    45');
-  rule(974,-1242,238,201,'28    S8  /  RAID');
+  rule(-971,-1242,958,201,withRaid?'26    J17  /  U.2    44':'26    MCIO  /  NVMe 00–01    44');
+  rule(2,-1242,957,201,withRaid?'27    J18  /  SAS    45':'27    MCIO  /  NVMe 02–03    45');
+  if(withRaid)rule(974,-1242,238,201,'28    S8  /  RAID');
   rule(-238,-817,476,324,'08    NVLink  /  桥片与护盖');
   rule(-153,497,393,354,'09    FASTENERS  /  分类紧固件');
   rule(260,-817,450,487,'10    MCIO  /  信号排线');
@@ -52,10 +52,11 @@ function fixtureBoard(root,parts){
   rule(728,-817,484,1048,'13    SSD  /  硬盘与托架');
   rule(728,248,484,567,'14    MCIO  /  STBY PWR');
   rule(-1218,-1018,1220,183,'15    GPU PWR  /  H100 供电线');
-  rule(320,837,892,183,'18    SATA  /  前面板排线');
-  for(let i=0;i<2;i++){
+  rule(320,837,892,withRaid?106:183,withRaid?'18    JF1  /  前面板排线':'18    SATA  /  前面板排线');
+  if(withRaid)rule(728,961,484,285,'29    SATA  /  SSD 12–23');
+  for(let i=0;i<(withRaid?1:2);i++){
    c.strokeStyle='#d7f3f094';c.strokeRect(333,868+78*i,865,66);
-   c.fillStyle='#47696b';c.font='bold 11px sans-serif';c.fillText(String(41+i),341,894+i*78);
+   c.fillStyle='#47696b';c.font='bold 11px sans-serif';c.fillText(String((withRaid?42:41)+i),341,894+i*78);
   }
   rule(746,-1018,466,183,'17    FAN1–8  /  风扇延长线');
   rule(24,-1018,700,183,'16    BP PWR  /  背板供电线');
@@ -100,16 +101,21 @@ function fixtureBoard(root,parts){
  const sites=new Map(),fast=[],covers=[];
  const screws=id=>fastHardware.parts.get(id).list;
  const board=screws(mainId);
- const driveBays=Array.from(fastHardware.parts.keys()).filter(id=>id.startsWith('drive-'))
-  .map(id=>Number(id.slice(6))-1).sort((a,b)=>a-b)
-  .map(i=>['SATA '+String(i).padStart(2,'0'),screws('drive-'+(i+1))]);
+ // Two labelled rows per compartment. Keep BT1 at the same physical
+ // address even in the six-drive machine.
+ const sataSlots=occupiedBays.filter(i=>!isNvmeBay(i));
+ const driveBays=Array.from({length:11},(_,i)=>{
+  const pair=sataSlots.slice(2*i,2*i+2);
+  return [pair.length?'SATA '+pair.map(n=>String(n).padStart(2,'0')).join(' / '):'',
+   pair.flatMap(n=>screws('drive-'+(n+1))),[1,2,3,4,1,2,3,4]];
+ });
  const bays=[
   ['上盖',screws('cover-1'),['左','右']],['横梁',screws('brace-1')],
   ['风扇架',screws(fanFrameId)],['竖板',screws('riser-1')],['扩展子板',screws('daughter-1')],['主板 1–5',board.slice(0,5)],
   ...[1,3,5,7].map(i=>['GPU '+i+'–'+(i+1),[...screws('gpu-'+i),...screws('gpu-'+(i+1))],[i+'A',i+'B',(i+1)+'A',(i+1)+'B']]),
-  ['扩展卡',[...screws('nic-1'),...screws(raidId)],['S6','S8']],['主板 6–10',board.slice(5),[6,7,8,9,10]],
+  ['扩展卡',[...screws('nic-1'),...arrayCards.flatMap(screws)],['S6','S8']],['主板 6–10',board.slice(5),[6,7,8,9,10]],
   ...driveBays.slice(0,5),['空槽挡板',blankHomes.flatMap((_,i)=>screws('blank-'+(i+1))),blankHomes.map(b=>'S'+b[2])],
-  ...driveBays.slice(5),['BT1',[]],
+  ...driveBays.slice(5,10),['BT1',[]],driveBays[10],
   ['背板支架',screws(frontFrameId),['左','右','底1','底2','底3','底4']],
   ['硬盘背板',screws(frontBoardId)],['盘笼',screws(cageId),['左后','左前','右后','右前']],
   ['面板盖',[...screws('trim-1'),...screws('trim-2')],['左','右']]
@@ -123,6 +129,7 @@ function fixtureBoard(root,parts){
   c.textAlign='center';c.textBaseline='middle';
   for(const [slot,[title,rows,labels]] of bays.entries()){
    const x=29.5+59*(slot%6),z=30.5+61*Math.floor(slot/6);
+   if(!title)continue;
    c.fillStyle=rows.length?'#375e6a':'#726548';
    c.fillRect(x-28,z-29,56,15);
    c.fillStyle='#effffb';c.font='bold 7.6px sans-serif';c.fillText(title,x,z-20.6,47);
@@ -132,8 +139,8 @@ function fixtureBoard(root,parts){
     continue;
    }
    for(const [n,{key}] of rows.entries()){
-    const cols=rows.length===4?2:3,r=Math.floor(n/cols),width=Math.min(cols,rows.length-r*cols);
-    const u=x+(n%cols-(width-1)/2)*(width===2?22:15),v=z+(rows.length<=3?3:r*20-5);
+    const cols=rows.length===8?4:rows.length===4?2:3,r=Math.floor(n/cols),width=Math.min(cols,rows.length-r*cols);
+    const u=x+(n%cols-(width-1)/2)*(width===4?12.5:width===2?22:15),v=z+(rows.length<=3?3:r*20-5);
     sites.set(key,[u-139,v+541]);
     c.strokeStyle='#638d90';c.lineWidth=.52;c.beginPath();c.arc(u,v,4.95,0,2*Math.PI);c.stroke();
     c.fillStyle='#c0dedb';c.font='bold 5.2px sans-serif';c.fillText(labels?.[n]??n+1,u,v+8.3);
@@ -227,6 +234,7 @@ function fixtureBoard(root,parts){
    }
    r.target=+(id===choice);
    const nodes=[node];
+   if(id===fanFrameId)for(const child of fanFrameContents)if(fanOnFrame(s,child))nodes.push(parts.get(child));
    if(id===frontFrameId&&!s.removed.has(frontBoardId))nodes.push(parts.get(frontBoardId));
    if(id.startsWith('sink-'))nodes.push(parts.get('wire-'+(36+Number(id.slice(5)))));
    r.items=nodes.map(n=>[n,n.position.y]);
@@ -251,12 +259,12 @@ function fixtureBoard(root,parts){
    case 'fan':return [-1149+128*(ix%4),362-Math.floor(ix/4)*122,0,Math.PI/2];
    case 'raid':return [1092,-1129,Math.PI/2,0];
    case 'nic':return [-572,-662,Math.PI/2];
-   case 'riser':return [-374,-670,Math.PI/2];
+   // Keep the PTG upright. Its three screws exit toward −X and the support toward +X.
+   case 'riser':return [-374,-670];
    case 'psu':return [-1160+96*ix,615];
    case 'ocp':return [-773,615];
    case 'daughter':return [-955,901];
    case 'main':return [-424,769];
-   case 'fanframe':return [73,956,0,Math.PI/2];
    case 'cage':return [-14,1157];
    case 'intake':return [intakeSlot(ix),1157,0,-Math.PI/2];
    case 'trim':return [-1148+ix*85,-1134,0,-Math.PI/2];
@@ -270,7 +278,7 @@ function fixtureBoard(root,parts){
     if(i>=21&&i<=28)return [-1058+299*((i-21)%4),-950+70*Math.floor((i-21)/4)];
     if(i>=29&&i<=36)return [793+(i-29)*53,-914];
     if(i===39||i===40)return [374,-950+70*(i-39)];
-    if(i===41||i===42)return [770,i===41?905:985];
+    if(i===41||i===42)return [770,withRaid||i===41?905:985];
     if(i>=44)return [i===44?-492:481,-1128];
     if(i===43)return [1106,318];
     if(i===9||i===10||i===19||i===20)return [793+[9,10,19,20].indexOf(i)*119,550];
@@ -324,14 +332,20 @@ function fixtureBoard(root,parts){
   visible=!state.solo&&!state.rack&&!state.exploded&&!state.transition&&
    !['pins','edge','bridgeSeat','riser'].includes(layer);
   table.visible=visible;
+  // The fan cage stays upright on its feet. Its own guide solver parks the
+  // whole assembly, independent of which modules are still in the bays.
+  parts.get(fanFrameId).userData.parked=visible&&state.removed.has(fanFrameId);
   const rackBin=state.rack&&!state.solo&&!state.railLab&&!state.exploded&&
     (state.selected===batteryId||!state.selected&&state.removed.has(batteryId));
   const base=rackBin?parts.get(batteryId).parent:table;
   if(tray.parent!==base)base.add(tray);
   stand.visible=!!rackBin;
   const benchGpu=state.selected?.startsWith('gpu-')&&onMat(state,state.selected)&&!layer;
+  const benchFan=(state.selected===fanFrameId||fanFrameContents.includes(state.selected))&&
+    (state.removed.has(fanFrameId)||all.find(p=>p.id===fanFrameId).t>0);
+  sideCart.position.set(benchFan?73:-734,0,benchFan?956:1156);
   sideCart.visible=state.rack&&!state.solo&&!state.railLab&&!state.exploded&&
-   (benchGpu||(state.selected===frontFrameId||state.selected===frontBoardId)&&
+   (benchFan||benchGpu||(state.selected===frontFrameId||state.selected===frontBoardId)&&
     (state.removed.has(frontFrameId)||all.find(p=>p.id===frontFrameId).t>0));
   if(sideCart.visible&&benchGpu){
    const card=all.find(p=>p.id===state.selected),center=sideCart.localToWorld(new I(-248,0,0));
@@ -349,7 +363,7 @@ function fixtureBoard(root,parts){
   for(const id of yLeads){const h=harness[+id.slice(5)-1];h.poseY(lay(h))}
   for(const h of harness)if(h.parkLong)h.parkLong(lay(h));
   for(const h of bpFeeds)h.parkBP(lay(h));
-  harness[40].poseSlim(lay(harness[40]));
+  if(!withRaid)harness[40].poseSlim(lay(harness[40]));
   panelLead.parkPanel(lay(panelLead));
   flexTail();
   // Keep the removed cell with the tray when the user inspects a different
@@ -374,13 +388,13 @@ function fixtureBoard(root,parts){
    const disk=p.kind==='drive'&&joints.get(p.id+'/ssd');
    if(disk&&(disk.t===1||p.separating)){
     // Keep the drive in the same hierarchy, with its own mat location.
-    const order=[1,2,5,6,7,8,9,10,11,12,21,22].indexOf(+p.id.slice(6));
+    const order=occupiedBays.indexOf(Number(p.id.slice(6))-1);
     const g=disk.g;
     g.visible=false;storePart(p,...slot);g.visible=true;
     if(p.separating){disk.apply();continue}
     g.rotation.set(0,0,0);g.position.set(0,0,0);g.updateWorldMatrix(true,true);
     const d=preciseBounds(g,new ln()),c=d.getCenter(new I());
-    const to=new I(772+(order%6)*79-c.x,.28-d.min.y,70+Math.floor(order/6)*106-c.z);
+    const to=new I(772+(order%6)*79-c.x,.28-d.min.y,(order<12?70:1060)+Math.floor(order%12/6)*106-c.z);
     g.position.copy(g.parent.worldToLocal(to.add(g.getWorldPosition(new I()))));
     drives.push(disk);
    }else storePart(p,...slot);

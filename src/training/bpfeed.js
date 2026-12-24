@@ -21,7 +21,7 @@ for(const {id,from,to} of bpFeeds){
 }
 function bpServiceBlock(s,id,phase){
  if(currentOp(s)?.inspection)return;
- const over=['wire-19','wire-20','wire-41'].filter(k=>procedures.get(k).ops.some(a=>a.move===1));
+ const over=['wire-19',...(withRaid?['wire-20']:['wire-41','wire-45'])];
  if(bpFeeds.some(h=>h.id===id)&&phase>=4&&phase<=5){
   const w=over.find(k=>!s.removed.has(k));
   if(w)return '先移开横跨背板供电线的 '+w.slice(5)+' 号线，再托起或放回整根线束。';

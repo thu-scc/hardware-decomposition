@@ -623,8 +623,8 @@ function p_(n) {
     for(const d of xe)C(n,Ce,x,65.03,z+d*22.83,96,3.14,1.34);
   }
   // The paired rows share a central cable plate. A turned rubber lip on each
-  // side of the six holes protects the leads. The outermost run passes the edge.
-  const holes=gh.slice(1).flatMap(x=>[[x-40.3,41,10.25],[x+3.7,29.5,10.25]]);
+  // side keeps the four forward runs inside the side-panel cable corridor.
+  const holes=gh.flatMap((x,i)=>[...(i?[[x-40.3,41,10.25]]:[]),[x+3.7,29.5,10.25]]);
   netSheet(n,an,0,0,148,[[-190,9],[-188,7],[188,7],[190,9],[190,49],[209,49],[209,66.6],[-209,66.6],[-209,49],[-190,49]],
     [],holes,1.52);
   const ring=[[8.1,-1.75],[8.83,-2.2],[11.49,-2.2],[12.2,-1.6],[12.2,-.8],
@@ -1273,11 +1273,11 @@ function y_(n, t) {
   trayGuideLands(rails);
   for(let index=0;index<=24;index++)C(rails,Xn,(index-12)*Da,43.5,306.5,1.15,78,121);
   for(let slot=0;slot<24;slot++){
-    const id='drive-'+(slot+1),nvme=slot<4,loaded=driveLoaded(slot),x=(slot-11.5)*Da;
+    const id='drive-'+(slot+1),nvme=isNvmeBay(slot),loaded=driveLoaded(slot),x=(slot-11.5)*Da;
     const root=new Oe();root.position.set(x,43.5,307.5);t.set(id,root);
     target(cage,id+'/bay',x,43.5,367);
     target(cage,id+'/number',x,85.6,368.8);
-    Nn(cage,String(slot).padStart(2,'0'),(slot===20||slot===21)?'#9de3db':nvme?'#ffcc66':'#c2c9cd',x,85.6,368.62,8.8,4.7);
+    Nn(cage,String(slot).padStart(2,'0'),(!withRaid&&(slot===20||slot===21))?'#9de3db':nvme?'#ffcc66':'#c2c9cd',x,85.6,368.62,8.8,4.7);
     const slide=joint(root,id+'/slide',0,0,0,(g,p)=>{g.position.z+=7*p;joints.get(id+'/handle')?.apply()},[0,0,46]);
     let deck;
     {

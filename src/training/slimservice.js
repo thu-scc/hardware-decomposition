@@ -1,5 +1,5 @@
 // The two SATA connectors share the original sleeve and have independent spring catches.
-{
+if(!withRaid){
  const id='wire-41',a=id+'/a',b=id+'/b',ca=id+'/clipA',cb=id+'/clipB',up=id+'/liftA',back=id+'/liftB',hold=id+'/carry';
  define(id,[
   act('41 · 按住背板端锁片','核对原线签。找到背板 20–23 端口组的 Slimline ×4 插头，本例仅用 20、21 号盘位。按下插壳侧面带两道压筋的金属弹片。',cb,{[cb]:1}),

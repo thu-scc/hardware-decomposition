@@ -52,9 +52,10 @@ function mainScrew(i,out){
 }
 function mainDependencies(){
  return [fanFrameId,batteryId,'riser-1','daughter-1','ocp-1',...['psu','sink','cpu','dimm'].flatMap(k=>Eh(Nr.find(v=>v.kind===k))),
-  ...harness.filter(h=>!h.device?.startsWith('sink-')).map(h=>h.id)];
+  ...activeHarness.filter(h=>!h.device?.startsWith('sink-')&&!fanLoomIds.includes(h.id)).map(h=>h.id)];
 }
 function mainBlock(s,id){
+ if(s.removed.has(fanFrameId)&&fanFrameContents.includes(id))return;
  if(id===mainId){
   const required=mainDependencies().find(k=>!onMat(s,k));
   if(required)return '请先移开'+Dn(required)+'。主板需在上层组件、接线和插接件全部脱开后才能取出。';

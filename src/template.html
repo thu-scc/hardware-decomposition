@@ -15,7 +15,10 @@
       <div class="identity">
         <img src="###LOGO###" alt="" width="38" height="38" />
         <strong>RackLab</strong>
-        <span>超算硬件实训</span>
+      </div>
+      <div class="storage-tabs" role="group" aria-label="存储机型">
+        <button type="button" data-storage="direct" title="切换到主板直连机型，重新开始拆装">主板直连<small>4 NVMe · 2 SATA</small></button>
+        <button type="button" data-storage="raid" title="切换到阵列卡机型，重新开始拆装">带阵列卡<small>2 NVMe · 22 SATA</small></button>
       </div>
       <nav class="modes" aria-label="实训模式">
         <button id="explore" aria-pressed="true"><i data-icon="compass"></i>自由探索</button>
@@ -127,7 +130,7 @@
             <span><kbd>L</kbd>标注</span><span><kbd>F</kbd>定位</span>
           </dd>
         </dl>
-        <p class="reference">超微 AS-4125GS-TNRT 训练模型 · 基于 <a target="_blank" rel="noopener" href="https://www.supermicro.com/manuals/superserver/4U/MNL-2614.pdf#page=15">系统手册 · 图 1-5、3-4</a> 和 <a target="_blank" rel="noopener" href="https://www.supermicro.com/GreenComputing/EPEAT/Product_Disassembly_Instruction_AS-4125GS-TNRT.pdf#page=13">前舱拆解图 · 第 6、13 节</a>，以机头朝向操作者为准。<br>H100、NVLink、CX-7 与双口 OCP 为教学选配，未核实整机兼容认证。<a href="https://www.nvidia.com/content/dam/en-zz/Solutions/gtcs22/data-center/h100/PB-11133-001_v01.pdf#page=12" target="_blank" rel="noopener">H100 外形与桥接</a>。<a href="https://networking-docs.nvidia.com/connectx7hw/specifications" target="_blank" rel="noopener">CX-7 规格</a> · <a href="https://www.supermicro.com/manuals/motherboard/H13/MNL-2560.pdf#page=12" target="_blank" rel="noopener">H13 通道分配</a>。本训练为教学示意，模拟设备断电状态，非原厂维修流程。实机须核对板卡版本、批准的线束和散热限制。本例将原生 NVMe 通道改配为 S8 和 AIOM 各 ×8，由 S8 阵列卡接入两块 U.2 与八块 SATA。通道拆分、背板和线束适配尚未实机验证。H100 单卡演示参考 <a href="https://vengineer.hatenablog.com/entry/2023/07/17/080000" target="_blank" rel="noopener">Comino 拆解实拍</a>，不提供原厂拆解顺序或扭矩。</p>
+        <p class="reference">超微 AS-4125GS-TNRT 训练模型 · 基于 <a target="_blank" rel="noopener" href="https://www.supermicro.com/manuals/superserver/4U/MNL-2614.pdf#page=15">系统手册 · 图 1-5、3-4</a> 和 <a target="_blank" rel="noopener" href="https://www.supermicro.com/GreenComputing/EPEAT/Product_Disassembly_Instruction_AS-4125GS-TNRT.pdf#page=13">前舱拆解图 · 第 6、13 节</a>，以机头朝向操作者为准。<br>H100、NVLink、CX-7 与双口 OCP 为教学选配，未核实整机兼容认证。<a href="https://www.nvidia.com/content/dam/en-zz/Solutions/gtcs22/data-center/h100/PB-11133-001_v01.pdf#page=12" target="_blank" rel="noopener">H100 外形与桥接</a>。<a href="https://networking-docs.nvidia.com/connectx7hw/specifications" target="_blank" rel="noopener">CX-7 规格</a> · <a href="https://www.supermicro.com/manuals/motherboard/H13/MNL-2560.pdf#page=12" target="_blank" rel="noopener">H13 通道分配</a>。本训练为教学示意，模拟设备断电状态，非原厂维修流程。实机须核对板卡版本、批准的线束和散热限制。直连版的四块 NVMe 和两块 SATA 均接入主板。阵列卡版由 S8 接两块 NVMe，再通过 SAS 扩展背板接 22 块 SATA，主板 SATA 留空。通道拆分、背板和线束适配尚未实机验证。H100 单卡演示参考 <a href="https://vengineer.hatenablog.com/entry/2023/07/17/080000" target="_blank" rel="noopener">Comino 拆解实拍</a>，不提供原厂拆解顺序或扭矩。</p>
       </form>
     </dialog>
   </body>

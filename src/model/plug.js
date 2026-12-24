@@ -1,9 +1,9 @@
-// MCP7Y00-N01A P1, twin 400G, finned OSFP. Coordinates are millimetres
-// from the QM9700 cage mouth. Move the supplied parent along -Z to withdraw.
+// MCP7Y00-N003 P1, twin 400G, finned OSFP. Coordinates are millimetres
+// from the QM9700 cage mouth. Move the supplied parent along local -Z to withdraw.
 // Slide tab.position.z from 0 to -4.5 before the axial stroke.
 function rackIbPlug(parent){
  const body=Xe(parent),tab=Xe(parent);
- body.name='MCP7Y00-N01A · P1 · 2 × NDR';
+ body.name='MCP7Y00-N003 · P1 · 2 × NDR';
  tab.name='OSFP · 800G release';
  tab.userData.joint=true; // Fo must preserve the independent slide.
  const metal=c=>kt(c,.63,.37),poly=c=>kt(c,.08,.54);
@@ -11,7 +11,7 @@ function rackIbPlug(parent){
  const slide=metal(0x777f89),dark=metal(0x434b56),gold=metal(0xe4b75b);
  const boot=poly(0x24292e),rubber=poly(0x14181e),pcb=poly(0x155844);
  const amber=poly(0xeeb329),rib=poly(0xffcf54);
- const ends=[[-4.4,-1.25,-48],[4.4,-1.25,-48]];
+ const ends=[[-4.61,-1.25,-48],[4.61,-1.25,-48]];
  // A rounded loop in XZ. Extrusion runs downwards from the upper surface.
  function outline(s,w,a,b,r,x=0){
   s.moveTo(x-w+r,a);s.lineTo(x+w-r,a);s.quadraticCurveTo(x+w,a,x+w,a+r);
@@ -91,10 +91,10 @@ function rackIbPlug(parent){
  C(body,boot,0,-1.15,-38.84,20.77,10.46,5.53,1.5);
  C(body,rubber,0,-1.25,-41.25,19.65,9.47,2.84,1.25);
  for(const [x,y,z] of ends){
-  yt(body,boot,x,y,-44.17,4.31,6.92,'z',24);
-  for(const at of [-42.92,-44.22,-45.52])yt(body,rubber,x,y,at,4.362,.5,'z',24);
-  yt(body,rubber,x,y,z+.55,4.06,.96,'z',24);
-  yt(body,boot,x,y,z+.16,3.8,.32,'z',24);
+  yt(body,boot,x,y,-44.17,4.55,6.92,'z',24);
+  for(const at of [-42.92,-44.22,-45.52])yt(body,rubber,x,y,at,4.58,.5,'z',24);
+  yt(body,rubber,x,y,z+.55,4.54,.96,'z',24);
+  yt(body,boot,x,y,z+.16,4.49,.32,'z',24);
  }
  // Moulded pull loop with a through opening, ribbed flanks and 800G legend.
  C(tab,lip,0,5,-30.88,22.48,1.13,10.4,.34);
@@ -115,8 +115,8 @@ function rackIbPlug(parent){
  const plate=hi(29,15,12,c=>{
   c.fillStyle='#e1e2de';c.fillRect(0,0,29,15);c.fillStyle='#293038';
   c.font='bold 2.8px sans-serif';c.fillText('NVIDIA',1.35,3.42);
-  c.font='bold 2.13px monospace';c.fillText('MCP7Y00-N01A',1.35,6.25);
-  c.font='1.81px monospace';c.fillText('1.5 m   30 AWG   800G',1.35,8.72);
+  c.font='bold 2.13px monospace';c.fillText('MCP7Y00-N003',1.35,6.25);
+  c.font='1.81px monospace';c.fillText('3.0 m   26 AWG   800G',1.35,8.72);
   for(let i=0;i<61;i++)c.fillRect(1.43+.421*i,10.18,.1+((i*7+2)%11)*.021,3.39);
  });
  const tag=sl(body,new gn(29,15),plate,0,-6.52,26.9);

@@ -179,7 +179,10 @@ function mountingKit(root,chassis,frame,shell){
     Ze(z,709,727)*(1-Ze(z,736,740));
   const release=Math.max(held,riding,ramp);
   for(const d of xe){
-   const v=(k,defaultV=1)=>active?Ze(value(slideKey(d,k)),0,1):defaultV;
+   const v=(k,defaultV=1)=>{
+    const j=joints.get(slideKey(d,k));
+    return active?Ze(driverStroke(j,j.t),0,1):defaultV;
+   };
    inner(d,v('align'),v('slide'),v('bolt1'),v('bolt2'),release);
    const extension=feed===1?Math.min(1,z/370):v('extend',ext);
    outer(d,v('lock',0),v('stow'),v('front'),v('reach'),v('rear'),extension,z);

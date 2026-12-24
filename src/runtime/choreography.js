@@ -33,6 +33,7 @@ const batchPrograms={
   ssd:[.805,.937]},
   u2Disk:{face:[.5,.605],retainer1:[.61,.7],'retainer-1':[.705,.8]},
   sataDisk:{face:[.685,.8]}},
+ fanPlug:{ms:980,at:{lift:[0,1]}},
  fan:{ms:1380,travel:[.24,1],at:{release:[0,.16,.4,.51],release2:[0,.16,.4,.51]}},
  fanframe:{ms:1840,travel:[.585,1],at:{guide:[.415,.565]}},
  bridge:{ms:1280,travel:[0,1]},
@@ -64,8 +65,9 @@ const batchPrograms={
  sata:{...pairedMCIO,at:{...pairedMCIO.at,liftB:[.10,.25],liftA:[.37,.54]}},
  panel:{ms:1450,travel:[.45,1],at:{lift:[0,.205],pull:[.22,.43]}},
  standby:pairedMCIO,
- loom:{ms:1710,travel:[.59,1],at:{lift:[0,.17],'lock/b':[.18,.375],pull:[.39,.569]}}
+ loom:{ms:1840,travel:[.59,1],at:{'lock/b':[0,.31],pull:[.33,.569]}}
 };
+if(!withRaid)batchPrograms.sas=batchPrograms.nvme;
 const stageOwners=new Map();
 for(const [group,plan] of Object.entries(batchPrograms))
  for(const [stage] of plan.stages??[])stageOwners.set(stage,group);
@@ -149,6 +151,9 @@ function batchValue(c,smooth){
 }
 // The progress line names the action being shown, not an arbitrary slice
 // of a bank. Use the same time windows in reverse during installation.
+function directCues(pair){
+ return [[.27,'拉紧拉带，拔出主板端','对正主板端垂直压入'],[.61,'拔出 NVMe '+pair,'接回 NVMe '+pair],[1,'取出直连线','按原走向布线']];
+}
 const batchCues={
  psu:[[.14,'提起拉环','轻拉检查并收回拉环'],[.27,'按住红色释放片','推到底，锁舌自动卡入'],[.41,'拉开盲插接口','推入盲插接口'],[1,'托稳并抽出电源','对准导轨平推入仓']],
  support:[[.42,'卸下四颗螺钉','装回四颗螺钉'],[.64,'扳起机尾锁柄','扣紧机尾锁柄'],[1,'保持整板水平，沿四根直柱上提','保持整板水平，对准直柱落板']],
@@ -158,8 +163,8 @@ const batchCues={
  gpu:[[.351,'卸下挡板螺钉 A','锁紧挡板螺钉 A'],[.435,'卸下挡板螺钉 B','锁紧挡板螺钉 B'],[.68,'垂直拔卡并放至工作台','对正金手指并压入插槽']],
  gpuBlank:[[.745,'插入挡板 A','取下挡板 A'],[.79,'用原螺钉 A 固定','卸下螺钉 A'],[.855,'插入挡板 B','取下挡板 B'],[.9,'用原螺钉 B 固定','卸下螺钉 B']],
  raid:[[.23,'卸下 S8 固定螺钉','锁紧 S8 固定螺钉'],[1,'垂直提离插槽','对准 S8 压入']],
- nvme:[[.27,'解锁并拔出 J17','推入 J17 至锁止'],[.61,'拉带解锁并拔出 MCIO','接回 NVMe 00–01'],[1,'取出线束','按原走向布线']],
- sas:[[.235,'解锁并拔出 J18','推入 J18 至锁止'],[.47,'拔下 04–07 分支','插回 04–07 分支'],[.72,'拔下 08–11 分支','插回 08–11 分支'],[1,'取出分线','按原走向布线']],
+ nvme:!withRaid?directCues('00–01'):[[.27,'解锁并拔出 J17','推入 J17 至锁止'],[.61,'拉带解锁并拔出 MCIO','接回 NVMe 00–01'],[1,'取出线束','按原走向布线']],
+ sas:!withRaid?directCues('02–03'):[[.235,'解锁并拔出 J18','推入 J18 至锁止'],[.47,'拔下 上行 A','插回 上行 A'],[.72,'拔下 上行 B','插回 上行 B'],[1,'取出分线','按原走向布线']],
  nic:[[.28,'卸下固定螺钉','锁紧固定螺钉'],[1,'垂直拔出网卡','对正插槽压入网卡']],
  drive:[[.13,'释放把手并退出连接器','推入托架并扣回把手'],[.365,'沿导轨抽出','沿导轨推入'],[.5,'移到工作台','拿起并对正导轨']],
  u2Disk:[[.61,'翻至标签朝上','复核侧扣后翻至底面'],[.705,'掰开把手端蓝色卡扣','扣回把手端蓝色卡扣'],[.805,'掰开接口端蓝色卡扣','扣回接口端蓝色卡扣'],[1,'抬起左侧，向左移出定位柱','右侧孔套上定位柱，再放平左侧']],
@@ -167,7 +172,9 @@ const batchCues={
  optics:[[.25,'打开拉环','核对模块就位'],[.56,'沿轴线取下光模块','对正并插入光模块']],
  cpu:[[.18,'松开压框螺钉','锁紧压框螺钉'],[.37,'打开压框','合上压框'],[.56,'竖起导轨','放平导轨'],[1,'沿导轨取出载架','沿导轨插入载架']],
  sink:[[.12,'拔出风扇线','接回风扇线'],[.607,'依次松开 6 → 1 号螺钉','依次锁紧 1 → 6 号螺钉'],[.90,'垂直抬离插座','对准固定孔落座'],[1,'清除导热材料','更新导热材料']],
- loom:[[.175,'垂直拔下主板插头','对正并压入主板插头'],[.383,'松开线座压片螺钉','拧紧线座压片螺钉'],[.59,'向下取出盲插座','从下方装回盲插座'],[1,'取出风扇延长线','按原路径放回风扇延长线']],
+ fanPlug:[[1,'握住插壳，垂直拔出','按线签对正，垂直按到底']],
+ fanframe:[[.41,'卸下两侧四颗螺钉','装回两侧四颗螺钉'],[.58,'托稳两端，退出定位销','沿定位销落到底'],[1,'托住余线，连同风扇移至工作台','托住余线，放回整架']],
+ loom:[[.32,'在工作台松开线座压片螺钉','拧紧线座压片螺钉'],[.59,'向下取出盲插座','从下方装回盲插座'],[1,'取出风扇延长线','按原路径放回风扇延长线']],
  fan:[[.24,'捏住双侧释放片','确认锁片回弹'],[1,'沿导向槽提起','沿导向槽压入至自动锁定']],
  intake:[[.32,'按下各自的左右弹片','确认两侧弹片自动扣紧'],[1,'分片退出下方插舌','对正插舌，平推至自动扣紧']],
  bridge:[[1,'两端同步取下，勿触碰触点','两端对正压入']],
@@ -186,9 +193,11 @@ function batchCaption(step,install){
  const disk=stage==='disk'&&pinFamily(id),list=batchCues[disk||stage];
  const row=list?.find(([end])=>peers[0].u<=end);
  const title=disk?pinTitles[disk]:stageName(stage,install);
- const index=id.startsWith('cooling-')?'FAN'+(8+Number(id.slice(8))):step.role==='sample'?pinIndex(id):'';
+ const index=stage==='fanPlug'?harness[+id.split('-')[1]-1].from:id.startsWith('cooling-')?'FAN'+(8+Number(id.slice(8))):step.role==='sample'?pinIndex(id):'';
  const label=step.role==='sample'?'示范 · '+title+' '+index:
   step.role==='rest'?'其余 '+peers.length+(disk?' 块':' 件')+' · '+title:title;
+ if(step.clock&&step.frames.some((f,i)=>i&&f.route&&peers[0].u>step.frames[i-1].time&&peers[0].u<f.time))
+  return label+' · 沿线束查看下一处接口';
  if(stage==='gpuCaps'){
   const next=controls.find(s=>s.at<=peers[0].u&&peers[0].u<=s.until);
   return label+' · 工作台 NVLink'+(next?' '+next.key.at(-1)+' 位':'');

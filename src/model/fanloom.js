@@ -4,30 +4,35 @@ function fanLoomFan(id){return 'fan-'+harness[+id.slice(5)-1].to.split(' ').at(-
 function fanLoomBlock(state,id){
  if(currentOp(state)?.inspection)return null;
  if(fanLoomIds.includes(id)){
+  if(currentOp(state)?.key===id+'/a'){
+   if(state.removed.has(fanFrameId))return '先把风扇架装回机箱并固定，再接回主板端。';
+   return null;
+  }
+  if(!state.removed.has(fanFrameId))return '先拔下 FAN1–8 主板端，将风扇架连同延长线放到工作台，再拆线座。';
   const fan=fanLoomFan(id),n=+fan.slice(4);
   if(!state.removed.has(fan)||state.flags[fan+'/seat'])return '先提离系统风扇 '+n+'，让模块底部完全脱开盲插座。';
  }
  if(id.startsWith('fan-')&&state.removed.has(id)){
   const wire=fanLoomIds.find(w=>fanLoomFan(w)===id);
-  if(wire&&(state.removed.has(wire)||state.cursor[wire]||state.flags[wire+'/pull']||state.flags[wire+'/lift']||state.flags[wire+'/lock/b']))
-   return '先装回 '+wire.slice(5)+' 号延长线，锁好风扇架内的盲插座并接回 '+harness[+wire.slice(5)-1].from+'。';
+  if(wire&&(state.removed.has(wire)||state.flags[wire+'/pull']||state.flags[wire+'/lock/b']))
+   return '先在工作台装回 '+wire.slice(5)+' 号延长线，锁好风扇架内的盲插座。';
  }
  return null;
 }
 for(const id of fanLoomIds){
  const h=harness[+id.slice(5)-1],n=id.slice(5)+' · ',a=id+'/a',b=id+'/b',grip=id+'/grip';
  const lift=id+'/lift',pull=id+'/pull',lock=id+'/lock/b';
- h.desc='四芯风扇延长线。风扇拔出时，盲插座留在架上。单独拆线时，盲插座随线束取出，金属托架留在机箱内。座号、压片动作和余线走向为教学示意，操作前核对实机线签和固定方式。';
+ h.desc='四芯风扇延长线。拆风扇架时先拔主板端，盲插座和余线随架移出。放稳整架，取出对应风扇，再松开压片分离线座。座号、压片和余线路径为教学示意。';
  define(id,[
   act(n+'拔下 '+h.from,'核对 '+h.to+' 的线签。捏住主板端灰色插壳，沿四根针脚垂直提起。不要拉导线或撬动板上的针座。',a,{[lift]:1}),
-  act(n+'松开线座压片','从风扇架下方托住'+h.to+'。用十字起子逆时针松开侧面的压片螺钉，托稳压片，避免螺钉掉入机箱。',lock,{[lock]:1}),
+  act(n+'松开线座压片','在工作台放稳风扇架，托住'+h.to+'。用十字起子逆时针松开侧面的压片螺钉，螺钉留在压片上。',lock,{[lock]:1}),
   act(n+'取下'+h.to,'压片松开后，握住灰色线座，沿托架导槽向下移出。四根压接端子留在插壳内，切勿逐根抽线。',b,{[pull]:1}),
   act(n+'取出风扇延长线','两端脱开后，顺原穿线孔送出小插头，托住余线和盲插座，一起放到防静电垫上。',grip,{},1)
  ],[
   act(n+'取回风扇延长线','核对 '+h.from+' 和'+h.to+'。沿原路穿回小插头，余线贴在风扇架下方，避开叶轮和导向槽。',grip,{},-1),
   act(n+'装回'+h.to,'让四根插针对准上方开口，托住灰色座体向上推入导槽。确认座肩平贴、出线位置居中，继续托稳座体。',b,{[pull]:0}),
   act(n+'固定线座压片','复位金属压片，确认没有压住导线。对正原孔，顺时针拧紧侧面的十字螺钉，轻拉插壳确认不松脱。',lock,{[lock]:0}),
-  act(n+'接回 '+h.from,'将偏置导向筋对准主板针座，确认四个孔都与针脚对齐。垂直按下插壳，检查底边贴平，再装回风扇。',a,{[lift]:0})
+  act(n+'接回 '+h.from,'确认风扇架已固定。将偏置导向筋对准主板针座，确认四个孔都与针脚对齐。垂直按下插壳，检查底边贴平。',a,{[lift]:0})
  ]);
 }
 function fanLoomCamera(id,action,center,box){
@@ -54,7 +59,7 @@ function fanLoomCamera(id,action,center,box){
   return {yaw:on(151),tilt:on(31)};
  }
  center.x+=1.48;
- center.y+=re.flags[id+'/pull']?9.8:-3;
+ center.y+=re.flags[id+'/pull']?12:-5;
  box.setFromCenterAndSize(center,new I(38,38,41));
  return {yaw:on(front?-67:-113),tilt:on(-25)};
 }
@@ -113,59 +118,66 @@ function fanLoomFlex(g,h,board,socket,tag){
  const copy=()=>base.map(()=>new I()),line=copy(),tan=copy(),wide=copy(),strands=cords.map(copy);
  const X=new I(1,0,0),Y=new I(0,1,0),Z=new I(0,0,1),T=new I(),U=new I(),V=new I(),W=new I(),B=new I();
  const up=new I(),tail=new I(),axis=new I(),normal=new I();
- const destination=loose.map((v,i)=>i?v.clone().sub(loose[i-1]):new I());
- const start=new I(),finish=new I(),endOffset=new I(),steps=copy(),spans=new Float64Array(n+1);
- // During extraction both ends are free. Blend the segment directions and
- // integrate the original arc length, so an unfolding bend cannot collapse.
- function unfold(flat){
-  if(!flat)return;
-  const arch=Math.sin(flat*Math.PI);
-  start.copy(line[0]).lerp(loose[0],flat);finish.copy(line[n]).lerp(loose[n],flat);
-
-  for(let k=1;k<=n;k++){
-   const d=(arc[k]+arc[k-1])*.5,s=d/L;
-   T.subVectors(line[k],line[k-1]);
-   const len=T.length(),exit=destination[k];
-   T.lerp(exit,flat);
-   const load=arch*len*Ze(Math.min(d,L-d),7,27);
-   T.y-=load*.94*Math.cos(Math.PI*s);
-   T.x-=load*.32*Math.cos(2*Math.PI*s);
-   T.z-=load*.24*Math.sin(2*Math.PI*s);
-   if(d<8)T.lerp(U.copy(up).multiplyScalar(len),1-Ze(d,2,8));
-   if(L-d<9)T.lerp(U.copy(tail).multiplyScalar(len),1-Ze(L-d,2,9));
-   spans[k]=fs(len,exit.length(),flat);steps[k].copy(T).normalize();
-  }
-  // Relax the folds as the hands draw the service loop out. Keep both
-  // terminal tangents clamped and retain the length of every segment.
-  for(let pass=0;pass<8;pass++){
-   U.copy(steps[1]);
-   for(let k=2;k<n;k++){
-    T.copy(steps[k]);steps[k].lerp(U.add(steps[k+1]).multiplyScalar(.5),.55*arch).normalize();U.copy(T);
+ // Feed the small plug along the released lead, through the original
+ // grommets. The larger socket exits below its own row, then rises outside
+ // the sheet metal. The same arc runs backwards when threading a new lead.
+ const path=copy(),[sx,,sz]=h.points.at(-1),side=sz>148?1:-1;
+ const r1=5,r2=18,straight=39,knee=r1*Math.PI/2+straight,exit=knee+r2*Math.PI/2;
+ function runout(p,d){
+  const a=Math.min(Math.PI/2,d/r1),b=fi.clamp((d-knee)/r2,0,Math.PI/2);
+  const z=r1*(1-Math.cos(a))+fi.clamp(d-r1*Math.PI/2,0,straight)+r2*Math.sin(b);
+  const after=Math.max(0,d-exit),turn=fi.clamp((after-len)/R,0,Math.PI);
+  const y=r1*Math.sin(a)+r2*(1-Math.cos(b))+Math.min(after,len,L-after)+R*Math.sin(turn);
+  p.set(sx+R*(Math.cos(turn)-1),path[n].y+y,sz+side*z);
+ }
+ function unthread(amount,flat){
+  const feed=(L+exit)*amount,angle=flat*Math.PI/2;
+  for(let k=0;k<=n;k++)path[k].copy(line[k]);
+  for(let k=0,j=1;k<=n;k++){
+   const p=line[k],d=arc[k]+feed;
+   if(d<L){
+    while(j<n&&arc[j]<d)j++;
+    p.copy(path[j-1]).lerp(path[j],(d-arc[j-1])/(arc[j]-arc[j-1]));
+   }else runout(p,d-L);
+   if(flat){
+    // Fold onto the mat about the two ends, after clearing the cage.
+    const rise=front-loose[k].z;
+    p.x=fs(p.x,loose[k].x,flat);
+    p.y=fs(path[n].y+r1+r2,loose[k].y,flat)+rise*Math.cos(angle);
+    p.z=fs(p.z,front,flat)-rise*Math.sin(angle);
    }
   }
-  line[0].copy(start);
-  for(let k=1;k<=n;k++){
-   line[k].copy(line[k-1]).addScaledVector(steps[k],spans[k]);
+  if(amount<1){
+   board.quaternion.setFromUnitVectors(Y,T.subVectors(line[1],line[0]).normalize());
+   const d=feed-exit,turn=fi.clamp((d-len)/R,0,Math.PI);
+   const tilt=Math.min(Math.PI/2,feed/r1)-fi.clamp((feed-knee)/r2,0,Math.PI/2);
+   socket.rotation.set(side*tilt,0,turn);
+  }else{
+   board.rotation.set(-angle,0,0);
+   socket.rotation.set(-angle,0,Math.PI);socket.rotateY(angle);
   }
-  endOffset.subVectors(finish,line[n]).multiplyScalar(.5);
-  for(const v of line)v.add(endOffset);
  }
  // At rest the common fan plug key faces upwards on the mat. The taller
  // blind housing rests on its broad side, with its pins still in the shroud.
  let lastA,lastB,lastT;
  return function pose(w,t,dirty){
   const lift=joints.get(h.id+'/lift').t,pull=joints.get(h.id+'/pull').t;
-  const carrying=lift===1&&pull===1?t:0,flat=Ze(carrying,.28,1);
-  w.y+=168*Ze(carrying,0,.79);
-  if(!dirty&&lastA===lift&&lastB===pull&&lastT===flat)return;
-  lastA=lift;lastB=pull;lastT=flat;
-  const a=11.2*Ze(lift,0,1),b=-14.8*Ze(pull,0,1);
-  board.rotation.set(-flat*Math.PI/2,0,0);
-  socket.rotation.set(flat*Math.PI/2,-flat*Math.PI/2,0);
-  up.copy(Y).applyQuaternion(board.quaternion);tail.copy(Y).applyQuaternion(socket.quaternion);
+  const carrying=lift===1&&pull===1?t:0,flat=Ze(carrying,.56,.88);
+  w.y+=216*Ze(carrying,.41,.57);
+  if(!dirty&&lastA===lift&&lastB===pull&&lastT===carrying)return;
+  lastA=lift;lastB=pull;lastT=carrying;
+  const a=11.2*Ze(lift,0,1),b=-19.2*Ze(pull,0,1);
+  // After clearing the pins, gather the outboard FAN8 housing inward
+  // before raising the cage past the left-hand NVMe run.
+  const gather=h.from==='FAN8'?Ze(a,7.5,11.2):0;
+  board.quaternion.identity();socket.quaternion.identity();
   for(let k=0;k<=n;k++){
    const d=arc[k],e=L-d,p=line[k].copy(base[k]);
    p.y+=a*(1-Ze(d,5,40))+b*(1-Ze(e,7,46));
+   if(gather){
+    const slide=gather*(1-Ze(d,6,31));
+    p.x+=11*slide;p.z+=5*slide;
+   }
   }
   // Retain a short straight section inside the insulation supports.
   for(let k=0;k<=n;k++){
@@ -184,7 +196,8 @@ function fanLoomFlex(g,h,board,socket,tag){
    const offset=fi.clamp((L-span)/slope,-6,6);
    for(let k=1;k<n;k++)line[k].x+=weights[k]*offset;
   }
-  unfold(flat);
+  if(carrying)unthread(Ze(carrying,0,.41),flat);
+  up.copy(Y).applyQuaternion(board.quaternion);tail.copy(Y).applyQuaternion(socket.quaternion);
   board.position.copy(line[0]).addScaledVector(up,-4.2);
   socket.position.copy(line[n]).addScaledVector(tail,5.85);
   let at=idx;
@@ -195,7 +208,7 @@ function fanLoomFlex(g,h,board,socket,tag){
   tag.quaternion.setFromUnitVectors(Y,T.subVectors(line[at+2],line[at-2]).normalize());
   for(let k=0;k<=n;k++){
    const t=tan[k].subVectors(line[Math.min(n,k+1)],line[Math.max(0,k-1)]).normalize();
-   if(k===0){wide[k].copy(X);continue}
+   if(k===0){wide[k].copy(X).applyQuaternion(board.quaternion);continue}
    const prev=tan[k-1],v=wide[k].copy(wide[k-1]);
    v.addScaledVector(T.copy(prev).add(t),-v.dot(t)/Math.max(.000001,1+prev.dot(t))).normalize();
   }

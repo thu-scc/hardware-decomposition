@@ -1,15 +1,22 @@
 // AS-4125GS-TNRT optional CBL-PWCD-0579, C13 end at the PWS-2K08A-1R.
 // Only the server-side run is in view. Jacket OD is a 14/3 SJT approximation.
-function drawPowerCords(frame){
+function iecCordHead(hot=false){
  const resin=kt(0x24262a,.045,.52), grip=kt(0x313338,.045,.52);
- const insert=kt(0x191b1f,.045,.52), cord=kt(0x181b20,.025,.43);
- const head=new Oe(), inletZ=-270-92.4-4.12-.25+1.18;
+ const insert=kt(0x191b1f,.045,.52);
+ const head=new Oe();
  // The keyed side faces the fan (+X). Use the same three blade centres as N_.
  // The C13 nose remains rigid through the entire stroke. The plug
  // shoulder stops at the bezel, with a little clearance at the floor.
  const face=new Zs();
  face.moveTo(-8.44,-10.74);face.lineTo(3.78,-10.74);face.lineTo(8.44,-6.08);
- face.lineTo(8.44,5.5);face.lineTo(3.78,10.16);face.lineTo(-8.44,10.16);face.closePath();
+ face.lineTo(8.44,5.5);face.lineTo(3.78,10.16);face.lineTo(-8.44,10.16);
+ // C15 high-temperature coupler. Its notch accepts a C16 inlet's rib
+ // opposite the earth blade. A plain C13 cannot pass that key.
+ if(hot){
+  face.lineTo(-8.44,2.47);face.lineTo(-5.01,2.47);
+  face.lineTo(-5.01,-2.47);face.lineTo(-8.44,-2.47);
+ }
+ face.closePath();
  for(const y of [-7,0,7]){
    const x=y===0?3.1:-2.9,hole=new Gs();
    hole.moveTo(x-2.88,y-1.04);hole.lineTo(x-2.88,y+1.04);
@@ -68,6 +75,10 @@ function drawPowerCords(frame){
      C(head,resin,j%2?v:0,j%2?0:v,-z-3.82,j%2?1.54:3.2,j%2?3.2:1.54,1.9,.34);
    }
  }
+ return head;
+}
+function drawPowerCords(frame){
+ const head=iecCordHead(),cord=kt(0x181b20,.025,.43),inletZ=-270-92.4-4.12-.25+1.18;
  // Stagger the two runs on each side. AC 3 clears the two adjacent AIOM leads.
  const paths=[
    [[-3,-1,-86],[-16,-6.7,-112],[-41,-15.2,-136],[-78,-20.9,-159],[-134,-22,-188],[-176,-22,-211]],

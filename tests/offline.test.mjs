@@ -55,7 +55,7 @@ for (const [device, width, height, mobile] of [
     await activate('#desk-out');
     assert.equal(await state.innerText(), '完全拆开');
     assert.deepEqual(await page.locator('.work-tools [data-desk]').allTextContents(), ['全部拆下', '全部装回']);
-    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 83 颗', '补位挡板 18 颗', '随件保留 23 颗']);
+    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 131 颗', '补位挡板 18 颗', '随件保留 23 颗']);
     await activate('#desk-back');
     assert.equal(await state.innerText(), '完整装机');
     assert.equal(await tray.count(), 0);
@@ -111,11 +111,11 @@ for (const [device, width, height, mobile] of [
     await activate('#desk-back[data-scope="nic"]');
     assert.equal(await state.innerText(), '完整装机');
 
-    // Servicing the PCB clears the complete carriers, leaving all 12 disks attached.
+    // Servicing the PCB clears the complete carriers, leaving all 24 disks attached.
     await activate('.part-row[data-part="backplane-1"]');
     assert.ok(await page.locator('#toggle').isDisabled());
     await activate('#desk-out[data-scope="backplane"]');
-    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 16 颗', '随件保留 8 颗']);
+    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 16 颗']);
     await activate('.part-row[data-part="drive-1"]');
     await activate('.numbers [data-part="drive-21"]');
     assert.ok(await page.locator('#toggle').isEnabled(), '背板移走后仍可操作已抽出的托架');
@@ -126,9 +126,9 @@ for (const [device, width, height, mobile] of [
     assert.equal(await tray.count(), 0);
 
     await activate('.part-row[data-part="drive-1"]');
-    for (const [index, thumbnail] of [[3, 'driveEmpty'], [13, 'sataEmpty']]) {
+    for (const [index, thumbnail] of [[1, 'drive'], [3, 'sata'], [13, 'sata'], [24, 'sata']]) {
       await activate('.numbers [data-part="drive-' + index + '"]');
-      assert.match(await page.locator('.pathlabel').innerText(), /导风占位件/);
+      assert.match(await page.locator('.pathlabel').innerText(), index===1 ? /D7-PS1010.*J17/ : /D3-S4620.*扩展器.*J18/);
       assert.ok((await page.locator('#inspect-model img').getAttribute('src')).includes(thumbnail + '.'));
     }
     await activate('#back');

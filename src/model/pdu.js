@@ -120,6 +120,13 @@ function rackPower(parent){
    C(g,edge,side*10,py,47.72,31,48,1.52,.45);
    yt(g,metal,side*10,py,48.84,5.2,4,'z',12);
   }
+  // Dedicated C13 outlets for the switch feeds. Take the positions from
+  // the actual socket list, leaving slots 12 and 13 for the server.
+  for(const [u,number] of [[42,1],[41,4],[40,6]]){
+   const {y,big}=slots[number-1];
+   if(big)throw Error('交换机电源线需要 C13 插座');
+   ports['pdu'+u+feed]={point:[x,y,-544],number};
+  }
   for(const [i,{y,big}] of slots.entries()){
    const block=outlets[+big].clone();block.position.y=y;g.add(block);
    if(i===11||i===12){

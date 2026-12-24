@@ -30,7 +30,7 @@ function raidSlim8(g,leaf,pad){
 // The existing MCIO header on the backplane contains a central tongue.
 // Two narrow contact carriers slip around it. The blue tab draws a fork
 // beneath the keeper while the gold contact rows remain on the plug.
-function raidMcio8(g,leaf,tab){
+function raidMcio8(g,leaf,tab,pair='00/01'){
  const resin=kt(0x212831,.1,.58),edge=kt(0x39414d,.13,.49),alloy=kt(0xc0c9d0,.67,.29);
  for(const d of xe){
   C(g,resin,0,1.62*d,-3.11,23.62,.89,6.22,.08);
@@ -58,7 +58,7 @@ function raidMcio8(g,leaf,tab){
  const tape=0x217dc4;
  C(tab,tape,0,0,0,10.42,.43,6.3,.21);
  for(const d of xe)C(tab,0x529cdb,d*4.68,.22,0,.24,.05,4.77);
- Nn(tab,'00/01','#132c40',0,.235,0,7.22,3.7,'top','#f5f7f2');
+ Nn(tab,pair,'#132c40',0,.235,0,7.22,3.7,'top','#f5f7f2');
  const strap=C(g,tape,0,0,0,4.76,.24,1);strap.userData.joint=true;
  strap.userData.control=tab.userData.control;
  return t=>{
@@ -70,25 +70,26 @@ function raidMcio8(g,leaf,tab){
  };
 }
 function raidTerminal(g,h,index){
- const card=!index,mcio=index===1&&!h.branch,origin=card?h.points[0]:index===1?h.points.at(-1):h.branch;
+ const card=!index,vertical=card&&h.direct,mcio=vertical||index===1&&!h.branch,origin=card?h.points[0]:index===1?h.points.at(-1):h.branch;
  const axis=h.id+['/lift','/pull','/liftB'][index],key=h.id+['/a','/b','/branch'][index],lock=h.id+'/clip'+'ABC'[index];
  const carrier=Xe(g);carrier.userData.joint=true;
  const head=joint(carrier,axis,...origin,(node,t)=>{
-  node.position.z+=(card?8:mcio?-8.5:-6.4)*t;
+  if(vertical)node.position.y+=8.5*t;else node.position.z+=(card?8:mcio?-8.5:-6.4)*t;
   joints.get(lock).apply();
  });
  head.userData.control=key;
  const frame=slimFrame(head,[0,0,0],true);
- if(card)frame.rotation.set(0,0,Math.PI/2);
+ if(vertical)frame.rotation.set(-Math.PI/2,0,-Math.PI/2);
+ else if(card)frame.rotation.set(0,0,Math.PI/2);
  frame.userData.terminal=key;
- const stroke=()=>Math.abs(head.position.z-origin[2]);
+ const stroke=()=>Math.abs(vertical?head.position.y-origin[1]:head.position.z-origin[2]);
  if(mcio){
   const leaf=Xe(frame);leaf.userData.joint=true;leaf.userData.control=lock;
   const tab=joint(frame,lock,0,0,0,(_,t)=>{
    const d=stroke(),cam=Ze(d,0,.42)*(1-Ze(d,3.91,5.14));
    leaf.position.y=-.31*Math.max(t,cam);draw(t);
   },[0,.26,0]);
-  const draw=raidMcio8(frame,leaf,tab);draw(0);
+  const draw=raidMcio8(frame,leaf,tab,h.pair?.replace('–','/'));draw(0);
  }else{
   const leaf=joint(frame,lock,0,0,0,(node,t)=>{
    const d=stroke(),cam=Ze(d,0,card?.29:.11)*(1-Ze(d,card?2.56:1.66,card?3.5:2.74));
@@ -135,13 +136,13 @@ function raidBand(root,h,leg){
   c.fillText(leg?'P'+(leg-1):h.id.slice(5),leg?1.74:3.15,leg?4.3:6.01);
   c.fillStyle='#1b2027';
   if(leg){
-   c.font='bold 2.32px monospace';c.fillText(leg===1?'04–07':'08–11',10,3.36);
+   c.font='bold 2.32px monospace';c.fillText(leg===1?'EXP A':'EXP B',10,3.36);
    c.font='bold 1.32px monospace';c.fillText('SLIMSAS ×4',10,5.46);return;
   }
-  c.fillStyle=sas?'#191f28':'#ffffff';c.font='bold 1.74px monospace';c.fillText(sas?'C1':'C0',3.15,9.15);
+  c.fillStyle=sas?'#191f28':'#ffffff';c.font='bold 1.74px monospace';c.fillText(h.direct?'CPU':sas?'C1':'C0',3.15,9.15);
   c.fillStyle='#1b2027';c.textAlign='left';
-  c.font='bold 2.38px monospace';c.fillText(sas?'J18   SAS / SATA':'J17   U.2 ENABLER',7.21,3.11,23.54);
-  c.font='bold 1.79px monospace';c.fillText(sas?'SFF-8654   8i → 2×4i':'MCIO ×8   NVMe 00/01',7.21,5.92,23.5);
+  c.font='bold 2.38px monospace';c.fillText(h.direct?h.from:sas?'J18   SAS EXP':'J17   U.2 ENABLER',7.21,3.11,23.54);
+  c.font='bold 1.79px monospace';c.fillText(sas?'SFF-8654   8i → 2×4i':'MCIO ×8   NVMe '+(h.pair??'00/01'),7.21,5.92,23.5);
   for(let j=0;j<73;j++)if((j%5)!==1)c.fillRect(7.28+j*.313,7.05,j%3?.17:.3,3.53);
  },.01,.66);
  qs(tag,ink,0,r+.02,0,w,d);
@@ -206,7 +207,7 @@ function raidRun(g,h,route,leg,start,end,braid){
  if(last<N)geo.addGroup(last*n,(N-last)*n,1);
  const mesh=sl(g,geo,[braid,kt(0x1e232a,.07,.65)],0,0,0);
  mesh.userData.joint=true;mesh.userData.control=h.id+'/carry';
- const tag=raidBand(g,h,leg),at=Math.round((leg?L*(leg===1?.41:.25):201)/step);
+ const tag=raidBand(g,h,leg),at=Math.round((leg?L*(leg===1?.41:.25):h.direct?L*(h.id==='wire-44'?.57:.61):201)/step);
  if(!leg)target(tag,h.id+'/carry',0,4.24,0);
  const delta=new I(),wide=new I(),thin=new I(),axis=new I(),basis=new ae();
  const half=Math.PI/2,turns=[],slack=[],fold=[];
@@ -214,7 +215,7 @@ function raidRun(g,h,route,leg,start,end,braid){
   // The bare corridor between the coolers is free to take the extra
   // length from J17/J18. The branches bow independently above the tray.
   const s=k*step;
-  slack.push(leg?Ze(s,10,L*.48)*(1-Ze(s,L*.48,L-21)):Ze(s,30,99)*(1-Ze(s,99,174)));
+  slack.push(h.direct?Ze(s,16,L*.45)*(1-Ze(s,L*.45,L-22)):leg?Ze(s,10,L*.48)*(1-Ze(s,L*.48,L-21)):Ze(s,30,99)*(1-Ze(s,99,174)));
   fold.push(Ze(s,161,246)*(1-Ze(s,246,353)));
   turns.push(new I());
  }
@@ -238,7 +239,9 @@ function raidRun(g,h,route,leg,start,end,braid){
  function relax(a,b){
   for(let k=0;k<=N;k++){
    const s=k*step,t=L-s,p=line[k].copy(base[k]);
-   p.z+=a*(1-Ze(s,7,61))-b*(1-Ze(t,5,leg?49:46));
+   const lift=a*(1-Ze(s,7,61));
+   if(h.direct)p.y+=lift;else p.z+=lift;
+   p.z-=b*(1-Ze(t,5,leg?49:46));
    if(!leg&&end&&b){
     const roll=b*Ze(t,7,21)*(1-Ze(t,24,54));
     p.x-=roll*.78;p.y+=roll*.46;
@@ -277,7 +280,12 @@ function raidRun(g,h,route,leg,start,end,braid){
   relax(start?.stroke()||0,end?.stroke()||0);
   // Feed the loose card end forward from under the crossbar. Keep the
   // original side turn in place until the near end is past the apron.
-  if(carry&&flat<1){
+  if(h.direct&&carry&&flat<1){
+   // Retract past the folded front lip before lifting the loose harness.
+   const withdraw=47*Ze(carry,0,.155);
+   for(let k=0;k<=N;k++)line[k].z-=withdraw*Ze(k/N,h.id==='wire-45'?.19:.45,h.id==='wire-45'?.64:.88);
+   takeUp(slack,1,0);
+  }else if(carry&&flat<1){
    const feed=107*Ze(carry,0,.112);
    const draw=!h.branch?45*Ze(carry,.104,.203):6*Ze(carry,0,.054)+40*Ze(carry,.103,.203);
    for(let k=0;k<=N;k++){
@@ -305,10 +313,20 @@ function raidRun(g,h,route,leg,start,end,braid){
    // roots share the centreline of the rigid splitter, even in transit.
    if(k===0||k===N){
     const yaw=(!k&&!start||k===N&&!end)?-half+Math.PI*flat:half*flat;
-    t.set(Math.sin(yaw),0,Math.cos(yaw));
+    if(h.direct&&!k)t.set(Math.sin(half*flat),Math.cos(half*flat),0);
+    else t.set(Math.sin(yaw),0,Math.cos(yaw));
    }
-   wide.set(0,1,0).addScaledVector(t,-t.y).normalize();
-   wide.applyAxisAngle(t,half*flat*(2*Ze(k/N,.08,.92)-1));
+   if(h.direct&&k*step<28){
+    // The CPU plug exits along +Y, with its broad side along Z. Keep
+    // the first ring square to the vertical header while lifting.
+    const f=Ze(k*step,10,28);
+    wide.set((1-f)*f, f,1-f);
+    wide.addScaledVector(t,-wide.dot(t)).normalize();
+    wide.applyAxisAngle(t,-half*flat*f);
+   }else{
+    wide.set(0,1,0).addScaledVector(t,-t.y).normalize();
+    wide.applyAxisAngle(t,half*flat*(2*Ze(k/N,.08,.92)-1));
+   }
    thin.crossVectors(t,wide);
    if(!k&&start)start.align(p,t,wide);
    if(k===N&&end)end.align(p,t,wide);
@@ -326,24 +344,38 @@ function raidRun(g,h,route,leg,start,end,braid){
  }
  return pose;
 }
+function directNvmePath(from,to){
+ const [x,y,z]=from,[bx,by]=to;
+ const rise=[from,[x,y+7,z],[x,53,z]];
+ // Run around the outer cutouts of the fan wall. Keep the two looms
+ // apart across the front bay and approach each MCIO socket axially.
+ if(x<0)return [...rise,[-185,61,93],[-199,57,98],[-202,51,107],[-203,49,118],
+   ...fanBypass,[bx,45,208],[bx,by,213],to];
+ return [...rise,[183,60,96],[199,53,99],[203,46,104],[203,43,114],[203,41,141],
+   [202,49,175],[193,50,193],[168,52,199],[120,52,201],[30,52,201],[-55,52,201],
+   [-117,52,201],[bx,48,202],[bx,by,213],to];
+}
+// Pass inside TB826, then outside the front fan socket. The changing
+// radius keeps both the stamped end and the vertical lift path clear.
+const fanBypass=[[-200,47.2,126],[-192.1,46.5,133],[-193.4,43,140],[-196.6,42,150],[-202,42,165],[-203,43,180],
+ [-202,47,186],[-195,55,194],[-192.1,58.5,202]];
 function raidHarness(g,h){
  h.raidRoot=g;
  const sas=!!h.branch,braid=raidBraid(sas);
  const A=raidTerminal(g,h,0),B=raidTerminal(g,h,1);
  const [x,y,z]=A.origin,[bx,by,bz]=B.origin;
- const from=[x,y,z+A.tail],to=[bx,by,bz-B.tail];
+ const from=h.direct?[x,y+A.tail,z]:[x,y,z+A.tail],to=[bx,by,bz-B.tail];
  // Cross in front of the two motherboard MCIO banks, then skirt the
  // ±190 mm ends of the central fan plate below its 49 mm folded ledge.
  // On the left the cable passes inside TB826 and over the 41 sleeve.
- const path=sas?[from,[x,y,-172],[18,80,-133],[11,85,-86],[11,86,-30],[11,86,17],
-  [18,84,52],[39,82,76],[77,74,72],[113,68,73],[139,58,79],[152,55,96],[171,54,99],
-  [193,51,99],[203,46,104],[203,43,114],[203,41,141],[202,49,175],[193,50,193],
+ const path=h.direct?directNvmePath(from,to):sas?[from,[x,y,-172],[18,80,-133],[3,85,-88],[2.8,86,-30],[2.8,86,17],
+  [2.8,86,55],[4,85,68],[22,83,76],[39,82,76],[77,74,72],[113,68,73],[139,58,79],[152,55,94],[171,54,95],
+  [193,51,95],[203,46,104],[203,43,114],[203,41,141],[202,49,175],[193,50,193],
   [168,52,199],[120,52,201],[101,51,201],[90,51,201]]:
-  [from,[x,y,-172],[19,105.9,-144],[-10,103,-96],[-14,99,-38],[-14,98,16],[-17,96,50],
+  [from,[x,y,-172],[19,105.9,-144],[-2.8,103,-96],[-2.8,101,-38],[-2.8,100,16],[-2.8,99,55],[-4,98,68],[-20,92,76],
    [-35,86,76],[-71,78,72],[-104,70,73],[-125,58,79],[-139,53,96],[-159,52,99],
-   [-180,51,98],[-197.8,49.7,97],[-202.3,46.7,106],[-202.6,46.6,118],[-200,47.2,126],
-   [-192.1,46.5,133],[-193.4,43,140],[-196.6,42,150],[-194,42,164],[-185.5,46.5,179],
-   [-185.5,59,193],[-192.1,58.5,202],[bx,45,208],[bx,by,213],to];
+   [-180,51,98],[-197.8,49.7,97],[-202.3,46.7,106],[-203,46.6,118],
+   ...fanBypass,[bx,45,208],[bx,by,213],to];
  const main=raidRun(g,h,path,0,A,sas?null:B,braid);
  let branch,split,left,right;
  if(sas){
