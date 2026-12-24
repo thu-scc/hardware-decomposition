@@ -71,10 +71,7 @@ function openFlow(s){
     occupied.push(i);lanes.set(n,i);count=Math.max(count,Math.ceil(i+1));
    }
   }
-  const width=count*100+38,height=rows.length*64;
-  const pos=new Map();
-  dialog.style.width=Math.max(670,width+48)+'px';
-  plot.style.width=width+'px';plot.style.height=height+'px';
+  const height=rows.length*64,pos=new Map();
   let nodes='';
   rows.forEach((row,i)=>{
    const y=i*64+32;
@@ -86,7 +83,10 @@ function openFlow(s){
     nodes+='<button data-node="'+n+'" data-row="'+i+'" style="left:'+x+'px;top:'+y+'px" title="'+label(n)+'">'+txt+'</button>';
    });
   });
-  let paths='';
+  // Each scheduled operation occupies its own row. Keep incoming and
+  // outgoing bends on opposite sides of the gap between adjacent rows.
+  const trunks=[],turns=[],routes=[];
+  const gaps=Array.from({length:count+1},(_,j)=>34+100*j);
   for(const [from,to] of edges){
    const a=pos.get(from),b=pos.get(to),y=a.y+16,z=b.y-19;
    const source=install?to:from,target=install?from:to;
@@ -97,22 +97,55 @@ function openFlow(s){
    if(source==='aiom'&&target==='bp'){dx=18;ex=-18}
    if(source==='sata'&&target==='panel'){dx=18;ex=-12}
    const x=a.x+(install?ex:dx),end=b.x+(install?dx:ex);
-   let path;
+   const route={from,to,d:'M'+x+' '+y};
+   routes.push(route);
    if(b.y-a.y<=64){
-    const mid=install?y+13:z-13;
-    path=x===end?'V'+z:'V'+mid+'H'+end+'V'+z;
+    const mid=a.y+32;
+    if(x!==end){
+     turns.push({y:mid,x,end});
+     route.d+='V'+mid+'H'+end;
+    }
    }else{
-    // Route longer paths between the rows and around every intervening
-    // label, including when only a subset of the service graph is moving.
+    const top=a.y+26,bottom=b.y-26;
     const obstacles=[...pos.values()].filter(p=>p.y>a.y&&p.y<b.y);
-    const clear=k=>obstacles.every(p=>Math.abs(p.x-k)>=49);
+    // Only a genuine fork or join may share a vertical run. Reserve the
+    // full interval, including bends near the neighbouring rows.
+    const clear=k=>obstacles.every(p=>Math.abs(p.x-k)>=49)&&trunks.every(t=>
+     Math.abs(k-t.x)>=8||top>t.bottom||bottom<t.top||from===t.from||to===t.to);
     const center=install?end:x;
-    const gaps=Array.from({length:count+1},(_,j)=>34+100*j);
-    const trunk=[center,install?x:end,...gaps.sort((p,q)=>Math.abs(p-center)-Math.abs(q-center))].find(clear)??34;
-    path='V'+(y+13)+'H'+trunk+'V'+(z-13)+'H'+end+'V'+z;
+    const candidates=[center,install?x:end,...gaps.slice().sort((p,q)=>Math.abs(p-center)-Math.abs(q-center))];
+    let trunk=candidates.find(clear);
+    if(trunk===undefined){
+     trunk=gaps.at(-1)+10;gaps.push(trunk);
+    }
+    trunks.push({x:trunk,top,bottom,from,to});
+    turns.push({y:top,x,end:trunk},{y:bottom,x:trunk,end});
+    route.run={x:trunk,top,bottom,offset:top-y+Math.abs(trunk-x)};
+    route.d+='V'+top+'H'+trunk+'V'+bottom+'H'+end;
    }
-   paths+='<path data-from="'+from+'" data-to="'+to+'" d="M'+x+' '+y+path+'"/>';
+   route.d+='V'+z;
   }
+  const width=gaps.at(-1)+4;
+  dialog.style.width=Math.max(670,width+48)+'px';
+  plot.style.width=width+'px';plot.style.height=height+'px';
+  // Break the vertical stroke only at true crossings. A T junction
+  // remains continuous, and edge highlighting cannot erase the gaps.
+  const paths=routes.map(({from,to,d,run})=>{
+   let dash='';
+   if(run){
+    const {x,top,bottom,offset}=run;
+    const cuts=new Set(turns.filter(t=>top<t.y&&t.y<bottom&&
+     Math.min(t.x,t.end)<x&&x<Math.max(t.x,t.end)).map(t=>t.y));
+    if(cuts.size){
+     let prev=top-offset;
+     for(const y of [...cuts].sort((a,b)=>a-b)){
+      dash+=(y-prev-3)+' 6 ';prev=y+3;
+     }
+     dash=' stroke-dasharray="'+dash+(width+height)+' 0"';
+    }
+   }
+   return '<path data-from="'+from+'" data-to="'+to+'" d="'+d+'"'+dash+'/>';
+  }).join('');
   plot.innerHTML='<svg width="'+width+'" height="'+height+'" aria-hidden="true"><defs>'+
    ['#8a9db9','#205aea'].map((color,i)=>'<marker id="flow-tip'+i+'" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 8 4 0 8Z" fill="'+color+'"/></marker>').join('')+
    '</defs>'+paths+'</svg>'+nodes;
