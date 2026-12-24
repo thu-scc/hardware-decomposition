@@ -1,0 +1,53 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 178 172' fill='none' stroke-linejoin='round' stroke-linecap='round'>
+<defs>
+<pattern id='wire' width='9' height='9' patternUnits='userSpaceOnUse' patternTransform='rotate(27)'>
+<path d='M0 0V9' stroke='#9fbffa' stroke-width='1'/>
+</pattern>
+<g id='drive' stroke-width='.8'>
+<path d='M0 0h9v5H0z' fill='#d1e3ff'/>
+<path d='M1.8 1.6h3M1.8 3.2h3M7 1.6v1.6'/>
+</g>
+<g id='row'>
+<use href='#drive'/>
+<use href='#drive' x='11'/>
+<use href='#drive' x='22'/>
+<use href='#drive' x='33'/>
+<use href='#drive' x='44'/>
+<use href='#drive' x='55'/>
+</g>
+<g id='card'>
+<path d='m0 0 28-14 5 2v13L5 15l-5-2z' fill='#b9d4ff'/>
+<path d='m0 0 5 2 28-14-5-2z' fill='#edf5ff'/>
+<path d='M5 2v13m4-12 20-10'/>
+</g>
+</defs>
+<g stroke='#78a8f8' stroke-width='1.05'>
+<g stroke-dasharray='3 4' opacity='.8'>
+<path d='M24 38v77M94 70v90M111 0v80M180 30v80'/>
+<path d='m0 82 111 55M50 135l135-67M54 161l134-67M10 68l128-64'/>
+</g>
+<path d='m24 94 87-43 69 34v30l-86 43-70-35z' fill='#c3daff'/>
+<path d='m94 129 86-44v30l-86 43Z' fill='url(#wire)'/>
+<path d='M24 94 111 51l69 34-86 44Z' fill='#f6faff'/>
+<path d='M32 94 111 55l61 30-78 40Z' fill='#c3daff'/>
+<path d='m39 94 72-36 54 27-71 36Z' fill='#e8f3ff'/>
+<g transform='matrix(1 .5 0 1 27 98)'>
+<use href='#row'/>
+<use href='#row' y='6.3'/>
+<use href='#row' y='12.6'/>
+<use href='#row' y='18.9'/>
+</g>
+<use href='#card' x='77' y='77'/>
+<use href='#card' x='86' y='81.5'/>
+<use href='#card' x='95' y='86'/>
+<use href='#card' x='104' y='90.5'/>
+<use href='#card' x='113' y='95'/>
+<use href='#card' x='122' y='99.5'/>
+<path d='m48 80 13-6 53 26-13 7-53-27v10l53 26 13-6v-10' fill='#e9f3ff'/>
+<path d='m48 80 53 27v9M57 85v9m9-5v9m9-5v9m9-4v9m9-5v9'/>
+<path d='m24 57 87-43 69 34v5L94 96 24 61z' fill='#bad4fc'/>
+<path d='m24 57 87-43 69 34-86 43Z' fill='#eef6ff'/>
+<path d='m39 50 69 34m-55-41 69 34m-61-8 10-5 5 3-10 5zM74 75l10-5 5 3-10 5z'/>
+<path d='m109 27 40 20-9 5-40-20zm-6 7 9-5m-5 7 9-5m-5 7 9-5m-5 7 9-5m-5 7 9-5m-5 7 9-5m-5 7 9-5m-5 7 9-5m-5 7 9-5' opacity='.7'/>
+</g>
+</svg>
