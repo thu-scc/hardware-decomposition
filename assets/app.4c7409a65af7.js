@@ -11880,10 +11880,17 @@ function powerDemo(){
 const act=actionOp;
 const disconnected=Object.fromEntries([1,2,3,4].map(i=>['ac/'+i,1]));
 function opening(){
+ const releaseText=({labels=true,exploded,blocked}={})=>{
+  if(exploded)return '按 X 合并视图后，再操作上盖前缘的左右圆钮。';
+  if(blocked)return blocked;
+  return '双手同时按住上盖前缘的左右圆钮，让锁舌退出方孔。'+
+   (labels?'点任一定位环或下方的操作按钮，演示双手操作。':
+    '定位环已隐藏。按 L 显示定位环，或点下方的「同时按住两个释放按钮」。');
+ };
  const bolt=(d,off)=>act((off?'卸下':'装回')+(d<0?'左侧':'右侧')+'上盖螺钉','面向机头，找到上盖侧面的固定孔。'+(off?'用十字起子逆时针旋出螺钉，收好备用。':'用原螺钉顺时针旋紧，勿强行拉平盖板。'),'lid/bolt'+d,{['lid/bolt'+d]:+off});
  define('cover-1',[
   bolt(-1,true),bolt(1,true),
-  act('同时按住两个释放按钮','双手同时按住上盖前缘的左右圆钮，让锁舌退出方孔。点击任一环演示双手操作。','lid/release',{'lid/release':1,'lid/release2':1}),
+  {...act('同时按住两个释放按钮',releaseText(),'lid/release',{'lid/release':1,'lid/release2':1}),liveText:releaseText},
   act('按住双钮，向机尾滑开','两边同步平推，锁舌滑出固定边后再松开双钮。遇阻先检查两侧螺钉和按钮。','lid/track',{'lid/slide':1,'lid/release':0,'lid/release2':0}),
   act('抬起上盖','确认两边导向槽均已脱开，托住盖板两侧，先竖直抬起，再移到平整台面。','lid/slide',{},1)
  ],[
@@ -22583,6 +22590,12 @@ ${sv}`));
   function d(_) {
     const m = l;
     l = _;
+    // A label toggle also hides the action rings. Update just the instruction
+    // without replacing the focused button or moving the scroll position.
+    if(m&&m.labels!==l.labels&&l.step===null){
+      const op=currentOp(l),copy=document.querySelector('#inspector .live-op p');
+      if(op?.liveText&&copy)copy.textContent=operationText(op,l);
+    }
     if(m?.batchMotion&&!l.batchMotion)document.getElementById('flow-dialog')?.updateFlow?.(0,true);
     if(l.table&&!m?.table){clearTimeout(h);a.classList.remove('shown')}
     e.classList.toggle('close-table',!!l.batchMotion||!l.rack&&l.removed.size>1&&(!l.table||l.nearWork||l.view==='free'));
