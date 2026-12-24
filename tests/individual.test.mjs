@@ -21,7 +21,7 @@ before(async () => {
       const rect=e.getBoundingClientRect();
       return {pos:node.position.toArray(),rot:node.quaternion.toArray(),selected:re.selected,
         at:[rect.left+(1+p.x)*rect.width/2,rect.top+(1-p.y)*rect.height/2],
-        camera:[...a.target.toArray(),...o.position.toArray()],table:re.table,view:re.view,
+        camera:[...a.target.toArray(),...o.position.toArray()],near:o.near,fov:o.fov,table:re.table,view:re.view,
         parked:!!node.userData.parked,busy:re.busy,removed:[...re.removed],cursor:re.cursor[id]||0};
     };
     window.selectPart = id => Ah.select(id);
@@ -46,6 +46,56 @@ async function open(t) {
 const measure = (page, id='fan-1') => page.evaluate(id => measurePart(id), id);
 const idle = page => page.waitForFunction(() => !measurePart('fan-1').busy);
 const close = (a, b) => assert.ok(a.every((v,i) => Math.abs(v-b[i]) < .001), JSON.stringify({a,b}));
+
+test('俯视推进可越过原旋转中心，微距仍可侧移、后退和归位', async t => {
+  const p = await open(t);
+  await p.locator('[data-stop="1"]').click();
+  await p.locator('#label-switch').click();
+  await p.keyboard.press('4');
+  await p.waitForFunction(() => {
+    const {view,camera}=measurePart('fan-1');
+    return view==='top' && Math.hypot(camera[3]-camera[0],camera[5]-camera[2])<.1;
+  });
+  const top = await measure(p);
+  // Start close to the motherboard. Even at the wheel's zoom limit,
+  // forward travel must continue into the gap between the DIMM banks.
+  await p.evaluate(() => {
+    for(let i=0;i<32;i++)document.querySelector('#zoom-in').click();
+  });
+  await p.waitForFunction(() => measurePart('fan-1').near < 1);
+  const before = await measure(p);
+  await p.keyboard.down('w');
+  await p.waitForFunction(y => measurePart('fan-1').camera[4] < y - 3, before.camera[1]);
+  await p.keyboard.up('w');
+  const inside = await measure(p);
+  assert.ok(inside.camera[4] > inside.camera[1] && inside.near < 1);
+  assert.equal(inside.fov,top.fov);
+  assert.ok(await p.locator('.model-title').isHidden());
+  close([inside.camera[3],inside.camera[5]],[before.camera[3],before.camera[5]]);
+  await p.keyboard.press('d');
+  const right = await measure(p);
+  assert.ok(right.camera[3] > inside.camera[3]);
+  await p.keyboard.press('s');
+  assert.ok((await measure(p)).camera[4] > right.camera[4]);
+  await p.keyboard.press('4');
+  await p.waitForFunction(y => Math.abs(measurePart('fan-1').camera[4]-y)<.001,top.camera[4]);
+  close((await measure(p)).camera,top.camera);
+  assert.ok(await p.locator('.model-title').isVisible());
+
+  // At the far limit S must neither move farther back nor freeze D and E.
+  await p.evaluate(() => {
+    for(let i=0;i<16;i++)document.querySelector('#zoom-out').click();
+  });
+  await p.waitForFunction(() => measurePart('fan-1').near > 600);
+  const far = await measure(p);
+  await p.evaluate(() => {
+    for(const type of ['keydown','keyup'])
+      for(const key of 'sde')document.dispatchEvent(new KeyboardEvent(type,{key}));
+  });
+  const moved = await measure(p);
+  assert.ok(moved.camera[3]>far.camera[3] && moved.camera[5]<far.camera[5]);
+  assert.ok(Math.abs(moved.camera[4]-far.camera[4]) < .01);
+});
 
 test('逐步拆下风扇，桌面原地提选，独立装回并保持其余风扇和镜头', async t => {
   const p = await open(t);
