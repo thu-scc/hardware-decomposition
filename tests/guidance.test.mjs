@@ -106,3 +106,47 @@ test('切换窗口宽度和速度后，操作指南和图标仍在首屏可点�
   await page.locator('#guide').click();
   await page.locator('#help[open]').waitFor();
 });
+
+test('上盖双钮步骤在标注开关前后提示可用入口，切换和定位不改变进度', async t => {
+  const page=await open(t);
+  await page.setViewportSize({width:1402,height:877});
+  const click=s=>page.locator(s).dispatchEvent('click');
+  const control=page.locator('#toggle'), text=page.locator('.live-op p');
+  const ring=page.locator('#hotspot'), rhs=ring.locator('.lid-pair');
+  for(const hideFirst of [true,false]){
+    await click('#reset');
+    await click('.part-row[data-part="cover-1"]');
+    if(hideFirst) await page.keyboard.press('l');
+    await click('#toggle');
+    await click('#toggle');
+    if(!hideFirst){
+      await rhs.waitFor({state:'visible'});
+      assert.match(await text.innerText(),/点任一定位环/);
+      await page.locator('#label-switch').click();
+    }
+    await ring.waitFor({state:'hidden'});
+    await page.keyboard.press('f');
+    assert.match(await text.innerText(),/定位环已隐藏。按 L .*同时按住两个释放按钮/);
+    assert.doesNotMatch(await text.innerText(),/任一环|任一定位环/);
+    assert.equal(await control.innerText(),'同时按住两个释放按钮');
+    assert.equal(await page.locator('.fast-grid .loose').count(),2);
+    if(hideFirst) {
+      await page.keyboard.press('x');
+      for(let i=0;i<2;i++){
+        await page.keyboard.press('l');
+        assert.ok(await control.isDisabled());
+        assert.match(await text.innerText(),/按 X 合并视图/);
+      }
+      await page.keyboard.press('x');
+      assert.match(await text.innerText(),/定位环已隐藏/);
+      await control.click();
+    } else {
+      await page.keyboard.press('l');
+      await rhs.waitFor({state:'visible'});
+      assert.equal(await control.innerText(),'同时按住两个释放按钮');
+      assert.match(await text.innerText(),/点任一定位环/);
+      await ring.click();
+    }
+    assert.equal(await control.innerText(),'按住双钮，向机尾滑开');
+  }
+});

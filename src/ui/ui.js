@@ -714,6 +714,12 @@ ${sv}`));
   function d(_) {
     const m = l;
     l = _;
+    // A label toggle also hides the action rings. Update just the instruction
+    // without replacing the focused button or moving the scroll position.
+    if(m&&m.labels!==l.labels&&l.step===null){
+      const op=currentOp(l),copy=document.querySelector('#inspector .live-op p');
+      if(op?.liveText&&copy)copy.textContent=operationText(op,l);
+    }
     if(m?.batchMotion&&!l.batchMotion)document.getElementById('flow-dialog')?.updateFlow?.(0,true);
     if(l.table&&!m?.table){clearTimeout(h);a.classList.remove('shown')}
     e.classList.toggle('close-table',!!l.batchMotion||!l.rack&&l.removed.size>1&&(!l.table||l.nearWork||l.view==='free'));
