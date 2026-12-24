@@ -54,6 +54,7 @@ for (const [device, width, height, mobile] of [
     }
     await activate('#desk-out');
     assert.equal(await state.innerText(), '完全拆开');
+    assert.deepEqual(await page.locator('.work-tools [data-desk]').allTextContents(), ['全部拆下', '全部装回']);
     assert.deepEqual(await tray.allTextContents(), ['螺丝盘 83 颗', '补位挡板 17 颗', '随件保留 23 颗']);
     await activate('#desk-back');
     assert.equal(await state.innerText(), '完整装机');
@@ -141,11 +142,14 @@ for (const [device, width, height, mobile] of [
     assert.match(await action.innerText(), /新 CR2032/);
     await activate('#toggle');
     for (const expected of [
-      /正极朝上.*斜插/, /按下弹片/, /复核极性/, /核对四根直柱/, /斜托子板/,
-      /10.*取回/, /10.*P2-PCIe5B/, /10.*子板/, /09.*取回/, /09.*P2-PCIe5A/, /09.*子板/,
+      /正极朝上.*斜插/, /按下弹片.*复核极性/, /核对四根直柱/, /斜托子板/,
+      /接回子板底面线 10、09/,
       /放平子板/, /扳回.*锁柄/,
     ]) {
       assert.match(await action.innerText(), expected);
+      if ((await action.innerText()).includes('10、09')) {
+        assert.match(await page.locator('.course-step p').innerText(), /09.*P2-PCIe5A_VPP.*10.*P2-PCIe5B.*先 10 后 09/);
+      }
       assert.ok(await action.isEnabled());
       // 连续训练步骤用 DOM 事件推进，避免触发真实点按的防连击保护。
       await action.dispatchEvent('click');

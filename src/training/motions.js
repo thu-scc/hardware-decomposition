@@ -24,6 +24,7 @@ function define(id,out,back){
  procedures.set(id,{ops,split:out.length});return ops;
 }
 function currentOp(s){
+ if(s.busy&&s.playing)return s.playing;
  if(rackItem(s))return rackAct(s);
  if(!s.selected)return;
  if(s.step!==null)return An[s.step]?.part===s.selected?An[s.step]:undefined;
@@ -499,14 +500,24 @@ function cameraAtStep(id,box,extension){
      yaw=side*6;tilt=58;width=337;height=274;depth=131;
     }
    }
-   else if(k.indexOf('/bolt')>=0){width=105;depth=108}
+   else if(k.includes('/bolt')&&id.startsWith('sink-')&&Th()?.demo){
+    // Keep all six numbered captive screws in view as the driver crosses
+    // the heatsink. The fan housing obscures the far pair at a low angle.
+    const mark=targets.get(id+'/body');
+    center.copy(mark.g.localToWorld(mark.point.clone()));center.y-=35;
+    width=134;depth=146;height=89;tilt=88;
+   }
+   else if(k.includes('/bolt')){width=105;depth=108}
  }
  else if(k.startsWith('wire-')){
   const index=Number(id.slice(5))-1,h=harness[index],near=k.endsWith('/a')||k.endsWith('/branch')||isMcioLead(id)&&k.endsWith('/clipA');
   // Use the actual endpoints of the A/B pair, including the reversed front banks.
   const paired=h.type==='signal'||h.type==='aiom',mate=paired?harness[index^1]:null;
   width=142;depth=135;tilt=near?74:69;yaw=near?6:-15;
-  if(h.poseY&&/\/(a|branch|clipA|clipB)$/.test(k)){
+  if(action.move&&Th()?.demo?.kind==='sequence'&&(paired||h.type==='standby')){
+   // The loose cable travels 183 mm between the bench and its connector.
+   center.y+=action.move*91.5;width=209;depth=238;height=220;yaw=39;tilt=43;
+  }else if(h.poseY&&/\/(a|branch|clipA|clipB)$/.test(k)){
    const second=/\/(branch|clipB)$/.test(k);
    yaw=second?-65:158;tilt=second?22:40;width=50;height=39;depth=50;
   }else if(h.poseY&&k.endsWith('/carry')){

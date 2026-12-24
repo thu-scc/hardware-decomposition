@@ -201,26 +201,7 @@ function fixtureBoard(root,parts){
  for(const group of [hardware,loose])group.traverse(v=>v.userData.deskLoose=true);
  // The two optical modules have their own keyed slots on the mat.
  // Their hinged bails and dust plugs are the actual parts on the card.
- const optics=[],raised=new Map();
- function tick(dt){
-  let changed=false;
-  for(const track of raised.values()){
-   if(!Rr(track,track.target,dt/.34))continue;
-   const h=86*Ze(track.t,0,1);
-   for(const [node,y] of track.items)node.position.y=y+h;
-   changed=true;
-  }
-  return changed;
- }
- function hold(state,id,node,follow=false){
-  const held=+(!!state.hand?.has(id));
-  let t=raised.get(id);
-  if(!t)raised.set(id,t={t:held,target:held,items:[]});
-  t.target=held;
-  const shift=86*Ze(t.t,0,1);
-  if(!follow)node.position.y+=shift;
-  t.items.push([node,node.position.y-shift]);
- }
+ const optics=[];
  let visible=true,parkedCell=null;
  const moved=[],drives=[];
  function restore(){
@@ -313,12 +294,6 @@ function fixtureBoard(root,parts){
   const short=visible&&(state.table||state.removed.size>1&&bridgeSet.some(id=>state.removed.has(id)));
   for(const update of deskCordEnds)update(short);
 
-  for(const [id,track] of raised){
-   if(!state.table||!state.removed.has(id))raised.delete(id);else track.items.length=0;
-  }
-  if(state.table)for(const b of blankPieces)if(b.resident&&state.removed.has(b.id)&&joints.get(b.plate).t===1){
-   b.g.position.y=.58;hold(state,b.id,b.g);
-  }
   // During a transfer the cable shape and the travelling pivot share one
   // continuous parameter. Ordinary service still uses the exact two poses.
   const lay=h=>{
@@ -342,7 +317,6 @@ function fixtureBoard(root,parts){
     parkedCell=node;
     (cell.onLift??=node.rotation.clone()).copy(node.rotation);
     moved.push(cell);node.userData.parked=true;
-    if(state.table)hold(state,batteryId,node);
    }
   }
   if(visible&&!layer)for(const p of all){
@@ -363,23 +337,20 @@ function fixtureBoard(root,parts){
     g.position.copy(g.parent.worldToLocal(to.add(g.getWorldPosition(new I()))));
     drives.push(disk);
    }else storePart(p,...slot);
-   if(state.table)hold(state,p.id,p.node);
   }
   for(const p of all)if(p.kind==='wire'&&p.id.match(/^wire-(37|38)$/)){
    const device=harness[Number(p.id.slice(5))-1].device,host=parts.get(device);
    if(host?.userData.parked){
     const base=all.find(a=>a.id===device);
     p.node.position.copy(host.position).sub(base.home).add(p.home);p.node.userData.parked=true;p.node.visible=true;
-    if(state.table)hold(state,device,p.node,true);
    }else p.node.userData.parked=false;
   }
-  // While bolted together the bracket and PCB share one pickup and one footprint.
+  // While bolted together the bracket and PCB share one footprint.
   for(const id of [frontFrameId,frontBoardId]){
    const node=parts.get(id),attached=id===frontBoardId&&!state.removed.has(id);
    const owner=attached?frontFrameId:id;
    node.userData.parked=visible&&state.removed.has(owner)&&
     state.selected!==frontBoardId&&state.selected!==frontFrameId;
-   if(node.userData.parked&&state.table)hold(state,owner,node);
   }
   if(visible&&!layer)for(const n of [1,2]){
    const key='ocp-1/optic'+n,j=joints.get(key),g=j.g;
@@ -399,7 +370,7 @@ function fixtureBoard(root,parts){
   }
   for(const {key,q} of covers)q.visible=!state.flags[key]&&joints.get(key).t===0;
  };
- return {set,table,tray,fast,covers,restore,tick,display(camera){
+ return {set,table,tray,fast,covers,restore,display(camera){
   table.visible=visible&&camera.position.y>0;
   if(parkedCell)parkedCell.visible=table.visible||stand.visible;
  }};

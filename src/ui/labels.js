@@ -118,7 +118,9 @@ function nv(stage,select){
   for(const [key,c] of calls)if(!keys.has(key)){c.root.remove();calls.delete(key)}
   function place(q,x,y,side){
    const {family,id,size}=q,c=marker(family),name=pinTitle(family,id,small);
-   const title=Dn(id),text=name+(size>1&&!playing?' ×'+size:'');
+   const title=Dn(id),role=state.batchMotion?.role;
+   const text=role==='sample'?'示范 · '+name+' '+pinIndex(id):
+    role==='rest'?name+' ×'+state.batchMotion.activeIds.length:name+(size>1&&!playing?' ×'+size:'');
    c.button.disabled=playing;
    const width=small?92:128,height=small?13:15;
    boxes.push([x-(side<0?width:side?0:width/2),y-height,x+(side>0?width:side?0:width/2),y+height]);

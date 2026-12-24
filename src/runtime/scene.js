@@ -523,7 +523,7 @@ function V_() {
           (u && prep.t<1 && (A.internal||A.kind==='ocp')) ||
           (Rr(A,A.target,f/(A.entry&&A.t<=A.entry&&A.target===0 ? .39/A.entry : wc[A.kind]))&&(v=!0));
     }
-    v=Rr(lever,lever.target,f/.36)||v;v=tickJoints(f)||v;if(v)g();return workbench.tick(f)||v;
+    v=Rr(lever,lever.target,f/.36)||v;v=tickJoints(f)||v;if(v)g();return v;
   }
   return { root: n, parts: i, update: _, tick: m,workbench,patchwork };
 }
@@ -876,6 +876,48 @@ function X_(n, t) {
     const {yaw,tilt}=view==="free"?W():yc(view,o.aspect);
     return {yaw,tilt,service:true,follow};
   }
+  let framedStep=null;
+  function followService(batch){
+    const {step,entry}=batch;
+    // Orbit and WASD are available during a shot. At the next operation
+    // resume the guided framing unless the operator is still dragging.
+    if(step!==framedStep){
+      if(V.size||panKeys.size)return;
+      framedStep=step;
+      P=null;
+      w={service:true,follow:true,shot:true,from:W()};
+    }
+    if(!w?.follow)return;
+    const frames=step.frames??[shots.get(step.stage)];
+    if(!frames[0])return;
+    if(w.width!==_||w.height!==m||!w.poses){
+      w.width=_;w.height=m;
+      w.poses=frames.map(frame=>Qg({...frame,shot:true},o,_,m,frame.bounds,g,p.partBounds,toolbarClearance));
+    }
+    const time=step.peers[0].u;
+    let dest=w.poses[0];
+    for(let q=1;q<frames.length;q++){
+      const start=frames[q-1].time,end=frames[q].time;
+      if(time<=start)break;
+      const previous=w.poses[q-1],next=w.poses[q],mix=(time-start)/(end-start);
+      // Do not sweep a macro lens through a wall or the opposite side of
+      // a board. Cut between faces and blend nearby views.
+      const cut=previous.center.distanceTo(next.center)>325||
+        Math.cos(next.yaw-previous.yaw)<-.45;
+      dest=time>=end?next:cut?(mix<.5?previous:next):t_(previous,next,mix);
+      if(time<end)break;
+    }
+    if(entry<1&&w.from){
+      const origin=w.from,travel=origin.center.distanceTo(dest.center);
+      // A cut between distant work areas avoids looking through the
+      // chassis. For a short pan, clear the intervening components.
+      if(travel<610){
+        dest=t_(origin,dest,entry);
+        dest.distance+=Math.max(0,travel-56)*.82*Math.sin(Math.PI*entry)**2;
+      }
+    }
+    w.pose=dest;E=true;
+  }
   function St(ut) {
     if (((M = 0), !d || !_ || !m)) return;
     const H = L ? Math.min((ut - L) / 1e3, 0.1) : 1 / 60;
@@ -886,13 +928,7 @@ function X_(n, t) {
       const Jt = h(p.bodies);
       (g !== Jt && f && !P && w && !w.service && st(w), (g = Jt), (S = !1), (E = v = A = !0));
     }
-    if(j&&d.batchMotion&&w?.follow){
-      const frame=shots.get(d.batchMotion.stage);
-      if(frame&&frame!==w.shot){
-        st({...frame,service:true,follow:true,shot:frame});
-        if(P)P.duration=Math.min(530,420/playbackRate);
-      }
-    }
+    if(j&&d.batchMotion?.step)followService(d.batchMotion);
     const pt = (panCamera(H) || !P && !w) && a.update(H);
     if (P || (E && w)) {
       // Returning the last part changes the contact shadow and desk bounds.
@@ -1202,7 +1238,7 @@ function X_(n, t) {
         d=ut;
         const j =
             !H ||
-            H.rack !== d.rack || H.railStage!==d.railStage||H.table!==d.table||H.hand!==d.hand||
+            H.rack !== d.rack || H.railStage!==d.railStage||H.table!==d.table||
             H.extended !== d.extended ||
             H.exploded !== d.exploded,
           pt = H?.removed !== d.removed;
@@ -1222,10 +1258,9 @@ function X_(n, t) {
           if(H?.batchMotion!==d.batchMotion){
             Nt=$t=null;
             revealDesk=!d.batchMotion.install&&d.batchKind==="all"&&d.view==="iso";
-            const demo=shots.get(d.batchMotion.example);
-            if(demo){
-              if(H?.batchMotion?.example!==d.batchMotion.example)st({...demo,shot:demo,service:true});
-            }else if(d.view!=="free"||w)st(serviceView(d.view,d.view==="iso"));
+            // A detail panel uses a free camera, even before the user
+            // moves it. Start every automatic run with the active mechanism.
+            st(serviceView('iso',true));
           }
         }
         else if(H?.batchMotion&&H.removed===d.removed){
@@ -1238,8 +1273,11 @@ function X_(n, t) {
           if(H?.exploded!==d.exploded&&d.exploded)st(d.view);
         }
         else if(d.busy){
-          // A button press can arrive before the pan to the opposite lid screw ends.
-          if(P&&!P.zoom&&w?.focus==='cover-1'&&(currentOp(d)?.key?.startsWith('lid/')||currentOp(d)?.demo?.kind==='ac'))
+          // Cut directly to the next joint before it moves. A long camera
+          // flight across the case would hide a short latch or screw stroke.
+          if(d.playing&&d.playing!==H?.playing)
+            Z(Qg({focus:d.playing.part},o,_,m,p.bodies,g,p.partBounds,toolbarClearance));
+          else if(P&&!P.zoom&&w?.focus==='cover-1'&&(currentOp(d)?.key?.startsWith('lid/')||currentOp(d)?.demo?.kind==='ac'))
             Z(Qg(w,o,_,m,p.bodies,g,p.partBounds,toolbarClearance));
           P=w=null;
         }

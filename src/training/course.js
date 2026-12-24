@@ -19,7 +19,7 @@ lesson('u2','更换 U.2 SSD','drive-1','00 号盘位 · 免工具侧扣与定位
 lesson('paste','更换导热硅脂','sink-1','CPU 1 · 保持 SP5 压框锁紧',inside('sink-1'));
 lesson('memory','更换 DDR5 内存','dimm-11','双端锁扣、缺口与插槽复核',inside('dimm-11'));
 lesson('fan','更换风扇','fan-1','两侧释放片与底部盲插接口',inside('fan-1'));
-lesson('sata','更换 SATA SSD','drive-21','20 号盘位 · 逐颗拆装托架螺钉',outside('drive-21'));
+lesson('sata','更换 SATA SSD','drive-21','20 号盘位 · 托架底部四颗螺钉',outside('drive-21'));
 lesson('front','拆装前进风网罩',intakeIds.at(-1),'左、中、右三片网罩和各自的弹片',[...safety,...cycle(intakeIds)]);
 // Backplane replacement withdraws complete carriers. Keep the disks, blanking
 // inserts and their fasteners attached throughout the service procedure.

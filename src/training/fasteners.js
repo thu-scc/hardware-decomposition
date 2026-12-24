@@ -103,7 +103,7 @@ function fastSelect(key){
  const id=row.id,base=serviceOperation({...re,selected:id},procedures.get(id));
  const available=fastCandidate(re,row,base);
  we.notify('');
- rn({selected:id,fastKey:available?physical:null,cableEnd:null,patch:null,table:false,hand:new Set()},true);
+ rn({selected:id,fastKey:available?physical:null,cableEnd:null,patch:null,table:false},true);
  if(re.blocked)we.notify(re.blocked);
  else if(!available)we.notify('请先完成「'+currentOp(re).label+'」。');
  return true;
@@ -168,8 +168,8 @@ function fastBind(element){
  if(resume)resume.onclick=()=>{if(!re.busy)rn({fastKey:null},true)};
 }
 
-// Inner-rail screws carry load in the rack. Use the existing unloaded pose
-// from the removal course, without modifying its steps or the user's server.
+// Use the ungrouped operations for the unloaded pose and individual turns.
+// The guided lesson may demonstrate all four screws with a single click.
 const fastRailKeys=['rail/L/bolt1','rail/L/bolt2','rail/R/bolt1','rail/R/bolt2'];
 function fastRailEntry(s){
  if(s.step!==null||s.railLab||s.solo||s.patch||s.table)return '';
@@ -180,7 +180,7 @@ function fastRailEntry(s){
 function fastRailStart(){
  if(re.busy||re.railLab||re.solo||re.exploded||re.step!==null||re.table)return;
  const task=lessons.get('rack-out'),flags={...task.initial.flags};
- for(const step of task.steps){
+ for(const step of task.rawSteps){
   if(fastRailKeys.includes(step.key))break;
   Object.assign(flags,step.flags);
  }
@@ -200,7 +200,7 @@ function fastRailBlock(s){
 }
 function fastRailOp(s){
  const key=s.fastRails.key,task=lessons.get(s.flags[key]?'rack-out':'rack-in');
- const op=task.steps.find(a=>a.key===key);
+ const op=task.rawSteps.find(a=>a.key===key);
  return {...op,remove:!!s.flags[key],text:op.text.replace('本例选装两颗','本例每侧选装两颗')};
 }
 function fastRailExit(){

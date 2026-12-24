@@ -199,7 +199,7 @@ function cablePick(code){
  if(!id||!cableByPart.has(id)||code&&!e)return false;
  if(re.rack&&e?.link){Ah.patch(e.link.id+'/near');return true}
  we.notify('');
- rn({selected:id,cableEnd:code||null,fastKey:null,patch:null,table:false,hand:new Set(),solo:false},true);
+ rn({selected:id,cableEnd:code||null,fastKey:null,patch:null,table:false,solo:false},true);
  if(re.blocked)we.notify(re.blocked);
  return true;
 }

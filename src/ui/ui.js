@@ -655,7 +655,7 @@ ${sv}`));
         ));
     }
     ((!m ||
-      m.batchMotion!==l.batchMotion||m.fastKey!==l.fastKey||m.cableEnd!==l.cableEnd||m.patch!==l.patch||m.flags!==l.flags||m.table!==l.table||m.nearWork!==l.nearWork||m.hand!==l.hand||m.batchKind!==l.batchKind||m.rack!==l.rack||m.step !== l.step || m.lesson!==l.lesson || m.phase!==l.phase || m.transition!==l.transition ||
+      m.batchMotion!==l.batchMotion||m.fastKey!==l.fastKey||m.cableEnd!==l.cableEnd||m.patch!==l.patch||m.flags!==l.flags||m.table!==l.table||m.nearWork!==l.nearWork||m.batchKind!==l.batchKind||m.rack!==l.rack||m.step !== l.step || m.lesson!==l.lesson || m.phase!==l.phase || m.transition!==l.transition ||
       m.selected !== l.selected ||
       m.removed !== l.removed || m.cursor!==l.cursor ||
       m.solo!==l.solo || m.exploded !== l.exploded || m.blocked !== l.blocked) &&

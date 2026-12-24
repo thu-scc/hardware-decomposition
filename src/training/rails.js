@@ -4,6 +4,40 @@ const slideFields=['align','slide','bolt1','bolt2','lock','stow','front','reach'
 const slideKey=(d,key)=>'rail/'+(d<0?'L':'R')+'/'+key;
 const slideFlags=(d,k,value=1)=>({[slideKey(d,k)]:value});
 const slideCommon=k=>'rail/'+k;
+// Group only the mirrored hardware. Each side still has to clear its own
+// stop, seat its front hooks and reach the rear post in that order.
+function compactRailSteps(raw,install){
+ const replacements=new Map();
+ function pair(modes,label,text){
+  const ops=raw.filter(a=>modes.includes(a.mode)),first=ops[0];
+  const bolts=modes.includes('bolt1');
+  const passes=bolts?[[first],ops.slice(1)]:ops.map(a=>[a]);
+  const captions=bolts?['示范 · '+first.label,'其余 3 颗同步'+(install?'旋入':'旋出')]:ops.map(a=>a.label);
+  const button=bolts?(install?'示范并装入 4 颗':'示范并卸下 4 颗'):'示范并完成两侧';
+  replacements.set(first,sequenceStep(passes,label,text,captions,button));
+  for(const op of ops.slice(1))replacements.set(op,null);
+ }
+ function check(mode,label,text){
+  const [left,right]=raw.filter(a=>a.mode===mode);
+  replacements.set(left,{...left,label,text});
+  replacements.set(right,null);
+ }
+ if(install){
+  pair(['align','slide'],'挂上左右内轨','面向机头核对左 L、右 R。先看左侧，导槽朝外，将六对开孔对准挂钩，贴紧侧壁向机头滑入窄槽。右侧自动重复，复查两侧沉孔对齐。');
+  pair(['bolt1','bolt2'],'装入 4 颗内轨螺钉','确认升降台稳固承托机箱。本例每侧选装两颗 M4×4 平头螺钉。先看左前孔，顺时针旋至齐平，其余三颗自动旋入。不得使用过长螺钉。');
+  pair(['lock','stow'],'解锁并收回两侧中轨','先看左侧，向上压住空载中轨后端的锁片，沿轨道推过止挡后松手，将中轨收进外轨。右侧自动重复，手指避开滚珠保持架。');
+  pair(['front','reach','rear'],'将两根外轨挂到立柱','把左侧前钩从柜内向前穿入 U21、U22 的中孔，向下挂牢。保持前端受力，沿长槽拉开后段，将后钩穿入后立柱同高的方孔，向下落座。右侧自动重复，复查各钩扣紧、两轨水平。');
+  pair(['extend'],'拉出两侧中轨至锁定','先将左中轨水平拉到止挡，右侧自动重复。确认两侧后端锁片均已弹起，松手后中轨保持伸出。');
+  check('shuttle','检查两侧滚珠保持架','以左侧为例，查看中轨前口上下两列滚珠。两侧保持架都应停在前端锁定位，未到位时先复位，不能硬插内轨。');
+ }else{
+  pair(['lock','extend'],'解锁并收回两侧中轨','机箱完全离架后，向上压住左中轨后端的锁片，越过止挡后松开，将中轨完全推回外轨。右侧自动重复，手指避开滚珠。');
+  pair(['bolt1','bolt2'],'卸下 4 颗内轨螺钉','确认升降台稳固承托机箱，托住内轨。先看左后孔，逆时针旋出螺钉，其余三颗自动旋出。按左右和前后分开放好。');
+  pair(['slide','align'],'取下左右内轨','托住左内轨，向机尾滑到挂钩退回开孔宽端，再平行移离侧壁。右侧自动重复，按 L、R 标记将内轨与同侧螺钉放在一起。');
+  pair(['rear','reach','front'],'从立柱摘下两根外轨','确认机箱离架。若有附加固定螺钉，先拆下。托住左外轨，上提后钩并向柜内退出。保持前钩挂稳，缩短后段，再双手托住轨身上提摘下前钩。右侧自动重复。');
+ }
+ check('catch','确认两侧检修止挡','以左侧为例，查看内轨释放杆与中轨前口的交接处。确认两侧锁舌都已弹回，机箱不会继续滑出，再进行下一步。');
+ return raw.map(op=>replacements.has(op)?replacements.get(op):op).filter(Boolean);
+}
 function railCourse(install){
  const steps=[],intact={...disconnected,'nic-1/plug':1,'ocp-1/plug1':1,'ocp-1/plug2':1,'riser-1/plug1':1,'riser-1/plug2':1};
  const add=(label,text,side,mode,flags={},radius=12)=>{
@@ -82,7 +116,9 @@ function railCourse(install){
   for(const d of xe)inner(d,false);
   for(const d of xe)outer(d,false);
  }
- lesson(install?'rack-in':'rack-out',install?'安装导轨与上架':'下架与拆卸导轨','cover-1',install?'42U 机柜 · 内轨、外轨与双侧入轨':'升降台承托、双侧解锁与拆轨',steps,{railLab:true,rack:true,extended:false,flags:intact});
+ const id=install?'rack-in':'rack-out';
+ lesson(id,install?'安装导轨与上架':'下架与拆卸导轨','cover-1',install?'42U 机柜 · 内轨、外轨与双侧入轨':'升降台承托、双侧解锁与拆轨',compactRailSteps(steps,install),{railLab:true,rack:true,extended:false,flags:intact});
+ lessons.get(id).rawSteps=steps;
 }
 railCourse(true);railCourse(false);
 function mountingKit(root,chassis,frame,shell){

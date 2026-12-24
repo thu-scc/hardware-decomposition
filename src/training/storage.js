@@ -122,6 +122,7 @@ function storageCamera(id,box,extension){
     if(Number(id.slice(6))<=4&&(key==='ssd'||key==='inspect')){
       return fit(center.add(new I(0,23,0)),104,76,128,-125,24);
     }
+    if(key.includes('bolt')&&Th()?.demo)return fit(center,100,35,128,4,76);
     if(key.includes('bolt')){
       const sign=mark.g===deck?mark.point.y:mark.g.position.y;
       return fit(center.lerp(p,.71),66,26,78,sign<0?15:-15,68);

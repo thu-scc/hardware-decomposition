@@ -4,7 +4,7 @@
 function makeBatchMotion(state,parts,solve,pose,desk){
  const {before,install,log}=state.batchMotion;
  const neutral=s=>({...s,selected:null,solo:false,patch:null,batchMotion:null,
-  table:true,exploded:false,busy:false,transition:false,hand:s.table?s.hand:new Set()});
+  table:true,exploded:false,busy:false,transition:false});
  const seated=neutral(install?state:before),loose=neutral(install?before:state);
  const changes=new Map(),controls=[],spares=[],caps=[],modules=[],tmp=new I(),delta=new I();
  const owner=key=>key.startsWith('lid/')?'cover-1':key.split('/')[0];
@@ -46,25 +46,35 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   controls.push(batchJoint(lane(id),key,j,a,b,install));
  }
  const waves=[...changes.values()],levels=batchSchedule(waves);
- const {steps,duration}=batchTimeline(waves,levels);
+ const {steps,duration}=batchTimeline(waves,levels,install,state.batchMotion.example);
+ if(state.batchMotion.example)for(const step of steps)step.role=state.batchMotion.lessonRole;
  state.batchMotion.levels=levels;
+ // The standing Y leads mask the motherboard sockets. In the same
+ // close-up as manual training, expose the connector without unplugging
+ // anything else. The next pose restores normal part visibility.
+ const feeds=parts.filter(p=>yLeads.includes(p.id)),board=parts.find(p=>p.id==='daughter-1');
  const hold=before.table&&!before.selected?0:90;
  let elapsed=-hold,last,current,caption;
- function report(step,progress){
+ function report(step,played){
+  const batch=state.batchMotion;
+  const since=played-(install?duration-step.end:step.start);
+  batch.entry=fi.clamp(since/step.approach,0,1);
   const bar=document.getElementById('batch-progress');
-  if(!bar)return;
-  bar.value=progress;
+  if(bar)bar.value=played/duration;
   const {level,peers,stage}=step;
   if(step!==current){
-   current=step;
+   current=batch.step=step;
+   step.section=step.role!=='rest'&&['signal','sata','aiom'].includes(stage);
    const i=state.batchMotion.phase=install?levels.length-1-level:level;
    document.getElementById("flow-dialog")?.updateFlow?.(i);
    state.batchMotion.stage=stage;
+   state.batchMotion.role=step.role;
    state.batchMotion.activeIds=[...new Set(peers.map(({id})=>
      id==='support-1'?'daughter-1':id.startsWith('cooling-')?captiveFanIds[Number(id.slice(8))-1]:id))];
-   document.getElementById('batch-phase').textContent='第 '+(i+1)+' / '+levels.length+' 批';
+   if(bar)document.getElementById('batch-phase').textContent='第 '+(i+1)+' / '+levels.length+' 批';
   }
-  const text=batchCaption(step,install);
+  if(!bar)return;
+  const text=(step.section?'局部剖视 · ':'')+batchCaption(step,install);
   if(text!==caption)document.getElementById('batch-names').textContent=caption=text;
  }
  // Capture the two real solved endpoints, including tilted trays, parked
@@ -88,6 +98,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    offset:node.worldToLocal(center),origin:node.position.clone()};
  }
  solve(seated);
+ for(const step of steps)if(!['disk','ioPlate'].includes(step.stage))step.frames=serviceFrames(step);
  for(const t of tracks){
   t.on=capture(t);
   if(t.kind==='sink')t.tail=parts.find(p=>p.id==='wire-'+(36+Number(t.id.slice(5)))).node;
@@ -109,13 +120,14 @@ function makeBatchMotion(state,parts,solve,pose,desk){
  // landing pose with the disk or bracket still attached, in both directions.
  const units=tracks.filter(t=>t.kind==='drive'&&t.clock.stages.has('disk')||
   t.kind==='riser'&&t.clock.stages.has('ioPlate'));
- if(units.length){
+ if(units.length||steps.some(s=>s.stage==='disk'||s.stage==='ioPlate')){
   const flags={...loose.flags};
   for(const t of units){
    const end=batchPrograms[t.kind].travel[1];
    for(const c of controls)if(c.clock===t.clock&&c.start>=end)flags[c.key]=c.a;
   }
   solve({...loose,flags});
+  for(const step of steps)if(['disk','ioPlate'].includes(step.stage))step.frames=serviceFrames(step);
   for(const t of units)t.off=capture(t);
  }
  solve(loose);
@@ -124,6 +136,15 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   t.rot=t.node.quaternion.clone();
  }
  for(const item of modules)item.to=item.node.getWorldPosition(new I());
+ // On refit, the bails close while both optical modules are still
+ // on the bench. Follow them to the cages only after that close-up.
+ const optics=install&&steps.find(s=>s.stage==='optics');
+ if(optics&&modules.length){
+  const center=modules.reduce((p,m)=>p.add(m.to),new I()).multiplyScalar(1/modules.length);
+  optics.frames[0].time=.335;
+  optics.frames.push({time:.465,yaw:on(178),tilt:on(64),
+   bounds:[new ln().setFromCenterAndSize(center,new I(86,48,103))]});
+ }
  for(const c of controls)c.j.target=install?c.a:c.b;
  // A disk may still need separate travel after its carrier is already parked.
  const disks=[];
@@ -147,12 +168,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   const {kind,node,part,travel:u,on,off,deck}=t;
   t.rot.copy(node.quaternion);
   if(kind==='backplane'||kind==='bpframe')return; // A rigid carrier until the PCB is free.
-  if(kind==='battery'){
-   // Start from the actual hand height when returning a carried cell.
-   // hold() already supplies this offset at the exact tray endpoint.
-   if(part.t>.9&&part.t<1)node.position.y+=(off.origin.y-cellTray[1])*Ze(part.t,.9,1);
-   return;
-  }
+  if(kind==='battery')return; // batteryPose follows the cell all the way to its tray.
   if(u>=1||off.t<1)return;
   // While the other groups work, the native pose holds the tray at its
   // actual service angle, including partial free-mode starts and returns.
@@ -233,7 +249,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   const played=Math.max(0,time),at=install?duration-played:played;
   restore();
   for(const a of waves)a.u=batchClock(a,at);
-  report(steps.find(s=>install?at<=s.end:at<s.end),played/duration);
+  report(steps.find(s=>install?at<=s.end:at<s.end),played);
   for(const c of controls){
    const j=c.j,value=batchValue(c,smooth);
    if(j.t!==value||j.pose!==value){j.t=value;j.apply()}
@@ -251,6 +267,10 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   }
   for(const {part,c} of disks)part.separating=c.j.t>0&&c.clock.u<1;
   pose();
+  if(current.section){
+   for(const p of feeds)p.node.visible=false;
+   if(current.stage==='aiom')board.node.visible=false;
+  }
   for(const {part,c,node,to} of disks){
    if(!part.separating)continue;
    delete part.separating;
@@ -311,7 +331,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   for(const {c,node,to} of modules){
    // Keep the optical paddle on the cage axis until it is fully clear.
    if(c.clock.u<c.end)continue;
-   const u=smooth(c.clock.u,c.end,.552);
+   const u=smooth(c.clock.u,c.end,install?.465:.552);
    c.j.apply();
    const p=node.getWorldPosition(tmp).lerp(to,u);
    p.y+=212*Math.sin(Math.PI*u);

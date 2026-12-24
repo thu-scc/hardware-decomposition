@@ -1,8 +1,8 @@
 function Na() {
   return {
     cursor:{},flags:{...disconnected},
-    fastRails:null,fastKey:null,cableEnd:null,batchMotion:null,table:false,autoOverhead:false,nearWork:false,hand:new Set(),autoParts:new Set(),tailsOut:false,batchKind:"all",solo:false,busy:false,transition:false,lesson:null,phase:null,railLab:false,
-    selected: null,
+    fastRails:null,fastKey:null,cableEnd:null,batchMotion:null,table:false,autoOverhead:false,nearWork:false,autoParts:new Set(),tailsOut:false,batchKind:"all",solo:false,busy:false,transition:false,lesson:null,phase:null,railLab:false,
+    selected: null,playing:null,
     removed: new Set(),
     rack: !1,
     extended: !0,
@@ -108,27 +108,29 @@ function rn(n, t = !1,reset=false) {
 // Wait for the last rendered joint/part pose before showing the next target.
 // A reset or a mode change cancels the continuation without leaving a timer behind.
 let pending=null,lastPress=-Infinity;
-// One syllabus entry, two passes. Wait for the first mechanism to settle
-// before the other members move. The normal renderer animates the AC heads,
-// the existing batch timeline handles multi-joint pieces and their fasteners.
+// A single click runs all passes within the current syllabus row. Native
+// operations retain the original camera and cutaway for each connector.
+// Multi-part banks use the workbench timeline for each example and repeat.
 function playExample(){
  const {demo}=pending,pass=pending.pass++;
- const ops=demo.passes[pass],log=new Map();
+ const ops=demo.passes[pass],native=demo.kind==='sequence',log=native?null:new Map();
  const q={...re,batchMotion:null};
  for(const op of ops)applyBatchAction(q,op,log);
  const heading=document.querySelector('.course-step h3');
- if(heading)heading.textContent=pass?demo.repeat:'先示范 · '+demo.sample;
+ if(heading)heading.textContent=demo.captions?.[pass]??(pass?demo.repeat:'先示范 · '+demo.sample);
  const button=document.getElementById('toggle');
  if(button)button.disabled=true;
  document.getElementById('hotspot').hidden=true;
- if(demo.kind!=='ac')q.batchMotion={example:demo.kind,before:{...re,batchMotion:null,selected:null},install:!ops[0].remove,log};
+ if(native){
+  q.playing=ops[0];q.selected=q.playing.part;
+ }else if(demo.kind!=='ac')q.batchMotion={example:demo.kind,lessonRole:pass?'rest':'sample',before:{...re,batchMotion:null,selected:null},install:!ops[0].remove,log};
  re={...q,busy:true,exploded:false};
  rs.render(re);
 }
 function finishMove(wide=false){
  if(pending?.demo){
   if(pending.pass<pending.demo.passes.length)return playExample();
-  re={...re,batchMotion:null};
+  re={...re,batchMotion:null,playing:null};
  }
  if(re.batchMotion){
   const {table,result}=re.batchMotion;
@@ -158,7 +160,7 @@ const Ah = {
     tableView(){
       if(re.busy||re.rack||re.step!==null)return;
       const table=!re.table||re.nearWork;
-      rn({table,autoOverhead:false,nearWork:false,hand:new Set(),fastKey:null,cableEnd:null,selected:null,solo:false,exploded:false,view:table?'top':'iso'},false,true);rs.view(re.view);
+      rn({table,autoOverhead:false,nearWork:false,fastKey:null,cableEnd:null,selected:null,solo:false,exploded:false,view:table?'top':'iso'},false,true);rs.view(re.view);
     },
     inspect(){
       if(re.busy)return;
@@ -174,7 +176,7 @@ const Ah = {
       if(!n&&re.selected&&!Th()&&re.step===null){rn({patch:null,selected:null,fastKey:null,cableEnd:null,solo:false,view:'iso',batchKind:'all'});rs.view('iso');return}
       if(!n&&Th())t=true;
 
-      (rn({ patch:null,fastKey:n===re.selected&&t?re.fastKey:null,cableEnd:n===re.selected?re.cableEnd:null,table:false,hand:new Set(),selected: n ?? Th()?.part ?? null }, t),
+      (rn({ patch:null,fastKey:n===re.selected&&t?re.fastKey:null,cableEnd:n===re.selected?re.cableEnd:null,table:false,selected: n ?? Th()?.part ?? null }, t),
         re.blocked && we.notify(re.blocked));
     },
     togglePart(event) {
@@ -223,7 +225,7 @@ const Ah = {
        for(const item of rackLinks)if(!n&&item.type==='ac')flags[item.nearKey]=1;
       }
       // Enter the rack with a chassis view when leaving the parts mat.
-      (rn({ flags,patch:null,view:re.table?'iso':re.view,selected:re.patch?null:re.selected,solo:false,table:false,hand:new Set(),rack:n,railStage:t?2:0,extended:t,exploded:!1 },!!re.selected&&!re.patch),
+      (rn({ flags,patch:null,view:re.table?'iso':re.view,selected:re.patch?null:re.selected,solo:false,table:false,rack:n,railStage:t?2:0,extended:t,exploded:!1 },!!re.selected&&!re.patch),
         we.notify(
           n
             ? t
@@ -257,7 +259,7 @@ const Ah = {
       const expand=!re.exploded,selected=re.patch?null:re.selected;
       // The toolbar and the camera share the same preset when leaving the mat.
       const view=expand||(!selected&&re.view==='free')?'iso':re.view;
-      (rn({ patch:null,selected,view,table:false,hand:new Set(),solo:false,exploded:expand,busy:animate,transition:animate },!animate&&!expand&&!!selected),
+      (rn({ patch:null,selected,view,table:false,solo:false,exploded:expand,busy:animate,transition:animate },!animate&&!expand&&!!selected),
         we.notify(
           re.exploded
             ? "分解视图仅展示位置关系，不改变拆装状态。"
@@ -292,7 +294,7 @@ const Ah = {
       }
       if(pending&&!n&&re.step!==null&&!Th()?.safety){
        const {next}=pending;pending=null;
-       rn({...next,busy:false,batchMotion:null,step:null},true,true);
+       rn({...next,busy:false,batchMotion:null,playing:null,step:null},true,true);
        we.notify("已退出训练，保留当前拆装状态。");return;
       }
       pending=null;lastPress=-Infinity;

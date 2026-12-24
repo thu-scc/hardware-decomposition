@@ -2,6 +2,7 @@
 // Preserve the actual operations for installation-only starts, reduced motion
 // and both passes of the animated example.
 const demoNames={
+ intake:['前进风网罩','片','按住左右弹片，向机头平直拉出两处下插舌。','对准下插舌，按住弹片平推到位，确认两侧扣紧。'],
  bridge:['NVLink 桥','片','握住两端同步拔起，盖回两张卡的保护帽。','先取下两端护帽，对正同一桥位，平稳压到底。'],
  gpuFeed:['H100 卡端供电','路','按住锁舌，握住 16 针插头朝机头拔出。','按原线签对准防呆键，插到底并复查锁舌。'],
  gpu:['H100 加速卡','张','卸下两颗固定螺钉，垂直拔卡，再用原螺钉固定补位挡板。','先卸补位挡板，对准槽键压入，再用原螺钉固定。'],
@@ -20,7 +21,7 @@ function demoKind(a){
  if(yLeads.includes(id))return 'power';
  if(fanLoomIds.includes(id))return 'loom';
  if(frontLeads.slice(0,2).includes(id))return 'bp';
- return /^(bridge|gpu|drive|fan)-/.test(id)?id.split('-')[0]:null;
+ return /^(bridge|gpu|drive|fan|intake)-/.test(id)?id.split('-')[0]:null;
 }
 function demoStep(kind,items){
  const first=items[0][0],out=first.remove;
@@ -57,7 +58,7 @@ function compactLesson(steps){
   if(items.length===1)result.push(...items[0]);
   else result.push(demoStep(kind,items));
  }
- return result;
+ return compactOperations(result);
 }
 function powerDemo(){
  const isolate=[],unplug=[];

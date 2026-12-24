@@ -125,13 +125,6 @@ function blankVisibility(state,layer){
   const joint=joints.get(b.plate),parked=joint.t===(b.resident?1:0);
   const solo=state.solo&&b.resident&&state.selected===b.id;
   if(b.g.userData.onDesk!==parked){b.g.userData.onDesk=parked;b.g.traverse(n=>n.userData.deskLoose=parked)}
-  const inHand=b.resident&&state.table&&state.hand?.has(b.id);
-  if(parked&&b.resident)b.g.position.y=.58+(inHand?86:0);
-  else if(inHand&&joint.t>.5){
-   // Preserve the raised position through the first part of a batch refit.
-   joint.apply();
-   b.g.position.y+=86*Ze(Ze(joint.t,0,1),.77,1);
-  }
   b.g.visible=solo||(!state.solo&&(!parked||overview)&&!['pins','edge','bridgeSeat'].includes(layer));
  }
 }

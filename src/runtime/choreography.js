@@ -80,7 +80,11 @@ function batchJoint(w,key,j,a,b,install){
  const name=deskNode(w.id),plan=batchPrograms[name],local=key.slice(key.indexOf('/')+1);
  if(!plan)throw Error('没有对应的拆装动作 '+name);
  let span=plan.at?.[local];
- if(name==='ocp'&&install&&local.startsWith('bail'))span=[.43,.54];
+ if(name==='ocp'&&install){
+  // Close the bails on the mat before carrying either module to its cage.
+  if(local.startsWith('bail'))span=[.47,.55];
+  if(local.startsWith('optic'))span=[.203,.337];
+ }
  if(!span&&local.startsWith('bolt')){
   // The order comes from the particular bracket, including SP5's 6 → 1.
   const pr=procedures.get(w.id==='support-1'?'daughter-1':w.id);
@@ -138,7 +142,11 @@ function batchCaption(step,install){
  const controls=step.spans;
  const active=key=>controls.some(s=>s.key===key);
  const row=batchCues[stage]?.find(([end])=>peers[0].u<=end);
- const label=stageName(stage,install)+(peers.length>1?' × '+peers.length:'');
+ const id=peers[0].id;
+ const index=id.startsWith('cooling-')?'FAN'+(8+Number(id.slice(8))):step.role==='sample'?pinIndex(id):'';
+ const label=step.role==='sample'?'示范 · '+stageName(stage,install)+' '+index:
+  step.role==='rest'?'其余 '+peers.length+' 件 · '+stageName(stage,install):stageName(stage,install);
+ if(stage==='optics'&&install&&peers[0].u>.47)return label+' · 在工作台合上拉环';
  const moved=active(undefined);
  if(stage==='intake'&&!moved){
   const side=active('left')&&active('right')?'两侧':active('left')?'左侧':'右侧';

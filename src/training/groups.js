@@ -7,8 +7,7 @@ function deskGroups(){
  const all=groups.flatMap(e=>e.ids);
  return [{kind:'all',name:'全部可拆部件',ids:all},...groups];
 }
-// Partway down a guide, the item is no longer on the mat. In that
-// position it can be fully withdrawn or seated but not picked up twice.
+// A part already aligned with its guide is no longer on the mat.
 function onMat(s,id){return s.removed.has(id)&&!s.flags[id+'/seat']}
 // A socket may have been changed independently from the card procedure.
 // In particular unplugging port 2 first leaves the sequential cursor at 0.
@@ -26,11 +25,10 @@ function batchState(s,active){
  const ids=active.kind==='all'?active.ids.filter(servicePart):active.ids;
  const count=ids.filter(id=>onMat(s,id)).length;
  const aligned=ids.filter(id=>s.removed.has(id)&&!onMat(s,id)).length;
- const held=ids.filter(id=>onMat(s,id)&&s.hand.has(id)).length;
  const tails=active.kind==='wire'?captiveFanIds.filter(id=>captiveReady(s,id)):[];
  const out=count===ids.length&&ids.every(id=>s.cursor[id]===procedures.get(id).split)&&tails.every(id=>s.cursor[id]);
  const back=!count&&!aligned&&!active.ids.some(id=>s.cursor[id]||loosePort(s,id))&&!tails.some(id=>s.cursor[id]);
- return {count,aligned,held,out,back,total:ids.length};
+ return {count,aligned,out,back,total:ids.length};
 }
 const speedChoices=[.25,.5,1,2];
 let playbackRate=1;
@@ -56,13 +54,12 @@ function trayCount(s){
  return `<div class="tray-count" title="${note}"><span>螺丝盘 <b>${loose}</b> 颗</span>${reused?`<span>补位挡板 <b>${reused}</b> 颗</span>`:''}${retained?`<span>随件保留 <b>${retained}</b> 颗</span>`:''}</div>`;
 }
 function groupBar(s,active,detail){
- const status=batchState(s,active),{count,aligned,held}=status;
- const progress=held?'已拿起 '+held:aligned&&!count?'待就位 '+aligned:'已拆 '+count+' / '+status.total;
+ const status=batchState(s,active),{count,aligned}=status;
+ const progress=aligned&&!count?'待就位 '+aligned:'已拆 '+count+' / '+status.total;
  const group=active.kind!=='all';
  const reset=group&&!detail?'<button id="desk-all" title="返回整机拆装">'+Te('back')+'整机</button>':'';
  return `<div class="batch-range">${reset}<strong>${group?active.name:'整机拆装'}</strong><span>${progress}</span></div>
-  <div class="batch-row">${batchButtons(active,status,detail)}
-  ${!detail&&s.table?`<div class="mat-actions"><button id="desk-pick" data-desk="pick" data-scope="${active.kind}" ${count===held?'disabled':''}>拿起</button><button id="desk-drop" data-desk="drop" data-scope="${active.kind}" ${!held?'disabled':''}>放置</button></div>`:''}</div>${trayCount(s)}`;
+  ${batchButtons(active,status,detail)}${trayCount(s)}`;
 }
 function batchBar(s){
  const groups=deskGroups(),active=groups.find(g=>g.kind===s.batchKind)||groups[0];
@@ -184,32 +181,57 @@ function batchSchedule(waves){
  }
  return levels;
 }
-// A group shares the same clock, including identical operations on both CPUs.
-// Each named mechanical stage has its own DAG row, independent of part count.
-function batchTimeline(waves,levels){
+// One DAG row per mechanism. The sample completes the whole stroke before
+// the remaining parts start. Installation reads the clock from right to left.
+// A guided lesson already supplies its own sample and repeat passes.
+function batchTimeline(waves,levels,install,example){
  const steps=[];
  let duration=0;
  for(const [level,[stage]] of levels.entries()){
   const name=stageOwner(stage),peers=waves.filter(w=>deskNode(w.id)===name&&(!w.stages||w.stages.has(stage)));
   const plan=batchPrograms[name],phases=plan?.stages??[[name,1,plan?.ms??1350]];
   const index=phases.findIndex(x=>x[0]===stage),[,end,span]=phases[index],start=phases[index-1]?.[1]??0;
-  // A reversal may require just one latch or screw. Skip the idle part
-  // of the stage and don't describe work the user has already completed.
-  const spans=peers.flatMap(w=>w.spans??[]).filter(s=>s.at>=start&&s.at<end);
-  const travel=plan.travel&&start<=plan.travel[0]&&plan.travel[0]<end;
-  const partial=travel&&spans.length&&spans.every(s=>s.key);
-  const from=partial?Math.min(...spans.map(s=>s.at)):start;
-  const to=partial?Math.max(...spans.map(s=>s.until)):end;
-  const ms=partial?Math.max(360,span*(to-from)/(end-start)):span;
-  const step={level,stage,name,peers,from,to,start:duration,end:duration+ms,spans};
-  for(const peer of peers)(peer.steps??=[]).push(step);
-  steps.push(step);duration+=ms;
+  const spansOf=w=>w.spans.filter(s=>s.at>=start&&s.at<end);
+  const passes=[{peers}];
+  if(!example&&peers.length>1){
+   // Prefer a complete example over a partially serviced member. Use a
+   // visible front-row fan when both rows are still present.
+   const score=w=>{
+    const strokes=spansOf(w);
+    return (strokes.some(s=>!s.key)?100:0)+strokes.length+(w.id==='fan-4'?.5:0);
+   };
+   const first=peers.reduce((a,b)=>score(b)>score(a)?b:a);
+   passes.splice(0,1,{peers:[first],role:'sample'},{peers:peers.filter(w=>w!==first),role:'rest'});
+   if(install)passes.reverse();
+  }
+  for(const {peers:active,role} of passes){
+   // Only trim time within this pass. A screw-only reversal in one lane
+   // must never truncate the adjacent carrier's full extraction.
+   const spans=active.flatMap(spansOf);
+   const travel=plan.travel&&start<=plan.travel[0]&&plan.travel[0]<end;
+   const partial=travel&&spans.length&&spans.every(s=>s.key);
+   const from=partial?Math.min(...spans.map(s=>s.at)):start;
+   const to=partial?Math.max(...spans.map(s=>s.until)):end;
+   const stroke=partial?Math.max(360,span*(to-from)/(end-start)):span;
+   // Frame the mechanism before the first latch moves. Both the camera
+   // and the stroke use playback time, including after a speed change.
+   const approach=role==='rest'?260:340;
+   const ms=Math.min(2000,approach+stroke*(role==='rest'?.74:1));
+   const step={level,stage,name,peers:active,role,from,to,approach,start:duration,end:duration+ms,spans,
+    begin:duration+(install?0:approach),finish:duration+ms-(install?approach:0)};
+   for(const peer of active)(peer.steps??=[]).push(step);
+   steps.push(step);duration+=ms;
+  }
  }
  return {steps,duration};
 }
 function batchClock(w,time){
  for(const step of w.steps){
-  if(time<=step.end)return step.from+(step.to-step.from)*Math.max(0,(time-step.start)/(step.end-step.start));
+  if(time<=step.end){
+   if(time<=step.begin)return step.from;
+   if(time>=step.finish)return step.to;
+   return fs(step.from,step.to,(time-step.begin)/(step.finish-step.begin));
+  }
  }
  return w.steps.at(-1).to;
 }
@@ -222,7 +244,7 @@ function applyBatchAction(q,op,log){
  }
  Object.assign(q,operate(q,op));
 }
-function resolveBatch(q,ids,install,hand,groups,links,keepDisks=false,log){
+function resolveBatch(q,ids,install,groups,links,keepDisks=false,log){
  const order=serviceGraph(groups,links);
  for(const node of install?order.reverse():order){
   const prep=node.name==='support';
@@ -256,90 +278,81 @@ function resolveBatch(q,ids,install,hand,groups,links,keepDisks=false,log){
      applyBatchAction(q,{...e.insert,flags:{[e.flag]:0,[e.catchKey]:0},nextIndex:0},log);
     }
    }
-   hand.delete(id);
   }
  }
 }
 function deskBatch(mode,kind=re.batchKind){
  if(re.rack||re.busy||re.step!==null)return;
- const install=mode==='back',move=install||mode==='out';
- if(!move&&!re.table)return;
+ if(mode!=='out'&&mode!=='back')return;
+ const install=mode==='back';
  const groups=deskGroups(),all=groups[0].ids,active=groups.find(g=>g.kind===kind);
  if(!active)return;
  const log=new Map();
  const requested=new Set(kind==='all'&&mode==='out'?active.ids.filter(servicePart):active.ids),ids=new Set(requested);
- const hand=new Set(re.table?re.hand:[]),q={...re};
+ const q={...re};
  const autoParts=new Set(re.autoParts);
  // A cable batch unplugs the two captive tails but leaves the coolers in
  // place. A subsequent CPU operation may still own the cooler removal.
  let tailsOut=re.tailsOut;
- if(move&&kind==='wire')tailsOut=!install;
- if(move&&(kind==='all'||kind==='sink'))tailsOut=false;
- if(!move){
-  for(const id of requested)if(onMat(q,id)){
-   if(mode==='pick')hand.add(id);else hand.delete(id);
+ if(kind==='wire')tailsOut=!install;
+ if(kind==='all'||kind==='sink')tailsOut=false;
+ if(Object.keys(disconnected).some(k=>re.flags[k]!==1))return we.notify('先完成四路交流断电。');
+ const links=deskLinks(groups);
+ extendBatch(ids,links,install);
+ if(!install){
+  // A later group install may restore an automatically moved brace,
+  // bridge or lid, but must leave previously detached parts on the mat.
+  for(const id of ids){
+   if(requested.has(id))autoParts.delete(id);
+   else if(!re.removed.has(id)&&(!re.cursor[id]||
+     re.tailsOut&&id.startsWith('sink-')&&re.cursor[id]===1||
+     yLeads.includes(id)&&[2,10].includes(re.cursor[id])&&autoParts.has(harness[+id.slice(5)-1].device)))autoParts.add(id);
   }
  }else{
-  if(Object.keys(disconnected).some(k=>re.flags[k]!==1))return we.notify('先完成四路交流断电。');
-  const links=deskLinks(groups);
-  extendBatch(ids,links,install);
-  if(!install){
-   // A later group install may restore an automatically moved brace,
-   // bridge or lid, but must leave previously detached parts on the mat.
-   for(const id of ids){
-    if(requested.has(id))autoParts.delete(id);
-    else if(!re.removed.has(id)&&(!re.cursor[id]||
-      re.tailsOut&&id.startsWith('sink-')&&re.cursor[id]===1||
-      yLeads.includes(id)&&[2,10].includes(re.cursor[id])&&autoParts.has(harness[+id.slice(5)-1].device)))autoParts.add(id);
+  // An automatic part stays out while a different unfinished group
+  // still needs access. A shared card-end plug follows its GPU.
+  const waiting=all.filter(id=>{
+   if(ids.has(id)||autoParts.has(id))return false;
+   if(re.removed.has(id))return true;
+   if(!re.cursor[id])return false;
+   if(kind==='wire'&&id.startsWith('sink-')&&re.cursor[id]===1)return false;
+   if(yLeads.includes(id)&&[2,10].includes(re.cursor[id])){
+    const gpu=harness[+id.slice(5)-1].device;
+    if(ids.has(gpu)||autoParts.has(gpu))return false;
    }
-  }else{
-   // An automatic part stays out while a different unfinished group
-   // still needs access. A shared card-end plug follows its GPU.
-   const waiting=all.filter(id=>{
-    if(ids.has(id)||autoParts.has(id))return false;
-    if(re.removed.has(id))return true;
-    if(!re.cursor[id])return false;
-    if(kind==='wire'&&id.startsWith('sink-')&&re.cursor[id]===1)return false;
-    if(yLeads.includes(id)&&[2,10].includes(re.cursor[id])){
-     const gpu=harness[+id.slice(5)-1].device;
-     if(ids.has(gpu)||autoParts.has(gpu))return false;
-    }
-    return true;
-   });
-   const keepOut=extendBatch(new Set(waiting),links,false);
-   for(const id of autoParts)if(!keepOut.has(id))ids.add(id);
-   for(const id of ids)autoParts.delete(id);
-  }
-  if(kind==='wire'){
-   // The two captive fan tails have no mat footprint. Operate their
-   // motherboard plugs alone, without moving a heatsink or its screws.
-   for(const id of captiveFanIds)if(captiveReady(q,id)&&!!q.cursor[id]===install)
-    applyBatchAction(q,procedures.get(id).ops[+install],log);
-  }
-  resolveBatch(q,ids,install,hand,groups,links,kind!=='all'&&kind!=='drive',log);
-  if(install&&tailsOut&&!ids.has('cover-1')){
-   for(const id of captiveFanIds)if(captiveReady(q,id)&&!q.cursor[id]&&ids.has(harness[+id.slice(5)-1].device))
-    applyBatchAction(q,procedures.get(id).ops[0],log);
-  }
+   return true;
+  });
+  const keepOut=extendBatch(new Set(waiting),links,false);
+  for(const id of autoParts)if(!keepOut.has(id))ids.add(id);
+  for(const id of ids)autoParts.delete(id);
  }
- // A single action commits the final pose. No intermediate "held"
- // state, camera jump or second placement click is required.
+ if(kind==='wire'){
+  // The two captive fan tails have no mat footprint. Operate their
+  // motherboard plugs alone, without moving a heatsink or its screws.
+  for(const id of captiveFanIds)if(captiveReady(q,id)&&!!q.cursor[id]===install)
+   applyBatchAction(q,procedures.get(id).ops[+install],log);
+ }
+ resolveBatch(q,ids,install,groups,links,kind!=='all'&&kind!=='drive',log);
+ if(install&&tailsOut&&!ids.has('cover-1')){
+  for(const id of captiveFanIds)if(captiveReady(q,id)&&!q.cursor[id]&&ids.has(harness[+id.slice(5)-1].device))
+   applyBatchAction(q,procedures.get(id).ops[0],log);
+ }
  const related=[...ids].filter(k=>!requested.has(k)&&re.removed.has(k)!==q.removed.has(k));
  const table=!install||[...q.removed].some(k=>k!=='cover-1');
  // The top view used to lay out an instant preset is only a preview.
  // Honour an explicit top-view choice like any other camera gesture.
- const view=move&&re.autoOverhead&&re.view==='top'?'iso':re.view;
+ const view=kind==='all'||re.autoOverhead&&re.view==='top'?'iso':re.view;
 
  const waiting=install?yLeads.filter(w=>ids.has(w)&&q.flags[harness[+w.slice(5)-1].device+'/plug']).length:0;
- const message=waiting?'固定 H100 后再接回 '+waiting+' 个卡端':({out:'已拆下并分类放好',pick:'已从桌面拿起',drop:'已放入对应分区',back:'已装回并复位紧固件'})[mode];
+ const message=waiting?'固定 H100 后再接回 '+waiting+' 个卡端':install?'已装回并复位紧固件':'已拆下并分类放好';
  const result=message+(related.length?'，另处理 '+related.length+' 件关联部件':'');
- const next={cursor:q.cursor,flags:q.flags,removed:q.removed,hand,autoParts,tailsOut:tailsOut&&!(install&&ids.has('cover-1')),table,view,nearWork:!move&&re.nearWork,autoOverhead:!move&&re.autoOverhead,batchKind:active.kind,
+ const next={cursor:q.cursor,flags:q.flags,removed:q.removed,autoParts,tailsOut:tailsOut&&!(install&&ids.has('cover-1')),table,view,nearWork:false,autoOverhead:false,batchKind:active.kind,
    patch:null,fastKey:null,cableEnd:null,selected:null,solo:false,exploded:false};
- if(move&&we.stage&&we.stage.dataset.webgl!=='unavailable'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+ if(we.stage&&we.stage.dataset.webgl!=='unavailable'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
   const batchMotion={before:re,install,result,table,log};
   rn({...next,batchMotion,busy:true,table:true},false,true);
  }else{
-  rn(next,false,move);
+  rn(next,false,true);
   we.notify(result);
  }
 }
@@ -361,13 +374,13 @@ function stopStates(){
   const q={...Na(),cursor:{},flags:{...disconnected},removed:new Set()};
   const ids=new Set(kinds?groups.filter(g=>kinds.includes(g.kind)).flatMap(g=>g.ids).filter(servicePart):groups[0].ids.filter(id=>id!==mainId&&servicePart(id)));
   extendBatch(ids,links,false);
-  resolveBatch(q,ids,false,q.hand,groups,links);
+  resolveBatch(q,ids,false,groups,links);
   return {name,cursor:q.cursor,flags:q.flags,removed:q.removed,signature:deskSignature(q)};
  });
  return stopsCache;
 }
 function stageBar(s){
- const key=s.batchMotion||s.hand.size?null:deskSignature(s);
+ const key=s.batchMotion?null:deskSignature(s);
  return `<div class="desk-stops"><div>直接切换拆装状态</div><div role="group" aria-label="直接切换拆装状态">${stopStates().map(({name,signature,removed},i)=>`<button id="desk-stop-${i}" data-stop="${i}" aria-pressed="${signature===key}" title="立即切换到${name}，已拆 ${removed.size} 件">${name}</button>`).join('')}</div></div>`;
 }
 function jumpToStop(index){
