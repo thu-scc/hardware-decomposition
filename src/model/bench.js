@@ -41,6 +41,9 @@ function fixtureBoard(root,parts){
   }
   c.restore();
   rule(-1218,-1242,226,201,'25    L  /  R   前面板盖');
+  rule(-971,-1242,958,201,'26    J17  /  U.2    44');
+  rule(2,-1242,957,201,'27    J18  /  SATA    45');
+  rule(974,-1242,238,201,'28    S8  /  RAID');
   rule(-238,-817,476,324,'08    NVLink  /  桥片与护盖');
   rule(-153,497,393,354,'09    FASTENERS  /  分类紧固件');
   rule(260,-817,450,487,'10    MCIO  /  信号排线');
@@ -104,7 +107,7 @@ function fixtureBoard(root,parts){
   ['上盖',screws('cover-1'),['左','右']],['横梁',screws('brace-1')],
   ['风扇架',screws(fanFrameId)],['竖板',screws('riser-1')],['扩展子板',screws('daughter-1')],['主板 1–5',board.slice(0,5)],
   ...[1,3,5,7].map(i=>['GPU '+i+'–'+(i+1),[...screws('gpu-'+i),...screws('gpu-'+(i+1))],[i+'A',i+'B',(i+1)+'A',(i+1)+'B']]),
-  ['网卡',screws('nic-1'),['S6']],['主板 6–10',board.slice(5),[6,7,8,9,10]],
+  ['扩展卡',[...screws('nic-1'),...screws(raidId)],['S6','S8']],['主板 6–10',board.slice(5),[6,7,8,9,10]],
   ...driveBays.slice(0,5),['空槽挡板',blankHomes.flatMap((_,i)=>screws('blank-'+(i+1))),blankHomes.map(b=>'S'+b[2])],
   ...driveBays.slice(5),['BT1',[]],
   ['背板支架',screws(frontFrameId),['左','右','底1','底2','底3','底4']],
@@ -246,6 +249,7 @@ function fixtureBoard(root,parts){
    case 'cover':return [-462,-32];
    case 'gpu':return [-1149+128*(ix%4),-354+Math.floor(ix/4)*302,Math.PI/2];
    case 'fan':return [-1149+128*(ix%4),362-Math.floor(ix/4)*122,0,Math.PI/2];
+   case 'raid':return [1092,-1129,Math.PI/2,0];
    case 'nic':return [-572,-662,Math.PI/2];
    case 'riser':return [-374,-670,Math.PI/2];
    case 'psu':return [-1160+96*ix,615];
@@ -267,6 +271,7 @@ function fixtureBoard(root,parts){
     if(i>=29&&i<=36)return [793+(i-29)*53,-914];
     if(i===39||i===40)return [374,-950+70*(i-39)];
     if(i===41||i===42)return [770,i===41?905:985];
+    if(i>=44)return [i===44?-492:481,-1128];
     if(i===43)return [1106,318];
     if(i===9||i===10||i===19||i===20)return [793+[9,10,19,20].indexOf(i)*119,550];
     const j=ix-(i>10?2:0);return [296+j%8*54,-676+Math.floor(j/8)*222,Math.PI/2];
@@ -307,6 +312,14 @@ function fixtureBoard(root,parts){
   const c=bounds.getCenter(new I());
   node.position.set(x-c.x,.26-bounds.min.y,z-c.z);
  }
+ function parkGpu(part,x,z){
+  // A cover clearing the pocket must not shift the stationary board's
+  // bounding box, even in a partially completed manual pass.
+  const caps=gpuCapKeys(Number(part.id.slice(4))).map(k=>joints.get(k).g).filter(g=>g.visible);
+  for(const cap of caps)cap.visible=false;
+  storePart(part,x,z,Math.PI/2);
+  for(const cap of caps)cap.visible=true;
+ }
  const set=(state,layer,all,choice)=>{
   visible=!state.solo&&!state.rack&&!state.exploded&&!state.transition&&
    !['pins','edge','bridgeSeat','riser'].includes(layer);
@@ -316,9 +329,14 @@ function fixtureBoard(root,parts){
   const base=rackBin?parts.get(batteryId).parent:table;
   if(tray.parent!==base)base.add(tray);
   stand.visible=!!rackBin;
+  const benchGpu=state.selected?.startsWith('gpu-')&&onMat(state,state.selected)&&!layer;
   sideCart.visible=state.rack&&!state.solo&&!state.railLab&&!state.exploded&&
-   (state.selected===frontFrameId||state.selected===frontBoardId)&&
-   (state.removed.has(frontFrameId)||all.find(p=>p.id===frontFrameId).t>0);
+   (benchGpu||(state.selected===frontFrameId||state.selected===frontBoardId)&&
+    (state.removed.has(frontFrameId)||all.find(p=>p.id===frontFrameId).t>0));
+  if(sideCart.visible&&benchGpu){
+   const card=all.find(p=>p.id===state.selected),center=sideCart.localToWorld(new I(-248,0,0));
+   if(card.t===1)parkGpu(card,center.x,center.z);
+  }
   const short=visible&&(state.table||state.removed.size>1&&bridgeSet.some(id=>state.removed.has(id)));
   for(const update of deskCordEnds)update(short);
 
@@ -349,9 +367,10 @@ function fixtureBoard(root,parts){
   }
   if(visible&&!layer)for(const p of all){
    if(p.t<1||!state.removed.has(p.id)||p.kind==='blank'||p.id===batteryId)continue;
-   if(p.kind!=='cover'&&p.id===state.selected&&!state.table)continue;
+   if(p.kind!=='cover'&&p.id===state.selected&&!state.table&&!benchGpu)continue;
    const slot=landing(p.kind,Number(p.id.split('-')[1]));
    if(!slot)continue;
+   if(p.kind==='gpu'){parkGpu(p,...slot);continue}
    const disk=p.kind==='drive'&&joints.get(p.id+'/ssd');
    if(disk&&(disk.t===1||p.separating)){
     // Keep the drive in the same hierarchy, with its own mat location.

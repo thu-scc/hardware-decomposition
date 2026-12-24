@@ -202,24 +202,28 @@ function ribbonFinish(rear,B){
 }
 // WEEE §8 calls for lifting the assembly before servicing the underside.
 // Keep all four front sleeves coaxial with the posts. The amount of
-// clearance shown is illustrative. Both S6 plugs share the board's rise.
+// clearance shown is illustrative. All lower plugs share the board's rise.
 function aomServiceRise(t){return 116*Ze(t,0,1)}
 // Draw the disconnected heads past the front edge before lifting the
 // whole lead. A vertical stroke from the seated Z would cross the PCB.
-function s6CarryRise(t){return 183*Ze(t,.62,1)}
-// Both S6 braids pass the posts on the left. Feed the service loop from
-// that transverse run, keeping the last crimp square with the level board.
+function lowerCarryRise(t){return 183*Ze(t,.62,1)}
+// Feed S6 from the left transverse run and S8 from the right outer loop.
+// Both keep the last crimp square with the level board.
 // Cubic splines are linear in their controls, so a single precomputed
-// lateral mode lets us close the length constraint without re-tessellating.
-function s6Braid(h,spine,length,geo,N){
- const home=h.points.slice(1,-1),k=home.length-13;
- const service=(h.id==='wire-9'?
+// mode lets us close the length constraint without re-tessellating.
+function lowerBraid(h,spine,length,geo,N){
+ const home=h.points.slice(1,-1),k=home.length-13,raid=h.id==='wire-20';
+ const service=(raid?
+   [[91,55,-139],[79,82,-142],[61,102,-161],[46,117,-190],[41,130,-222],[40,138,-239]]:
+   h.id==='wire-9'?
    [[-125,49,-154],[-70,86,-158],[-6,108,-183],[12,124,-204],[13,133,-222],[12,138,-239]]:
-   [[-125,44,-139],[-66,60,-141],[5,78,-155],[31,99,-193],[31,116,-228],[28,132,-266]]
+   [[-125,44,-139],[-66,60,-141],[5,78,-155],[18,99,-193],[13,113,-228],[12,128,-266]]
  ).map(p=>new I(...p));
- const weights=[0,0,.1,.65,1,1,.96,.62];
- const mode=ribbonPath(home.map(([x,y,z],i)=>[x+(weights[i-k]||0),y,z]))
-   .map((p,i)=>p.x-spine[i].x);
+ const weights=raid?[0,0,1,1,1,.6,.18]:[0,0,.1,.65,1,1,.96,.62];
+ const axis=raid?'y':'x';
+ const mode=ribbonPath(home.map((p,i)=>{
+  const q=p.slice();q[raid?1:0]+=weights[raid?i:i-k]||0;return q;
+ })).map((p,i)=>p[axis]-spine[i][axis]);
  const pos=geo.attributes.position,normal=geo.attributes.normal;
  const cross=new I(),up=new I(),target=new I(),bend=new I(),v=new I();
  const ring=Array.from({length:N+1},(_,i)=>[Math.cos(i*2*Math.PI/N),Math.sin(i*2*Math.PI/N)]);
@@ -238,7 +242,7 @@ function s6Braid(h,spine,length,geo,N){
    return v.toArray();
   });
   if(carry){
-   // Only the S6 end travels forward. The motherboard plug rises between
+   // Only the underside end travels forward. The motherboard plug rises between
    // the cooler lead and the fan frame, then tucks aft to clear its lip.
    // A threads the PSU roof cutout. B clears the loose GPU power head.
    const free=Ze(carry,0,.05),swing=Ze(carry,.135,.34);
@@ -247,9 +251,10 @@ function s6Braid(h,spine,length,geo,N){
     const j=i-k,p=path[i];
     p[2]-=back*(1-Ze(i,2,5));
     if(h.id==='wire-9'){
-     if(j===-1){p[2]+=14.8*free;p[0]-=2.4*free}
-     if(j===0)p[2]+=14*free;
-    }else p[0]-=9*swing*Ze(i,2,5)*(1-Ze(i,7,10));
+     if(j===-1){p[2]+=12.8*free;p[0]-=2.4*free}
+     if(j===0)p[2]+=12.5*free;
+     p[1]+=9*Ze(carry,0,.14)*(1-Ze(carry,.28,.52))*Ze(j,3,6)*(1-Ze(j,6,9));
+    }else if(!raid)p[0]-=9*swing*Ze(i,2,5)*(1-Ze(i,7,10));
     p[1]+=32*clear*Ze(j,-6,-3)*(1-Ze(j,1,4));
     if(j>=7)p[2]+=forward;
     else if(j>=-3){
@@ -265,13 +270,13 @@ function s6Braid(h,spine,length,geo,N){
    let sum=0,slope=0;
    for(let i=1;i<=end;i++){
     const d=mode[i]-mode[i-1];
-    v.subVectors(points[i],points[i-1]);v.x+=reach*d;
-    const len=v.length();sum+=len;slope+=v.x*d/len;
+    v.subVectors(points[i],points[i-1]);v[axis]+=reach*d;
+    const len=v.length();sum+=len;slope+=v[axis]*d/len;
    }
    if(Math.abs(sum-length)<.0001||Math.abs(slope)<.001)break;
    reach+=(length-sum)/slope;
   }
-  for(let i=0;i<=end;i++)points[i].x+=reach*mode[i];
+  for(let i=0;i<=end;i++)points[i][axis]+=reach*mode[i];
   widths[0].set(0,0,1);
   for(let i=0;i<=end;i++){
    const b=tangents[i].subVectors(points[Math.min(i+1,end)],points[Math.max(i-1,0)]).normalize();
@@ -288,6 +293,15 @@ function s6Braid(h,spine,length,geo,N){
   if(roll<(carry?0:-Math.PI/2))roll+=2*Math.PI;
   for(let j=0,n=0;j<=end;j++){
    const a=tangents[j],u=widths[j].applyAxisAngle(a,roll*Ze(arc[j],length*.54,length-18));
+   if(raid){
+    // Present the thin edge in the six-millimetre riser-to-tray gap.
+    const p=points[j];
+    const flat=Ze(p.x,27,43)*(1-Ze(p.x,67,90))*(1-Ze(p.y,46,59))*(1-Ze(Math.abs(p.z+139),6,18));
+    if(flat){
+     target.set(a.z,0,-a.x).normalize();
+     u.lerp(target,flat).normalize();
+    }
+   }
    up.crossVectors(u,a).normalize();
    for(const [c,s] of ring){
     v.copy(points[j]).addScaledVector(u,3.76*c).addScaledVector(up,1.01*s);
@@ -301,7 +315,7 @@ function s6Braid(h,spine,length,geo,N){
  };
 }
 function mcioBundle(g,h){
- const s6=h.to.includes('S6 ·'),front=h.type==='aiom'||s6;
+ const below=h.below,front=h.type==='aiom'||below;
  const spine=ribbonPath(h.points.slice(1,-1)),end=spine.length-1;
  const at=k=>spine[Math.min(end,Math.max(0,k))],tan=spine.map((p,i)=>at(i+1).clone().sub(at(i-1)).normalize());
  const width=[new I(0,0,1)],arc=[0];
@@ -310,7 +324,7 @@ function mcioBundle(g,h){
   v.addScaledVector(a.clone().add(b),-v.dot(b)/(1+a.dot(b))).normalize();
   width.push(v);arc.push(arc.at(-1)+spine[i].distanceTo(spine[i-1]));
  }
- const n=width[end],w=s6?new I(0,0,1):new I(1,0,0);
+ const n=width[end],w=below?new I(0,0,1):new I(1,0,0);
  if(n.dot(w)<0)w.negate();
  const roll=Math.atan2(n.clone().cross(w).dot(tan[end]),n.dot(w));
  const first=front?arc[end]*.54:36,last=front?arc[end]-18:Math.min(arc[end]-9,108);
@@ -321,14 +335,20 @@ function mcioBundle(g,h){
  const near=h.cpuHead=joint(Xe(g),h.id+'/lift',0,0,0,(q,t)=>q.position.y=11.5*t);
  let pull=0;
  const far=h.ioHead=joint(Xe(g),h.id+'/pull',0,0,0,(q,t)=>{
-  if(s6)pull=10.8*t;else q.position.z=12*t;
+  if(below)pull=10.8*t;else q.position.z=12*t;
  });
  const pos=[],uv=[],ix=[],normal=[],ts=[],N=12;
  const length=arc[end],cross=new I();
  const indices=new Set(jacketRings(spine,.064));
  for(let k=0;k<=end;k++){
-  if(!s6&&!indices.has(spine[k])&&k%6!==0)continue;
-  const p=spine[k],u=width[k],v=cross.crossVectors(u,tan[k]).normalize();
+  if(!below&&!indices.has(spine[k])&&k%6!==0)continue;
+  const p=spine[k],u=width[k];
+  // Turn the AIOM jacket edge-on between the post and the PSU flange.
+  if(!below){
+   const corner=Ze(p.x,163,185)*(1-Ze(p.x,195,202))*(1-Ze(p.z,-148,-128));
+   u.applyAxisAngle(tan[k],1.36*corner);
+  }
+  const v=cross.crossVectors(u,tan[k]).normalize();
   const j=ts.length;
   ts.push([1-Ze(arc[k],2,51),Ze(arc[k],length-48,length-2)]);
   for(let i=0;i<=N;i++){
@@ -354,16 +374,16 @@ function mcioBundle(g,h){
  geo.setAttribute('position',attr);geo.setAttribute('normal',new Fe(new Float32Array(normal),3));geo.setAttribute('uv',new Fe(new Float32Array(uv),2));geo.setIndex(ix);
  const sleeve=sl(g,geo,mcioBundle.braid,0,0,0);sleeve.userData.joint=true;
  h.parkLong=longMcioDesk(h,sleeve,length,N);
- const flex=s6?s6Braid(h,spine,length,geo,N):null;
+ const flex=below?lowerBraid(h,spine,length,geo,N):null;
  let lastA=-1,lastB=-1,lastPre=-1,lastCarry=-1;
  h.follow=(carry=0)=>{
-  const a=near.position.y,b=s6?pull:far.position.z;
+  const a=near.position.y,b=below?pull:far.position.z;
   h.nearCatch(a);h.farCatch(b);
-  if(s6){
+  if(below){
    // Once both plugs leave, the tray may return without dragging the
    // parked lead. The desk carrier then cancels this same service frame.
    const pre=carry?1:(joints.get('daughter-1/prelift')?.pose||0);
-   const back=8*Ze(carry,.096,.148);
+   const back=3.96*Ze(carry,.096,.148);
    const forward=(-106-h.points.at(-1)[2])*Ze(carry,.24,.62);
    // joint.apply resets the local position even if the stroke was unchanged.
    // The stroke is measured in the plug frame, independently of tray lift.
@@ -376,10 +396,14 @@ function mcioBundle(g,h){
    }
    return;
   }
-  if(lastA===a&&lastB===b)return;
-  lastA=a;lastB=b;
+  const back=3.96*Ze(carry,.02,.115);
+  near.position.z=-back;
+  if(lastA===a&&lastB===b&&lastCarry===carry)return;
+  lastA=a;lastB=b;lastCarry=carry;
+  const clear=3.86*Ze(carry,0,.025)*(1-Ze(carry,.12,.25));
   for(let j=0,i=0;j<ts.length;j++){
-   const dy=a*ts[j][0],dz=b*ts[j][1];
+   const corner=Ze(pos[i],160,188)*(1-Ze(pos[i],196,210))*(1-Ze(pos[i+2],-144,-110));
+   const dy=a*ts[j][0],dz=b*ts[j][1]-back*ts[j][0]+clear*corner;
    for(let k=0;k<=N;k++,i+=3){attr.array[i+1]=pos[i+1]+dy;attr.array[i+2]=pos[i+2]+dz}
   }
   attr.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere();
@@ -388,37 +412,48 @@ function mcioBundle(g,h){
 // The lead-ins share the connector centres with the motherboard and riser.
 // Control points are in chassis millimetres, excluding both rigid plug bodies.
 function signalRoute(cpu,pair,leg,slot){
- const left=cpu===2,aiom=slot===null;
+ const left=cpu===2,raid=slot===8,aiom=slot===null;
  const x=pair===5?frontLanes[2-cpu][(left?1:3)-leg]:cpuLanes[2-cpu][(pair-1)*2+leg];
- const z=pair===5?86.6:-100,[endX,endZ]=aiom?[-33+26*leg,-216]:daughterPort(slot,leg);
+ const z=pair===5?86.6:-100,[endX,endZ]=aiom?[-33,-216]:daughterPort(slot,raid?0:leg);
  const points=[[x,24,z]];
  if(pair!==5){
   // The flat pair has a folded path built from the two measured end datums.
   points.push([endX,54.1,endZ+9]);
+ }else if(raid){
+  // P1-5B goes to J8A. Keep the braid above the right-hand AIOM run
+  // and skirt the top edge of the I/O riser before turning down to J8A.
+  points.push([x,33.9,z],[x,39,z],[x,75,z],[211.5,75,z],[211.5,75,52],
+   [211.5,75,-21],[211.5,75,-92],[211.5,72,-121],[202,60,-132],[184,39,-139],
+   [127,37.5,-139],[84,37.5,-139],[70,45.2,-139],[53,45.2,-139],[27,45.2,-139],
+   [26,36.5,-183],[30,28,-227],[36.2,23.5,endZ],
+   [endX+9,23.5,endZ],[endX+6,23.5,endZ],[endX+2.6,24.21,endZ],
+   [endX+.49,26.33,endZ],[endX,29.1,endZ],[endX,39,endZ]);
  }else{
   points.push([x,33.9,z],[x,39,z]);
-  const outer=left?-1:1,side=outer*(leg?202.6:211.5),up=leg?59.2:70.4;
-  const y=left?37.5:29.8,run=leg?-139.03:-162;
-  points.push([x,up,leg&&!left?73.5:86.6],[side,up,leg&&!left?73.5:86.6],[side,up,52],[side,up,-21],[side,up,-92],
+  const outer=left?-1:1,side=outer*(aiom?209:leg?202.6:211.5),up=leg||aiom?59.2:70.4;
+  const y=left?37.5:29.8,run=leg?-139.03:aiom?-159.5:-162;
+  points.push([x,up,86.6],[side,up,86.6],[side,up,52],[side,up,-21],[side,up,-92],
     [side,up-2,-116]);
   // Guide the A bundle between the two corner posts, above its B partner.
-  if(leg)points.push([side,y+1,-125],[outer*201,y,run],[outer*185,y,run]);
+  if(aiom)points.push([side,44,-120],[199.6,y+5,-136],[199.6,y+5,-160],[167,y,run]);
+  else if(leg)points.push([side,y+1,-125],[outer*201,y,run],[outer*185,y,run]);
   else points.push([side,up-8,-118],[outer*201,y+6,-128],[outer*197.3,y+4,-136],[outer*197.3,y+3,-152],[outer*197.3,y+2,-167],[outer*167,y,-168]);
   if(aiom){
-   // Both AIOM bundles cross over the top edge of the vertical I/O riser.
+   // The AIOM bundle crosses over the top edge of the vertical I/O riser.
    points.push([135,y,run],[100,y,run],[83,33,run],[70,45.1,run],[58,45.1,run],[41,45.3,run],[29,33.4,run],[17,y,run],[endX,y,run],[endX,20,-180],[endX,19.1,-191],[endX,19.1,-197],[endX,19.1,-207]);
   }else{
-   const lane=endX+(leg?39:26);
+   const lane=endX+(leg?32:20);
    points.push([-125,y,run],[-58,y,run],[lane,y,run],[lane,y,-185],
     [lane,34.5,-211],[lane,27.6,endZ+21],[lane,23.5,endZ],
     [endX+12,23.5,endZ],[endX+6,23.5,endZ],[endX+2.6,24.21,endZ],
     [endX+.49,26.33,endZ],[endX,29.1,endZ],[endX,39,endZ]);
   }
  }
- lead(aiom?'aiom':'signal',mcioName(cpu,pair,leg),aiom?'JMCIO-RA'+(leg+1):'子板 S'+slot+' · '+'AB'[leg],points,
- aiom?'AIOM 输入示例。两条 MCIO ×8 接入主板后部的 JMCIO-RA1 和 RA2。复接前查验原线签。':'这根 MCIO ×8 与同组另一根配对，为'+(slot===6?' CX-7':' GPU '+(slot<5?slot:slot-4))+' 提供 PCIe 5.0 ×16。A / B 为本例的分支标记。');
+ lead(aiom?'aiom':'signal',mcioName(cpu,pair,leg),aiom?'JMCIO-RA1':'子板 S'+slot+' · '+'AB'[raid?0:leg],points,
+ aiom?'AIOM 输入示例。MCIO ×8 接入主板后部的 JMCIO-RA1，RA2 留空。复接前查验原线签。':raid?'P1-PCIe5B 接到子板底面 J8A，为 S8 阵列卡提供 PCIe ×8 通道。按原机线签核对。':'这根 MCIO ×8 与同组另一根配对，为'+(slot===6?' CX-7':' GPU '+(slot<5?slot:slot-4))+' 提供 PCIe 5.0 ×16。A / B 为本例的分支标记。');
+ harness.at(-1).below=slot===6||raid;
 }
-for(const cpu of [2,1])for(let k=1;k<=5;k++)for(let j=0;j<2;j++)signalRoute(cpu,k,j,k<5?k+(cpu===2?0:8):cpu===2?6:null);
+for(const cpu of [2,1])for(let k=1;k<=5;k++)for(let j=0;j<2;j++)signalRoute(cpu,k,j,k<5?k+(cpu===2?0:8):cpu===2?6:j?8:null);
 for(let i=0;i<8;i++){
  const feed=i<4?i*2:i*2+2,[x,z]=gpuFeeds[feed],to=Ia[i]+12;
  lead('power','GPU_PWR'+(feed+1)+' / '+(feed+2),'H100 '+(i+1)+' · 16 针',gpuPowerRoute(x,z,to),'本例采用 CBL-PWEX-0962Y-30 型 Y 线。主板两个 8 针，卡端一个 12+4 针。GPU_PWR 对应手册的 JPWR。配对和线色仅作示意，按原机线号复核，勿混接 CPU 或背板电源。','gpu-'+(i+1));
@@ -494,6 +529,13 @@ function standbyRoute(d,bow){
   [0,54.8,z+5.8],[0,54.8,z]];
 }
 lead('standby','JPW_STBY1','子板 STBY PWR',[standbyEnds[0],...standbyRoute(0,standbyBends[0][0]),standbyEnds[1]],'CBL-PWEX-1080-10，双排 4 针 MiniFit，10 cm，16 AWG。线色和走线仅供辨认，复接时请核对原机线签和锁扣方向。');
+// Storage-side links of the S8 upgrade. Numbering is independent of the
+// host cable (20) and of the motherboard's two SATA lanes (41).
+lead('array','J17 · C0 · SlimSAS ×8','背板 MCIO · NVMe 00–01',[raidPorts[0],[-2.94-11*Da,38.2,234.1]],
+ '上层 44 号线。两路 PCIe ×4 经 U.2 适配线接入阵列卡，供 00、01 号 NVMe 盘使用。按背板核对引脚、侧带信号和固件。');
+lead('array','J18 · C1 · SlimSAS ×8','背板 SAS · 04–07 / 08–11',[raidPorts[1],[-2.94-6*Da,64,240]],
+ '下层 45 号线从 ×8 拆成两支 ×4，分别接 04–07 和 08–11 号 SATA 盘。按线签区分两支，不能与主板的 41 号线混插。');
+harness.at(-1).branch=[-2.94-2*Da,69,240];
 Nr.push({kind:'wire',name:'内部线缆',count:harness.length,fixed:true,spec:'信号 · 供电 · 风扇 · 前面板',description:'',tip:'此处展示一套教学线序，实机以线标、板卡版本及厂商线表为准。逐根对照两端，不能只按颜色插线。板间接插件与电源盲插座不计作软线。'});
 // Both halves share the same shoulder datum. A vacant board socket has no
 // training target. Use the endpoint itself so A and B cannot be interchanged.
@@ -677,6 +719,7 @@ function drawHarness(parts,body){
  for(const [index,h] of harness.entries()){
   const g=makePart(parts,h.id),pts=h.points,start=pts[0],end=pts.at(-1);
   if(h.type==='standby'){standbyBundle(g,h);continue}
+  if(h.type==='array'){raidHarness(g,h);continue}
   if(h.type==='storage'){slimHarness(g,h);continue}
   if(h.from.startsWith('BP_PWR')){bpBundle(g,h);continue}
   if(h.type==='fan'&&!h.device){trayHarness(g,h,body);continue}
@@ -691,7 +734,7 @@ function drawHarness(parts,body){
   }
   if(h.type==='control'){panelBundle(g,h);continue}
   if(signal){
-    if(h.type==='signal'&&!h.to.includes('S6 ·'))gpuRibbon(g,h,index);
+    if(h.type==='signal'&&!h.below)gpuRibbon(g,h,index);
     else mcioBundle(g,h);
   }
   const source=isGPU?null:harnessFrame(Xe(h.cpuHead||g,...start),signal);
@@ -712,11 +755,11 @@ function drawHarness(parts,body){
    target(plug,h.device+'/plug',-4.99,5.6,-2.8);
   }else{
    const b=Xe(h.ioHead||g,...end);
-   if(signal){if(h.to.includes('S6 ·')){b.rotation.x=Math.PI/2;b.rotation.z=Math.PI/2}mcioTail(b,false,index)}
+   if(signal){if(h.below){b.rotation.x=Math.PI/2;b.rotation.z=Math.PI/2}mcioTail(b,false,index)}
   }
   if(isGPU)target(joints.get(h.device+'/plug').g,h.id+'/b',-4.99,5.6,-3.83);
   else if(signal){
-   const below=h.to.includes('S6 ·');
+   const below=h.below;
    target(h.ioHead||g,h.id+'/b',end[0]+(below?-2.55:5.8),end[1]+(below?-1.42:2.55),end[2]+(below?5.8:1.42));
   }
  }
@@ -1278,7 +1321,7 @@ function mcioTail(frame,source,index){
  // faces +X, the downward-mounted S6 key faces -X, and both RA keys face up.
  const root=Xe(frame),g=Xe(root);
  if(source)root.rotation.z=Math.PI;
- const single=harness[index].type==='aiom'||harness[index].to.includes('S6 ·');
+ const single=harness[index].type==='aiom'||harness[index].below;
  const teeth=Xe(g,0,2.83,0);
  teeth.userData.joint=true;teeth.userData.terminal=frame.userData.terminal;
  harness[index][source?'nearTeeth':'farTeeth']=teeth;
@@ -1570,7 +1613,7 @@ function standbyTail(g,rocker){
  // The bridge and release pad pivot together on the two fixed posts.
  if(rocker){
   const arm=Xe(rocker,0,-6.26,-2.1);
-  arm.userData.terminal=g.userData.terminal;g=arm;
+  arm.userData.terminal=rocker.userData.control;g=arm;
  }
  for(const d of xe)C(g,shell,d*1.63,6.26,1.59,.7,.76,12.9,.085);
  C(g,shell,0,6.26,-4.41,3.96,.76,.9,.09);
@@ -1581,15 +1624,23 @@ function standbyTail(g,rocker){
 let flexStandby;
 function standbyBundle(owner,h){
  const g=joint(owner,h.id+'/lift',0,0,0,(p,t)=>{
-  boardRocker.rotation.x=.16*Ze(t,0,.18)*(1-Ze(t,.72,1));
-  p.position.y=16*Ze(t,.18,.87);
+  p.position.y=16*t;
+  joints.get(h.id+'/clipA').apply();
  });
  joint(owner,h.id+'/pull',0,0,0,()=>{});
  joints.get(h.id+'/pull').duration=.8;
  const slide=Xe(g),a=standbyFrame(g,0),b=standbyFrame(slide,1);
- const boardRocker=Xe(a,0,6.26,2.1),rocker=Xe(b,0,6.26,2.1);
- slide.userData.joint=boardRocker.userData.joint=rocker.userData.joint=true;
- standbyTail(a,boardRocker);standbyTail(b,rocker);
+ slide.userData.joint=true;
+ // Only extraction holds a thumb pad down. On return the small ramp on
+ // the socket cams the hook over its shoulder just before full seating.
+ for(const frame of [a,b]){
+  const key=h.id+(frame===a?'/clipA':'/clipB');
+  const rocker=joint(frame,key,0,6.26,2.1,(node,t)=>{
+   const d=frame===a?g.position.y:slide.position.z;
+   node.rotation.x=Math.max(.16*t,.135*Ze(d,.12,.58)*(1-Ze(d,1.38,4.15)));
+  },[0,.75,4.8]);
+  standbyTail(frame,rocker);
+ }
  for(const [part,key] of [[a,'/a'],[b,'/b']]){
   part.updateMatrix();
   const latch=new I(part===a?-3.85:3.85,5.13,5.7).applyMatrix4(part.matrix);
@@ -1612,18 +1663,27 @@ function standbyBundle(owner,h){
  });
  qs(flag,mark,0,.098,-8.15,24,16);
  const cores=[],rings=9,radius=1.16;
- let last=-1;
- flexStandby=prep=>{
-  rocker.rotation.x=.16*Ze(prep,0,.18)*(1-Ze(prep,.72,1));
-  const q=Ze(prep,.18,.87);
-  if(q===last)return;
-  last=q;
+ let last=-1,lastRise=-1;
+ flexStandby=(prep,previewPress=0)=>{
+  const q=Ze(prep,0,1),rise=g.position.y;
+  const latch=joints.get(h.id+'/clipB');
+  if(q===last&&rise===lastRise){
+   if(latch.pose!==Math.max(latch.t,previewPress))latch.apply(Math.max(latch.t,previewPress));
+   return;
+  }
+  last=q;lastRise=rise;
   // The 9.6 mm noses must clear both the header and the PCB edge
   // 16.13 mm ahead of it before the board can move vertically.
   const d=q*(1+q)/2,step=q*(standbyBends.length-1),j=Math.min(standbyBends.length-2,Math.floor(step));
   const [bow,near,far]=standbyBends[j].map((v,k)=>fi.lerp(v,standbyBends[j+1][k],step-j));
   slide.position.z=28*d;
-  const p=ribbonPath(standbyRoute(d,bow),10),n=p.length-1,arc=[0],u=[new I(1,0,0)];
+  // Free exploration can release the motherboard end first. Leave the
+  // other plug in its socket and take up the rise in the loose wire.
+  slide.position.y=-rise*(1-Ze(d,.58,1));
+  latch.apply(Math.max(latch.t,previewPress));
+  const route=standbyRoute(d,bow);
+  for(let i=0;i<route.length;i++)route[i][1]+=slide.position.y*Ze(i,2,8);
+  const p=ribbonPath(route,10),n=p.length-1,arc=[0],u=[new I(1,0,0)];
   const tangent=(line,k)=>line[Math.min(k+1,n)].clone().sub(line[Math.max(0,k-1)]).normalize();
   const t=p.map((v,k)=>tangent(p,k));
   for(let k=1;k<=n;k++){

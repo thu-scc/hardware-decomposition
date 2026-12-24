@@ -2,22 +2,25 @@
 // backplate. Leave the corner open on both faces when a cover is removed.
 const nvPocket={x:9.88,y:46.10,half:24.43};
 const nvCapKeys=i=>['bridge-'+i+'/cap1','bridge-'+i+'/cap2'];
+// Keep the organizer indexed by bridge and side. A card carries one
+// cover from each of its pair's three bridge positions.
+const gpuCapKeys=gpu=>bridgeKey.map((_,j)=>nvCapKeys(3*pairOf(gpu)+j+1)[(gpu-1)%2]);
 function nvCapInfo(key){
  const match=/^bridge-(\d+)\/cap([12])$/.exec(key);
  if(!match)return null;
  const i=Number(match[1]),side=Number(match[2]),gpu=2*Math.floor((i-1)/3)+side,j=(i-1)%3;
  return {i,j,side,gpu,id:'gpu-'+gpu,key,z:bridgePositions[j],letter:bridgeKey[j]};
 }
-function nvWindows(points,base){
+function nvWindows(points,base,corner=.39){
  const top=points[0][1],a=nvPocket.half;
  return [points[0],...bridgePositions.flatMap(z=>[
-  [z-a,top],[z-a,base+.39],[z-a+.39,base],[z+a-.39,base],[z+a,base+.39],[z+a,top]
+  [z-a,top],[z-a,base+corner],[z-a+corner,base],[z+a-corner,base],[z+a,base+corner],[z+a,top]
  ]),...points.slice(1)];
 }
-function nvSpine(g,mat,path){
+function nvSpine(g,mat,path,edge=18.295){
  // Match the UV coordinates of the full-length printed strip, trimming the
  // actual triangles. Leaving a transparent decal here would block picking.
- const outline=nvWindows([[-133.4,18.295],[133.6,18.295],[133.6,5.845],[-133.4,5.845]],nvPocket.x);
+ const outline=nvWindows([[-133.4,edge],[133.6,edge],[133.6,5.845],[-133.4,5.845]],nvPocket.x,.14);
  const geo=new vs(path(outline),{depth:.022,bevelEnabled:false});
  const {position,uv}=geo.attributes;
  for(let i=0;i<uv.count;i++)uv.setXY(i,(position.getX(i)+133.4)/267,(position.getY(i)-5.845)/12.45);
@@ -80,7 +83,10 @@ function nvCapHardware(parts){
  for(let i=1;i<=12;i++)for(const key of nvCapKeys(i)){
   const {id,z}=nvCapInfo(key),card=parts.get(id);
   const cap=joint(card,key,13.50,nvPocket.y,z,(node,t)=>{
-   node.position.y+=22*(1-t);
+   // The card lies backplate up. Clear the pocket along the edge, then
+   // lift away from the mat without reaching into the next card's slot.
+   node.position.y+=10.4*Ze(1-t,0,.64);
+   node.position.x+=16*Ze(1-t,.64,1);
    node.visible=t>0;
   });
   cap.name=key;cap.add(sample.clone());cap.visible=false;
@@ -93,10 +99,10 @@ function nvCapHardware(parts){
  }
 }
 function nvCapAction(key,fit){
- const {gpu,letter}=nvCapInfo(key),name='GPU '+gpu+' · '+letter+' 位保护盖';
+ const {gpu,letter}=nvCapInfo(key),name='GPU '+gpu+' · NVLink '+letter+' 位保护盖';
  return actionOp((fit?'盖回 ':'取下 ')+name,fit?
-  '确认桥已移开。将保护盖的开口朝下，长侧朝向黑色背板。对准缺口平直套入，检查顶面和背板边缘齐平。勿触摸金手指。':
-  '握住保护盖两端，利用背板侧下缘的凹口平直向上取出。按卡号和桥位收好，检查金手指无异物。',key,{[key]:+fit});
+  '把离机的 H100 平放在防静电垫上，黑色背板朝上。将保护盖的长侧朝向背板，开口对准触点平直套入，检查边缘齐平。':
+  '在防静电垫上扶稳 H100，握住保护盖两端，借背板侧凹口沿卡面平直取下。按卡号和桥位收好，三只都取下后再插卡。勿触摸触点。',key,{[key]:+fit});
 }
 function nvCapHit(key,hit,control,point,parts,flags){
  const {id,z}=nvCapInfo(key);

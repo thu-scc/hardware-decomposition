@@ -8,7 +8,14 @@ function linkName(index){
  const pair=Math.floor((index-1)/3);
  return 'GPU '+(2*pair+1)+' / '+(2*pair+2)+' · 桥 '+bridgeKey[(index-1)%3];
 }
-function passiveH100(g,edge,vent){
+// The small grilles at the inlet and outlet are not the heat exchanger.
+// The same open, longitudinal passages are used in the server and on the mat.
+function h100Channels(g){
+ const graphite=kt(0x29292e,.37,.62);
+ for(let j=0;j<69;j++)C(g,graphite,-6.43,-35.7+j*1.19,-35.5,22.50,.24,158.86);
+ for(const z of [-114,-82,-18,42.9])C(g,graphite,-17.76,5,z,.16,81.68,1.45);
+}
+function passiveH100(g,edge,kit=null){
  // NVIDIA P1010, PB-11133 figures 3–6. Cover and bracket from IT Creations 900-21010-0000-000, photos 1–5.
  const gold=kt(0xd8c29e,.59,.34),graphite=kt(0x36363b,.35,.5),fin=kt(0x494a4e,.35,.5),plate=kt(0xb4b0ab,.63,.37);
  const left=-19.2,split=5.8,right=18.35,bottom=-42.35,top=55.55;
@@ -90,17 +97,25 @@ function passiveH100(g,edge,vent){
  const contour=(a,b,lo,hi)=>[[a,hi],[b,hi],[b,lo],[25.95,lo],[23.9,lo+3.55],[8.5,lo+3.55],[6.45,lo],[a,lo]];
  // The side shell is unprinted. A stepped relief below it clears the PCIe retaining hook.
  side(contour(-133.45,133.65,bottom+.18,top-.18),left+1.27,1.27,gold,0);
- side(contour(-120.8,120.8,bottom+1.60,top-1.60),split,23.73,ps);
+ if(!kit){
+  h100Channels(g);
+  // A thin cold plate borders the channel on the PCB side only.
+  C(g,fin,5.31,5,-35.5,.98,81.95,159);
+ }
  // A single skin wraps the end of the black carrier. The internal web stops
  // before the rear windows so the recessed fins remain visible through them.
  const wells=[-125.4,-67.5,-11.4,44.5,113.4].flatMap(z=>[-37.35,50.83].map(y=>[z,y]));
+ if(kit)g=kit.back;
  side(nvWindows(contour(-133.45,133.65,bottom,top),nvPocket.y),right,1.12,graphite,98,wells);
- const core=contour(-133.45,122.94,bottom,top);
+ if(!kit){
+ const core=contour(-133.45,65,bottom,top);
  side(nvWindows(core,nvPocket.y),right-1.12,right-1.12-nvPocket.x,graphite);
  side(core,nvPocket.x,nvPocket.x-split,graphite);
  for(const y of [top-.71,bottom+.71])C(g,graphite,11.52,y,128.29,11.44,1.42,10.7);
- C(g,ps,11.57,6.48,123.05,11.23,94.78,.24);
+ for(const y of [top-.71,bottom+.71])C(g,graphite,11.52,y,93.96,11.44,1.42,57.93);
+ for(const d of xe)vh(g,ps,1.76,[[10,42+3*d,65],[9.45,40+3*d,83],[10.55,42+3*d,107],[11,42+3*d,123.5]]);
  for(const [a,b,z] of [[-40.75,38.9,133.5],[38.9,45.1,130.25],[45.1,53.75,133.5]])C(g,Ae,6.13,(a+b)/2,(122.9+z)/2,.73,b-a,z-122.9);
+ }else g=kit.pcb;
  // Join the 1.54 mm mask to the shared x16 edge, without filling either key.
  // The slot end wall tops out at -48.94, below the bridge to the retaining tab.
  const board=kt(0x15191b,.15,.49);
@@ -131,6 +146,7 @@ function passiveH100(g,edge,vent){
   const trim=new Ye();trim.setAttribute('position',new he(lip,3));trim.computeVertexNormals();
   for(const sheet of [geo,trim])sl(g,sheet,gold,-6.7,y,(start+stop)/2).rotation.set(-dir*Math.PI/2,0,-dir*Math.PI/2);
  }
+ if(kit)g=kit.duct;
  flutes(-133.45,133.65,top,1);
  flutes(-133.45,6.45,bottom,-1);flutes(25.95,133.65,bottom,-1);
  side([[6.45,bottom+.18],[8.5,bottom+3.73],[23.9,bottom+3.73],[25.95,bottom+.18],
@@ -152,7 +168,8 @@ function passiveH100(g,edge,vent){
   c.lineTo(234.3,6.21);c.fill();c.restore();
   print('NVIDIA',240.72,8.22,6.48,'#eadbbc');
  });spine.metalness=.24;
- nvSpine(g,spine,path);
+ nvSpine(g,spine,path,kit?17.20:undefined);
+ if(kit)g=kit.pcb;
  nvFingers(g,path,solid);
  // ETB 699-21010-0200-600, bottom and angle views. The six-lobed
  // recesses open into the screw heads, with the dark seat visible below.
@@ -163,10 +180,13 @@ function passiveH100(g,edge,vent){
   ring(mat,x,y,z,[[bit,depth],[1.64,depth],[1.96,depth-.17],[1.96,0]],axis,24);
  }
  for(const [z,y] of wells){
+  if(kit)g=kit.back;
   ring(We,right,y,z,[[1.92,-.61],[2.27,-.52],[2.42,-.16],[2.59,0]],'x',16);
+  if(kit)g=kit.screw('rim',right-.45,y,z);
   yt(g,ps,right-.54,y,z,2.27,.18,'x',12);
   drive(graphite,right-.45,y,z,'x',z*y>0?1:3,.32);
  }
+ if(kit)g=kit.back;
  // Model and firmware labels on an in-service P1010, with no unit serial number.
  const label=hi(31,19,15,c=>{
   for(const [x,y,w,h] of [[.74,.72,29.34,10.74],[.87,12.64,17.98,5.91]]){
@@ -230,12 +250,17 @@ function passiveH100(g,edge,vent){
   }
  });
  markings.metalness=.15;markings.roughness=.49;markings.polygonOffset=false;
- const underside=sl(g,new gn(43,12),markings,12.075,bottom-.025,-110.43);
+ if(kit){
+  g=kit.duct;
+  C(g,graphite,11.50,bottom+.075,-110.43,11.4,.15,45);
+ }
+ const underside=sl(g,new gn(43,kit?11.28:12),markings,kit?11.50:12.075,bottom-.025,-110.43);
  underside.rotation.set(Math.PI/2,0,-Math.PI/2);
  const inkUV=underside.geometry.attributes.uv;
  for(let k=0;k<4;k++)inkUV.setY(k,(9+12*inkUV.getY(k))/21);
  // UVs belong to this H100 only. Keep the shared substrate and all
  // contact vertices intact, with no extra surface over the thin plating.
+ if(kit)g=kit.pcb;
  const tabFace=g.children.find(m=>m.geometry===pcieShapes.get('notch'));
  tabFace.geometry=tabFace.geometry.clone();tabFace.material=markings;
  const {position,normal,uv}=tabFace.geometry.attributes;
@@ -243,9 +268,10 @@ function passiveH100(g,edge,vent){
   if(Math.abs(normal.getX(k))<.5)uv.setXY(k,.5,6.5/21);
   else uv.setXY(k,(.425+(position.getZ(k)-pcieKey+12.15)*.5)/43,(position.getY(k)+55)/21);
  }
- // Fin stacks are recessed behind the two open ends, with a narrow leading edge and a black air channel.
+ // IT Creations P1010, views 0/1. The folded grille vanes end in
+ // open space. There is no sheet across either end of the fin channels.
+ if(kit)g=kit.duct;
  for(const d of xe){
-  C(g,Ae,-6.065,6.60,d*121.185,23.73,94.70,.77);
   // A folded return angles into the rear duct behind the bracket.
   if(d<0){
    const fold=path([[5.24,-133.35],[5.8,-133.35],[5.8,-121.57],[1.13,-121.57],[1.13,-124.1],[5.24,-129.6]]);
@@ -256,10 +282,10 @@ function passiveH100(g,edge,vent){
    [1.13,-124.1],[1.13,-121.57],[-17.93,-121.57]]),{depth:.27,bevelEnabled:false});
   for(let j=0;j<18;j++){
    const y=-38.2+j*5.27,relief=d>0&&j===15;
-   const x=relief?3.02:5.24;
-   if(d<0)sl(g,blade,We,0,y+.135,0).rotation.x=Math.PI/2;
-   else C(g,We,(x-17.93)/2,y,126.555,x+17.93,.27,9.97);
-   C(g,fin,(x-17.93)/2,y,d*131.62,x+17.93,.27,.16);
+   const clipped=d<0&&j===16,lo=clipped?-13.68:-17.93,x=clipped?1.1:relief?3.02:5.24;
+   if(d<0&&!clipped)sl(g,blade,We,0,y+.135,0).rotation.x=Math.PI/2;
+   else C(g,We,(x+lo)/2,y,d*126.555,x-lo,.27,9.97);
+   C(g,fin,(x+lo)/2,y,d*131.62,x-lo,.27,.16);
    if(relief)C(g,We,4.3925,y,125.91,2.745,.27,8.68);
   }
  }
@@ -276,12 +302,17 @@ function passiveH100(g,edge,vent){
   ring(fin,x,y,133.76,thread,'z',16);
   yt(g,ps,x,y,130.72,1.34,.2,'z',16);
  }
- solid(end,1.32,graphite,0,0,132.44);
+ if(kit){
+  // Leave an open saddle so the captive socket lifts with the board.
+  const sill=path([[5.8,bottom],[17.23,bottom],[17.23,31.74],[5.8,31.74]]);
+  sill.holes.push(...end.holes);solid(sill,1.32,graphite,0,0,132.44);
+ }else solid(end,1.32,graphite,0,0,132.44);
  for(let j=0;j<14;j++){
   const y=-32.92+4.73*j;
   if(y>-9.2&&y<-5.6)continue;
   C(g,We,11.96,y,126.95,9.53,.31,7.58);
  }
+ if(kit)g=kit.pcb;
  C(g,ps,11.92,42,125.84,10.2,20.04,4.68);
  const socket=path([[6.82,31.98],[17.02,31.98],[17.02,52.02],[6.82,52.02]]);
  for(let j=0;j<6;j++)for(const d of xe){
@@ -296,6 +327,7 @@ function passiveH100(g,edge,vent){
  // Ramp and vertical catch face, in the seated plug's coordinates.
  hpwrProfile(Xe(g,12,42,146),[[-5.16,-14.17],[-6.38,-14.17],[-6.38,-13.77],[-5.16,-12]],0,3.15,We);
  // One formed steel bracket. The drawn rim wraps around four corner screws.
+ if(kit)g=kit.bracket;
  const outlet=()=>{
   const p=new Gs();
   p.moveTo(-17.58,-31.67);p.lineTo(-17.58,43.45);
@@ -314,17 +346,23 @@ function passiveH100(g,edge,vent){
  };
  const bracket=path([[-19.75,55.34],[19.75,55.34],[19.75,-44.56],[18.06,-46.25],[16.8,-46.25],[16.8,-54.18],[16.63,-54.87],[16.01,-55.49],[15.28,-55.65],[6.59,-55.65],[5.83,-55.48],[5.25,-54.91],[5.1,-54.18],[5.1,-48.36],[.98,-44.02],[.47,-43.72],[-.47,-43.72],[-.98,-44.02],[-5.1,-48.36],[-5.1,-54.18],[-5.25,-54.91],[-5.83,-55.48],[-6.59,-55.65],[-15.28,-55.65],[-16.01,-55.49],[-16.63,-54.87],[-16.8,-54.18],[-16.8,-46.25],[-18.06,-46.25],[-19.75,-44.56]]);
  bracket.holes.push(rounded(-18.33,-38.17,24.85,88.52,2.67));
+ const ears=[-15.95,4.02].flatMap(x=>[-35.41,47.22].map(y=>[x,y]));
  solid(bracket,1.08,plate,0,0,-134.53);
  const surround=rounded(-18.66,-38.39,25.44,88.99,2.89);
  const frame=path(surround.getPoints(3).slice(0,-1));frame.holes.push(outlet());
+ // The fasteners go through the pressed surround, inside the large
+ // opening of the backing sheet. Nested holes on the backing would close it.
+ if(kit)for(const [x,y] of ears)frame.holes.push(path(circle(x,y,1.45),true));
  const stamp=new vs(frame,{depth:.76,bevelEnabled:true,bevelSegments:1,bevelThickness:.15,bevelSize:.18,curveSegments:3});
  sl(g,stamp,plate,0,0,-134.69);
- for(const x of [-15.95,4.02])for(const y of [-35.41,47.22]){
+ for(const [x,y] of ears){
+  if(kit)g=kit.screw('ear',x,y,-134.96);
   yt(g,Be,x,y,-134.89,2.29,.14,'z',16);
   C(g,je,x,y,-134.97,2.35,2.35,.02);
   drive(plate,x,y,-134.96,'rear',x*y>0?2:1,.23);
  }
  // The two open slots align with the existing case screws at x ±10, z −137.3.
+ if(kit)g=kit.bracket;
  const bend=[];
  for(const r of [1.59,.51])for(let k=0;k<=6;k++){
   const a=Math.PI*(r>1?k:6-k)/12;

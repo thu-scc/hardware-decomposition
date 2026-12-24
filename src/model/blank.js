@@ -1,11 +1,12 @@
 // Supermicro AS-4125GS-TNRT_callout_rear.JPG. 21 shield positions map to
 // 13 daughterboard slots. The three punched slots sit above the midline.
 // The folds, guides and screw clearances follow the modelled rear rail.
-const blankHomes=[[-37.54,16.51,5],[5.04,18.9,7],[25.36,18.9,8],[207.47,17.2,13]];
+const rearWindows=[[-37.54,16.51,5],[5.04,18.9,7],[25.36,18.9,8],[207.47,17.2,13]];
+const blankHomes=rearWindows.filter(([,,slot])=>slot!==8);
 const blankControls=new Map(),blankPieces=[];
 Nr.splice(Nr.findIndex(v=>v.kind==='nic')+1,0,{
  kind:'blank',name:'PCIe 空槽挡板',count:blankHomes.length,spec:blankHomes.map(([,,slot])=>'S'+slot).join('、')+' · 全高单槽',
- description:'每个空槽都预装一块带三个通风长孔的金属挡板。整机拆解时保留这些挡板，也可以单独选择槽位拆装。每取下一张双宽 H100，用两块备用挡板补位。取下 ConnectX-7 时用一块。',
+ description:'每个空槽都预装一块带三个通风长孔的金属挡板。整机拆解时保留这些挡板，也可以单独选择槽位拆装。每取下一张双宽 H100，用两块备用挡板补位。取下 ConnectX-7 或阵列卡时各用一块。',
  tip:'先扶住挡板，卸下折耳螺钉，再沿导槽向上提。装回时先插入下舌，确认折耳平贴后再锁紧。切勿用螺钉强行拉入。'
 });
 function slotFiller(g,b){
@@ -53,7 +54,7 @@ function slotFiller(g,b){
 function blankLayout(){
  const all=[];
  function add(id,slot,x,w,side=0){
-  const gpu=id.startsWith('gpu-'),nic=id.startsWith('nic-'),resident=!gpu&&!nic;
+  const gpu=id.startsWith('gpu-'),nic=id.startsWith('nic-'),resident=id.startsWith('blank-');
   const tag=gpu?(side<0?'A':'B'):'',z=nic?-368:-367.3;
   all.push({id,slot,x,w,side,gpu,nic,resident,tag,z,
    plate:id+'/blank'+tag,insert:id+'/blankIn'+tag,fasten:id+'/blankBolt'+tag,bolt:id+'/bolt'+(gpu?side:'')});
@@ -61,6 +62,7 @@ function blankLayout(){
  for(const [i,[x,w,slot]] of blankHomes.entries())add('blank-'+(i+1),slot,x,w);
  for(const [i,x] of Ia.entries())for(const d of xe)add('gpu-'+(i+1),i<4?i+1:i+5,x+10*d,18.9,d);
  add('nic-1',6,slotsX[5]-7.6,18.42);
+ add(raidId,8,25.36,18.9);
  return all.sort((a,b)=>a.x-b.x);
 }
 // A flanged cross-recess head with a cut driving socket and threaded shank.
@@ -170,7 +172,8 @@ function blankOps(){
   if(id.startsWith('blank-')){define(id,take,add);continue}
   const out=splitOps(id),back=splitOps(id,false);
   out.splice(out.findIndex(a=>a.move===1)+1,0,...add);
-  back.unshift(...take);
+  // Prepare the H100 on the mat before opening its rear windows.
+  back.splice(back.findIndex(a=>!nvCapInfo(a.key)),0,...take);
   define(id,out,back);
  }
 }

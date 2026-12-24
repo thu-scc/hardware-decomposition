@@ -1,6 +1,6 @@
 // A shared clock drives the existing parts and their hardware in parallel.
-// Times are offsets within the teardown. Installation runs the same paths
-// in reverse, using the actual positions at the start and end of this batch.
+// Both directions share guide geometry. Their controls and timing come
+// from the operations for the requested direction and the actual endpoints.
 function makeBatchMotion(state,parts,solve,pose,desk){
  const {before,install,log,single}=state.batchMotion;
  const benchLift=desk.height(before.benchChoice);
@@ -41,7 +41,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
  for(const [key,j] of joints){
   const a=seated.flags[key]??0,b=loose.flags[key]??0;
   if(a===b&&(a||!batchPulse(key,log.get(key),install,changed,travelling)))continue;
-  let id=owner(key);
+  let id=patchLane(key)??nvCapInfo(key)?.id??owner(key);
   if(/^sink-[12]\/plug$/.test(key)&&!changes.has(id))id='cooling-'+id.slice(5);
   if(/^daughter-1\/(bolt|lock|prelift)/.test(key))id='support-1';
   controls.push(batchJoint(lane(id),key,j,a,b,install));
@@ -65,13 +65,13 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   const {level,peers,stage}=step;
   if(step!==current){
    current=batch.step=step;
-   step.section=step.role!=='rest'&&['signal','sata','aiom'].includes(stage);
+   step.section=['under','underB','underRaid','aiom','power'].includes(stage)||step.role!=='rest'&&['signal','sata'].includes(stage);
    const i=state.batchMotion.phase=install?levels.length-1-level:level;
    document.getElementById("flow-dialog")?.updateFlow?.(i);
    state.batchMotion.stage=stage;
    state.batchMotion.role=step.role;
    state.batchMotion.activeIds=[...new Set(peers.map(({id})=>
-     id==='support-1'?'daughter-1':id.startsWith('cooling-')?captiveFanIds[Number(id.slice(8))-1]:id))];
+     patchHosts[stage]?patchHosts[stage]+'-1':id==='support-1'?'daughter-1':id.startsWith('cooling-')?captiveFanIds[Number(id.slice(8))-1]:id))];
    if(bar&&!single)document.getElementById('batch-phase').textContent='第 '+(i+1)+' / '+levels.length+' 批';
   }
   if(!bar)return;
@@ -99,7 +99,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    offset:node.worldToLocal(center),origin:node.position.clone()};
  }
  solve(seated);
- for(const step of steps)if(!['disk','ioPlate'].includes(step.stage))step.frames=serviceFrames(step);
+ for(const step of steps)if(!['disk','ioPlate','gpuCaps'].includes(step.stage))step.frames=serviceFrames(step);
  for(const t of tracks){
   t.on=capture(t);
   if(t.kind==='sink')t.tail=parts.find(p=>p.id==='wire-'+(36+Number(t.id.slice(5)))).node;
@@ -132,6 +132,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   for(const t of units)t.off=capture(t);
  }
  solve(loose);
+ for(const step of steps)if(step.stage==='gpuCaps')step.frames=serviceFrames(step);
  for(const t of tracks){
   t.off??=capture(t);
   if(install&&t.id===before.benchChoice)t.off.c.y+=benchLift;
@@ -158,7 +159,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
  // native solve. No animated pose is used as a new mechanical datum.
  function restore(){
   for(const h of spares)h.node.position.copy(h.to);
-  for(const h of caps)h.node.position.copy(h.home);
+  for(const h of caps){h.node.position.copy(h.home);h.node.rotation.z=0}
   for(const item of expanded)item.node.quaternion.copy(item.base);
   // The expanded view is applied after transfer(). Unwind it first, then
   // restore the native joint pose, before solving the next frame.
@@ -188,6 +189,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   }
   // Keep the tray level and at its actual height on partial starts.
   const board=kind==='daughter',low=lowerLeads.includes(t.id);
+  const feed=yLeads.includes(t.id),aiom=aiomLeads.includes(t.id);
   if(u<=0)return;
   // Start from the released guide, not the fully seated position. The CPU
   // carrier is still vertical as it leaves the hinged SP5 rail.
@@ -196,8 +198,8 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   const drive=kind==='drive',rear=kind==='psu'||kind==='ocp',slide=rear||drive||kind==='trim'||kind==='cage'||kind==='intake';
   // Pull bays along their rails before turning them. A card first clears
   // its socket vertically. Side travel is deliberately shared across a row.
-  const clearVertical=board||['dimm','gpu','fan','cpu','sink','riser','nic'].includes(kind);
-  const run=smooth(u,low?.42:clearVertical?.406:slide?.35:.295,low?.9:.86);
+  const clearVertical=board||['dimm','gpu','fan','cpu','sink','riser','nic','raid'].includes(kind);
+  const run=smooth(u,low?.42:feed||aiom?.38:clearVertical?.406:slide?.35:.295,low?.9:.86);
   const lift=smooth(u,slide?.26:.015,slide?.51:.405);
   const land=smooth(u,.76,1),turn=smooth(u,low?.42:.4,.78);
   const index=Number(t.id.split('-')[1])-1;
@@ -224,6 +226,10 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    else if(kind==='cover')at.z-=lidStroke*remaining('lid/slide');
    else if(drive)at.z+=7*remaining(t.id+'/slide');
   }
+  // Follow the same escape path as a single cable before travelling to
+  // the mat. In particular, the two Y returns share space with the posts.
+  if(feed)moveYLead(harness[index],at,part.wireCarry);
+  else if(aiom)at.y+=183*part.wireCarry;
   const initialY=at.y;
   if(drive){
    // Withdraw clear of the cage, then carry the bank toward the centre of
@@ -238,9 +244,9 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    // housings need more fore-aft room while rolling onto their faces.
    if(kind==='fan')at.z=fs(on.c.z,off.c.z,smooth(u,.39,.59));
   }
-  // The two free S6 heads clear different obstacles. Their local travel
-  // is handled by the braid solver before any sideways desk movement.
-  at.y=fs(low?initialY+s6CarryRise(part.wireCarry):fs(initialY,height,lift),off.c.y,land);
+  // The braid solver threads the loose S6 / S8 heads back past the PCB.
+  const raised=low?initialY+lowerCarryRise(part.wireCarry):feed||aiom?initialY:fs(initialY,height,lift);
+  at.y=fs(raised,off.c.y,land);
   const clear=kind==='trim'?53:kind==='cage'?158:kind==='intake'?71:rear?(kind==='psu'?-258:-183):0;
   at.z+=clear*smooth(u,.012,.27)*(1-run);
   const original=delta.copy(node.position);
@@ -279,7 +285,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    part.t=fs(on.t,off.t,u);
    if(row.kind==='wire'){
     const low=lowerLeads.includes(row.id);
-    if(low)part.wireCarry=smooth(u,0,.42);
+    if(low||aiomLeads.includes(row.id)||yLeads.includes(row.id))part.wireCarry=smooth(u,0,low?.42:.38);
     part.wireBlend=smooth(u,low?.42:.38,.86);
    }
   }
@@ -287,8 +293,18 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   let detail;
   const {stage,role,peers}=current,first=peers[0];
   const fanSocket=stage==='loom'&&first.u>=.175&&first.u<.59;
-  state.batchMotion.underside=fanSocket;
-  if(stage==='loom'&&first.u<.59){
+  // The cut and the occluders switch in the same frame, in either direction.
+  const low=lowerLeads.includes(first.id),second=first.u>=.27;
+  state.batchMotion.underside=fanSocket||low&&!second;
+  if(stage==='nvme'||stage==='sas'){
+   detail={part:first.id,key:first.id+'/'+arrayHead(stage,first.u)};
+   state.batchMotion.step.section=true;
+  }else if(low||stage==='aiom'||stage==='power'){
+   const id=first.id;
+   detail={part:id,key:id+(stage==='power'?(second?'/branch':'/a'):(second?'/a':'/b'))};
+  }else if(stage==='support'&&first.u>=.64){
+   detail={part:'daughter-1',key:daughterKey+'prelift'};
+  }else if(stage==='loom'&&first.u<.59){
    const id=first.id;
    detail={part:id,key:id+(!fanSocket?'/a':first.u<.3825?'/lock/b':'/b'),
     bank:role==='rest'?peers.map(p=>p.id):null};
@@ -301,7 +317,9 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    const id=before.benchChoice,b=blankPieces.find(b=>b.id===id);
    parts.find(p=>p.id===id).node.position.y+=benchLift*smooth(joints.get(b.plate).t,.8,1);
   }
-  if(current.section)for(const p of feeds)p.node.visible=false;
+  if(stage==='power'){
+   for(const peer of peers)parts.find(p=>p.id===peer.id).node.visible=true;
+  }else if(current.section)for(const p of feeds)p.node.visible=false;
   for(const {part,c,node,to} of disks){
    if(!part.separating)continue;
    delete part.separating;
@@ -310,6 +328,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   }
   for(const row of tracks){
    transfer(row);
+   refreshTabs(row.kind,row.id);
    if(row.id===single&&row.travel>0&&row.clock===current.peers[0]){
     // Track the actual pivot as the part leaves its guide and reaches
     // the mat. Both directions use the same journey and the same camera.
@@ -354,16 +373,17 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    node.position.copy(src).lerp(to,open);
    node.position.y+=Math.max(65,343-src.y)*4*open*(1-open);
   }
-  // Caps start in the numbered organizer. Travel above the bridge before
-  // entering the last 22 mm of the GPU-mounted joint, with one copy visible.
+  // Cross the mat only after the card lands. Match the backplate-up pose
+  // before handing each cover off to its short card-mounted stroke.
   for(const {node,c,home} of caps){
    const cap=c.j.g;
    node.visible=!cap.visible;
    if(!node.visible)continue;
-   const lift=smooth(c.clock.u,.28,c.start);
+   const lift=smooth(c.clock.u,c.start-.015,c.start);
    if(lift===0)continue;
    const dest=node.parent.worldToLocal(cap.getWorldPosition(tmp));
    node.position.copy(home).lerp(dest,lift);
+   node.rotation.z=Math.PI/2*lift;
    node.position.y+=185*4*lift*(1-lift);
   }
   for(const {c,node,to} of modules){

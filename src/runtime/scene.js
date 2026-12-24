@@ -99,7 +99,7 @@ const { smoothstep: Ze } = fi,
     psu: 0.52,
     fan: 0.55,
     gpu: 0.5,bridge:.44,
-    nic: 0.46,ocp:.52,
+    raid:.6,nic: 0.46,ocp:.52,
     sink: 0.62,
     cpu: 0.62,
   };
@@ -109,10 +109,11 @@ function Rr(n, t, e) {
 }
 function V_() {
   const n = new Oe(),
-    t = Xe(n),
+    original = Xe(n),
+    t = Xe(original),
     e = Xe(t),
     i = new Map();
-  (T_(e, i), g_(e, i), O_(e, i),drawHarness(i,e),buildFanFrame(e,i),gpuBar(e,i),serviceHardware(e,i),riserHardware(e,i),installBlanks(e,i), Fo(e));
+  (T_(e, i), g_(e, i), O_(e, i),drawHarness(i,e),buildFanFrame(e,i),gpuBar(e,i),serviceHardware(e,i),riserHardware(e,i),raidCard(i,e),installBlanks(e,i), Fo(e));
   const s = Array.from(i, ([f, S]) => {
       (Fo(S), (S.userData.partId = f), t.add(S));
       const E = f.split("-")[0];
@@ -130,7 +131,7 @@ function V_() {
         internal: E !== "intake" && E !== "trim" && E !== "ocp" && E !== "drive" && E !== "psu" && E !== "cover",
         node: S,
         home: S.position.clone(),
-        entry: E==='battery'?.5:E==='riser' ? .162 : E==='gpu' ? .18 : E==='bridge' ? .23 : E==='dimm' ? .26 : E==='sink' ? .142 : E==='drive' ? .58 :
+        entry: E==='raid'?.166:E==='battery'?.5:E==='riser' ? .162 : E==='gpu' ? .18 : E==='bridge' ? .23 : E==='dimm' ? .26 : E==='sink' ? .142 : E==='drive' ? .58 :
           E==='fan' ? (S.position.z>148 ? .425 : .59) : undefined,
         t: 0,
         target: 0,
@@ -139,25 +140,25 @@ function V_() {
     r = s.find((f) => f.kind === "cover"),
     o = k_();
   const ports={...rackPower(o),...switchStack(o)};
-  const rackVisual=Xe(n);(Fo(o),rackVisual.add(o));
+  const rackVisual=Xe(original);(Fo(o),rackVisual.add(o));
   const patchwork=cableHarness(o,t,ports);
-  const workbench=fixtureBoard(n,i),lever={t:0,target:0};
+  const workbench=fixtureBoard(original,i),lever={t:0,target:0};
   const usedCell=i.get(batteryId).clone(true);
   usedCell.position.set(cellTray[0]-12.5,cellTray[1],cellTray[2]);
   usedCell.traverse(m=>m.userData={workSurface:true});
   workbench.tray.add(usedCell);
-  const slides=mountingKit(n,t,o,e),
+  const slides=mountingKit(original,t,o,e),
     c = { t: 0, target: 0 },
     l = { t: 0 };
   let h = !1,
     u = !1,
     p = !1,
     d = !1;
-  // Exploded views use the installed fasteners and plug paths without
-  // advancing the user's teardown. Replay in reverse only after seating.
+  // Preview poses do not advance the procedure. Release tabs are pulled
+  // only when opening the view, never while pushing the plugs back in.
   const prep={t:0},fasteners=[],cords=[],clips=[];
   for(const [key,j] of joints){
-    if(/^(?:gpu-\d+\/bolt-?1|nic-1\/bolt|ocp-1\/bolt)$/.test(key))fasteners.push(j);
+    if(/^(?:gpu-\d+\/bolt-?1|(?:nic|raid)-1\/bolt|ocp-1\/bolt)$/.test(key))fasteners.push(j);
     if(/^(?:gpu|sink)-\d+\/plug$/.test(key))cords.push(j);
     if(/^gpu-\d+\/clip$/.test(key))clips.push(j);
   }
@@ -176,12 +177,12 @@ function V_() {
     };
     present(fasteners,Ze(prep.t,.08,1));
     present(cords,Ze(prep.t,.18,1));
-    present(clips,Ze(prep.t,0,.18)*(1-Ze(prep.t,.66,.87)));
+    present(clips,u?Ze(prep.t,0,.18)*(1-Ze(prep.t,.66,.87)):0);
     for(const h of flatLeads){
       if(h.long)continue;
       const j=joints.get(h.id+'/lift');
       const strap=joints.get(h.id+'/clipA');
-      const release=Ze(prep.t,0,.22)*(1-Ze(prep.t,.56,1));
+      const release=u?Ze(prep.t,0,.22)*(1-Ze(prep.t,.56,1)):0;
       strap.apply(Math.max(strap.t,release));
       j.apply(Math.max(j.t,Ze(prep.t,.24,1)));
     }
@@ -192,7 +193,7 @@ function V_() {
     const solo=state.solo,layer=cutaway(state);
     const k=currentOp(state)?.key??'',isWire=layer==='wire';
     const showModule=layer==='memory'&&/\/(key|slot)$/.test(k);
-    e.visible=!solo&&!(layer==='riser'&&!/\/(com|vga)$/.test(k)&&!(k==='riser-1/seat'&&state.flags[k]))&&layer!=='bridgeSeat'&&layer!=='pins'&&layer!=='edge'&&!showModule;
+    e.visible=!solo&&layer!=='underside'&&!(layer==='riser'&&!/\/(com|vga)$/.test(k)&&!(k==='riser-1/seat'&&state.flags[k]))&&layer!=='bridgeSeat'&&layer!=='pins'&&layer!=='edge'&&!showModule;
     rackVisual.visible=e.visible&&layer!=='fanFrameGuide'&&!isWire&&layer!=='riser'&&!['supplyAccess','cpuPlug','powerPlug','cardSeat'].includes(layer);
     ptgVisibility(state,k);
     const shownWire=isWire?harness[+state.selected.split('-')[1]-1]:null;
@@ -240,6 +241,15 @@ function V_() {
      const setAside=carried?frontPair.t===1:state.removed.has(id)&&(part.t===1||otherGuide);
      if(!benchPair&&!state.exploded&&setAside&&id!==state.selected&&(state.rack||state.selected)){node.visible=false;continue}
      if(!layer)continue;
+     // The S6 / S8 sockets face the chassis floor. At a shallow angle the eye
+     // can be outside a side panel or inside the PSU bay on narrow screens.
+     if(layer==='underside'){
+       node.visible=kind==='daughter'||lowerLeads.includes(id);continue;
+     }
+     if(layer==='support'){
+       if(['fanframe','fan','sink','dimm','brace'].includes(kind)||kind==='wire'&&!lowerLeads.includes(id))node.visible=false;
+       continue;
+     }
      // Cut through the front bay only in the fan wiring and guide close-ups.
      if((isWire||fanCut)&&['intake','cage','trim'].includes(kind))node.visible=false;
      if((fanCut||shownWire?.to.startsWith('风扇座'))&&(id===frontFrameId||id===frontBoardId))node.visible=false;
@@ -248,18 +258,16 @@ function V_() {
      }
      if(layer==='bridgeSeat'){
       const pair=Math.floor((Number(state.selected.slice(7))-1)/3);
-      const cover=nvCapInfo(k);
-      node.visible=kind==='gpu'&&pairOf(Number(id.slice(4)))===pair||
-       (cover?kind==='bridge'&&!state.removed.has(id)&&Math.floor((Number(id.slice(7))-1)/3)===pair:id===state.selected);
+      node.visible=kind==='gpu'&&pairOf(Number(id.slice(4)))===pair||id===state.selected;
       continue;
      }
      if(layer==='pins'){node.visible=id===state.selected;continue}
      if(layer==='powerPlug'){
-      if(kind==='gpu'||kind==='bridge'||kind==='nic')node.visible=id===state.selected;
+      if(kind==='gpu'||kind==='bridge'||kind==='nic'||kind==='raid')node.visible=id===state.selected;
       if(kind==='wire')node.visible=harness[+id.split('-')[1]-1].device===state.selected;
       continue;
      }
-     if(layer==='cardSeat'){if(kind==='gpu'||kind==='wire'||kind==='bridge'||kind==='nic')node.visible=id===state.selected;continue}
+     if(layer==='cardSeat'){if(kind==='gpu'||kind==='wire'||kind==='bridge'||kind==='nic'||kind==='raid')node.visible=id===state.selected;continue}
      if(layer==='fanSeat'){if(kind==='fan'&&id!==state.selected||kind==='wire'&&harness[+id.split('-')[1]-1].to!=='风扇座 '+state.selected.split('-')[1])node.visible=false;continue}
      if(layer==='edge'){node.visible=id===state.selected||kind==='daughter';continue}
      if(layer==='memory'){if(kind==='wire'||kind==='gpu'||kind==='bridge'||/\/(key|slot)$/.test(k)&&id!==state.selected&&['dimm','sink','fan'].includes(kind))node.visible=false;continue}
@@ -267,15 +275,20 @@ function V_() {
      if(layer==='frame'){if(kind==='wire'||kind==='fan')node.visible=false;continue}
      if(layer==='latch'){if(id===state.selected)node.visible=false;continue}
      if(layer==='wire'){
+       if(shownWire?.type==='array'){
+        node.visible=[state.selected,raidId,frontBoardId,'daughter-1'].includes(id);continue;
+       }
+       if(kind==='raid'){node.visible=false;continue}
        if(fanBay&&['main','cpu','daughter','psu','drive','ocp'].includes(kind))node.visible=false;
        if(kind==='wire')node.visible=id===state.selected||id===pairedWire;
        const h=harness[+state.selected.split('-')[1]-1];
        if(['gpu','bridge','nic','sink','dimm','fan','brace'].includes(kind))node.visible=id===h.device&&(k===h.id+'/b'||k.startsWith(h.device+'/'));
        if(h.type==='control'||h.type==='storage'||h.from.startsWith('BP_PWR'))if(kind==='drive')node.visible=false;
-       if((h.type==='aiom'||h.to.includes('S6 ·')||h.device?.startsWith('gpu-')&&!k.endsWith('/b'))&&kind==='daughter')node.visible=false;
-     }else if(layer==='main'&&['gpu','bridge','nic','sink','cpu','dimm','daughter','wire','brace','fanframe','fan'].includes(kind))node.visible=false;
+       if((h.type==='aiom'||h.below||h.device?.startsWith('gpu-')&&!k.endsWith('/b'))&&
+          (kind==='daughter'||kind==='fanframe'))node.visible=false;
+     }else if(layer==='main'&&['gpu','bridge','nic','raid','sink','cpu','dimm','daughter','wire','brace','fanframe','fan'].includes(kind))node.visible=false;
      else if(layer==='daughter'){
-       if(['gpu','bridge','nic','brace'].includes(kind)||kind==='wire'&&!lowerLeads.includes(id))node.visible=false;
+       if(['gpu','bridge','nic','raid','brace'].includes(kind)||kind==='wire'&&!lowerLeads.includes(id))node.visible=false;
      }
     }
     if(!i.get('nic-1').visible||k.startsWith('ocp-1/')&&!state.exploded)joints.get('nic-1/plug').g.visible=false;
@@ -324,8 +337,9 @@ function V_() {
     // including on the return stroke when the smaller parts finish first.
     const guideShift=172*Ze(cage.t,0,1),followGuide=guideShift*Ze(prep.t,0,1);
     const trayLift=inspectState.removed.has('daughter-1')?0:58*Ze(daughterPart.t,0,1)*Ze(prep.t,0,.1);
-    flexStandby(Math.max(prep.t,joints.get('wire-43/pull').t));
-    for (const { kind: E, node: v, t: T, home: A, leads, wireCarry } of s) {
+    flexStandby(Math.max(Ze(prep.t,.18,1),joints.get('wire-43/pull').t),
+      u?Ze(prep.t,0,.18)*(1-Ze(prep.t,.48,.68)):0);
+    for (const { kind: E, node: v, t: T, home: A, leads, wireCarry, wireBlend } of s) {
       const w = v.position.copy(A),
         P = Ze(T, 0, 1);
       switch (E) {
@@ -341,12 +355,13 @@ function V_() {
             break;
           }
           if(lead.trayPose){lead.trayPose(w,T,prep.t);break}
+          if(lead.poseRaid){lead.poseRaid(w,T,prep.t,wireBlend);break}
           if(lead.moveSlim){lead.moveSlim(w,T,prep.t);break}
           if(lead.posePanel){lead.posePanel(w,prep.t?0:P);break}
           if(lead.poseBP){lead.poseBP(w,prep.t?0:P,prep.t?0:Ze(frontPair.t,0,1));break}
           if(lead.poseY&&!prep.t&&T>0){moveYLead(lead,w,P);break}
           if((lead.follow||lead.type==='standby')&&!prep.t&&T>0){
-            w.y+=lowerLeads.includes(lead.id)?s6CarryRise(carry):183*carry;
+            w.y+=lowerLeads.includes(lead.id)?lowerCarryRise(carry):183*carry;
             break;
           }
           if(device?.startsWith('sink-')){
@@ -375,9 +390,9 @@ function V_() {
           for(const side of xe){
             const bolt=joints.get('lid/bolt'+side),button=joints.get(side<0?'lid/release':'lid/release2');
             bolt.apply(Math.max(bolt.t,slide>0?1:T/.1));
-            const unloading=rail.target===1||T>0;
-            button.apply(travel>0||slide>0&&unloading?(unloading?1-Ze(travel,.57,.86):
-              (1-Ze(travel,.5,.72))*Ze(travel,0,.082)):Math.max(button.t,T>0?Ze(T,.03,.10):0));
+            const unloading=rail.target===1||T>0&&r.target===1;
+            button.apply(unloading?(slide>0||travel>0?1-Ze(travel,.57,.86):Math.max(button.t,Ze(T,.03,.10))):button.t);
+            if(!unloading)button.cam((1-Ze(travel,.5,.72))*Ze(travel,0,.082));
           }
           w.z-=lidStroke*travel;
           if(d){
@@ -397,6 +412,7 @@ function V_() {
           ((w.z += 164 * P + followGuide + 160 * f), (w.x *= 1 + 0.53 * f));
           if(!f)joints.get(v.userData.partId+'/handle')?.apply();
           break;
+        case "raid":w.y+=163*P+48*f;break;
         case "ocp": case "nic":networkPose(E,w,T,P,f,S);break;
         case "psu":
           ((w.z -= 236 * P + 54 * f),
@@ -436,7 +452,9 @@ function V_() {
         case "bpframe":case "backplane":
           carrierPose(v,P,Ze(frontPair.t,0,1),E==='backplane',f,Ze(prep.t,0,1));break;
         case "trim":w.z+=44*P+124*f;w.x+=Math.sign(A.x)*118*f;break;
-        case "intake":w.z+=102*P+followGuide+343*f;w.y+=116*f;break;
+        case "intake":
+          w.z+=102*P+followGuide+343*f;w.y+=116*f;
+          refreshTabs(E,v.userData.partId);break;
         case "cage":w.z+=guideShift+160*f;break;
         case "fanframe":fanFramePose(w,T,f,prep.t);break;
         case "fan": {
@@ -444,8 +462,7 @@ function V_() {
           ((w.y += 133 * Ze(T, 0, y ? 0.72 : 1) + (y ? 4 : 53) * f),
             (w.z += y ? 70 * Ze(T, 0.64, 1) + 97 * f : 95 * f),
             (w.x *= 1 + (S ? 0.1 : 0.3) * f));
-          const key=v.userData.partId+'/release';
-          joints.get(key).apply();joints.get(key+'2').apply();
+          refreshTabs(E,v.userData.partId);
           break;
         }
         case "sink":
@@ -471,9 +488,17 @@ function V_() {
     }else occlusion();
     workbench.set(inspectState,cutaway(inspectState),s,choice);patchwork.set(inspectState,cutaway(inspectState));
   }
-  let flight=null;
+  let flight=null,cardLab=null;
   function _(f,reset=false) {
     if(flight){flight.restore();flight=null}
+    const inLab=isH100Lab(f);
+    if(inLab&&!cardLab)cardLab=h100Station(n);
+    if(cardLab)cardLab.visible=inLab;
+    original.visible=!inLab;
+    if(inLab){
+      // The complete chassis remains dormant while the bench joints move.
+      inspectState=f;setJoints(f,reset);return;
+    }
     if(f.batchMotion){
       flight=makeBatchMotion(f,s,state=>_(state,true),g,workbench);
       return;
@@ -500,6 +525,7 @@ function V_() {
   }
   function m(f,gestureDt=f) {
     if(flight)return flight.tick();
+    if(cardLab?.visible)return tickJoints(f);
     const S = c.t === c.target && o.visible === h,
       E = u && S && s.every((T) => T.t === 1);
     let v = Rr(l, Number(E), f / 0.46);
@@ -624,7 +650,7 @@ function W_(n, t) {
     (c) => {
       const l = new ln();
       for (const g of c) l.union(g);
-      const ground=!re.solo&&!re.batchMotion?.underside&&!/wire-(29|3[0-6])\/(?:lock\/)?b/.test(currentOp(re)?.key??'')&&cutaway(re)!=='pins';
+      const ground=!isH100Lab(re)&&!re.solo&&!re.batchMotion?.underside&&!/wire-(29|3[0-6])\/(?:lock\/)?b/.test(currentOp(re)?.key??'')&&!['pins','underside'].includes(cutaway(re));
       ((a.plane.visible = ground&&l.min.y < -1), (o.plane.visible = ground&&!a.plane.visible));
       const { plane: h, contact: u } = a.plane.visible ? a : o;
       ((h.position.y = !re.rack&&!re.solo&&!re.exploded?-.047:l.min.y - 0.5),
@@ -731,6 +757,8 @@ function X_(n, t) {
   function Z(ut) {
     ((y = !0),
       a.target.copy(ut.center),o.fov=ut.fov,
+      // Leave room to frame a 268 mm card after rotating an end view.
+      a.maxDistance=25000*Math.max(1,1.8/o.fov),
       o.position
         .setFromSphericalCoords(ut.distance, Math.PI / 2 - ut.tilt, ut.yaw)
         .add(ut.center),
@@ -807,7 +835,8 @@ function X_(n, t) {
     }
     // Reaching the rear limit must not block lateral or vertical movement.
     const depth = Math.min(z * travel, Math.max(0, a.maxDistance - distance));
-    stride.multiplyScalar(travel);
+    // Lateral speed follows field width in the axial inspection views.
+    stride.multiplyScalar(travel*(o.fov<6?Math.tan(on(o.fov)/2)/Math.tan(on(25)/2):1));
     stride.z = depth;
     if (!stride.lengthSq()) return false;
     o.getWorldDirection(forward);
@@ -887,13 +916,14 @@ function X_(n, t) {
   shot('disk',-81,71,[730,-5,-803],[1207,109,218]);
   shot('fan loom fanframe',20,49,[-224,14,8],[224,233,246]);
   shot('brace bridge gpuFeed',15,54,[-214,65,-363],[214,215,-26]);
-  shot('gpu gpuBlank nic nicBlank blank',155,47,[-225,45,-398],[225,260,-90]);
+  shot('gpuCaps',-80,68,[-1223,-5,-513],[-692,96,107]);
+  shot('gpu gpuBlank nic nicBlank raid raidBlank blank',155,47,[-225,45,-398],[225,260,-90]);
   shot('optics ocp psu',170,19,[-229,-12,-534],[229,165,-294]);
-  shot('standby signal aiom sata panel bp',58,58,[-228,0,-359],[228,192,251]);
+  shot('standby signal aiom sata nvme sas panel bp',58,58,[-228,0,-359],[228,192,251]);
   shot('bpframe',159,61,[-231,0,125],[231,207,279]);
   shot('cage',28,46,[-231,0,114],[231,238,395]);
   shot('backplane',10,66,[-1211,0,1047],[-709,176,1260]);
-  shot('support under underB daughter power riser',124,46,[-230,0,-374],[230,264,-36]);
+  shot('support underRaid under underB daughter power riser',124,46,[-230,0,-374],[230,264,-36]);
   shot('ioPlate',27,45,[-460,0,-778],[-249,134,-562]);
   shot('dimm cooling sink cpu',9,61,[-220,4,-119],[220,168,115]);
   shot('battery main',35,55,[-218,0,-378],[218,177,125]);
@@ -927,7 +957,7 @@ function X_(n, t) {
       const previous=w.poses[q-1],next=w.poses[q],mix=(time-start)/(end-start);
       // Do not sweep a macro lens through a wall or the opposite side of
       // a board. Cut between faces and blend nearby views.
-      const cut=step.stage==='loom'&&end-start<.05||previous.center.distanceTo(next.center)>325||
+      const cut=frames[q].cut||step.stage==='loom'&&end-start<.05||previous.center.distanceTo(next.center)>325||
         Math.cos(next.yaw-previous.yaw)<-.45;
       dest=time>=end?next:cut?(mix<.5?previous:next):t_(previous,next,mix);
       if(time<end)break;
@@ -943,7 +973,8 @@ function X_(n, t) {
       const origin=w.from,travel=origin.center.distanceTo(dest.center);
       // A cut between distant work areas avoids looking through the
       // chassis. For a short pan, clear the intervening components.
-      if(travel<610){
+      const acrossTray=origin.tilt*dest.tilt<0&&(lowerLeads.includes(step.peers[0].id)||step.stage==='support'||step.stage==='daughter');
+      if(travel<610&&!acrossTray){
         dest=t_(origin,dest,entry);
         dest.distance+=Math.max(0,travel-56)*.82*Math.sin(Math.PI*entry)**2;
       }
@@ -985,7 +1016,7 @@ function X_(n, t) {
     if (
       ((E = !1),
       v &&
-        ((o.near = Math.max(0.3, a.getDistance() * 0.025)),
+        ((o.near = Math.max(.3,a.getDistance()*.025,o.fov<6?a.getDistance()-800:0)),
         (o.far = a.getDistance() + 6e3),
         o.updateProjectionMatrix(),
         o.updateMatrixWorld(),l.workbench.display(o),
@@ -1033,7 +1064,8 @@ function X_(n, t) {
   // The detachable cable shells are chassis children. Resolve their owning
   // cards for browsing only, after physical service hits have been evaluated.
   function cableOwner(id){
-    if(d.step===null&&!d.solo&&nvCapInfo(p.surfaceKey()))return p.surfaceKey().split('/')[0];
+    const cap=nvCapInfo(p.surfaceKey());
+    if(d.step===null&&!d.solo&&cap)return cap.id;
     if(id||d.step!==null)return id;
     const key=p.surfaceKey();
     if(key.startsWith('fanframe-1/bolt'))return fanFrameId;
@@ -1069,7 +1101,7 @@ function X_(n, t) {
     const frame=/^cpu-[12]\/(rail|force)$/.test(key);
     const lead=d.selected.startsWith('wire-')?d.selected:null;
     const ac=key?.startsWith('ac/')?key.at(-1):null;
-    if(!slot&&!screw&&!frame&&!lead&&!ac&&!/^(?:intake|battery|drive|fan|dimm|bridge|psu|gpu|nic|ocp|sink)-/.test(d.selected))return;
+    if(!slot&&!screw&&!frame&&!lead&&!ac&&!/^(?:intake|battery|drive|fan|dimm|bridge|psu|gpu|nic|raid|ocp|sink)-/.test(d.selected))return;
     const q=Ot(source),hit=p.pick(q.x,q.y,_,m);
     // At low zoom the ring can cover a different rear screw, link or cap.
     const surface=p.surfaceKey(),other=blankControls.get(surface),cap=nvCapInfo(key);
@@ -1098,7 +1130,7 @@ function X_(n, t) {
     // accelerator or a separate rear blank must not advance this card.
     if(/^(gpu|sink)-/.test(d.selected)&&hit?.startsWith('wire-')&&
         harness[+hit.slice(5)-1]?.device!==d.selected||
-        /^(nic|ocp)-/.test(d.selected)&&hit?.startsWith('blank-')){
+        /^(nic|raid|ocp)-/.test(d.selected)&&hit?.startsWith('blank-')){
       ev.stopImmediatePropagation();return;
     }
     if(surface!==key&&(frame||screw&&hit&&hit!==d.selected&&!slot)){
@@ -1112,10 +1144,8 @@ function X_(n, t) {
     if(screw&&/\/bolt/.test(surface)&&surface!==key.replace('/hole','')&&(!slot||slot!==other)){
       ev.stopImmediatePropagation();return;
     }
-    if(slot&&other&&slot!==other||d.selected.startsWith('bridge-')&&(
-       hit?.startsWith('bridge-')&&hit!==d.selected||
-       nvCapInfo(surface)&&surface!==key||
-       cap&&hit?.startsWith('gpu-')&&hit!==cap.id)){
+    if(slot&&other&&slot!==other||d.selected.startsWith('bridge-')&&hit?.startsWith('bridge-')&&hit!==d.selected||
+       cap&&(nvCapInfo(surface)&&surface!==key||hit?.startsWith('gpu-')&&hit!==cap.id)){
       ev.stopImmediatePropagation();return;
     }
     if(d.selected.startsWith('dimm-')&&key?.endsWith('/slot')&&hit==='main-1'&&
@@ -1200,7 +1230,8 @@ function X_(n, t) {
       // the next chassis-side socket, fastener or switch under the cursor.
       if(!d.busy&&d.step===null&&!d.exploded&&!d.rack&&!d.solo&&!d.fastRails){
        const item=deskOwner(d,pt);
-       if(item&&onMat(d,item)&&(l.parts.get(item)?.userData.parked||item.startsWith('blank-'))){
+       const capStep=item===d.selected&&nvCapInfo(key)&&!browsingMat(d);
+       if(item&&!capStep&&onMat(d,item)&&(l.parts.get(item)?.userData.parked||item.startsWith('blank-'))){
         $t=null;t.select(item);return;
        }
       }

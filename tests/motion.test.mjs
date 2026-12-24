@@ -56,7 +56,7 @@ function sampleBatch(install) {
   const resident = blankPieces.filter(b => b.resident);
   const pose = ({ g }) => { g.updateWorldMatrix(true, false); return g.matrixWorld.clone(); };
   const home = resident.map(pose);
-  check(resident.length === 4, '四块预装挡板');
+  check(resident.length === 3, '三块预装挡板');
   const bolts = [...joints.keys()].filter(k => k.startsWith('gpu-1/bolt')).map(k => k.split('/')[1]);
   check(bolts.length > 0, 'GPU 固定螺钉');
   const hardware = { dimm: ['rear', 'front'], gpu: ['plug', ...bolts] };
@@ -72,9 +72,21 @@ function sampleBatch(install) {
   // Installation reverses the physical stages, but still shows one part first.
   const playback = install ? steps.toReversed() : steps;
   const initial = install ? 1 : 0;
+  const leads = new Map([
+    ['lan-1', 'riser-1', '1'], ['lan-2', 'riser-1', '2'],
+    ['fiber-1', 'ocp-1', '1'], ['fiber-2', 'ocp-1', '2'], ['dac-1', 'nic-1', ''],
+  ].map(([id, host, n]) => [id, {
+    plug: joints.get(host + '/plug' + n), tab: joints.get(host + '/tab' + n), expected: initial,
+  }]));
+  const rear = playback.filter(s => leads.has(s.peers[0].id)).map(s => s.peers[0].id);
+  check(rear.length === leads.size && new Set(rear).size === leads.size, '机尾五路应分别演示 ' + rear);
+  if (!install) check(rear.join() === [...leads.keys()].join(), '机尾拔线顺序错误 ' + rear);
   const tray = tracks.find(t => t.id === 'daughter-1');
   const order = steps.map(step => step.stage);
-  for (const [a, b] of [['support', 'under'], ['under', 'underB'], ['underB', 'daughter'], ['daughter', 'aiom'], ['daughter', 'power']]) {
+  for (const [a, b] of [
+    ['lan', 'riser'], ['fiber', 'optics'], ['dac', 'nic'],
+    ['support', 'underRaid'], ['underRaid', 'under'], ['under', 'underB'], ['underB', 'daughter'], ['daughter', 'aiom'], ['daughter', 'power'],
+  ]) {
     check(order.includes(a) && order.lastIndexOf(a) < order.indexOf(b), a + ' → ' + b);
   }
   for (const [index, { stage, level, role, peers, start, end }] of playback.entries()) {
@@ -92,19 +104,43 @@ function sampleBatch(install) {
       joints.has(t.id + '/ssd') && diskType(t.id) === group));
     const keys = motions[group];
     const seen = new Set();
-    const samples = keys || stage === 'support' || stage === 'daughter' ? 24 : 1;
+    const lead = leads.get(peers[0].id);
+    // The latch is fully depressed for only 2% of the stroke before withdrawal.
+    const samples = lead ? 72 : keys || stage === 'support' || stage === 'daughter' ? 24 : 1;
+    let firstZ, firstAngle;
     for (let i = 0; i < samples; i++) {
       const f = (i + 0.5) / samples;
       const time = install ? duration - end + f * (end - start) : start + f * (end - start);
       check(seek(time) && state.batchMotion.stage === stage && state.batchMotion.role === role, stage);
       if (!i) stages.push(group);
-      if (stage === 'support' || stage === 'under' || stage === 'underB' || stage === 'daughter') {
+      for (const [id, other] of leads) {
+        if (other !== lead) check(other.plug.t === other.expected && !other.tab.t, stage + ' 误动了 ' + id);
+      }
+      if (lead) {
+        const { plug, tab } = lead;
+        firstZ ??= plug.g.position.z;
+        firstAngle ??= tab.g.rotation.x;
+        if (install) {
+          check(!tab.t, '回装时手动解锁 ' + tab.key);
+          if (tab.g.rotation.x < firstAngle - .01) seen.add('spring');
+        } else if (tab.t === 1 && !plug.t) seen.add('unlock');
+        if (plug.t > .1 && plug.t < .9 && Math.abs(plug.g.position.z - firstZ) > 1) {
+          check(plug.g.visible, '插头移动时不可见 ' + plug.key);
+          seen.add('stroke');
+        }
+        if (i === samples - 1) {
+          check(seen.has('stroke') && plug.t === 1 - initial && !tab.t, '插头行程不完整 ' + plug.key);
+          check(install ? stage === 'dac' || seen.has('spring') : seen.has('unlock'), '解锁或回弹异常 ' + tab.key);
+          lead.expected = 1 - initial;
+        }
+      }
+      if (stage === 'support' || stage === 'underRaid' || stage === 'under' || stage === 'underB' || stage === 'daughter') {
         const { position, quaternion } = tray.node;
         check(quaternion.angleTo(tray.on.q) < 1e-6, '子板偏斜 ' + stage);
         if (stage !== 'daughter' || tray.travel < .4)
           check(Math.hypot(position.x - tray.on.origin.x, position.z - tray.on.origin.z) < 1e-6, '子板提前横移');
         if (stage === 'support') {
-          for (const n of [9, 10]) {
+          for (const n of [20, 9, 10]) {
             const plug = joints.get('wire-' + n + '/pull').g;
             check(Math.abs(plug.position.y - position.y) < 1e-6, 'S6 插头未随板升降 ' + n);
           }
@@ -194,6 +230,47 @@ test('仅核对首个盘位后，整组装回恢复初始状态', async t => {
   await page.evaluate(() => window.motion?.seek(window.motion.duration));
   await page.locator('#batch-progress').waitFor({ state: 'detached' });
   assert.equal(await page.locator('[data-stop][aria-pressed="true"]').innerText(), '完整装机');
+});
+
+test('综合训练开盖前依次拔下 LAN1、LAN2，合盖后直接推回原端口', async t => {
+  const page = await openScene(t);
+  for (const phase of ['out', 'back']) {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.locator('#train').click();
+    await page.locator('[data-task="all"][data-phase="' + phase + '"]').click();
+    const previous = await page.evaluate(() => {
+      let previous;
+      const count = document.querySelectorAll('.syllabus li').length;
+      for (let i = 0; i < count; i++) {
+        const title = document.querySelector('.course-step h3')?.textContent;
+        if (!title || title.includes('LAN')) break;
+        previous = title;
+        document.querySelector('#toggle').click();
+      }
+      return previous;
+    });
+    const out = phase === 'out';
+    assert.match(previous, out ? /断电与防静电/ : /装回上盖.*螺钉/);
+    assert.match(await page.locator('.course-step h3').innerText(), out ? /断开 LAN1、LAN2/ : /接回 LAN2、LAN1/);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const trace = await page.evaluate(async () => {
+      const keys = ['plug1', 'plug2', 'tab1', 'tab2'].map(k => 'riser-1/' + k);
+      document.querySelector('#toggle').click();
+      const frames = [];
+      while (example().busy && frames.length < 600) {
+        frames.push(readJoints(keys));
+        await new Promise(requestAnimationFrame);
+      }
+      return { frames, end: readJoints(keys) };
+    });
+    assert.ok(trace.frames.some(([a, b]) => a > 0 && a < 1 && b === 0), 'LAN1 未单独移动');
+    assert.ok(trace.frames.some(([a, b]) => a === 1 && b > 0 && b < 1), 'LAN2 未单独移动');
+    assert.ok(trace.frames.every(([a, b, x, y]) => (a === 1 || b === 0) && (out || (!x && !y))));
+    assert.deepEqual(trace.end, out ? [1, 1, 0, 0] : [0, 0, 0, 0]);
+    if (out) assert.match(await page.locator('.course-step h3').innerText(), /卸下上盖.*螺钉/);
+    await page.locator('#exit').click();
+    await page.locator('#reset').click();
+  }
 });
 
 test('四路断电只点一次，先拔 AC 1，再同步拔掉其余三路', async t => {

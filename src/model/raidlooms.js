@@ -1,0 +1,384 @@
+// SlimSAS ×8 at J17/J18. The branched topology follows Broadcom's 95xx
+// user guide, cable 05-60004-00. The routing, labels and lengths match this
+// training chassis. All shoulders use local +Z out of the port and +Y at the latch.
+function raidSlim8(g,leaf,pad){
+ const dark=kt(0x181c24,.09,.54),edge=kt(0x333945,.08,.44),alloy=kt(0xc1cad1,.69,.28);
+ C(g,0x486949,0,0,-2.6,22.6,.84,5.2,.08);
+ for(const d of xe)for(let j=0;j<37;j++){
+  const length=j%3===0?4.95:4.16;
+  C(g,0xddb662,.6*(j-18),.445*d,-.08-length/2,.36,.05,length);
+ }
+ // The middle of the moulding is recessed for the two moving tangs.
+ C(g,dark,0,-.36,5.95,25.86,5.68,11.9,.34);
+ C(g,edge,0,-.33,.27,26.52,5.92,.54,.14);
+ C(g,dark,0,0,11.41,22.76,5.43,1.18,.15);
+ for(const d of xe){
+  C(g,dark,9.2*d,2.71,5.3,7.41,1.16,10.59,.24);
+  C(g,edge,5.44*d,3.34,3.43,.81,1.14,6.42,.16);
+  C(g,edge,12.97*d,-.16,5.83,.49,4.55,8.81,.13);
+  for(const z of [2.1,8.5]){
+   yt(g,0x0b1016,10.79*d,3.31,z,.76,.06,'y',16);
+   yt(g,edge,10.79*d,3.36,z,.43,.06,'y',12);
+  }
+  C(leaf,alloy,d*3.48,3.64,-2.03,1.45,.68,.86,.07);
+  C(leaf,alloy,d*3.48,3.26,-.49,1.55,.25,4.02);
+ }
+ netSheet(leaf,alloy,0,3.26,0,[[-4.25,1.49],[4.25,1.49],[4.25,3.3],[3.78,3.84],[-3.78,3.84],[-4.25,3.3]],[],[],.25,'y');
+ netSheet(pad,alloy,0,0,0,[[3.8,3.13],[5.51,4.43],[9.55,4.43],[10.16,4.27],[10.24,4.53],[9.61,4.71],[5.43,4.71],[3.8,3.39]],[],[],7.56,'x');
+ for(const z of [6.54,7.76,8.98])C(pad,0xe1e6ea,0,4.86,z,5.94,.32,.61,.14);
+}
+// The existing MCIO header on the backplane contains a central tongue.
+// Two narrow contact carriers slip around it. The blue tab draws a fork
+// beneath the keeper while the gold contact rows remain on the plug.
+function raidMcio8(g,leaf,tab){
+ const resin=kt(0x212831,.1,.58),edge=kt(0x39414d,.13,.49),alloy=kt(0xc0c9d0,.67,.29);
+ for(const d of xe){
+  C(g,resin,0,1.62*d,-3.11,23.62,.89,6.22,.08);
+  if(d>0)C(g,alloy,0,-2.22,-3.12,24.18,.31,6.24,.06);
+  C(g,alloy,d*11.97,.09,-3.06,.27,4.72,6.12,.065);
+  for(let j=0;j<37;j++){
+   const length=j%3===0?5.97:5.22;
+   C(g,0xd9ae57,(j-18)*.6,1.13*d,-.04-length/2,.35,.09,length);
+  }
+ }
+ C(g,resin,0,-.13,5.82,25.37,5.49,11.64,.32);
+ C(g,edge,0,-.04,.43,25.88,5.58,.86,.12);
+ C(g,edge,0,0,11.73,22.6,5.29,.54,.18);
+ for(const d of xe){
+  C(g,alloy,d*8.84,2.32,-3,5.9,.35,6);
+  C(g,resin,d*9.32,2.79,5.63,6.6,.78,9.8,.17);
+  yt(g,0x141920,d*10.44,3.21,7.83,.68,.07,'y',16);
+  C(leaf,alloy,d*3.43,2.59,-1.79,1.55,.25,4.91);
+  C(leaf,alloy,d*3.43,2.86,-3.46,1.32,.49,1.2,.105);
+  C(g,alloy,d*3.28,3.44,3.56,1.21,1.98,.49);
+ }
+ C(leaf,alloy,0,2.68,.97,8.42,.27,.77);
+ C(g,alloy,0,4.36,3.55,7.58,.4,.94,.11);
+ C(g,0x1767ae,0,3.56,2.99,4.76,.25,2.23).rotation.x=-.27;
+ const tape=0x217dc4;
+ C(tab,tape,0,0,0,10.42,.43,6.3,.21);
+ for(const d of xe)C(tab,0x529cdb,d*4.68,.22,0,.24,.05,4.77);
+ Nn(tab,'00/01','#132c40',0,.235,0,7.22,3.7,'top','#f5f7f2');
+ const strap=C(g,tape,0,0,0,4.76,.24,1);strap.userData.joint=true;
+ strap.userData.control=tab.userData.control;
+ return t=>{
+  const len=6.85+2.29*t;
+  strap.position.set(0,3.82+.42*t,3.86+len/2);
+  strap.rotation.x=-Math.atan2(.84*t,len);
+  strap.scale.z=Math.hypot(len,.84*t);
+  tab.position.set(0,3.82+.84*t,6.99+len);
+ };
+}
+function raidTerminal(g,h,index){
+ const card=!index,mcio=index===1&&!h.branch,origin=card?h.points[0]:index===1?h.points.at(-1):h.branch;
+ const axis=h.id+['/lift','/pull','/liftB'][index],key=h.id+['/a','/b','/branch'][index],lock=h.id+'/clip'+'ABC'[index];
+ const carrier=Xe(g);carrier.userData.joint=true;
+ const head=joint(carrier,axis,...origin,(node,t)=>{
+  node.position.z+=(card?8:mcio?-8.5:-6.4)*t;
+  joints.get(lock).apply();
+ });
+ head.userData.control=key;
+ const frame=slimFrame(head,[0,0,0],true);
+ if(card)frame.rotation.set(0,0,Math.PI/2);
+ frame.userData.terminal=key;
+ const stroke=()=>Math.abs(head.position.z-origin[2]);
+ if(mcio){
+  const leaf=Xe(frame);leaf.userData.joint=true;leaf.userData.control=lock;
+  const tab=joint(frame,lock,0,0,0,(_,t)=>{
+   const d=stroke(),cam=Ze(d,0,.42)*(1-Ze(d,3.91,5.14));
+   leaf.position.y=-.31*Math.max(t,cam);draw(t);
+  },[0,.26,0]);
+  const draw=raidMcio8(frame,leaf,tab);draw(0);
+ }else{
+  const leaf=joint(frame,lock,0,0,0,(node,t)=>{
+   const d=stroke(),cam=Ze(d,0,card?.29:.11)*(1-Ze(d,card?2.56:1.66,card?3.5:2.74));
+   const press=Math.max(t,cam);
+   node.position.y=-(card?.59:.15)*press;
+   hinge.rotation.x=(card?.115:.135)*press;
+  });
+  const y=card?3.13:3.06,z=card?3.8:2.85;
+  const hinge=Xe(leaf,0,y,z),pad=Xe(hinge,0,-y,-z);
+  hinge.userData.joint=pad.userData.joint=true;
+  (card?raidSlim8:slimTail)(frame,leaf,pad);
+  target(pad,lock,0,card?5.02:4.63,card?7.76:5.15);
+ }
+ target(frame,key,card||mcio?8.6:5.24,card?3.29:mcio?3.18:2.97,card?6.4:7.54);
+ const inverse=frame.quaternion.clone().invert(),tail=card||mcio?12:9.5;
+ return {stroke,tail,origin,preview(travel,press){
+  const slide=joints.get(axis),clip=joints.get(lock);
+  if(slide.pose!==Math.max(slide.t,travel))slide.apply(Math.max(slide.t,travel));
+  if(clip.pose!==Math.max(clip.t,press))clip.apply(Math.max(clip.t,press));
+ },align(p,tangent,wide){
+  const axis=tangent.clone().multiplyScalar(card?1:-1),up=axis.clone().cross(wide);
+  carrier.quaternion.setFromRotationMatrix(new ae().makeBasis(wide,up,axis)).multiply(inverse);
+  carrier.position.copy(p).addScaledVector(axis,-tail).sub(head.position.clone().applyQuaternion(carrier.quaternion));
+ }};
+}
+// Affix the white sleeve to a straight length of braid. Local X runs along
+// the cord. The folded label wraps underneath both curved sides.
+function raidBand(root,h,leg){
+ const tag=Xe(root),sas=!!h.branch,r=leg?2.54:4.22,w=leg?16.6:31.5,d=leg?7.1:11.7;
+ tag.userData.joint=true;tag.userData.control=h.id+'/carry';
+ const profile=[[-d/2,r],[d/2,r],[d/2,.58],[r*.85,-.75*r],[r*.53,-r],[-r*.53,-r],[-r*.85,-.75*r],[-d/2,.58]];
+ const paper=new Zs(),cut=new Gs();
+ for(const [shape,scale] of [[paper,1],[cut,.974]]){
+  for(const [j,[z,y]] of profile.entries())shape[j?'lineTo':'moveTo'](scale*z,scale*y);
+  shape.closePath();
+ }
+ paper.holes.push(cut);
+ sl(tag,new vs(paper,{depth:w,bevelEnabled:false}),0xeff1ea,w/2,0,0).rotation.y=-Math.PI/2;
+ const ink=Js(w,d,20,c=>{
+  c.fillStyle='#f7f6f0';c.fillRect(0,0,w,d);
+  c.fillStyle=sas?'#e09a40':'#3980b8';c.fillRect(0,0,leg?3.48:6.29,d);
+  c.fillStyle=sas?'#191f28':'#ffffff';
+  c.font='bold '+(leg?2.16:3.87)+'px monospace';c.textAlign='center';
+  c.fillText(leg?'P'+(leg-1):h.id.slice(5),leg?1.74:3.15,leg?4.3:6.01);
+  c.fillStyle='#1b2027';
+  if(leg){
+   c.font='bold 2.32px monospace';c.fillText(leg===1?'04–07':'08–11',10,3.36);
+   c.font='bold 1.32px monospace';c.fillText('SLIMSAS ×4',10,5.46);return;
+  }
+  c.fillStyle=sas?'#191f28':'#ffffff';c.font='bold 1.74px monospace';c.fillText(sas?'C1':'C0',3.15,9.15);
+  c.fillStyle='#1b2027';c.textAlign='left';
+  c.font='bold 2.38px monospace';c.fillText(sas?'J18   SAS / SATA':'J17   U.2 ENABLER',7.21,3.11,23.54);
+  c.font='bold 1.79px monospace';c.fillText(sas?'SFF-8654   8i → 2×4i':'MCIO ×8   NVMe 00/01',7.21,5.92,23.5);
+  for(let j=0;j<73;j++)if((j%5)!==1)c.fillRect(7.28+j*.313,7.05,j%3?.17:.3,3.53);
+ },.01,.66);
+ qs(tag,ink,0,r+.02,0,w,d);
+ return tag;
+}
+function raidBraid(sas){
+ const mat=hi(10,12,16,c=>{
+  c.fillStyle='#121820';c.fillRect(0,0,10,12);c.lineCap='round';
+  for(let x=-1;x<=11;x++)for(let y=-1;y<=13;y++){
+   const k=(x+y)%2?1:-1;
+   c.save();c.translate(x,y);c.rotate(k*.76);
+   c.fillStyle=k>0?sas?'#3e4248':'#304256':sas?'#2b3038':'#273344';
+   c.fillRect(-.73,-.45,1.46,.9);
+   c.fillStyle=k>0?sas?'#626870':'#586f84':sas?'#454952':'#3e5066';
+   for(const v of [-.32,-.09,.14])c.fillRect(-.62,v,1.24,.08);
+   c.restore();
+  }
+ });
+ mat.metalness=.11;mat.roughness=.62;mat.polygonOffset=false;
+ return mat;
+}
+// The two 4-lane exits are offset either side of the stamped divider.
+function raidFork(g,id){
+ const split=Xe(g),black=kt(0x191d24,.065,.62);
+ split.userData.joint=true;split.userData.control=id+'/carry';
+ C(split,black,0,0,0,11.56,8.61,16,1.15);
+ for(const z of [-6,5.92])C(split,0x3d4249,0,0,z,11.84,8.87,.79,.36);
+ for(const d of xe)yt(split,black,2.68*d,0,7.42,2.8,1.21,'z',18);
+ Nn(split,'SAS  ×8','#eee9dc',0,4.32,.11,9.3,2.89,'top');
+ return split;
+}
+// A clamped spline gives each moulded boot a tangent lead-in. Sample once
+// in millimetres so the texture, labels and branching point retain their
+// position on the cord even when the released ends have gathered slack.
+function raidRun(g,h,route,leg,start,end,braid){
+ const pts=ribbonPath(route,14),arc=[0];
+ for(let k=1;k<pts.length;k++)arc.push(arc[k-1]+pts[k].distanceTo(pts[k-1]));
+ const L=arc.at(-1),N=Math.ceil(L/1.49),step=L/N,sides=18;
+ const base=[],line=[],tan=[],span=[],uv=[],indices=[],ring=[];
+ const geo=new Ye(),R=leg?2.38:4.01;
+ let cursor=1;
+ for(let i=0;i<=N;i++){
+  const s=i*step;
+  while(cursor<arc.length-1&&arc[cursor]<s)cursor++;
+  const p=pts[cursor-1].clone().lerp(pts[cursor],(s-arc[cursor-1])/(arc[cursor]-arc[cursor-1]));
+  base.push(p);line.push(new I());tan.push(new I());
+  const edge=Math.min(start?s:Infinity,end?L-s:Infinity),wide=leg?5.24:9.77,thin=leg?2.08:2.19;
+  const blend=1-Ze(edge,0,leg?10:end&&L-s<s?7.5:12.8);
+  span.push([R+(wide-R)*blend,R+(thin-R)*blend]);
+  for(let j=0;j<=sides;j++){
+   const v=i*(sides+1)+j;
+   if(i&&j)indices.push(v-sides-2,v-sides-1,v,v-sides-2,v,v-1);
+   uv.push(s/10,(leg?1:2)*j/sides);
+  }
+ }
+ for(let j=0;j<=sides;j++)ring.push([Math.cos(j*Math.PI*2/sides),Math.sin(j*Math.PI*2/sides)]);
+ const pos=new he(new Float32Array(3*(N+1)*(sides+1)),3);
+ geo.setAttribute('position',pos);geo.setAttribute('uv',new he(uv,2));geo.setIndex(indices);
+ const n=sides*6,first=start?10:0,last=end?N-(leg?8:9):N;
+ if(first)geo.addGroup(0,first*n,1);
+ geo.addGroup(first*n,(last-first)*n,0);
+ if(last<N)geo.addGroup(last*n,(N-last)*n,1);
+ const mesh=sl(g,geo,[braid,kt(0x1e232a,.07,.65)],0,0,0);
+ mesh.userData.joint=true;mesh.userData.control=h.id+'/carry';
+ const tag=raidBand(g,h,leg),at=Math.round((leg?L*(leg===1?.41:.25):201)/step);
+ if(!leg)target(tag,h.id+'/carry',0,4.24,0);
+ const delta=new I(),wide=new I(),thin=new I(),axis=new I(),basis=new ae();
+ const half=Math.PI/2,turns=[],slack=[],fold=[];
+ for(let k=0;k<=N;k++){
+  // The bare corridor between the coolers is free to take the extra
+  // length from J17/J18. The branches bow independently above the tray.
+  const s=k*step;
+  slack.push(leg?Ze(s,10,L*.48)*(1-Ze(s,L*.48,L-21)):Ze(s,30,99)*(1-Ze(s,99,174)));
+  fold.push(Ze(s,161,246)*(1-Ze(s,246,353)));
+  turns.push(new I());
+ }
+ // Solve the height of a bow against the actual jacket length. The shape
+ // weights vanish at both ferrules and on the splitter.
+ function takeUp(weights,dy,dz){
+  let lo=0,hi=53;
+  for(let pass=0;pass<12;pass++){
+   const bend=(lo+hi)/2;
+   let length=0;
+   for(let k=1;k<=N;k++){
+    delta.subVectors(line[k],line[k-1]);
+    const rise=bend*(weights[k]-weights[k-1]);
+    delta.y+=dy*rise;delta.z+=dz*rise;
+    length+=delta.length();
+   }
+   if(length<L)lo=bend;else hi=bend;
+  }
+  for(let k=1;k<N;k++){line[k].y+=dy*lo*weights[k];line[k].z+=dz*lo*weights[k]}
+ }
+ function relax(a,b){
+  for(let k=0;k<=N;k++){
+   const s=k*step,t=L-s,p=line[k].copy(base[k]);
+   p.z+=a*(1-Ze(s,7,61))-b*(1-Ze(t,5,leg?49:46));
+   if(!leg&&end&&b){
+    const roll=b*Ze(t,7,21)*(1-Ze(t,24,54));
+    p.x-=roll*.78;p.y+=roll*.46;
+   }
+  }
+  if(!(a||b))return;
+  // Redistribute slack by solving for one smooth bow with fixed shoulders.
+  // Keep the lower SAS branch away from the upper one when only P0 is free.
+  takeUp(slack,leg===1?0:1,leg===1?-1:0);
+ }
+ // Interpolate tangents, then integrate segment lengths. A pointwise blend
+ // would collapse the long hairpin and turn the two SAS exits inside out.
+ function straighten(flat,anchor){
+  if(!flat)return;
+  const side=leg?(leg===1?1:-1):0;
+  for(let k=1;k<=N;k++){
+   const s=(k-.5)*step,from=line[k-1],t=delta.subVectors(line[k],from),u=s/L;
+   const yaw=Math.atan2(t.x,t.z),pitch=Math.atan2(t.y,Math.hypot(t.x,t.z));
+   const spread=side*.38*Math.sin(Math.PI*u)**2;
+   const level=leg?-.097*Ze(s,2,10)*(1-Ze(s,22,31))+.032*Ze(s,L-32,L-19)*(1-Ze(s,L-14,L-3)):0;
+   const a=yaw+(half-spread-yaw)*flat,b=pitch+(level-pitch)*flat;
+   turns[k].set(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)).multiplyScalar(t.length()*(1-flat)+step*flat);
+  }
+  // Keep the middle of the lead in the operator's hands while unfolding.
+  const middle=Math.round(N/2);
+  const centre=line[middle].clone().lerp(axis.set((h.branch?-427:-L/2)+step*middle,4.38,0),flat);
+  if(leg)line[0].copy(anchor);
+  else line[0].lerp(axis.set(h.branch?-427:-L/2,4.38,0),flat);
+  for(let k=1;k<=N;k++)line[k].copy(line[k-1]).add(turns[k]);
+  if(!leg){
+   centre.sub(line[middle]);
+   for(const p of line)p.add(centre);
+  }
+ }
+ function pose(flat,carry,anchor){
+  relax(start?.stroke()||0,end?.stroke()||0);
+  // Feed the loose card end forward from under the crossbar. Keep the
+  // original side turn in place until the near end is past the apron.
+  if(carry&&flat<1){
+   const feed=107*Ze(carry,0,.112);
+   const draw=!h.branch?45*Ze(carry,.104,.203):6*Ze(carry,0,.054)+40*Ze(carry,.103,.203);
+   for(let k=0;k<=N;k++){
+    const p=line[k],s=step*k,e=L-s;
+    if(leg){p.z-=draw;continue}
+    p.z+=feed*(1-Ze(s,220,401));
+    p.z-=draw*(1-Ze(e,end?48:93,end?131:242));
+    if(end)p.x+=41*Ze(carry,.104,.203)*(1-Ze(e,52,129));
+   }
+   if(!leg)takeUp(fold,.67,.74);
+  }
+  straighten(flat,anchor);
+  // The paper is stiffer than the jacket inside it. Keep the short section
+  // beneath the printed face straight while the loose spans take the bow.
+  const land=leg?7:12;
+  axis.subVectors(line[at+land],line[at-land]).normalize();
+  for(let k=at-land-7;k<=at+land+7;k++){
+   const along=delta.subVectors(line[k],line[at]).dot(axis);
+   delta.copy(line[at]).addScaledVector(axis,along);
+   line[k].lerp(delta,1-Ze(Math.abs(k-at),land,land+7));
+  }
+  for(let k=0;k<=N;k++){
+   const p=line[k],t=tan[k].subVectors(line[Math.min(N,k+1)],line[Math.max(0,k-1)]).normalize();
+   // Force the first and last ring square to the ferrules. The two branch
+   // roots share the centreline of the rigid splitter, even in transit.
+   if(k===0||k===N){
+    const yaw=(!k&&!start||k===N&&!end)?-half+Math.PI*flat:half*flat;
+    t.set(Math.sin(yaw),0,Math.cos(yaw));
+   }
+   wide.set(0,1,0).addScaledVector(t,-t.y).normalize();
+   wide.applyAxisAngle(t,half*flat*(2*Ze(k/N,.08,.92)-1));
+   thin.crossVectors(t,wide);
+   if(!k&&start)start.align(p,t,wide);
+   if(k===N&&end)end.align(p,t,wide);
+   const [a,b]=span[k];
+   for(let j=0;j<=sides;j++){
+    const [c,s]=ring[j];
+    delta.copy(p).addScaledVector(wide,a*c).addScaledVector(thin,b*s);
+    pos.setXYZ(k*(sides+1)+j,delta.x,delta.y,delta.z);
+   }
+  }
+  const t=tan[at];wide.set(0,1,0).addScaledVector(t,-t.y).normalize();thin.crossVectors(t,wide);
+  tag.position.copy(line[at]);tag.quaternion.setFromRotationMatrix(basis.makeBasis(t,wide,thin));
+  finishWireShape(mesh);
+  return line[N];
+ }
+ return pose;
+}
+function raidHarness(g,h){
+ h.raidRoot=g;
+ const sas=!!h.branch,braid=raidBraid(sas);
+ const A=raidTerminal(g,h,0),B=raidTerminal(g,h,1);
+ const [x,y,z]=A.origin,[bx,by,bz]=B.origin;
+ const from=[x,y,z+A.tail],to=[bx,by,bz-B.tail];
+ // Cross in front of the two motherboard MCIO banks, then skirt the
+ // ±190 mm ends of the central fan plate below its 49 mm folded ledge.
+ // On the left the cable passes inside TB826 and over the 41 sleeve.
+ const path=sas?[from,[x,y,-172],[18,80,-133],[11,85,-86],[11,86,-30],[11,86,17],
+  [18,84,52],[39,82,76],[77,74,72],[113,68,73],[139,58,79],[152,55,96],[171,54,99],
+  [193,51,99],[203,46,104],[203,43,114],[203,41,141],[202,49,175],[193,50,193],
+  [168,52,199],[120,52,201],[101,51,201],[90,51,201]]:
+  [from,[x,y,-172],[19,105.9,-144],[-10,103,-96],[-14,99,-38],[-14,98,16],[-17,96,50],
+   [-35,86,76],[-71,78,72],[-104,70,73],[-125,58,79],[-139,53,96],[-159,52,99],
+   [-180,51,98],[-197.8,49.7,97],[-202.3,46.7,106],[-202.6,46.6,118],[-200,47.2,126],
+   [-192.1,46.5,133],[-193.4,43,140],[-196.6,42,150],[-194,42,164],[-185.5,46.5,179],
+   [-185.5,59,193],[-192.1,58.5,202],[bx,45,208],[bx,by,213],to];
+ const main=raidRun(g,h,path,0,A,sas?null:B,braid);
+ let branch,split,left,right;
+ if(sas){
+  branch=raidTerminal(g,h,2);split=raidFork(g,h.id);
+  const [cx,cy,cz]=branch.origin;
+  left=raidRun(g,h,[[74,48.32,201],[62,48.32,201],[40,47,201],[-25,46,201],[-79,46,201],
+   [-97,54.4,202],[bx,65,207],[bx,by,219],to],1,null,B,braid);
+  right=raidRun(g,h,[[74,53.68,201],[62,53.68,201],[48,55,198],[3,55,197],[-19,55,198],
+   [cx,66,209],[cx,cy,220],[cx,cy,cz-branch.tail]],2,null,branch,braid);
+ }
+ let prev,previousPrep=0,opening=false;
+ const plugs=branch?[A,B,branch]:[A,B];
+ h.poseRaid=(w,t,prep,blend)=>{
+  // The exploded view disconnects both ends before either board moves.
+  // Preview poses must never advance the service flags or joint clocks.
+  if(prep||previousPrep){
+   if(prep!==previousPrep)opening=prep>previousPrep;
+   const draw=Ze(prep,.23,1),hold=opening?Ze(prep,0,.21)*(1-Ze(prep,.56,.94)):0;
+   for(const plug of plugs)plug.preview(draw,hold);
+   previousPrep=prep;
+  }
+  const carry=prep?0:t,flat=prep?0:blend??Ze(carry,.43,1);
+  w.y+=196*Ze(carry,0,.43);
+  const state=[flat,Math.min(carry,.205),A.stroke(),B.stroke(),branch?.stroke()].join();
+  if(prev===state)return;prev=state;
+  const end=main(flat,carry);
+  if(sas){
+   const yaw=Math.PI*(flat-.5),z=new I(Math.sin(yaw),0,Math.cos(yaw));
+   const x=new I(0,1,0).applyAxisAngle(z,-flat*Math.PI/2);
+   split.quaternion.setFromRotationMatrix(new ae().makeBasis(x,z.clone().cross(x),z));
+   split.position.copy(end).addScaledVector(z,8);
+   const exit=end.clone().addScaledVector(z,16);
+   left(flat,carry,exit.clone().addScaledVector(x,-2.68));
+   right(flat,carry,exit.clone().addScaledVector(x,2.68));
+  }
+ };
+ h.poseRaid(new I(),0,0);
+}

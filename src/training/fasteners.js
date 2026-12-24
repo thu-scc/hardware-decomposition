@@ -9,7 +9,7 @@ const fastHardware=(()=>{
    const key=Object.keys(op.flags||{}).find(k=>k.includes('/bolt'));
    // A card and its temporary window plates exchange the original hardware.
    // Count both plate placement and screw turns in that part of the cycle.
-   const spare=/^(?:nic|gpu)-/.test(id)&&op.key?.includes('/blank');
+   const spare=/^(?:nic|gpu|raid)-/.test(id)&&op.key?.includes('/blank');
    if(!key&&!spare){group=null;continue}
    if(!group||group.remove!==op.remove||group.spare!==spare){
     group={start:op.index,remove:op.remove,spare,steps:[],length:pr.ops.length};
@@ -61,6 +61,8 @@ function fastBatchOp(s,op){
 }
 function fastCandidate(s,row,base){
  if(!base||!row||row.id!==base.part)return;
+ // Jumping straight to a spare screw would skip the mat-side covers.
+ if(nvCapInfo(base.key))return;
  const {id,key,plate}=row,open=s.flags[key]?0:1;
  if(plate&&s.removed.has(id))return s.flags[plate]?row.spare[open]:undefined;
  const data=fastHardware.parts.get(id),i=base.index;

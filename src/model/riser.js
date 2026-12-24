@@ -85,7 +85,7 @@ function ptgPreview(t){
  // As in the other cable previews, keep lesson state and preview pose separate.
  for(const name of ['com','vga','tab1','tab2','plug1','plug2']){
   const j=joints.get('riser-1/'+name);
-  const q=name.startsWith('tab')?Ze(t,0,.17)*(1-Ze(t,.78,.98)):Ze(t,.17,1);
+  const q=name.startsWith('tab')?Number(re.exploded)*Ze(t,0,.17)*(1-Ze(t,.78,.98)):Ze(t,.17,1);
   if(j.pose!==Math.max(j.t,q))j.apply(Math.max(j.t,q));
  }
 }

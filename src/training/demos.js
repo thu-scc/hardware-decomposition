@@ -2,12 +2,13 @@
 // Preserve the actual operations for installation-only starts, reduced motion
 // and both passes of the animated example.
 const demoNames={
- intake:['前进风网罩','片','按住左右弹片，向机头平直拉出两处下插舌。','对准下插舌，按住弹片平推到位，确认两侧扣紧。'],
- bridge:['NVLink 桥','片','握住两端同步拔起，盖回两张卡的保护帽。','先取下两端护帽，对正同一桥位，平稳压到底。'],
+ intake:['前进风网罩','片','按住左右弹片，向机头平直拉出两处下插舌。','对准下插舌，平推边框到位，确认两侧弹片自动扣紧。'],
+ bridge:['NVLink 桥','片','握住两端同步拔起。勿触碰在位卡的触点，离机存放时要盖回保护盖。','确认两卡已固定、触点无遮挡，对正同一桥位，平稳压到底。'],
+ gpuCaps:['NVLink 保护盖','张卡','在防静电垫上扶稳板卡，按 A、B、C 逐一盖好三只保护盖。','先在防静电垫上取下每张卡的 A、B、C 三只保护盖。按卡号收好，全部取下后再插卡。'],
  gpuFeed:['H100 卡端供电','路','按住锁舌，握住 16 针插头朝机头拔出。','按原线签对准防呆键，插到底并复查锁舌。'],
  gpu:['H100 加速卡','张','卸下两颗固定螺钉，垂直拔卡，再用原螺钉固定补位挡板。','先卸补位挡板，对准槽键压入，再用原螺钉固定。'],
- power:['GPU 主板端供电','组','按线签解锁两支 8 针插头，依次拔出，再移开 Y 线。','按原路径放回 Y 线，对照两支线签，分别接回 8 针插头。'],
- signal:['PCIe 信号线','根','先拉紧拉带，再握壳退出插头。两端离座后移开排线。','按原线号理顺折返段，依次接回主板和子板端。'],
+ power:['GPU 主板端供电','组','按线签解锁两支 8 针插头，依次拔出，再移开 Y 线。','按原路径放回 Y 线，对照两支线签，握壳压入 8 针插头，确认锁舌回弹。'],
+ signal:['PCIe 信号线','根','先拉紧拉带，再握壳退出插头。两端离座后移开排线。','按线号理顺折返段。保持拉带松弛，依次推入主板和子板端，确认锁齿自动扣紧。'],
  drive:['硬盘托架','个','按释放钮，打开把手，沿导轨抽出。盘体和占位件留在架内。','对准原盘位推入，压合把手，检查面板齐平。'],
  u2Disk:['U.2 SSD','块','翻至标签朝上，依次掰开左轨两枚蓝色卡扣。抬起左侧，向左移出右侧定位柱。','先将右侧孔套上定位柱，放平左侧，再依次扣回两枚蓝色卡扣。'],
  sataDisk:['SATA SSD','块','托稳盘体，卸下底部四颗螺钉。翻至标签朝上，垂直提起盘体。','对准底部四个孔位放平盘体，托稳后翻至底面，装回四颗螺钉。'],
@@ -17,6 +18,7 @@ const demoNames={
 };
 function demoKind(a){
  const id=a.part;
+ if(id.startsWith('gpu-')&&nvCapInfo(a.key))return 'gpuCaps';
  if(id.startsWith('gpu-')&&/\/(clip|plug)$/.test(a.key))return 'gpuFeed';
  if(yLeads.includes(id)&&a.key.startsWith('gpu-'))return 'gpuFeed';
  if(id.startsWith('wire-')&&cardLeads.includes(id))return 'signal';
@@ -36,8 +38,8 @@ function demoStep(kind,items){
  const [noun,unit,remove,install]=first.bpEndOnly?
   ['背板端供电插头','只','按住锁舌，握壳向机尾拔出并避开支架。39、40 号线的主板端留在原位。','核对 39、40 号线的线签，将插头向机头推到底，确认锁舌扣紧。']:demoNames[kind];
  const connector=kind==='gpuFeed'||kind==='signal'||kind==='power'||kind==='bp';
- const verb=connector?(out?'断开':'接回'):(out?'拆下':'装回');
- const label=verb+(/^[A-Z]/.test(noun)?' ':'')+noun+' × '+items.length;
+ const verb=kind==='gpuCaps'?(out?'盖回':'取下'):connector?(out?'断开':'接回'):(out?'拆下':'装回');
+ const label=verb+(/^[A-Z]/.test(noun)?' ':'')+noun+' × '+(kind==='gpuCaps'?items.flat().length:items.length);
  const sample=Dn(first.part),repeat='其余 '+(items.length-1)+' '+unit+'同步操作';
  return {...first,move:0,flags:{},label,title:label,button:'示范并完成本组',
   text:'先示范 '+sample+'。'+(out?remove:install)+repeat+'。',
@@ -51,9 +53,13 @@ function compactLesson(steps){
   if(new Set(bank.map(a=>a.part)).size<2)continue;
   const first=steps.indexOf(bank[0]);
   if(steps.indexOf(bank.at(-1))-first===bank.length-1){
-   const before=[],after=[];
-   for(const op of bank)(demoKind(op)===firstKind?before:after).push(op);
-   steps.splice(first,bank.length,...(bank[0].remove?[...before,...after]:[...after,...before]));
+   const before=[],after=[],caps=[];
+   for(const op of bank){
+    const kind=demoKind(op);
+    (kind===firstKind?before:kind==='gpuCaps'?caps:after).push(op);
+   }
+   // Finish the whole bank of covers before any card leaves the mat.
+   steps.splice(first,bank.length,...(bank[0].remove?[...before,...after,...caps]:[...caps,...after,...before]));
   }
  }
  const result=[];
@@ -66,7 +72,9 @@ function compactLesson(steps){
    if(items.at(-1)?.[0].part!==op.part)items.push([]);
    items.at(-1).push(op);
   }
-  if(items.length===1)result.push(...items[0]);
+  if(items.length===1&&kind==='gpuCaps'){
+   result.push(orderedSequence(items[0],(a.remove?'盖回':'取下')+' NVLink 保护盖 × 3',a.text));
+  }else if(items.length===1)result.push(...items[0]);
   else result.push(demoStep(kind,items));
  }
  return compactOperations(result);

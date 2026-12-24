@@ -1,15 +1,18 @@
 // In free service, removing the actual loom requires releasing both ends.
 const cardLeads=harness.slice(0,18).filter(w=>!w.to.includes('S6 ·')).map(w=>w.id);
-const lowerLeads=['wire-9','wire-10'],upperLeads=[...cardLeads,'wire-43'];
-const aiomLeads=['wire-19','wire-20'];
+const lowerLeads=['wire-20','wire-9','wire-10'],upperLeads=[...cardLeads,'wire-43'];
+const aiomLeads=['wire-19'];
 for(const id of [...upperLeads,...lowerLeads,...aiomLeads]){
  const h=harness[Number(id.slice(5))-1],standby=h.type==='standby',low=lowerLeads.includes(id);
  const n=String(Number(id.slice(5))).padStart(2,'0')+' · ',source=h.from,tip=standby?'STBY PWR':h.to;
  const lift=id+'/lift',pull=id+'/pull',a=id+'/a',b=id+'/b';
+ const ca=id+'/clipA',cb=id+'/clipB';
  if(standby){
   define(id,[
-   act(n+'拔下 '+tip,'握住白色壳体，压下锁舌，沿机头方向水平退出，直到插头完全让开板边。',b,{[pull]:1}),
-   act(n+'拔下 '+source,'按住主板侧白色插头的卡钩，捏住壳体垂直拔出。',a,{[lift]:1}),
+   act(n+'按住 '+tip+' 锁舌','扶稳子板端白色插壳，压下锁舌使卡钩离开挡边。',cb,{[cb]:1}),
+   act(n+'拔下 '+tip,'保持按压，握壳向机头水平退出，插头完全让开板边后松手。',b,{[pull]:1,[cb]:0}),
+   act(n+'按住 '+source+' 锁舌','按住主板侧白色插头的锁舌。',ca,{[ca]:1}),
+   act(n+'拔下 '+source,'捏住壳体垂直拔出，离座后松开锁舌。',a,{[lift]:1,[ca]:0}),
    act(n+'移开线束','确认两端完全脱开，再托住线身放到防静电工作区，按标号分组。',a,{},1)
   ],[
    act(n+'取回原线束','对照线标 '+source+' → '+tip+'，握住两端壳体，恢复原来的走向。',a,{},-1),
@@ -18,7 +21,7 @@ for(const id of [...upperLeads,...lowerLeads,...aiomLeads]){
   ]);
   continue;
  }
- const ca=id+'/clipA',cb=id+'/clipB',folded=cardLeads.includes(id);
+ const folded=cardLeads.includes(id);
  const color=folded?'白色':'蓝色',care=low?'请同伴水平托稳子板。':'';
  const exit=low?'垂直于底面向外':'沿板面向机头';
  const steps=define(id,[
@@ -29,15 +32,15 @@ for(const id of [...upperLeads,...lowerLeads,...aiomLeads]){
   act(n+'移开线束',folded?'握住两端插壳，沿原来的弯折方向理出排线，避开邻线并保留 A、B 叠放顺序。':'确认两端完全脱开，再托住线身放到防静电工作区，按标号分组。',a,{},1)
  ],[
   act(n+'取回原线束',care+'对照线标 '+source+' → '+tip+(folded?'，按 A、B 叠放顺序理回折返段。':'，握住两端壳体，恢复原来的走向，保持弯曲半径。'),a,{},-1),
-  act(n+'接回 '+source,'对正主板防呆筋，按住插壳垂直推入至锁齿回弹。让拉带露在外面。',a,{[lift]:0}),
+  act(n+'接回 '+source,'对正主板防呆筋，握住插壳垂直推入至锁齿回弹。拉带留在外侧，保持松弛。',a,{[lift]:0}),
   act(n+'接回 '+tip,care+(low?'子板仍须悬空。对准底面插座键位，垂直于板面推入插壳，确认两侧卡齿扣住，再理顺拉带。':'对正插座，沿板面推入插壳至止挡，确认锁齿回弹，拉带未被夹住。'),b,{[pull]:0})
  ]);
  for(const step of steps)if(step.key===ca||step.key===cb)step.button=n+'拉带解锁';
 }
-// WEEE §8. The S6 pair moves up with the tray.
-// The AIOM leads on the motherboard stay in place until the tray is away.
+// WEEE §8. The S6 pair and S8 lead move with the tray.
+// The AIOM lead stays on the motherboard until the tray is away.
 function addBoardLessons(){
- const cards=Array.from({length:8},(_,i)=>'gpu-'+(i+1)),escalation=['cover-1','brace-1',...bridgeSet,...cards,'nic-1',...upperLeads];
+ const cards=Array.from({length:8},(_,i)=>'gpu-'+(i+1)),escalation=['cover-1',...raidService,raidId,'brace-1',...bridgeSet,...cards,'nic-1',...upperLeads];
  const out=ids=>ids.flatMap(id=>splitOps(id)),back=ids=>ids.slice().reverse().flatMap(id=>splitOps(id,false));
  const board=procedures.get('daughter-1').ops;
  const off=[...out(escalation),...board.slice(0,6),...out(lowerLeads),board[6]];
@@ -64,14 +67,15 @@ function serviceBlock(state,id){
   if(id==='wire-42'&&k!=='wire-42/b'&&!off('wire-41'))return '请先移开 41 号 SATA 线。它经过 JF1 上方，挡住排线插头的拔出路径。';
   if(id==='wire-41'&&off(id)&&(off('wire-42')||state.flags['wire-42/lift']))return '先接好 42 号前面板排线的主板端，再恢复上方的 SATA 线。';
  }
+ const arrayBlock=raidBlock(state,id);if(arrayBlock)return arrayBlock;
  const frameBlock=fanFrameBlock(state,id);if(frameBlock)return frameBlock;
  const fanBlock=fanLoomBlock(state,id);if(fanBlock)return fanBlock;
  const bpBlock=bpServiceBlock(state,id,phase);if(bpBlock)return bpBlock;
  const feedBlock=yServiceBlock(state,id,phase);if(feedBlock)return feedBlock;
- if(aiomLeads.includes(id)&&!off('daughter-1'))return '请先移走 PCIe 扩展子板。19、20 号 AIOM 排线接在下方的主板上，托起子板时仍不能拔插。';
+ if(aiomLeads.includes(id)&&!off('daughter-1'))return '请先移走 PCIe 扩展子板。19 号 AIOM 排线接在下方的主板上，托起子板时仍不能拔插。';
  if(id==='riser-1'&&phase>=4&&phase<20){
   if(!off('daughter-1'))return '先移走上方的 PCIe 扩展子板，留出竖板上提空间。';
-  if(aiomLeads.some(v=>!off(v)))return '先移开横跨竖板上方的 19、20 号 MCIO 线。';
+  if(aiomLeads.some(v=>!off(v)))return '先移开横跨竖板上方的 19 号 MCIO 线。';
  }
  if(isMcioLead(id)&&!currentOp(state)?.inspection){
   const f=state.flags,op=currentOp(state);
@@ -86,9 +90,9 @@ function serviceBlock(state,id){
   if(!off('nic-1'))return '请先拆除 S6 的 ConnectX-7 网卡。';
   for(let i=1;i<=8;i++)if(!off('gpu-'+i))return '请先拆除 H100 '+i+' 及其桥片。';
   for(const w of upperLeads)if(!off(w))return '请先拆下 '+w.slice(5).padStart(2,'0')+' 号线束，复核板面全部插头。';
-  if((phase===6||phase===8)&&lowerLeads.some(w=>!off(w)))return '托稳子板，先断开并移走底面 S6 的 09、10 号线。';
-  if(off(id)&&aiomLeads.some(w=>looseMcio(state,w)))return '先接牢主板上的 19、20 号 AIOM 排线，确认两端均已锁紧，再装回上方的子板。';
-  if(phase===9&&lowerLeads.some(w=>looseMcio(state,w)))return '水平托稳子板，先接牢 09、10 号线的两端，确认底面锁齿回弹后再落板。';
+  if((phase===6||phase===8)&&lowerLeads.some(w=>!off(w)))return '托稳子板，先断开并移走底面 S6 和 S8 的 20、09、10 号线。';
+  if(off(id)&&aiomLeads.some(w=>looseMcio(state,w)))return '先接牢主板上的 19 号 AIOM 排线，确认两端均已锁紧，再装回上方的子板。';
+  if(phase===9&&lowerLeads.some(w=>looseMcio(state,w)))return '水平托稳子板，先接牢 10、09、20 号线的两端，确认底面锁齿回弹后再落板。';
   if(off('riser-1')||state.cursor['riser-1']>=5&&state.cursor['riser-1']<20)return '先装回后置 I/O 转接板并接好两根短线。';
  }
  if(/^(gpu|nic)-/.test(id)&&(off('daughter-1')||state.cursor['daughter-1']))return '先将扩展子板装回并锁定。';
@@ -99,11 +103,18 @@ function serviceBlock(state,id){
    if(loose)return '先接好 '+loose.slice(5).padStart(2,'0')+' 号线束的两端，装卡后会挡住插座。';
  }
  if(lowerLeads.includes(id)&&!currentOp(state)?.inspection){
-  if(off('daughter-1'))return '请先取回扩展子板，在机箱上方水平托稳，露出 S6 底面插座。';
+  if(off('daughter-1'))return '请先取回扩展子板，在机箱上方水平托稳，露出 S6、S8 底面插座。';
   if(!state.flags['daughter-1/prelift'])return '先卸四颗螺钉，扳起机尾中央锁柄，再保持整板水平，沿前缘四根直柱垂直上提。';
+
+  const index=lowerLeads.indexOf(id);
+  if(currentOp(state)?.remove){
+   const above=lowerLeads.slice(0,index).find(w=>!off(w));
+   if(above)return '先移开上层的 '+above.slice(5).padStart(2,'0')+' 号线，再操作 '+id.slice(5).padStart(2,'0')+' 号线。';
+  }else{
+   const below=lowerLeads.slice(index+1).reverse().find(w=>looseMcio(state,w));
+   if(below)return '先接好下层的 '+below.slice(5).padStart(2,'0')+' 号线，再恢复 '+id.slice(5).padStart(2,'0')+' 号线。';
+  }
  }
- if(id==='wire-10'&&currentOp(state)?.move===1&&!off('wire-9'))return '09 号线压在上层。请先把 09 号线移到工作台，再取出 10 号线。';
- if(id==='wire-9'&&currentOp(state)?.move===-1&&off('wire-10'))return '请先取回下层的 10 号线，再把 09 号线放在上层。';
  if(upperLeads.includes(id)&&!currentOp(state)?.inspection){
    if(off('daughter-1')||state.cursor['daughter-1']||state.flags['daughter-1/prelift'])return '请先放平并锁定扩展子板。';
    const h=harness[Number(id.slice(5))-1],slot=Number(h.to.match(/S(\d+)/)?.[1]);

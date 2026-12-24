@@ -19,6 +19,10 @@ for(const h of harness){
  if(captiveFanIds.includes(id)){
   addCableEnd(id,from,device+'/plug');
   cableBySurface.set(id+'/a',cableByCode.get(device+'/plug'));
+ }else if(h.type==='array'){
+  addCableEnd(id,from,id+'/lift',id+'/clipA');
+  addCableEnd(id,h.branch?'背板 SAS 04–07':to,id+'/pull',id+'/clipB');
+  if(h.branch)addCableEnd(id,'背板 SAS 08–11',id+'/liftB',id+'/clipC');
  }else if(yLeads.includes(id)){
   const [a,b]=from.split(' / ');
   addCableEnd(id,a,id+'/lift',id+'/clipA');
@@ -26,7 +30,7 @@ for(const h of harness){
   addCableEnd(id,to,device+'/plug',device+'/clip');
   cableBySurface.set(id+'/b',cableByCode.get(device+'/plug'));
  }else{
-  const slim=h.type==='storage',clip=slim||bpFeeds.includes(h)||isMcioLead(id);
+  const slim=h.type==='storage',clip=slim||h.type==='standby'||bpFeeds.includes(h)||isMcioLead(id);
   addCableEnd(id,from,id+(slim?'/liftA':'/lift'),clip?id+'/clipA':null);
   addCableEnd(id,to,id+(slim?'/liftB':'/pull'),clip?id+'/clipB':fanLoomIds.includes(id)?id+'/lock/b':null);
  }

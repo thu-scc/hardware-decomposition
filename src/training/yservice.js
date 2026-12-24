@@ -45,7 +45,6 @@ function yServiceBlock(s,id,i){
   const gpu=harness[+id.slice(5)-1].device;
   if(i>=2&&i<10){
    if(!off('daughter-1'))return '请先移开 PCIe 扩展子板，再操作下方的两只 8 针插头。';
-   if(+id.slice(5)>=25&&!off('wire-20'))return '先移走横跨供电口的 20 号 MCIO 排线。';
   }else if(!cardReady(s,gpu))
    return '先将 '+Dn(gpu)+' 插到底并固定挡板，再连接卡端供电。';
  }
@@ -55,5 +54,4 @@ function yServiceBlock(s,id,i){
   const loose=yLeads.find(missing);
   if(loose)return '先复位 '+loose.slice(5)+' 号供电线的两支 8 针插头，子板会挡住插座。';
  }
- if(id==='wire-20'&&off(id)&&yLeads.slice(4).some(missing))return '先复位 25–28 号供电线的主板插头。';
 }

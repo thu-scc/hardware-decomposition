@@ -31,7 +31,18 @@ test('子板托起、移走与复装期间的线缆权限，背板只断开供�
   });
   await click('#exit');
   assert.ok(await page.locator('#toggle').isEnabled());
-  for (const n of [19, 20, 21, 28]) {
+  await wire(20);
+  await click('#end-wire-20-pull');
+  assert.ok(await page.locator('#toggle').isEnabled(), '托板后先操作 S8 端');
+  await wire(9);
+  await blocked(/20 号线/);
+  await wire(10);
+  await blocked(/20 号线/);
+  for (const end of ['pull', 'lift']) {
+    await click('#end-wire-10-' + end);
+    await blocked(/20 号线/);
+  }
+  for (const n of [19, 21, 28]) {
     await wire(n);
     await click('#end-wire-' + n + '-lift');
     await blocked(/移开.*子板|移走.*子板/);
@@ -46,7 +57,7 @@ test('子板托起、移走与复装期间的线缆权限，背板只断开供�
   for (let i = 0; i < 2; i++) await click('#toggle');
   await click('#back');
   await click('.part-row[data-part="daughter-1"]');
-  await blocked(/接牢.*19、20/);
+  await blocked(/接牢.*19 号/);
   await click('#desk-back[data-scope="daughter"]');
   await openWires();
   await wire(19);

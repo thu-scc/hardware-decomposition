@@ -37,6 +37,7 @@ function operate(s,a){
   const {cursor,removed,flags}=state;
   return {cursor,removed,flags,exploded:false};
  }
+ if(a.cardLab)return {flags:{...s.flags,...a.flags},removed:s.removed,cursor:s.cursor,exploded:false};
  if(a.inspection)return {removed:s.removed,cursor:s.cursor,flags:s.flags,exploded:false};
  const id=a.part,changed=!!a.move||(!a.safety&&a.index==null);
  const removed=changed?new Set(s.removed):s.removed,cursor={...s.cursor};
@@ -66,6 +67,7 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
  if(!part||!mark)return false;
  const item=hit===id,op=key.split('/')[1],local=g=>g.worldToLocal(point.clone());
  const delta=()=>local(mark.g).sub(mark.point);
+ if(key.startsWith('h100/'))return item&&(action===key||delta().length()<3);
  const {abs}=Math;
  if(id==='cover-1'&&item){
   if(key==='lid/release')return action==='lid/release'||action==='lid/release2';
@@ -77,6 +79,18 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
   return item&&(op!=='press'||local(part).x<0);
  }
  if(id==='daughter-1')return daughterSurface(key,hit,action,point,mark,flags,ray);
+ if(id===raidId){
+  if(op==='seat'&&hit==='daughter-1')return abs(delta().x)<4.3&&abs(delta().z)<46;
+  if(op==='hole')return action===id+'/bolt'||delta().lengthSq()<36;
+  if(op==='edge')return item&&abs(delta().z)<10&&abs(delta().y)<9;
+  if(op==='grip'||op==='seat')return item;
+ }
+ if(raidLeads.includes(id)){
+  if(op==='carry')return item;
+  const end=cableBySurface.get(key);
+  if(end&&action&&cableBySurface.get(action)===end)return true;
+  return !op.startsWith('clip')&&delta().lengthSq()<68;
+ }
  if(id==='riser-1')return ptgHit(op,item,hit,action,point,parts,ray);
  if(id===mainId){
   if(op==='clear'||op==='carry')return item;
@@ -217,7 +231,7 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
    return abs(q.x-Math.sign(slot.point.x)*2.03)<3.02&&abs(q.z+rdimmMark-rdimmKey)<67&&q.y>-4&&q.y<12;
   }
  }
- if(id.startsWith('bridge-')&&/^cap[12]$/.test(op))return nvCapHit(key,hit,action,point,parts,flags);
+ if(id.startsWith('gpu-')&&nvCapInfo(key))return nvCapHit(key,hit,action,point,parts,flags);
  if(id.startsWith('bridge-')&&(op==='seat'||op==='grip')){
   if(item)return true;
   if(op==='seat'&&hit?.startsWith('gpu-')){
@@ -315,6 +329,12 @@ function screw(parent,key,x,y,z,r=3,kind='cross',captive=false){
  if(!captive)target(parent,key,x,y,z);
  yt(g,Ce,0,-3,0,r*.52,5.4);ds(g,0,0,0,r,kind);
 }
+// The passive deflection depends on the current distance to the stop.
+// Re-evaluate after a workbench transfer replaces the native part pose.
+function refreshTabs(kind,id){
+ if(kind==='fan'){joints.get(id+'/release').apply();joints.get(id+'/release2').apply()}
+ if(kind==='intake'){joints.get(id+'/left').apply();joints.get(id+'/right').apply()}
+}
 function fanTabs(fan,i){
   // The two spring arms flex toward the centre of the cartridge.
   const resin=kt(0xe2cfa5,.09,.51);
@@ -380,7 +400,10 @@ function lidButtons(lid){
     node.position.y-=1.68*t;
     leaf.rotation.x=Math.asin(1.68*t/17.75);
   },[0,1.78,0]);
-  joints.get(key).duration=.55;
+  const button=joints.get(key);
+  button.duration=.55;
+  // The bevel depresses the hidden leaf without a second button press.
+  button.cam=t=>{leaf.rotation.x=Math.asin(1.68*Math.max(t,Ze(button.t,0,1))/17.75)};
   const dark=kt(0x303b44,.24,.44),grip=kt(0x78858c,.61,.36);
   const profile=[[0,1.10],[6.37,1.10],[6.69,1.25],[6.73,1.52],[6.51,1.78],[5.96,1.88],[5.48,1.76],[4.76,1.58],[0,1.58]];
   sl(cap,new $r(profile.map(p=>new it(...p)),40),dark,0,0,0);
@@ -423,6 +446,7 @@ function serviceHardware(frame,parts){
 }
 function cameraAtStep(id,box,extension){
  const action=currentOp(re),k=action?.key,mark=targets.get(k);
+ if(isH100Lab(re))return h100Camera(action,box);
  if(action?.patch)return rackLinkCamera(re,box);
  if(action?.rails)return rackLessonCamera(action,box);
  if(action?.safety&&(action.demo||!k&&re.flags['ac/4'])&&!re.exploded&&!re.blocked){
@@ -441,9 +465,10 @@ function cameraAtStep(id,box,extension){
  if(bayAccess.has(id))return frontCamera(id,k,center,box);
  if(id===fanFrameId)return fanFrameCamera(k,center,box);
  if(id===mainId)return mainCamera(k,center,box);
+ if(blankControls.has(k))return blankCamera(k,center,box);
+ if(id===raidId||raidLeads.includes(id))return raidCamera(action,center,box);
  if(id==='wire-41')return slimCamera(action,center,box);
  if(fanLoomIds.includes(id))return fanLoomCamera(id,action,center,box);
- if(blankControls.has(k))return blankCamera(k,center,box);
  if(id===batteryId)return batteryCamera(k,center,box);
  if(id==='daughter-1')return daughterCamera(k,center,box);
  if(id==='riser-1')return ptgCamera(k,center,box);
@@ -510,11 +535,15 @@ function cameraAtStep(id,box,extension){
    else if(k.includes('/bolt')){width=105;depth=108}
  }
  else if(k.startsWith('wire-')){
-  const index=Number(id.slice(5))-1,h=harness[index],near=k.endsWith('/a')||k.endsWith('/branch')||isMcioLead(id)&&k.endsWith('/clipA');
+  const index=Number(id.slice(5))-1,h=harness[index],near=k.endsWith('/a')||k.endsWith('/branch')||k.endsWith('/clipA');
   // Use the actual endpoints of the A/B pair, including the reversed front banks.
   const paired=h.type==='signal'||h.type==='aiom',mate=paired?harness[index^1]:null;
   width=142;depth=135;tilt=near?74:69;yaw=near?6:-15;
-  if(action.move&&Th()?.demo?.kind==='sequence'&&(paired||h.type==='standby')){
+  if(action.move&&Th()?.demo?.kind==='sequence'&&(h.below||h.type==='aiom')){
+   const left=h.points[0][0]<0;
+   center.copy(targets.get(daughterKey+'prelift').g.parent.localToWorld(new I(left?-93:92,130,-82)));
+   width=282;height=319;depth=420;yaw=left?-49:49;tilt=52;
+  }else if(action.move&&Th()?.demo?.kind==='sequence'&&(paired||h.type==='standby')){
    // The loose cable travels 183 mm between the bench and its connector.
    center.y+=action.move*91.5;width=209;depth=238;height=220;yaw=39;tilt=43;
   }else if(h.poseY&&/\/(a|branch|clipA|clipB)$/.test(k)){
@@ -522,7 +551,7 @@ function cameraAtStep(id,box,extension){
    yaw=second?-65:158;tilt=second?22:40;width=50;height=39;depth=50;
   }else if(h.poseY&&k.endsWith('/carry')){
    yaw=-140;tilt=40;width=130;height=206;depth=120;center.y+=45;
-  }else if(paired&&!near&&index%2&&h.type==='signal'&&!h.to.includes('S6 ·')){
+  }else if(paired&&!near&&index%2&&h.type==='signal'&&!h.below){
    yaw=66;tilt=16;width=50;height=24;depth=62;
    center.x-=6;center.z-=7;center.y+=2;
   }else if(paired&&near){
@@ -530,13 +559,11 @@ function cameraAtStep(id,box,extension){
    // The raised B fold masks the shorter A strap at a steep angle.
    if(!(index%2)&&cardLeads.includes(id)){yaw=30;tilt=25;}
    center.x+=(mate.points[0][0]-h.points[0][0])/2;center.z-=5.8;center.y+=2.7;
-  }else if(paired&&!near&&h.to.includes('S6 ·')){
-   // Aim from the accessible side of the raised module, above the CPU bays.
-   const board=targets.get(daughterKey+'prelift').g;
-   center.copy(board.localToWorld(new I(-15.5,34,-271)));
-   yaw=-64;tilt=-24;width=52;depth=46;height=62;
+  }else if(paired&&!near&&h.below){
+   // Reuse the same supported-board datum in manual service and playback.
+   return undersideCamera(id,box);
   }else if(paired){
-   const a=h.points.at(-1),b=mate.points.at(-1);
+   const a=h.points.at(-1),b=h.type==='aiom'?a:mate.points.at(-1);
    yaw=h.type==='aiom'?-10:20;tilt=64;width=70;depth=h.type==='aiom'?67:88;height=38;
    center.x+=(b[0]-a[0])/2-6;center.z+=(b[2]-a[2])/2+(h.type==='aiom'?1.4:-5.7);
   }
@@ -610,8 +637,9 @@ function cameraAtStep(id,box,extension){
     }
   }
   else if(/^bridge-\d+\/cap[12]$/.test(k)){
-    center.y+=re.flags[k]?4.2:8.3;center.z-=re.flags[k]?4:5.4;
-    width=19;depth=64;height=34;yaw=80;tilt=k.endsWith('cap1')?53:29;
+    // The backplate faces up and the NVLink edge faces left on the mat.
+    center.x-=6;center.y+=4;center.z-=re.flags[k]?4:5.4;
+    width=49;depth=79;height=33;yaw=-79;tilt=47;
   }
   else if(action.index===procedures.get(id).ops.length-1){
     // Look across the two end stops after pressing, before returning to the overview.
@@ -646,7 +674,7 @@ function splitOps(id,remove=true){
 
 function portrait(id,box){
  const kind=es(id).kind;
- const [yaw,tilt]=({trim:[24,11],intake:[24,15],bpframe:[12,18],backplane:[14,21],cage:[32,26],blank:[214,22],riser:[-104,13],main:[3,76],battery:[-12,56],daughter:[-7,73],gpu:[-57,26],nic:[-139,-14],dimm:[78,10],wire:[17,53],ocp:[215,36],bridge:[96,-69],fanframe:[21,23],fan:[22,17],drive:[53,20],psu:[212,22],cover:[34,46]})[kind]??[32,36];
+ const [yaw,tilt]=({trim:[24,11],intake:[24,15],bpframe:[12,18],backplane:[14,21],cage:[32,26],blank:[214,22],riser:[-104,13],main:[3,76],battery:[-12,56],daughter:[-7,73],gpu:[-57,26],raid:[-65,16],nic:[-139,-14],dimm:[78,10],wire:[17,53],ocp:[215,36],bridge:[96,-69],fanframe:[21,23],fan:[22,17],drive:[53,20],psu:[212,22],cover:[34,46]})[kind]??[32,36];
  box.expandByScalar(1.7);
  return {yaw:on(yaw),tilt:on(tilt)};
 }
@@ -657,14 +685,14 @@ function cutaway(s){
  if(!s.removed.has('cover-1'))return '';
  const kind=es(s.selected).kind;
  if(kind==='riser'&&!/\/(tab|plug|jack)[12]$/.test(currentOp(s)?.key??''))return 'riser';
- if(kind==='nic'){
+ if(kind==='nic'||kind==='raid'){
   const key=currentOp(s)?.key??'';
   if(key.endsWith('/edge'))return 'edge';
   if(key.endsWith('/seat')||key.endsWith('/lift')&&s.flags[key])return 'cardSeat';
  }
  if(kind==='bridge'){
   const op=currentOp(s),i=Number(s.selected.slice(7));
-  if(/\/(seat|cap[12])$/.test(op?.key)||op?.index===procedures.get(s.selected).ops.length-1&&i%3!==0&&!s.removed.has('bridge-'+(i+1)))return 'bridgeSeat';
+  if(op?.key?.endsWith('/seat')||op?.index===procedures.get(s.selected).ops.length-1&&i%3!==0&&!s.removed.has('bridge-'+(i+1)))return 'bridgeSeat';
  }
  if(kind==='fanframe'&&currentOp(s)?.key?.endsWith('/guide'))return 'fanFrameGuide';
  if(kind==='fan'&&currentOp(s)?.key?.endsWith('/seat'))return 'fanSeat';
@@ -676,8 +704,8 @@ function cutaway(s){
  if(kind==='cpu'&&currentOp(s)?.key?.endsWith('/force')&&s.flags[currentOp(s).key]&&!s.blocked)return 'frame';
  if(kind==='gpu'&&currentOp(s)?.key?.endsWith('/fingers'))return 'edge';
  if(kind==='dimm'&&/\/(front|rear|key|slot)$/.test(currentOp(s)?.key??'')&&!s.blocked)return 'memory';
- if(lowerLeads.includes(s.selected)&&/\/(b|clipB)$/.test(currentOp(s)?.key)||
-    kind==='daughter'&&/\/(prelift|lift|seat)$/.test(currentOp(s)?.key))return 'underside';
+ if(lowerLeads.includes(s.selected)&&/\/(b|clipB)$/.test(currentOp(s)?.key))return 'underside';
+ if(kind==='daughter'&&/\/(prelift|lift|seat)$/.test(currentOp(s)?.key))return 'support';
  if(['wire','main','daughter'].includes(kind))return kind;
  return '';
 }

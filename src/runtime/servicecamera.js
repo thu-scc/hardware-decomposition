@@ -2,10 +2,21 @@
 // these once, before the joint and its target start travelling to the mat.
 // Keys use the mechanism's removal clock, so the reverse path also follows
 // the part into its seat. A repeat pass uses the wider view of the whole bank.
+// The service frame is relative to the chassis, even when a batch was
+// solved from the fully seated pose. Include the other S6 socket as a guide.
+function undersideCamera(id,box){
+ const h=harness[+id.slice(5)-1],mate=harness[(+id.slice(5)-1)^1];
+ const [x,y,z]=h.points.at(-1);
+ const center=new I(x,y+aomServiceRise(1)-6,z+(mate.below?mate.points.at(-1)[2]-z:0)*.31);
+ targets.get(daughterKey+'prelift').g.parent.localToWorld(center);
+ box.setFromCenterAndSize(center,new I(52,54,58));
+ // Look at S8 from aft of S6 so the 09 braid clears the 20 pull tab.
+ return {yaw:on(mate.below?-64:-119),tilt:on(-24)};
+}
 function serviceFrames(step){
  const {stage,peers,role}=step;
- if(role==='rest'&&stage!=='loom')return;
- const id=peers[0].id.replace(/^cooling-/,'sink-').replace(/^support-/,'daughter-');
+ if(role==='rest'&&stage!=='loom'&&stage!=='aiom'&&stage!=='power'&&!patchHosts[stage])return;
+ const id=patchHosts[stage]?patchHosts[stage]+'-1':peers[0].id.replace(/^cooling-/,'sink-').replace(/^support-/,'daughter-');
  const frames=[];
  function at(time,key,size,yaw,tilt,dx=0,dy=0,dz=0){
   const mark=typeof key==='string'&&targets.get((id==='cover-1'?'lid':id)+'/'+key);
@@ -68,13 +79,39 @@ function serviceFrames(step){
   }
   case 'bridge':at(0,'grip',[106,88,75],16,38,0,19,0);break;
   case 'gpuFeed':at(0,'clip',[70,55,68],-18,34,0,1,8);break;
+  case 'gpuCaps':{
+   const mark=targets.get(gpuCapKeys(Number(id.slice(4)))[1]);
+   const point=mark.g.localToWorld(mark.point.clone());
+   at(0,point.toArray(),[85,63,186],-78,52,0,9,-4);break;
+  }
   case 'gpu':
    at(.388,'bolt-1',[103,72,94],157,51,10,0,13);
    at(.504,'body',[148,291,311],135,43,0,37,-55);break;
-  case 'gpuBlank':case 'nicBlank':case 'blank':
+  case 'gpuBlank':case 'nicBlank':case 'raidBlank':case 'blank':
    at(0,stage==='gpuBlank'?'blankBoltA':'blankBolt',[109,178,99],154,35,0,-42,0);break;
+  case 'lan':case 'fiber':{
+   const n=peers[0].id.at(-1),lan=stage==='lan';
+   at(0,'jack'+n,lan?[52,37,69]:[63,40,77],lan?(n==='1'?142:218):190,lan?27:14,0,1,-21);
+   break;
+  }
+  case 'dac':at(0,'plug',[109,77,183],201,16,0,5,-44);break;
+  case 'raid':
+   at(.18,'bolt',[88,67,69],165,39,0,-8);
+   at(.37,'grip',[142,213,210],-116,48,0,51);break;
+  case 'nvme':case 'sas':{
+   const sas=stage==='sas';
+   at(sas?.19:.23,'a',[55,57,69],-59,27,0,0,5);
+   at(sas?.25:.305,'b',[49,48,61],134,26,0,0,-5);
+   frames.at(-1).cut=true;
+   at(sas?.45:.56,'b',[49,48,61],134,26,0,0,-5);
+   if(sas){
+    at(.49,'branch',[49,48,61],134,26,0,0,-5);
+    frames.at(-1).cut=true;
+    at(.708,'branch',[49,48,61],134,26,0,0,-5);
+   }
+   at(sas?.77:.654,[-42,79,12],[450,174,495],-19,67);break;
+  }
   case 'nic':
-   at(.122,'plug',[109,77,150],193,17,0,5,-38);
    at(.25,'bolt',[102,105,98],170,45,0,-16);
    at(.43,'grip',[149,263,222],143,43,0,44);break;
   case 'optics':at(.398,'cage1',[107,56,102],186,12,-12,3,-21);break;
@@ -84,19 +121,41 @@ function serviceFrames(step){
    at(psu?.56:.79,key,[214,123,303],216,25,psu?0:33,16,-110);break;
   }
   case 'standby':at(0,'b',[134,72,106],-12,58,-22,0,14);break;
-  case 'signal':case 'aiom':case 'under':case 'underB':case 'sata':{
-   const low=stage==='under'||stage==='underB';
-   // Look up at the underside of the level tray. The solved starting
-   // endpoint may still be seated, or already raised in a partial batch.
-   const end=low?[-15.5,34+aomServiceRise(1),harness[+id.slice(5)-1].points.at(-1)[2]]:'b';
-   at(.19,end,[86,56,88],low?-64:-9,low?-23:69,0,low?0:6);
-   at(.36,'a',[88,72,94],stage==='sata'?1:16,stage==='sata'?83:64,0,9);break;
+  case 'aiom':case 'under':case 'underB':case 'underRaid':{
+   // Hold each face for the complete release and extraction stroke. Cut
+   // between the two ends only once the first plug has cleared its seat.
+   const below=stage!=='aiom';
+   if(below){
+    const box=new ln();
+    frames.push({time:.265,...undersideCamera(id,box),bounds:[box],shot:true});
+   }else at(.265,'b',[73,45,71],-10,64,0,1,5);
+   at(.275,'a',[60,46,56],38,42,0,8,-5.8);
+   frames.at(-1).cut=true;
+   at(.55,'a',[60,46,56],38,42,0,8,-5.8);
+   at(.655,stage==='underRaid'||!below?[92,110,-82]:[-93,110,-82],[282,226,416],stage==='underRaid'||!below?49:-49,52);break;
   }
+  case 'signal':case 'sata':
+   at(.19,'b',[86,56,88],-9,69,0,6);
+   at(.36,'a',[88,72,94],stage==='sata'?1:16,stage==='sata'?83:64,0,9);break;
   case 'panel':at(0,'carry',[86,92,163],-5,75);break;
-  case 'bp':case 'power':
-   if(stage!=='bp'||step.spans.some(s=>s.key==='lift'||s.key==='clipA'))
-    at(.2,'a',[103,88,103],stage==='bp'?22:89,stage==='bp'?69:47,0,10);
-   at(.38,stage==='bp'?'b':'branch',[117,112,122],stage==='bp'?145:89,stage==='bp'?69:47,0,12);break;
+  case 'power':
+   if(role==='rest'&&peers.length>1){
+    // The upright returns mask alternate connectors from above. View
+    // each row from its open side as the two banks of plugs come free.
+    at(.265,[0,49,-124],[343,95,91],-170,54);
+    at(.275,[0,49,-124],[343,95,91],10,26);
+    frames.at(-1).cut=true;
+    at(.55,[0,49,-124],[343,95,91],10,26);
+   }else{
+    at(.265,'a',[53,46,53],158,40,0,4);
+    at(.275,'branch',[53,46,53],-65,22,0,4);
+    frames.at(-1).cut=true;
+    at(.55,'branch',[53,46,53],-65,22,0,4);
+   }
+   at(.68,[0,118,-99],[388,253,158],-25,46);break;
+  case 'bp':
+   if(step.spans.some(s=>s.key==='lift'||s.key==='clipA'))at(.2,'a',[103,88,103],22,69,0,10);
+   at(.38,'b',[117,112,122],145,69,0,12);break;
   case 'support':
    at(.32,'lock',[430,100,252],-7,71,0,0,107);
    at(.47,'lock',[76,52,65],-7,45);

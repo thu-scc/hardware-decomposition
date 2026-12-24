@@ -29,10 +29,13 @@ function intakeParts(cage,parts,screen){
    // The sprung hook clears the underside of the fixed stop as its
    // textured nose depresses. The bent end is tucked behind the top rail.
    const finger=joint(mesh,key,x,164.26,355.58,(p,u)=>{
-    p.rotation.x=.176*u;
+    // A short bevel passes the stop in the last few millimetres of insertion.
+    // The two fingers spring home together, with no separate hand presses.
+    const z=mesh.position.z,ride=Ze(z,.08,.36)*(1-Ze(z,2.65,3.68));
+    p.rotation.x=.176*Math.max(u,ride);
    },[0,.02,13.36]);
    C(finger,Ke,0,0,5.8,11.96,.84,11.86,.24);
-   C(finger,Ke,0,1.64,8.48,11.86,3.31,1.18,.24);
+   netSheet(finger,Ke,0,0,0,[[7.89,0],[7.89,2.39],[8.77,3.29],[9.07,3.29],[9.07,0]],[],[],11.86,'x');
    C(finger,Ke,0,.82,-.03,11.96,1.73,.92,.21);
    C(finger,pn,0,0,12.16,12.4,4.43,2.21,.46);
    for(const y of [-1,0,1])C(finger,Ke,0,y,13.3,9.6,.4,.31,.14);
@@ -58,9 +61,7 @@ function intakeOps(){
    act('压下'+name+'右侧弹片','保持左侧弹片压下，再按下同一块网罩的右侧弹片。',right,{[right]:1}),
    act('取下'+name,'握住两侧边框，朝机头平直拉出两处下插舌。托稳网罩再松开弹片，按原位置分开放好。',grip,{[left]:0,[right]:0},1)
   ],[
-   act('对正'+name+'下插舌','网面朝外，将两处下插舌滑入对应的导向片，按住弹片并平推到位。',grip,{[left]:1,[right]:1},-1),
-   act('扣回'+name+'右侧弹片','保持边框贴合，松开右侧弹片使其回弹。',right,{[right]:0}),
-   act('扣回'+name+'左侧弹片','松开左侧弹片，检查两边等高，确认这块网罩已扣牢。',left,{[left]:0})
+   act('对正下插舌并推入'+name,'网面朝外，两处下插舌对准导向片。握住边框平推到位，两侧弹片越过挡边后自动扣紧。检查边框平齐、轻拉不松脱。',grip,{},-1)
   ]);
  }
  const turn=(i,remove)=>{

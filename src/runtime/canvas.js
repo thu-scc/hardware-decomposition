@@ -44,7 +44,16 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
       : (a = Jg(n.focus, M, L)));
     s=[M];
   } else a = n;
-  if(re.solo&&re.selected&&typeof n==='string')s=[o(re.selected).box.expandByScalar(1.7)];
+  if(re.solo&&re.selected&&typeof n==='string'){
+   s=[o(re.selected).box.expandByScalar(1.7)];
+   // A wide lens peers obliquely into all but the centre of a long,
+   // narrow duct. Use a long focal length only when sighting down it.
+   if(n==='front'||n==='rear'){
+    const kind=re.selected.split('-')[0];
+    const axial={gpu:.64,sink:.94,nic:2.2,ocp:3.4,raid:4,riser:3.4}[kind];
+    if(axial)a.fov=Math.max(axial,Math.min(5,.46/t.aspect));
+   }
+  }
   else if(re.rack&&!re.railLab&&n==='iso')s=[new ln(new I(-345,-174,-510),new I(345,365,498+([0,370,740,740,370][re.railStage]??(+re.extended)*740)))];
   const { yaw: c, tilt: l } = a,
     h = new I().setFromSphericalCoords(1, Math.PI / 2 - l, c),
@@ -110,10 +119,15 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
 function t_(n, t, e) {
   const i = fi.smoothstep(e, 0, 1),
     s = t.yaw - n.yaw;
+  const fov=fs(n.fov,t.fov,i);
+  // Interpolate the visible span, avoiding a zoom-out pulse as focal
+  // length and camera distance change by very different factors.
+  const longLens=Math.min(n.fov,t.fov)<6&&n.fov!==t.fov;
+  const distance=longLens?fs(n.distance*Math.tan(on(n.fov)/2),
+    t.distance*Math.tan(on(t.fov)/2),i)/Math.tan(on(fov)/2):fs(n.distance,t.distance,i);
   return {
     yaw: n.yaw + Math.atan2(Math.sin(s), Math.cos(s)) * i,
-    tilt: fs(n.tilt, t.tilt, i),fov:fs(n.fov,t.fov,i),
-    distance: fs(n.distance, t.distance, i),
+    tilt: fs(n.tilt, t.tilt, i),fov,distance,
     center: n.center.clone().lerp(t.center, i),
   };
 }
@@ -142,15 +156,16 @@ function n_(n, t, e, renderer) {
     a = new Map(),
     c = [],
     l = [];
-  n.traverse((v) => {
+  function registerMesh(v,id){
     if (!(v instanceof Kt)||v.userData.workSurface) return;
     const T = v.material;
     !T.visible ||
       (!T.depthWrite && !v.userData.clearGrip) ||
       ((v.castShadow = v.receiveShadow = T.depthWrite),
       v.geometry.boundingBox || v.geometry.computeBoundingBox(),
-      a.set(v, { mesh: v, box: new ln(), id: i.get(v) ?? null, near: 0 }));
-  });
+      a.set(v, { mesh: v, box: new ln(), id, near: 0 }));
+  }
+  n.traverse(v=>registerMesh(v,i.get(v)??null));
   // Consecutive meshes share an assembly. Refit small blocks with the
   // picking bounds, preserving traversal order for coincident surfaces.
   const blocks=[];
@@ -161,12 +176,13 @@ function n_(n, t, e, renderer) {
     (n.updateMatrixWorld(!0), (c.length = l.length = 0));
     for (const v of s.values()) v.makeEmpty();
     n.traverseVisible((v) => {
+      if(v.userData.cardLab&&!a.has(v))registerMesh(v,'gpu-1');
       const T = a.get(v);
       if (!T) return;
       const { id: A, mesh: w, box: P } = T;
       if(!w.geometry.boundingBox)w.geometry.computeBoundingBox();
       (P.copy(w.geometry.boundingBox).applyMatrix4(w.matrixWorld),
-        // Original S5/S7/S8/S13 covers are independent selectable parts.
+        // Original S5/S7/S13 covers are independent selectable parts.
         (!w.userData.deskLoose||re.table&&w.userData.binScrew||A?.startsWith('blank-'))&&c.push(T),
         A && s.get(A).union(P),
         (re.table||!w.userData.parked&&(A!=="cover-1"||re.solo)&&!w.userData.deskLoose&&!t.get(A)?.userData.parked) && l.push(P));
@@ -450,7 +466,7 @@ function n_(n, t, e, renderer) {
   }
   let previous=null;
   function E(v,T,A,quick=false){
-    if(!v.labels||v.solo||!T||!A)return [];
+    if(!v.labels||v.solo||isH100Lab(v)||!T||!A)return [];
     if(v.batchMotion)return flightAnchors(v.batchMotion,T,A);
     if(flightOwner){flightOwner=null;flying.clear()}
     // With the lid seated, a glimpse through the intake or exhaust grille
@@ -460,7 +476,7 @@ function n_(n, t, e, renderer) {
       if(!closed||id==='cover-1'||v.removed.has(id)||t.get(id)?.userData.parked)return true;
       const bounds=s.get(id);
       if(id.startsWith('drive-'))return e.position.z>bounds.max.z;
-      return /^(gpu|blank|nic|ocp|psu)-/.test(id)&&e.position.z<bounds.min.z;
+      return /^(gpu|blank|nic|raid|ocp|psu)-/.test(id)&&e.position.z<bounds.min.z;
     }
     const result=[];
     if(quick){

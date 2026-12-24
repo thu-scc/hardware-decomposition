@@ -14,7 +14,7 @@ function Na() {
     blocked: null,
   };
 }
-let re = Na();
+let re = Na(),beforeCardLab=null;
 function Th() {
   return re.step === null ? void 0 : An[re.step];
 }
@@ -38,6 +38,7 @@ function ov(state=re) {
   if (state.step !== null && !s) return "训练已完成，退出训练后可自由拆装。";
   if (s && n !== s.part)
     return s.reminder??`本步请先选择${Dn(s.part)}。点击空白处可重新选中。`;
+  if(s?.cardLab)return null;
   const { kind: r } = es(n);
 
   const key=currentOp(state)?.key||'';
@@ -66,13 +67,16 @@ function ov(state=re) {
   if(r==='gpu'&&!t.has('brace-1'))return '请先拆下 GPU 固定横梁，留出向上取卡的空间。';
   if(r==="gpu"&&!t.has(n)&&currentOp(state)?.remove!==false){
     const k=pairOf(o)*3;
-    for(let j=1;j<=3;j++)if(!t.has('bridge-'+(k+j))||state.cursor['bridge-'+(k+j)]!==procedures.get('bridge-'+(k+j)).split)return '请先取下 '+linkName(k+j)+'，盖回两张卡上的保护盖。';
+    for(let j=1;j<=3;j++)if(!t.has('bridge-'+(k+j))||state.cursor['bridge-'+(k+j)]!==procedures.get('bridge-'+(k+j)).split)return '请先取下 '+linkName(k+j)+'，勿碰触点。离机后在工作台盖回保护盖。';
   }
+  if(r==='gpu'&&nvCapInfo(key)&&!onMat(state,n))return '请将 H100 放在防静电垫上，再操作 NVLink 保护盖。';
+  if(r==='gpu'&&key===n+'/seat'&&gpuCapKeys(o).some(k=>state.flags[k]))return '先在工作台取下这张卡的三只 NVLink 保护盖，再对正插槽。';
   if(r==="bridge"&&t.has(n)){
     const k=Math.floor((o-1)/3)*2;
     // The numbered Y lead can be disconnected while the card remains
     // bolted in. Its shared plug cursor is not a mechanical obstruction.
     if(!cardReady(state,'gpu-'+(k+1))||!cardReady(state,'gpu-'+(k+2)))return '请先装好并固定这一对 H100。';
+    if(nvCapKeys(o).some(k=>state.flags[k]))return '该桥位仍有保护盖。请先取出对应的 H100，在工作台取下保护盖。';
   }
   return r === "cpu" && (!t.has(`sink-${o}`)||!state.flags[`sink-${o}/tim`])
     ? `请先拆下 CPU 散热器 ${o} 并清理旧导热材料。`
@@ -235,11 +239,11 @@ function finishMove(wide=false){
   rn({...next,busy:false},true);return;
  }
  const upcoming=An[step+1];
- rn({...next,busy:false,step:step+1,selected:upcoming?.part??id},!!upcoming);
+ rn({...next,busy:false,step:step+1,selected:upcoming?.part??id},!!upcoming||isH100Lab(re));
  if(restoreFocus&&document.activeElement===document.body){
   document.querySelector(upcoming?'#toggle:enabled':'.complete button:enabled')?.focus({preventScroll:true});
  }
- if(!upcoming)we.notify('已完成「'+taskTitle(re)+'」，保持断电。');
+ if(!upcoming&&!isH100Lab(re))we.notify('已完成「'+taskTitle(re)+'」，保持断电。');
 }
 const Ah = {
     patch(code){
@@ -261,6 +265,10 @@ const Ah = {
     },
     select(n, t = !1) {
       if(re.busy)return;
+      if(isH100Lab(re)){
+        if(t&&n===re.selected)rn({},true);
+        return;
+      }
       if(re.fastRails){if(!n)fastRailExit();else if(t&&n===re.selected)rn({},true);return}
       if(n!==re.selected)we.notify('');
       if(re.railLab&&n&&n!==re.selected)return;
@@ -318,10 +326,13 @@ const Ah = {
         next.cursor[n]===(mode==='out'?pr.split:0)&&
         (mode==='out'?onMat(next,n):!next.removed.has(n))?mode:null;
       const returning=browsingMat(re)&&!onMat(next,n)&&!a.remove;
-      if((pendingEnd==='out'&&a.move===1)||returning){
+      // At the first manual cap, leave the mat overview and frame the
+      // actual board before its first cover starts to move.
+      const capOnDesk=browsingMat(re)&&nvCapInfo(a.key);
+      if((pendingEnd==='out'&&a.move===1)||returning||capOnDesk){
        const log=new Map();
        logBatchAction(re,a,log);
-       return movePiece(next,log,returning,{stepOnly:!pendingEnd});
+       return movePiece(next,log,capOnDesk?!a.remove:returning,{stepOnly:!pendingEnd});
       }
       next.benchChoice=null;
       const restoreFocus=t!==null&&event?.detail===0&&event.currentTarget?.id==='toggle'&&
@@ -339,11 +350,13 @@ const Ah = {
       re={...re,benchChoice:null,removed:next.removed,flags:next.flags,busy:true,exploded:false};
       const button=document.getElementById('toggle');
       if(button)button.disabled=true;
+      const labEntry=document.getElementById('h100-lab');
+      if(labEntry)labEntry.disabled=true;
       document.getElementById('hotspot').hidden=true;
       rs.render(re);
     },
     toggleRack() {
-      if(re.busy||re.railLab)return;
+      if(re.busy||re.railLab||isH100Lab(re))return;
       const n = !re.rack,
         t = !n || re.removed.has("cover-1") || !!re.cursor["cover-1"];
       const flags={...re.flags};
@@ -361,7 +374,7 @@ const Ah = {
         ));
     },
     toggleExtended() {
-      if(re.busy||re.railLab)return;
+      if(re.busy||re.railLab||isH100Lab(re))return;
       if (!re.rack) return we.notify("请先切换到机架模式。");
       if (!re.extended && Object.keys(disconnected).some(k=>re.flags[k]!==1)){
         if(re.step===null)Ah.patch(rackLinks.find(x=>x.type==='ac'&&!re.flags[x.nearKey]).id+'/near');
@@ -380,7 +393,7 @@ const Ah = {
       we.notify(['已推入机架','中轨伸出，继续拉出内轨。','已到检修止挡。','两侧释放杆已下压，保持托稳。','已越过止挡，继续向内推。'][stage]);
     },
     toggleExploded() {
-      if(re.busy||re.railLab)return;
+      if(re.busy||re.railLab||isH100Lab(re))return;
       const animate=!matchMedia('(prefers-reduced-motion: reduce)').matches&&we.stage.dataset.webgl!=='unavailable';
       const expand=!re.exploded,selected=re.patch?null:re.selected;
       // The toolbar and the camera share the same preset when leaving the mat.
@@ -405,13 +418,21 @@ const Ah = {
       rs.zoom(n);
     },
     reset() {
-      pending=null;lastPress=-Infinity;
+      beforeCardLab=null;pending=null;lastPress=-Infinity;
       (rn(Na(),false,true), rs.view("iso"), we.notify("已重置，全部部件已装回"));
     },
     training(n,id='all',phase='both',keep=false) {
       if(!n&&re.fastRails)return fastRailExit();
       const task=lessons.get(id);
-      if(n&&!task)return;
+      if(n&&(!task||id==='h100'&&re.busy))return;
+      if(n&&id==='h100'&&!isH100Lab(re))beforeCardLab=re.step===null?re:Na();
+      if(!n&&isH100Lab(re)){
+       pending=null;lastPress=-Infinity;
+       const previous=beforeCardLab??Na();beforeCardLab=null;
+       rn(previous,!!previous.selected,true);
+       if(!previous.selected)rs.view(previous.view==='free'?'iso':previous.view);
+       we.notify('已退出单卡演示，恢复整机状态。');return;
+      }
       if(!n&&re.railLab){
        pending=null;lastPress=-Infinity;
        const mounted=re.lesson==='rack-in'&&!Th();
@@ -429,7 +450,7 @@ const Ah = {
             lessonState(task,phase,keep),
             true,true,
           ),
-          we.notify(we.stage.clientHeight<410?"":phase==="back"?"已断电，部件已拆出。按原孔位和线标装回。":task.name+" · 请按本步指引操作。"))
+          we.notify(id==="h100"?"":we.stage.clientHeight<410?"":phase==="back"?"已断电，部件已拆出。按原孔位和线标装回。":task.name+" · 请按本步指引操作。"))
         : Th()?.safety ? (rn(Na(),false,true),rs.view("iso"),we.notify("已退出安全准备，返回断电工作台。")) : (rn({ step: null }), we.notify("已退出训练，保留部件状态。重新选课将从第一步开始。"));
     },
   },

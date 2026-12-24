@@ -10,8 +10,7 @@ function opening(){
  ],[
   act('检查风道和紧固件','逐区复查插头、锁扣和紧固件。所有电缆低于盖板，无遗落的工具、螺钉或防尘帽。','lid/home'),
   act('落下盖板','让上盖略向机尾错开。两侧导向槽对准机箱折边，双手平稳放下。','lid/home',{},-1),
-  act('向机头推至双扣卡入','沿导轨向机头平推。锁舌越过固定边后应弹入方孔，两个按钮随之回弹。','lid/track',{'lid/slide':0}),
-  act('复查两个按钮和前缘','确认两钮都已回弹、前缘贴平。轻推上盖，若一侧松动，重新对准导向槽。','lid/release'),
+  act('推回上盖并检查双扣','沿导轨向机头平推，两侧锁舌会自动弹入方孔，无需按下按钮。检查前缘贴平，若一侧松动，重新对准导向槽。','lid/track',{'lid/slide':0}),
   bolt(1,false),bolt(-1,false)
  ]);
 }
@@ -26,18 +25,15 @@ function fanOps(i){
   act('提离风扇座 '+i,'沿导向槽向上抬起风扇，脱离底部盲插接口后松开释放杆。线束和插座留在风扇架内。',id+'/grip',{[k]:0,[k+'2']:0},1)
  ],[
   act('对齐底部盲插接口','核对风扇型号，保持原来的进排风方向。让底部灰色接头对正座口，两侧滑块同时进入导向槽。',id+'/seat',presentToSlot(id)),
-  act('放回风扇 '+i,'沿导向槽向下放到底，只按压外框上沿。锁片应在就位时回弹。',id+'/seat',pressToStop(id),-1),
-  act('复查两侧释放片','确认模块与相邻风扇等高，轻提不松脱。不要以扇叶作为受力点。',k)
+  act('放回风扇 '+i+' 并检查锁片','只按压外框上沿，沿导向槽压到底，两侧锁片会自动扣紧。确认与相邻风扇等高，轻提不松脱。',id+'/seat',pressToStop(id),-1)
  ]);
 }
 function bridgeOps(i){
- const id='bridge-'+i,title=linkName(i),[a,b]=nvCapKeys(i);
+ const id='bridge-'+i,title=linkName(i);
  define(id,[
   act('核对 '+title,'从机尾依次为 A、B、C。记录对应的一对卡与桥位，先释放桥接，再拔任一张卡。',id+'/grip'),
-  act('取下桥 '+bridgeKey[(i-1)%3],'握桥体两侧，同步向上拔，避免对单侧触点施加杠杆力。放在防静电垫上。',id+'/grip',{},1),
-  nvCapAction(a,true),nvCapAction(b,true)
+  act('取下桥 '+bridgeKey[(i-1)%3],'握桥体两侧，同步向上拔，放在防静电垫上。临时拆桥时勿碰在位卡的触点。取出板卡存放时，在工作台盖回保护盖。',id+'/grip',{},1)
  ],[
-  nvCapAction(b,false),nvCapAction(a,false),
   act('对齐 '+title,'确认两卡同属一个 CPU 域，挡板已锁好。检查两个桥接口均无保护帽、无异物。',id+'/seat',presentToSlot(id)),
   act('两端同时压入桥体','对正同一行触点。两端平稳压入，检查桥体水平贴合，不跨到另一对卡。',id+'/seat',pressToStop(id),-1),
   act('复核桥 '+bridgeKey[(i-1)%3],'检查桥体两边无缝隙。每对 H100 使用三片桥，全部装齐后再合盖。',id+'/grip')
@@ -50,8 +46,10 @@ function gpuOps(i){
   act('按下 16 针插头锁舌','确认三片桥均已移除。记录 GPU '+i+' 供电走向，握住插头外壳，压下侧面锁舌。',clip,{[clip]:1}),
   act('拔出 H100 供电线','沿短边接口轴线朝机头退出插头，握壳不拽线。插头离座后让线束避开拔卡路径。',plug,{[plug]:1,[clip]:0}),
   fastener(-1,true),fastener(1,true),
-  act('托住两端取出 H100','握两端金属外壳，垂直拔离 S'+slot+'，金手指完全出槽后再避让机尾横梁。',id+'/body',{},1)
+  act('托住两端取出 H100','握两端金属外壳，垂直拔离 S'+slot+'，金手指完全出槽后再避让机尾横梁。将板卡平放在防静电垫上。',id+'/body',{},1),
+  ...gpuCapKeys(i).map(key=>nvCapAction(key,true))
  ],[
+  ...gpuCapKeys(i).map(key=>nvCapAction(key,false)),
   act('核对 H100 金手指','检查板边两侧的镀金触点，靠挡板的短段与长段之间有定位缺口。不要用手触摸触点。',id+'/fingers'),
   act('对正 S'+slot+' 与后窗','挡板下舌对准机尾开口，金手指缺口正对插槽定位键。确认辅助电源线已避让。',id+'/seat',presentToSlot(id)),
   act('垂直插回 H100','扶住两端同时下压，挡板与机箱贴合后停止。切勿靠螺钉强拉就位。',id+'/seat',pressToStop(id),-1),

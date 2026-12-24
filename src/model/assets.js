@@ -694,10 +694,25 @@ function m_(n, t) {
   C(n,nickel,0,-40.8,0,76.8,4.65,89,1.35);
   C(n,Ce,0,-38.7,0,57,1.73,76,.8);
   C(n,an,0,-37,0,49.3,2.5,71,.72);
-  // Folded rear corners leave a narrower, projecting bank of horizontal fins.
+  // Estimate the fin count from the exposed side of the SNK-P0084AP4.
+  // Keep the stack between the saddle and the lid, with clear front-to-back slots.
+  const finCount=56, gauge=.24, bottom=-27.15, pitch=(40.05-bottom-gauge)/(finCount-1);
   const fin=plate([[-42,30],[42,30],[42,-43],[40,-45],[29,-45],[24,-47],
-    [19,-54],[18,-59],[-18,-59],[-19,-54],[-24,-47],[-29,-45],[-40,-45],[-42,-43]],.48);
-  for(let j=0;j<49;j++)flat(fin,j%2?an:Ln,-27.15+1.39*j);
+    [19,-54],[18,-59],[-18,-59],[-19,-54],[-24,-47],[-29,-45],[-40,-45],[-42,-43]],gauge);
+  // Extrusion caps sit in shadow between leaves. Split them from the bright
+  // cut edges, keeping the same metal finish for a single batched draw.
+  const inside=kt(0x636668,.59,.34);
+  const [faces,edges]=fin.groups.map(({start,count})=>{
+    const g=new Ye();
+    for(const key of ['position','normal'])
+      g.setAttribute(key,new Fe(fin.attributes[key].array.subarray(3*start,3*(start+count)),3));
+    return g;
+  });
+  for(let j=0;j<finCount;j++){
+    const y=bottom+j*pitch;
+    flat(faces,j===0||j===finCount-1?an:inside,y);
+    flat(edges,Ln,y);
+  }
   for(const d of xe){
     for(const z of [-39,-17,12])C(n,edge,42.05*d,6.5,z,.42,67.6,1.5);
     for(const z of [-52,-46])C(n,Ce,17*d,6.55,z,.55,67.5,3.1);
@@ -1044,9 +1059,8 @@ function driveEjector(deck,root,slide,id,nvme,profile,sideBand){
     lever.rotation.x=-angle;
     // The bevel nudges the latch down again as the handle snaps home.
     const snap=Ze(angle,.00012,.0024)*(1-Ze(angle,.041,.074))*(1-pull);
-    const stroke=Math.max(press,.48*snap);
-    button.position.z=60.14-2.25*stroke;
-    returnPad.scale.z=3.315-2.25*stroke;
+    button.position.z=60.14-2.25*press;
+    returnPad.scale.z=3.315-2.25*press;
     catchTab.position.y=-.96*Math.max(Ze(press,0,.54),snap);
   }
   // The open frame ends just ahead of the drive. Do not fill the air
@@ -2117,7 +2131,7 @@ function D_(n,lid){
     yt(apron,ze,x,170.25,-374.525,1.13,.09,'z',12);
   }
   const rect=(l,r,b,t)=>[[l,b],[r,b],[r,t],[l,t]];
-  const s6=slotsX[5]-7.6,blank=blankHomes;
+  const s6=slotsX[5]-7.6,blank=rearWindows;
   const names=[...Ia.slice(0,4),blank[0][0],s6,...blank.slice(1,3).map(v=>v[0]),...Ia.slice(4),blank[3][0]];
   // 21 physical bays. Give the OSFP spring fingers room beside the narrow S5 blank.
   const webs=Array.from({length:21},(_,j)=>j===9?s6-10.91:j===10?s6+12.08:-208.32+20.32*j);
@@ -2454,18 +2468,10 @@ function O_(n, t) {
         l.fillRect(0.13, 0, 0.74, 6.65),
         (l.fillStyle = "#fff3bc"),
         l.fillRect(0.14, 0, 0.14, 6.65));
-    }),
-    s = hi(1, 1, 16, (l) => {
-      ((l.fillStyle = "#090d10"),
-        l.fillRect(0, 0, 1, 1),
-        (l.fillStyle = "#364048"),
-        l.fillRect(0, 0, 1, 0.31),
-        (l.fillStyle = "#929ca1"),
-        l.fillRect(0, 0, 1, 0.12));
     });
   D_(n,t.get("cover-1"));expansionBoard(makePart(t,"daughter-1"));
   const template=new Oe();
-  passiveH100(template,i,s);
+  passiveH100(template,i);
   for (const [l,h] of Ia.entries()) {
     const u=template.clone();u.position.set(h,108,-230); t.set('gpu-'+(l+1),u);
   }
@@ -2520,10 +2526,14 @@ function O_(n, t) {
     const handle=joint(face,id+'/handle',16.7,3.4,-4.3,(g,p)=>g.rotation.x=1.25*p,[0,-19.2,-3.8]);
     vh(handle,_e,1.28,[[-16.2,0,0],[-16.4,-2.1,-3.2],[-16.4,-14.1,-3.9],[-15,-17.8,-3.9],[-12.6,-19,-3.9],[0,-19.2,-3.9],[12.6,-19,-3.9],[15,-17.8,-3.9],[16.4,-14.1,-3.9],[16.4,-2.1,-3.2],[16.2,0,0]]);
     yt(handle,Be,0,-19.2,-3.9,1.49,20.4,'x',16);
+    // MNL-2614 p.49. A hand operates the red release only on extraction.
+    // The concealed spring tongue can also ride over the bay's stop by itself.
+    const tongue=Xe(face,-27.65,-15,-3.5);tongue.userData.joint=true; tongue.name='PSU spring latch';
     const latch=joint(face,id+'/release',-27.65,-15,-3.5,(g,p)=>{
      const travel=-body.position.z;
      const ride=Ze(travel,.24,1.69)*(1-Ze(travel,7.8,11.64));
-     g.position.x+=5.5*Math.max(p,ride);
+     g.position.x+=5.5*p;
+     tongue.position.x=-27.65+5.5*Math.max(p,ride);
     },[.61,0,-7.73]);
     const wine=kt(0x682838,.11,.52);
     C(latch,wine,0,0,-1.9,10.6,5.3,8.4,.7);
@@ -2532,7 +2542,7 @@ function O_(n, t) {
     lip.closePath();
     sl(latch,new vs(lip,{depth:1.46,bevelThickness:.14,bevelSize:.12,bevelSegments:1}),wine,.6,0,-7.21);
     for(let j=-2;j<=2;j++)C(latch,wine,.6+j*1.67,0,-7.51,.44,4.24,.47,.09);
-    C(latch,Be,-4.08,-.6,2.65,.98,2.56,.70);
-    C(latch,Be,-6.3,-.6,5.3,5.5,3.1,4.6);
+    C(tongue,Be,-4.08,-.6,2.65,.98,2.56,.70);
+    C(tongue,Be,-6.3,-.6,5.3,5.5,3.1,4.6);
   }
 }

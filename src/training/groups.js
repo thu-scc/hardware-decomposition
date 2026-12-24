@@ -18,7 +18,7 @@ function captiveReady(s,id){
  const host=harness[+id.slice(5)-1].device;
  return !s.removed.has(host)&&((s.cursor[host]||0)<=1||s.cursor[host]===procedures.get(host).ops.length-1);
 }
-// The four factory fillers stay bolted to the empty chassis. They are
+// The three factory fillers stay bolted to the empty chassis. They are
 // individually serviceable and can still be restored by an all-parts refit.
 const servicePart=id=>!id.startsWith('blank-');
 function batchState(s,active){
@@ -40,7 +40,7 @@ function trayCount(s){
  const reused=blankPieces.filter(b=>!b.resident&&s.flags[b.plate]&&!s.flags[b.bolt]).length;
  const retained=Object.keys(s.flags).filter(k=>s.flags[k]&&/^(?:(?:cpu|sink|ocp)-\d+\/bolt\d*|wire-\d+\/lock\/b)$/.test(k)).length;
  if(!loose&&!reused&&!retained)return '';
- const note='螺丝盘只计已取下并收好的螺丝。补位挡板复用显卡和网卡原螺丝。散热器、SP5 压框、OCP 和风扇线座压片的螺丝在本例中松开后仍留在部件上。';
+ const note='螺丝盘只计已取下并收好的螺丝。补位挡板复用板卡原螺丝。散热器、SP5 压框、OCP 和风扇线座压片的螺丝在本例中松开后仍留在部件上。';
  return `<div class="tray-count" title="${note}"><span>螺丝盘 <b>${loose}</b> 颗</span>${reused?`<span>补位挡板 <b>${reused}</b> 颗</span>`:''}${retained?`<span>随件保留 <b>${retained}</b> 颗</span>`:''}</div>`;
 }
 function groupBar(s,active,detail){
@@ -64,7 +64,7 @@ function batchBar(s){
 function detailBatch(s,kind){
  if(s.rack||s.solo||s.step!==null)return '';
  const group=deskGroups().find(g=>g.kind===kind);
- return group?`<section class="detail-batch">${groupBar(s,group,true)}${kind==='wire'?'<p class="batch-note">41 根可取出，另 2 根固定引线只拔插主板端。</p>':''}</section>`:'';
+ return group?`<section class="detail-batch">${groupBar(s,group,true)}${kind==='wire'?'<p class="batch-note">43 根可取出，另 2 根固定引线只拔插主板端。</p>':''}</section>`:'';
 }
 function deskLinks(groups){
  const all=groups[0].ids;
@@ -80,11 +80,15 @@ function deskLinks(groups){
   if(fanLoomIds.includes(id))needs(fanLoomFan(id));
   if(id==='wire-42')needs('wire-41');
   if(id==='wire-10')needs('wire-9');
+  if(id==='wire-9')needs('wire-20');
   if(aiomLeads.includes(id))needs('daughter-1');
   if(bpEnds.has(id))needs(...aiomLeads,'wire-41');
-  if(yLeads.includes(id))needs('daughter-1',...(+n>=25?['wire-20']:[]));
+  if(yLeads.includes(id))needs('daughter-1');
   if(kind==='cpu')needs('sink-'+n);
-  if(kind==='daughter')needs('nic-1',...groups.find(g=>g.kind==='gpu').ids,...upperLeads,...lowerLeads);
+  if(id===raidId)needs(...raidLeads);
+  if(id==='wire-44')needs(fanFrameId);
+  if(id==='wire-45')needs('wire-44');
+  if(kind==='daughter')needs(raidId,'nic-1',...groups.find(g=>g.kind==='gpu').ids,...upperLeads,...lowerLeads);
   if(kind==='battery')needs('daughter-1');
   if(kind==='riser')needs('daughter-1',...aiomLeads);
   if(upperLeads.includes(id)){
@@ -121,10 +125,11 @@ function deskNode(id){
  if(!id.startsWith('wire-'))return id.split('-')[0];
  const i=Number(id.slice(5));
  if(i===37||i===38)return 'sink';
- return i===9?'under':i===10?'underB':i<=18?'signal':i<=20?'aiom':i<=28?'power':
+ if(i===44||i===45)return i===44?'nvme':'sas';
+ return i===9?'under':i===10?'underB':i<=18?'signal':i===20?'underRaid':i===19?'aiom':i<=28?'power':
    i<=36?'loom':i<=40?'bp':i===41?'sata':i===42?'panel':'standby';
 }
-const batchNames={gpuFeed:'H100 供电',gpuBlank:'GPU 补位挡板',nicBlank:'网卡补位挡板',disk:'托架内 SSD',optics:'LC 与光模块',ioPlate:'竖板支架',trim:'前面板盖',intake:'进风网罩',bpframe:'背板支架',backplane:'硬盘背板',cage:'硬盘笼',battery:'BT1 电池',cover:'上盖',brace:'横梁',bridge:'NVLink 桥',gpu:'H100',nic:'CX-7',blank:'挡板',
+const batchNames={nvme:'44 号 U.2 线',sas:'45 号 SATA 分线',raid:'S8 阵列卡',raidBlank:'阵列卡补位挡板',lan:'RJ45 网线',fiber:'双工 LC 光纤',dac:'OSFP 直连线',underRaid:'底面 20 号线',gpuCaps:'盖回保护盖',gpuFeed:'H100 供电',gpuBlank:'GPU 补位挡板',nicBlank:'网卡补位挡板',disk:'托架内 SSD',optics:'SFP28 光模块',ioPlate:'竖板支架',trim:'前面板盖',intake:'进风网罩',bpframe:'背板支架',backplane:'硬盘背板',cage:'硬盘笼',battery:'BT1 电池',cover:'上盖',brace:'横梁',bridge:'NVLink 桥',gpu:'H100',nic:'CX-7',blank:'挡板',
  fan:'风扇',fanframe:'风扇架',main:'主板',riser:'后置转接板',daughter:'移走子板',support:'扳锁并托板',
  cpu:'CPU',sink:'散热器',dimm:'内存',ocp:'OCP',drive:'托架与盘',psu:'电源',
  cooling:'散热器引线',under:'底面 09 号线',underB:'底面 10 号线',signal:'PCIe 信号线',aiom:'AIOM 排线',power:'GPU 供电线',
@@ -136,9 +141,14 @@ function serviceGraph(groups,links){
   return nodes.get(name);
  }
  for(const id of groups[0].ids)node(deskNode(id)).ids.push(id);
+ // The cables can leave the rear panel before any card moves.
+ for(const [link,host] of Object.entries(patchHosts)){
+  node(link);
+  node(host).needs.add(link);
+ }
  node('cooling').needs.add('cover');
  const support=node('support');
- node('under').needs.add('support');
+ node('underRaid').needs.add('support');
  node('daughter').needs.add('underB');
  for(const [id,pre] of links){
   const name=deskNode(id),dep=deskNode(pre);
@@ -156,8 +166,8 @@ function serviceGraph(groups,links){
 }
 // Follow one work area at a time. A later operation can move ahead only
 // when all of its physical prerequisites have been satisfied.
-const workOrder=('cover trim intake drive fan loom fanframe brace bridge gpu nic ocp psu '+
- 'standby signal aiom sata panel bp bpframe backplane cage support under underB daughter '+
+const workOrder=('lan fiber dac cover trim intake drive fan loom fanframe nvme sas raid brace bridge gpu nic ocp psu '+
+ 'standby signal aiom sata panel bp bpframe backplane cage support underRaid under underB daughter '+
  'power riser dimm cooling sink cpu battery main blank').split(' ');
 function deskNodeStages(name,peers){
  const stages=batchPrograms[name]?.stages;
@@ -207,7 +217,7 @@ function batchTimeline(waves,levels,install,example,single=false){
    const spans=active.flatMap(spansOf);
    const travel=plan.travel&&start<=plan.travel[0]&&plan.travel[0]<end;
    const partial=spans.length&&(single||stage==='disk'||travel&&spans.every(s=>s.key));
-   const from=partial?Math.min(...spans.map(s=>s.at)):start;
+   const from=partial?Math.min(...spans.map(s=>s.at))-(stage==='gpuCaps'?.015:0):start;
    // The final part of the SSD stroke carries it from the tray to the mat.
    const to=partial&&!spans.some(s=>s.key==='ssd')?Math.max(...spans.map(s=>s.until)):end;
    const stroke=partial?Math.max(360,span*(to-from)/(end-start)):span;
@@ -369,7 +379,7 @@ function deskBatch(mode,kind=re.batchKind){
 // Exact service positions, independent of any half-finished manual action.
 // Recreate the selected state using the same graph and procedural joints.
 const deskStops=[
- ['完整装机',[]],['打开上盖',['cover']],['移除板卡',['gpu','nic']],
+ ['完整装机',[]],['打开上盖',['cover']],['移除板卡',['gpu','nic','raid']],
  ['移出子板',['daughter']],['仅留主板',null],['完全拆开',['all']]
 ];
 let stopsCache;

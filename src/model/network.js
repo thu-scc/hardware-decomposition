@@ -181,18 +181,27 @@ function cxCooler(g){
   if(a===-83){
    netSheet(g,Qe,-6.85,0,0,[[a,-28.1],[b,-28.1],[b,9.1],[-72.6,9.1],[-72.6,3.47],[a,3.47]],[],[],.86,'x');
   }else C(g,Qe,-6.85,-9.5,z,.86,37.2,w,.22);
-  if(a>-30)C(g,Be,-1.52,-9.5,z,9.8,36.96,w-.56,.25);
+  // Below the cap the fins skirt the OSFP cage. Only the portion behind
+  // its closed end (Z = -22) can span the full width of the third stack.
+  const upper=a===-83?-72.6:a,tail=-21.8;
+  C(g,Be,3.05,-25.2,z,.52,5.8,w);
+  C(g,Be,3.05,6.85,(upper+b)/2,.52,4.5,b-upper);
+  if(b>tail)C(g,Be,3.05,-8.85,(tail+b)/2,.52,26.9,b-tail);
   for(let j=0;j<23;j++){
-   const cut=a===-83&&j>18?10.4:0;
-   C(g,fin,-8.21,-27.66+j*1.64,z+cut*.5,2.19,.66,w-cut);
+   const y=-27.66+j*1.64,start=j>18?upper:a;
+   C(g,fin,-8.29,y,(start+b)/2,2.02,.66,b-start);
+   const deep=j<4||j>=20?start:tail;
+   if(b>deep)C(g,fin,-1.815,y,(deep+b)/2,9.21,.42,b-deep);
   }
  }
- for(const d of xe){
-  C(g,Qe,-6.04,-10.5+d*9.8,-41.1,.71,5.3,84);
-  for(const z of [-58.9,-29.2]){
-   C(g,fin,-7.93,-9.56,z,.56,35.1,4.66,.1);
-   C(g,Be,-6.51,-9.56+d*16.93,z,2.8,.92,4.66);
-   C(g,We,-7.54,-9.56+d*16.2,z,.3,.81,2.5);
+ for(const d of xe)C(g,Qe,-6.09,-9.15+d*10.2,-52.4,.66,4.6,61.2);
+ // Fit one strap in each recess, flush with the fin roots, with the two
+ // hooked ends aligned to the outer fins instead of crossing the slots.
+ for(const [z,w] of [[-58.9,5.4],[-29.2,5.2]]){
+  C(g,fin,-7.01,-9.5,z,.54,36.6,w,.09);
+  for(const y of [-27.66,8.42]){
+   C(g,Be,-6.26,y,z,2.04,.66,w-.2);
+   C(g,We,-7.39,y,z,.22,.54,2.5);
   }
  }
  C(g,Be,2.86,-9.56,37.8,.94,40.2,60.4);
@@ -1019,7 +1028,7 @@ function networkPose(kind,w,T,P,f,S){
    const pull=Ze(T,0,.28);
    if(plug.preview!==pull){
     plug.preview=pull;
-    tab.apply(Math.max(tab.t,Ze(pull,0,.16)*(1-Ze(pull,.78,1))));
+    tab.apply(Math.max(tab.t,Number(re.exploded)*Ze(pull,0,.16)*(1-Ze(pull,.78,1))));
     plug.apply(Ze(pull,.16,1));
    }
    T=Ze(T,.28,1);P=T;

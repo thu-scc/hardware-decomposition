@@ -2,10 +2,10 @@ function yh(kind,id=''){
  let key=kind;
  if(kind==='wire'&&id){
   const h=harness[+id.split('-')[1]-1];
-  key=({storage:'storage',standby:'standby',control:'panel',power:'power',fan:'cooling'})[h.type]??'wire';
+  key=({array:h.branch?'raidSas':'raidNvme',storage:'storage',standby:'standby',control:'panel',power:'power',fan:'cooling'})[h.type]??'wire';
   if(h.type==='fan'&&!h.device)key='fanLoom';
   if(h.type==='power'&&!h.device)key='bpFeed';
-  if(h.type==='aiom'||h.to.includes('S6 ·'))key='longMcio';
+  if(h.type==='aiom'||h.below)key='longMcio';
  }
  if(kind==='drive'&&id){
   const slot=+id.split('-')[1]-1;
@@ -139,14 +139,14 @@ function pendingMount(n,id){
  const f=n.flags;
  if(id==='cover-1'){
   if(f['lid/slide'])return '待就位';
-  if(f['lid/release']||f['lid/release2'])return '待锁定';
+  if(f['lid/release']||f['lid/release2'])return '按钮已按下';
   if(f['lid/bolt-1']||f['lid/bolt1'])return '待固定';
  }
  if(id.startsWith('psu-')&&f[id+'/engage'])return '待就位';
- if(/^(fan|psu)-/.test(id)&&f[id+'/release'])return '待锁定';
+ if(/^(fan|psu)-/.test(id)&&f[id+'/release'])return '释放片已按下';
  if(id.startsWith('psu-')&&f[id+'/handle'])return '拉环打开';
  if(id.startsWith('drive-')&&(n.flags[id+'/handle']||n.flags[id+'/slide']))return '待锁定';
- if(intakeIds.includes(id)&&(f[id+'/left']||f[id+'/right']))return '待锁定';
+ if(intakeIds.includes(id)&&(f[id+'/left']||f[id+'/right']))return '弹片已按下';
  if(id.startsWith('dimm-')&&(n.flags[id+'/rear']||n.flags[id+'/front']))return '待锁定';
  if(n.flags[id+'/prelift'])return '已托起';
  if(n.flags[id+'/clear']||n.flags[id+'/guide'])return '待就位';
@@ -160,10 +160,10 @@ function pendingMount(n,id){
   const host=harness[+id.slice(5)-1].device;
   if(f[id+'/lift']||f[id+'/pull']||f[id+'/liftA']||f[id+'/liftB']||host&&f[host+'/plug'])return '已断开';
   if(f[id+'/lock/b'])return '待固定';
-  if(f[id+'/clipA']||f[id+'/clipB']||host&&f[host+'/clip'])return '待锁定';
+  if(f[id+'/clipA']||f[id+'/clipB']||host&&f[host+'/clip'])return '已解锁';
  }
  if(/^(sink|gpu)-/.test(id)&&f[id+'/plug'])return '待接线';
- if(f[id+'/clip']||f[id+'/tab']||f[id+'/tab1']||f[id+'/tab2'])return '待锁定';
+ if(f[id+'/clip']||f[id+'/tab']||f[id+'/tab1']||f[id+'/tab2'])return '已解锁';
  if(/^(riser|nic|ocp)-/.test(id)&&(f[id+'/plug']||f[id+'/plug1']||f[id+'/plug2']||f[id+'/com']||f[id+'/vga']))return '待接线';
  return '';
 }
@@ -197,6 +197,7 @@ function K_(n, t) {
         <button class="part-art" id="inspect-model" title="单独旋转查看部件" aria-pressed="${n.solo}">${yh(e.kind,t)}<span>${n.solo?"返回整机":"单件细看"}${Te("right")}</span></button>
         <div><h2>${Dn(t)}</h2><span class="spec">${e.spec}</span></div>
       </div>
+      ${e.kind==='gpu'?'<button class="card-lab-entry" id="h100-lab"'+(n.busy?' disabled':'')+'>H100 本体拆装'+Te('right')+'</button>':''}
       ${detailBatch(n,e.kind)}
       ${cablePanel(n,t)}
       ${fastPanel(n,t)}
@@ -208,7 +209,7 @@ function K_(n, t) {
           : ""
       }
       ${!n.batchMotion&&!n.solo&&!unplugged&&currentOp(n)?.label?`<section class="live-op"><h3>${currentOp(n).label}</h3><p>${currentOp(n).text}</p></section>`:""}
-      <div class="description">${e.kind==="drive"?'<div class="pathlabel">'+(!driveLoaded(+t.split('-')[1]-1)?'空托架 · 带导风占位件':+t.split('-')[1]<=4?'Solidigm D7-PS1010 · 3.84 TB · 未接数据线':'Solidigm D3-S4620 · 3.84 TB · '+([21,22].includes(+t.split('-')[1])?'已接 SATA':'未接数据线'))+'</div>':''}${e.kind==="wire"?wireInfo(+t.split("-")[1]):e.description}</div>
+      <div class="description">${e.kind==="drive"?'<div class="pathlabel">'+(!driveLoaded(+t.split('-')[1]-1)?'空托架 · 带导风占位件':+t.split('-')[1]<=4?'Solidigm D7-PS1010 · 3.84 TB · 阵列卡 J17 · 44 号线':'Solidigm D3-S4620 · 3.84 TB · '+([21,22].includes(+t.split('-')[1])?'主板 SATA0–1 · 41 号线':'阵列卡 J18 · 45 号线'))+'</div>':''}${e.kind==="wire"?wireInfo(+t.split("-")[1]):e.description}</div>
       <div class="tips"><h3>${Te("tip")}拆装要点</h3><p>${e.tip}</p></div>
     </div>
     ${bh(n)}`;
@@ -309,6 +310,7 @@ function Q_(n, t) {
     e.querySelector("#focus")?.addEventListener("click", () => n.patch?t.patch(n.patch):t.select(r, !0)),
     e.querySelector("#isolate")?.addEventListener("click",t.inspect),
     e.querySelector("#inspect-model")?.addEventListener("click",t.inspect),
+    e.querySelector("#h100-lab")?.addEventListener("click",()=>t.training(true,'h100','out')),
     e.querySelector("#separate")?.addEventListener("click",t.toggleExploded),
     e.querySelector("#toggle")?.addEventListener("click", t.togglePart),
     e.querySelector("#single-part")?.addEventListener("click", t.singlePart),
@@ -689,7 +691,7 @@ ${sv}`));
       const m = _.key.toLowerCase();
       (/^[1-4]$/.test(m) && p(Bo[Number(m) - 1]),
         m === "l" && n.toggleLabels(),
-        m === "x" && n.toggleExploded(),
+        m === "x" && !t("explode").disabled && n.toggleExploded(),
         m === "f" && l.selected && (l.patch?n.patch(l.patch):n.select(l.selected, !0)));
     }));
   function d(_) {
@@ -698,10 +700,11 @@ ${sv}`));
     if(m?.batchMotion&&!l.batchMotion)document.getElementById('flow-dialog')?.updateFlow?.(0,true);
     if(l.table&&!m?.table){clearTimeout(h);a.classList.remove('shown')}
     e.classList.toggle('close-table',!!l.batchMotion||!l.rack&&l.removed.size>1&&(!l.table||l.nearWork||l.view==='free'));
+    document.querySelector(".mount-options").hidden=isH100Lab(l);
     const cue=t("context-view"), section=cutaway(l);
     cue.hidden=!l.solo&&!section;
     cue.disabled=!!section&&!l.solo;
-    cue.innerHTML=l.solo?Te("back")+"返回整机":section==="underside"?"水平托板 · S6 底面":section?"局部剖视 · 隐去遮挡件":"";
+    cue.innerHTML=l.solo?Te("back")+"返回整机":section==="underside"?"托稳子板 · 底面剖视":section?"局部剖视 · 隐去遮挡件":"";
     const f = (S, E) => t(S).setAttribute("aria-pressed", String(E));
     if (
       (f("explore", l.step === null),
@@ -711,7 +714,7 @@ ${sv}`));
       f("explode", l.exploded),
       f("label-switch", l.labels),
       (o.hidden = !l.rack||l.railLab),
-      (t('bench').disabled=t('rack').disabled=t('explode').disabled=!!(l.railLab||l.batchMotion)),
+      (t('bench').disabled=t('rack').disabled=t('explode').disabled=!!(l.railLab||l.batchMotion||isH100Lab(l))),
       (t('train').disabled=!!l.batchMotion),
       l.rack &&
         (!m?.rack || m.extended !== l.extended||m.railStage!==l.railStage) &&

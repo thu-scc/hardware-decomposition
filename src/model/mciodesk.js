@@ -94,11 +94,11 @@ function longMcioDesk(h,sleeve,length,N){
   const pos=new Fe(new Float32Array(knots.length*stride*3),3);
   geo.setAttribute('position',pos);geo.setAttribute('uv',new Fe(new Float32Array(uv),2));geo.setIndex(ix);
   const src=installed.attributes.position,dst=laid.attributes.position,p=new I(),q=new I(),v=new I();
-  // During the hand-off the S6 plugs are both free. A direct blend of
+  // During the hand-off the underside plugs are both free. A direct blend of
   // corresponding rings shortens the U and pinches the elliptical braid.
   // Restore the measured centreline length about its midpoint, carry both
   // shoulders with the end rings and leave the plug bodies at true scale.
-  const centers=id===9||id===10?knots.map(()=>new I()):null;
+  const centers=h.below?knots.map(()=>new I()):null;
   const middle=new I(),wide=new I(),thin=new I();
   const rim=Array.from({length:stride},(_,i)=>[3.76*Math.cos(i*2*Math.PI/N),rise*Math.sin(i*2*Math.PI/N)]);
   function fair(){

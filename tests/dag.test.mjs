@@ -59,9 +59,9 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 
 
       for (const [node, prior, following] of [
         ['gpuBlank', 'H100', 'PCIe 信号线'],
-        ['nic', '上盖', '网卡补位挡板'],
+        ['nic', 'OSFP 直连线、上盖', '网卡补位挡板'],
         ['cage', '进风网罩、背板支架、前面板排线', '无'],
-        ['bpframe', '托架与盘、背板供电线、风扇架', '硬盘背板、硬盘笼'],
+        ['bpframe', '托架与盘、背板供电线', '硬盘背板、硬盘笼'],
       ]) {
         await graph.locator(`[data-node="${node}"]`).click();
         const [prev, next] = await graph.locator('.flow-info span').allTextContents();

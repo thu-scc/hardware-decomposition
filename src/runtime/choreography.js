@@ -8,7 +8,21 @@ const pairedMCIO={ms:1790,travel:[.56,1],at:{
 const twoBranches={ms:1810,travel:[.56,1],at:{
  clipA:[0,.09,.21,.27],lift:[.10,.25],clipB:[.275,.36,.49,.55],pull:[.37,.54],liftB:[.37,.54]
 }};
+const patchHosts={lan:'riser',fiber:'ocp',dac:'nic'};
+function patchLane(key){
+ const m=/^(riser|ocp|nic)-1\/(?:tab|plug)([12]?)$/.exec(key);
+ return m&&({riser:'lan',ocp:'fiber',nic:'dac'})[m[1]]+'-'+(m[2]||1);
+}
+const unplugRear={ms:1290,at:Object.fromEntries(['','1','2'].flatMap(n=>[
+ ['tab'+n,[0,.19,.52,.63]],['plug'+n,[.21,.97]]
+]))};
 const batchPrograms={
+ raid:{stages:[['raid',.63,1520],['raidBlank',1,1160]],travel:[.23,.63],at:{
+  bolt:[0,.21,.862,1],blank:[.63,.857]}},
+ nvme:{ms:1980,travel:[.64,1],at:{clipA:[0,.073,.188,.23],lift:[.08,.22],clipB:[.305,.386,.51,.561],pull:[.39,.54]}},
+ sas:{ms:1980,travel:[.73,1],at:{clipA:[0,.06,.15,.19],lift:[.065,.178],clipB:[.25,.316,.4,.448],pull:[.32,.44],
+  clipC:[.49,.56,.66,.708],liftB:[.565,.692]}},
+ lan:unplugRear,fiber:unplugRear,dac:unplugRear,
  cover:{ms:1690,travel:[.55,1],at:{'bolt-1':[0,.135],bolt1:[.14,.275],
   release:[.29,.39,.51,.56],release2:[.29,.39,.51,.56],slide:[.4,.54]}},
  trim:{ms:1050,travel:[.31,1]},
@@ -21,17 +35,16 @@ const batchPrograms={
   sataDisk:{face:[.685,.8]}},
  fan:{ms:1380,travel:[.24,1],at:{release:[0,.16,.4,.51],release2:[0,.16,.4,.51]}},
  fanframe:{ms:1840,travel:[.585,1],at:{guide:[.415,.565]}},
- bridge:{ms:1590,travel:[0,.63],at:{cap1:[.71,.84],cap2:[.85,.99]}},
+ bridge:{ms:1280,travel:[0,1]},
  // The same two screws secure the replacement shields after the card leaves.
- gpu:{stages:[['gpuFeed',.28,1140],['gpu',.68,1770],['gpuBlank',1,1580]],travel:[.435,.68],at:{
+ gpu:{stages:[['gpuFeed',.28,1140],['gpu',.68,1770],['gpuBlank',.9,1580],['gpuCaps',1,1880]],travel:[.435,.68],at:{
   clip:[0,.075,.202,.263],plug:[.087,.265],
-  'bolt-1':[.28,.35,.773,.839],bolt1:[.355,.428,.934,1],
-  blankA:[.68,.77],blankB:[.84,.931]}},
+  'bolt-1':[.28,.35,.745,.789],bolt1:[.355,.428,.855,.9],
+  blankA:[.68,.742],blankB:[.79,.852]}},
  nic:{stages:[['nic',.68,1930],['nicBlank',1,1050]],travel:[.38,.68],at:{
-  tab:[0,.055,.144,.18],plug:[.06,.17],bolt:[.18,.274,.886,1],
+  bolt:[0,.274,.886,1],
   lift:[.28,.363],blank:[.68,.88]}},
  ocp:{stages:[['optics',.56,1820],['ocp',1,1430]],travel:[.728,1],at:{
-  tab1:[0,.04,.085,.11],tab2:[0,.04,.085,.11],plug1:[.045,.14],plug2:[.045,.14],
   bail1:[.15,.24],bail2:[.15,.24],optic1:[.25,.395],optic2:[.25,.395],
   bolt:[.56,.65],release:[.652,.719]}},
  psu:{ms:1480,travel:[.41,1],at:{handle:[0,.14],release:[.15,.26,.48,.59],engage:[.27,.4]}},
@@ -40,7 +53,6 @@ const batchPrograms={
  daughter:{ms:1340,travel:[0,1]},
  dimm:{ms:1950,travel:[.4,1],at:{rear:[.01,.166],front:[.18,.345]}},
  riser:{stages:[['riser',.60,1920],['ioPlate',1,1220]],travel:[.31,.60],at:{
-  tab1:[0,.035,.085,.12],tab2:[0,.035,.085,.12],plug1:[.04,.118],plug2:[.04,.118],
   com:[.125,.207],vga:[.212,.30],bracket:[.836,1]}},
  cooling:{ms:830,at:{plug:[.08,.93]}},
  sink:{ms:1980,travel:[.607,.89],at:{plug:[0,.111],tim:[.9,1]}},
@@ -48,10 +60,10 @@ const batchPrograms={
  main:{ms:1990,travel:[.60,1],at:{clear:[.44,.59]}},
  battery:{ms:1410,travel:[.18,.99],at:{clip:[0,.17,.46,.55],tilt:[.02,.16,.17,.26]}},
  blank:{ms:1290,at:{bolt:[0,.24],blank:[.27,.995]}},
- signal:pairedMCIO,under:pairedMCIO,underB:pairedMCIO,aiom:pairedMCIO,power:twoBranches,bp:twoBranches,
+ signal:pairedMCIO,underRaid:pairedMCIO,under:pairedMCIO,underB:pairedMCIO,aiom:pairedMCIO,power:twoBranches,bp:twoBranches,
  sata:{...pairedMCIO,at:{...pairedMCIO.at,liftB:[.10,.25],liftA:[.37,.54]}},
  panel:{ms:1450,travel:[.45,1],at:{lift:[0,.205],pull:[.22,.43]}},
- standby:{ms:1450,travel:[.45,1],at:{pull:[0,.205],lift:[.22,.43]}},
+ standby:pairedMCIO,
  loom:{ms:1710,travel:[.59,1],at:{lift:[0,.17],'lock/b':[.18,.375],pull:[.39,.569]}}
 };
 const stageOwners=new Map();
@@ -70,18 +82,31 @@ function batchPulse(key,path,install,changed,travelling){
  if(!path)return false;
  const slot=blankControls.get(key);
  if(slot)return !slot.resident&&key===slot.bolt&&changed(slot.plate);
+ // A return may wrap the removal cursor. Never replay a release gesture
+ // when seating. The angled entry of the CR2032 is a real two-step motion.
+ if(install&&key!==batteryKey+'tilt')return false;
  // Only momentary controls may spring back. A permanent slide, handle,
  // paddle or plate never travels just because it shares a procedure step.
- if(!/\/(?:clip[AB]?|tab[12]?|release2?|left|right|tilt)$/.test(key))return false;
+ if(!/\/(?:clip[ABC]?|tab[12]?|release2?|left|right|tilt)$/.test(key))return false;
  return path.some(({op})=>op.remove!==install&&(
   op.move?travelling.has(op.part):
   Object.keys(op.flags).some(k=>k!==key&&changed(k))
  ));
 }
 function batchJoint(w,key,j,a,b,install){
- const name=deskNode(w.id),plan=batchPrograms[name],local=key.slice(key.indexOf('/')+1);
+ const name=deskNode(w.id),plan=batchPrograms[name],cap=nvCapInfo(key);
+ const local=cap?'cap'+cap.letter:key.slice(key.indexOf('/')+1);
  if(!plan)throw Error('没有对应的拆装动作 '+name);
  let span=plan.at?.[local];
+ if(install&&name==='psu'&&local==='engage')span=[.15,.40];
+ // A user can reverse just after separating the PSU's blind-mate plug.
+ // Let go of an already-held release before pushing the module home.
+ if(install&&name==='psu'&&local==='release'&&b)span=[.41,.49];
+ if(cap){
+  // Both passes work A to C, even though the install clock runs backwards.
+  const start=.916+.028*(install?2-cap.j:cap.j);
+  span=[start,start+.026];
+ }
  if(!span&&name==='drive')span=plan[pinFamily(w.id)]?.[local];
  if(name==='ocp'&&install){
   // Close the bails on the mat before carrying either module to its cage.
@@ -125,37 +150,52 @@ function batchValue(c,smooth){
 // The progress line names the action being shown, not an arbitrary slice
 // of a bank. Use the same time windows in reverse during installation.
 const batchCues={
+ psu:[[.14,'提起拉环','轻拉检查并收回拉环'],[.27,'按住红色释放片','推到底，锁舌自动卡入'],[.41,'拉开盲插接口','推入盲插接口'],[1,'托稳并抽出电源','对准导轨平推入仓']],
  support:[[.42,'卸下四颗螺钉','装回四颗螺钉'],[.64,'扳起机尾锁柄','扣紧机尾锁柄'],[1,'保持整板水平，沿四根直柱上提','保持整板水平，对准直柱落板']],
  dimm:[[.17,'打开机尾侧卡扣','锁紧机尾侧卡扣'],[.4,'打开机头侧卡扣','锁紧机头侧卡扣'],[1,'垂直提离插槽','对正缺口并压入插槽']],
- gpuFeed:[[.087,'按下 16 针锁舌','确认锁舌回弹'],[.28,'拔出 16 针供电插头','插回 16 针供电插头']],
+ gpuFeed:[[.087,'按下 16 针锁舌','确认锁舌回弹'],[.28,'拔出 16 针供电插头','推入 16 针插头至自动锁定']],
+ standby:[[.27,'按住子板端锁舌并拔出','推入子板端至锁舌回弹'],[.56,'按住主板端锁舌并拔出','压入主板端至锁舌回弹'],[1,'取出待机供电线','按原走向放回待机供电线']],
  gpu:[[.351,'卸下挡板螺钉 A','锁紧挡板螺钉 A'],[.435,'卸下挡板螺钉 B','锁紧挡板螺钉 B'],[.68,'垂直拔卡并放至工作台','对正金手指并压入插槽']],
- gpuBlank:[[.775,'插入挡板 A','取下挡板 A'],[.84,'用原螺钉 A 固定','卸下螺钉 A'],[.935,'插入挡板 B','取下挡板 B'],[1,'用原螺钉 B 固定','卸下螺钉 B']],
- nic:[[.18,'解锁并拔出 DAC','插回 DAC'],[.28,'卸下固定螺钉','锁紧固定螺钉'],[1,'垂直拔出网卡','对正插槽压入网卡']],
+ gpuBlank:[[.745,'插入挡板 A','取下挡板 A'],[.79,'用原螺钉 A 固定','卸下螺钉 A'],[.855,'插入挡板 B','取下挡板 B'],[.9,'用原螺钉 B 固定','卸下螺钉 B']],
+ raid:[[.23,'卸下 S8 固定螺钉','锁紧 S8 固定螺钉'],[1,'垂直提离插槽','对准 S8 压入']],
+ nvme:[[.27,'解锁并拔出 J17','推入 J17 至锁止'],[.61,'拉带解锁并拔出 MCIO','接回 NVMe 00–01'],[1,'取出线束','按原走向布线']],
+ sas:[[.235,'解锁并拔出 J18','推入 J18 至锁止'],[.47,'拔下 04–07 分支','插回 04–07 分支'],[.72,'拔下 08–11 分支','插回 08–11 分支'],[1,'取出分线','按原走向布线']],
+ nic:[[.28,'卸下固定螺钉','锁紧固定螺钉'],[1,'垂直拔出网卡','对正插槽压入网卡']],
  drive:[[.13,'释放把手并退出连接器','推入托架并扣回把手'],[.365,'沿导轨抽出','沿导轨推入'],[.5,'移到工作台','拿起并对正导轨']],
  u2Disk:[[.61,'翻至标签朝上','复核侧扣后翻至底面'],[.705,'掰开把手端蓝色卡扣','扣回把手端蓝色卡扣'],[.805,'掰开接口端蓝色卡扣','扣回接口端蓝色卡扣'],[1,'抬起左侧，向左移出定位柱','右侧孔套上定位柱，再放平左侧']],
  sataDisk:[[.685,'卸下底部螺钉','装回底部螺钉'],[.805,'托住盘体翻至标签朝上','托稳盘体翻至底面'],[1,'垂直提离托架','对准底部四孔，垂直放入']],
- optics:[[.15,'释放并拔出 LC 接头','接回 LC 光纤'],[.25,'打开拉环','核对模块就位'],[.56,'沿轴线取下光模块','对正并插入光模块']],
+ optics:[[.25,'打开拉环','核对模块就位'],[.56,'沿轴线取下光模块','对正并插入光模块']],
  cpu:[[.18,'松开压框螺钉','锁紧压框螺钉'],[.37,'打开压框','合上压框'],[.56,'竖起导轨','放平导轨'],[1,'沿导轨取出载架','沿导轨插入载架']],
  sink:[[.12,'拔出风扇线','接回风扇线'],[.607,'依次松开 6 → 1 号螺钉','依次锁紧 1 → 6 号螺钉'],[.90,'垂直抬离插座','对准固定孔落座'],[1,'清除导热材料','更新导热材料']],
  loom:[[.175,'垂直拔下主板插头','对正并压入主板插头'],[.383,'松开线座压片螺钉','拧紧线座压片螺钉'],[.59,'向下取出盲插座','从下方装回盲插座'],[1,'取出风扇延长线','按原路径放回风扇延长线']],
- fan:[[.24,'捏住双侧释放片','确认锁片回弹'],[1,'沿导向槽提起','沿导向槽压入']],
- intake:[[.32,'按下各自的左右弹片','松开左右弹片'],[1,'分片退出下方插舌','对正各自的插舌']],
- bridge:[[.635,'两端同步取下','两端对正压入'],[1,'盖回保护帽','取下保护帽']],
- cover:[[.28,'卸下两侧螺钉','锁紧两侧螺钉'],[.55,'按住双钮向机尾滑动','前推至双钮复位'],[1,'提起上盖','放回上盖']]
+ fan:[[.24,'捏住双侧释放片','确认锁片回弹'],[1,'沿导向槽提起','沿导向槽压入至自动锁定']],
+ intake:[[.32,'按下各自的左右弹片','确认两侧弹片自动扣紧'],[1,'分片退出下方插舌','对正插舌，平推至自动扣紧']],
+ bridge:[[1,'两端同步取下，勿触碰触点','两端对正压入']],
+ cover:[[.28,'卸下两侧螺钉','锁紧两侧螺钉'],[.55,'按住双钮向机尾滑动','前推至双扣自动卡入'],[1,'提起上盖','放回上盖']]
 };
 function batchCaption(step,install){
  const {stage,peers}=step;
  const controls=step.spans;
  const active=key=>controls.some(s=>s.key===key);
  const id=peers[0].id;
+ if(patchHosts[stage]){
+  const name=stage==='lan'?'LAN'+id.at(-1)+' · RJ45':stage==='fiber'?'P'+id.at(-1)+' · 双工 LC':'CX-7 · OSFP DAC';
+  const action=install?'对正推入，确认自动锁止':peers[0].u<.21?(stage==='dac'?'拉动解锁环':'压下弹片'):'握住插头直拔';
+  return (step.role==='sample'?'示范 · ':step.role==='rest'?'其余 '+peers.length+' 路 · ':'')+name+' · '+action;
+ }
  const disk=stage==='disk'&&pinFamily(id),list=batchCues[disk||stage];
  const row=list?.find(([end])=>peers[0].u<=end);
  const title=disk?pinTitles[disk]:stageName(stage,install);
  const index=id.startsWith('cooling-')?'FAN'+(8+Number(id.slice(8))):step.role==='sample'?pinIndex(id):'';
  const label=step.role==='sample'?'示范 · '+title+' '+index:
   step.role==='rest'?'其余 '+peers.length+(disk?' 块':' 件')+' · '+title:title;
+ if(stage==='gpuCaps'){
+  const next=controls.find(s=>s.at<=peers[0].u&&peers[0].u<=s.until);
+  return label+' · 工作台 NVLink'+(next?' '+next.key.at(-1)+' 位':'');
+ }
  if(stage==='optics'&&install&&peers[0].u>.47)return label+' · 在工作台合上拉环';
  const moved=active(undefined);
+ if(stage==='psu'&&install&&!moved&&active('release')&&peers[0].u>=.41)return label+' · 松开已按下的释放片';
  if(stage==='bp'&&!moved&&active('pull')&&!active('lift'))return label+' · '+(install?'插回背板端':'只拔背板端');
  if(stage==='intake'&&!moved){
   const side=active('left')&&active('right')?'两侧':active('left')?'左侧':'右侧';

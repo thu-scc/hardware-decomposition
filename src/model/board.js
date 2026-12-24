@@ -48,7 +48,7 @@ const frontLanes=[[-175,-159,-143,-127],[143,159,175,191]];
 const gpuFeeds=Array.from({length:20},(_,i)=>[(i>=10?74:-154)+Math.floor(i%10/2)*20,i%2?-119:-132]);
 const fanHeaders=[184,154,104,43,-18,-77,-137,-195];
 const slotsX=[0,2,4,6,7,8,9,10,12,14,16,18,19].map(k=>-174.5+k*20.32);
-const daughterPort=(slot,leg)=>slot===6?[-15.5,leg?-288:-254]:[slotsX[slot-1]-20,leg?-223:-270];
+const daughterPort=(slot,leg)=>slot>=5&&slot<=8?[-15.5+(slot-6)*20.32,leg?-288:-254]:[slotsX[slot-1]-20,leg?-223:-270];
 function mountPCB(g,x,y,z){
  yt(g,Ns,x,y+.24,z,4.3,.4,'y',18);ds(g,x,y+1.2,z,2.8);
 }
@@ -726,8 +726,8 @@ function expansionBoard(g){
  const studs=boardPosts,upper=[],lower=[];
  for(const slot of [1,2,3,4,9,10,11,12])for(let leg=0;leg<2;leg++)upper.push([...daughterPort(slot,leg),slot,leg?'B':'A']);
  for(const slot of [5,6,7,8,13])for(const leg of ['A','B']){
-  const x=slot===13?202.5:-15.5+(slot-6)*20.32;
-  lower.push([x,leg==='A'?-254:-288,slot,leg]);
+  const port=slot===13?[202.5,leg==='A'?-254:-288]:daughterPort(slot,leg==='B');
+  lower.push([...port,slot,leg]);
  }
  const shape=new Zs(),corner=2.3;
  for(const [i,[x,z]] of [[left+corner,-363],[-left-corner,-363],[-left,-363+corner],[-left,edge-corner],[-left-corner,edge],[left+corner,edge],[left,edge-corner],[left,-363+corner]].entries())shape[i?'lineTo':'moveTo'](x,-z);

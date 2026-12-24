@@ -227,8 +227,9 @@ function cableHarness(frame,host,ports){
   const run=patchTube(rack,item.colour,item.r,nearId);
   const second=type==='lc'||type==='ib'?patchTube(rack,type==='lc'?0x42d1c9:0x36383b,item.r,farId):null;
   const prior={};
-  const release=(nodes,t,tab=0)=>{
-    const pressed=Math.max(tab,Ze(t,0,.16)*(1-Ze(t,.51,.81)));
+  const release=(nodes,t,out,tab=0)=>{
+    const pressed=Math.max(tab,out?Ze(t,0,.16)*(1-Ze(t,.51,.81)):
+     type==='ib'?0:Ze(t,.13,.23)*(1-Ze(t,.31,.43)));
     for(const g of nodes){
      if(type==='ib')g.position.z=(nearTabs.includes(g)?-13:0)-4.5*pressed;
      if(type==='lan'&&g.position.z===0)g.scale.y=(17.365*Math.sin(.188-.13*pressed)+.395*Math.cos(.188-.13*pressed)-.23)/3.5;
@@ -250,7 +251,7 @@ function cableHarness(frame,host,ports){
    near.position.y+=({ib:55,ac:-110,lc:-29,lan:41})[type]*move;
    if(type==='ac')near.position.x+=(n<=2?-1:1)*move*13;
    far.position.set(...ports[id]);far.position.z-=end*({ib:79,ac:44,lc:29,lan:34})[type];
-   release(nearTabs,a,tab);release(farTabs,b);
+   release(nearTabs,a,j.target,tab);release(farTabs,b,farJ.target);
    const tip=(p,x,y,z)=>new I(x,y,z).applyQuaternion(p.quaternion).add(p.position).toArray();
    if(type==='ac'){
     const [x,y,z]=tip(near,0,0,-48),[u,v,w]=tip(far,0,0,-51),side=Math.sign(u),outer=n===1||n===4;

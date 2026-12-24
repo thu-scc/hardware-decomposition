@@ -39,8 +39,7 @@ function screwSequence(zone,ops){
 // indices. Never group across another component, a task split or a bank demo.
 const lessonRuns={
  cover:[
-  ['release track','按住双钮，向机尾滑开','同时按住两个按钮，平推上盖。锁舌滑出固定边后松手，遇阻先检查两侧螺钉和按钮。'],
-  ['track release','推回上盖并检查双扣']
+  ['release track','按住双钮，向机尾滑开','同时按住两个按钮，平推上盖。锁舌滑出固定边后松手，遇阻先检查两侧螺钉和按钮。']
  ],
  gpu:[
   ['clip plug','解锁并拔出 H100 供电线'],
@@ -55,10 +54,10 @@ const lessonRuns={
  drive:[
   ['release handle','释放并打开托架把手'],
   ['retainer1 retainer-1','掰开 U.2 托架的两枚蓝色卡扣','托住盘体，先操作左轨把手端，再操作接口端。捏住蓝色卡扣的斜纹端向外掰，让锁销退出侧孔。不要掰金属导轨。'],
-  ['retainer-1 retainer1','扣回 U.2 托架的两枚蓝色卡扣','托稳盘体，先对准接口端侧孔，再对准把手端。逐个向内按回卡扣，检查两枚蓝色拨片贴合导轨。'],
-  ['handle release','压合把手并检查锁定']
+  ['retainer-1 retainer1','扣回 U.2 托架的两枚蓝色卡扣','托稳盘体，先对准接口端侧孔，再对准把手端。逐个向内按回卡扣，检查两枚蓝色拨片贴合导轨。']
  ],
- fan:[['release grip','捏住释放片，提离风扇座'],['seat release','放回风扇并检查锁片']],
+ fan:[['release grip','捏住释放片，提离风扇座']],
+ raid:[['blankIn blankBolt','装入并固定 S8 空槽挡板'],['blankBolt blank','卸下 S8 空槽挡板']],
  nic:[['tab plug','拉环解锁并拔出 OSFP 插头'],
   ['blankIn blankBolt','装入并固定 S6 空槽挡板'],['blankBolt blank','卸下 S6 空槽挡板']],
  ocp:[
@@ -70,7 +69,7 @@ const lessonRuns={
   ['jack2 jack1','接回 LAN2、LAN1 网线','核对线签，先接回 LAN2，再接回 LAN1。让弹片对准缺口，推至卡住，轻拉确认。'],
   ['com vga','断开 COM 和 VGA 短线'],['vga com','接回 VGA 和 COM 短线']
  ],
- psu:[['handle release','提起拉环并按住电源释放片',undefined,'检查锁定并收回拉环']],
+ psu:[['handle release','提起拉环并按住电源释放片']],
  battery:[['press check','按下弹片侧边缘并复核极性']]
 };
 function orderedSequence(ops,label,text){
@@ -89,20 +88,22 @@ function cableRun(a){
  if(lowerLeads.includes(a.part))return 'under';
  if(aiomLeads.includes(a.part))return 'aiom';
  if(captiveFanIds.includes(a.part))return 'tails';
- if(['wire-41','wire-42','wire-43'].includes(a.part))return a.part;
+ if(['wire-41','wire-42','wire-43',...raidLeads].includes(a.part))return a.part;
 }
 function cableSequence(run,ops){
  const out=ops[0].remove,verb=out?'断开':'接回';
  const [name,text]={
-  under:['子板底面线 '+(out?'09、10':'10、09'),
-   '请同伴始终水平托稳子板。09 对应 P2-PCIe5A_VPP 与 S6 A，10 对应 P2-PCIe5B 与 S6 B。'+
-   (out?'先 09 后 10。每根先拔子板端，再拔主板端，先拉紧拉带再握壳直退。':'先 10 后 09。每根先接主板端，再从板底垂直插紧，拉带留在外侧。')],
-  aiom:['AIOM 信号线 '+(out?'19、20':'20、19'),
-   '移走 PCIe 子板后才能操作下方的排线。19 对应 P1-PCIe5A_VPP 与 JMCIO-RA1，20 对应 P1-PCIe5B 与 JMCIO-RA2。'+
+  under:['子板底面线 '+(out?'20、09、10':'10、09、20'),
+   '请同伴始终水平托稳子板。09 对应 P2-PCIe5A_VPP 与 S6 A，10 对应 P2-PCIe5B 与 S6 B，20 对应 P1-PCIe5B 与 S8 A。'+
+   (out?'按 20、09、10 的顺序。每根先拔子板端，再拔主板端，先拉紧拉带再握壳直退。':'按 10、09、20 的顺序。每根先接主板端，再从板底垂直插紧，拉带留在外侧。')],
+  aiom:['AIOM 信号线 19',
+   '移走 PCIe 子板后才能操作下方的排线。19 对应 P1-PCIe5A_VPP 与 JMCIO-RA1。'+
    (out?'各端先拉紧拉带，再握壳拔出。先拔 RA 端，再拔 P1 端。':'理顺排线，依次接回 P1 端和 RA 端，确认卡齿扣住。')],
   tails:['FAN9 和 FAN10 引线',out?'确认风扇停转，分别握住插壳垂直拔出。引线另一端留在散热器上。':'核对 FAN10、FAN9 的导向筋，分别垂直压入，检查线缆避开叶轮。'],
   'wire-41':['41 号 SATA 线',out?'从背板端开始，再到主板端。每端按住锁片、握壳拔出，最后移走线束。':'按原路径放回线束。先插主板端，再插背板端，两端都要确认锁片回弹。'],
   'wire-42':['42 号前面板排线',ops.map(op=>op.text).join('')],
+  'wire-44':['44 号 U.2 数据线',out?'在 J17 压下锁片并握壳拔出，再拉紧背板 MCIO 拉带，拔下 00–01 端插头。':'沿原路径布线，先接背板 NVMe 00–01，再接阵列卡上层 J17。检查锁片回弹。'],
+  'wire-45':['45 号 SATA 分线',out?'逐端压下锁片，握壳拔出 J18 和背板 04–07、08–11 两支。按线签分清盘组。':'先按线签接回背板 08–11、04–07 两支，再插入阵列卡下层 J18。检查三处锁片回弹。'],
   'wire-43':['43 号待机供电线',ops.map(op=>op.text).join('')]
  }[run];
  return orderedSequence(ops,verb+(run==='under'?'':' ')+name,text);
