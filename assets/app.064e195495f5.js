@@ -1,13 +1,13 @@
 (() => {
 "use strict";
 const { $r, Ca, Ci, De, Fe, Fg, Fr, Gs, I, Ic, Jc, Kt, Lc, Ni, Oe, Qa, Qt, Ri, Ro, Ti, Ug, Ui, Xt, Ye, Yf, Za, Zn, Zr, Zs, _s, ae, be, cf, fi, gn, gs, he, it, ja, jf, jg, js, ln, mn, vs, wn } = RackLabVendor;
-const modelThumbs = {"main":"assets/thumbnails/main.127592ead6d0.webp","daughter":"assets/thumbnails/daughter.c59c555e4a10.webp","cover":"assets/thumbnails/cover.616cc8d12966.webp","brace":"assets/thumbnails/brace.bfe7e1183ef8.webp","trim":"assets/thumbnails/trim.bac08d290466.webp","intake":"assets/thumbnails/intake.28310ae1d67c.webp","cage":"assets/thumbnails/cage.e883e67e2af6.webp","bpframe":"assets/thumbnails/bpframe.32125b521d03.webp","backplane":"assets/thumbnails/backplane.a0f3339586bf.webp","fanframe":"assets/thumbnails/fanframe.5aa5b99c80c1.webp","fan":"assets/thumbnails/fan.949a28376cda.webp","gpu":"assets/thumbnails/gpu.dbf5ef58d754.webp","bridge":"assets/thumbnails/bridge.a53524d24309.webp","dimm":"assets/thumbnails/dimm.d27c81ff595d.webp","cpu":"assets/thumbnails/cpu.cd4c24fe9802.webp","sink":"assets/thumbnails/sink.010d7f410e94.webp","nic":"assets/thumbnails/nic.646aaa5df3c4.webp","blank":"assets/thumbnails/blank.04f66b4cfd39.webp","riser":"assets/thumbnails/riser.05ca26f3040d.webp","ocp":"assets/thumbnails/ocp.1bee9c969f42.webp","psu":"assets/thumbnails/psu.92afa1007f35.webp","drive":"assets/thumbnails/drive.127897a112a9.webp","wire":"assets/thumbnails/wire.434c2aa20a3c.webp","driveEmpty":"assets/thumbnails/driveEmpty.0e039c24cbca.webp","sataEmpty":"assets/thumbnails/sataEmpty.27500f763fa9.webp","sata":"assets/thumbnails/sata.8d1f0765660a.webp","power":"assets/thumbnails/power.d2806f3aabd7.webp","cooling":"assets/thumbnails/cooling.abbb5320a9d0.webp","panel":"assets/thumbnails/panel.e24e30530815.webp","storage":"assets/thumbnails/storage.f26052fafad8.webp","standby":"assets/thumbnails/standby.38d31405ef2c.webp","longMcio":"assets/thumbnails/longMcio.1a8654a2c2a5.webp","bpFeed":"assets/thumbnails/bpFeed.d4074b2a1741.webp","fanLoom":"assets/thumbnails/fanLoom.42bbda4f42f3.webp","battery":"assets/thumbnails/battery.a4e30dc22f02.webp"};
+const modelThumbs = {"main":"assets/thumbnails/main.127592ead6d0.webp","daughter":"assets/thumbnails/daughter.c59c555e4a10.webp","cover":"assets/thumbnails/cover.616cc8d12966.webp","brace":"assets/thumbnails/brace.bfe7e1183ef8.webp","trim":"assets/thumbnails/trim.bac08d290466.webp","intake":"assets/thumbnails/intake.28310ae1d67c.webp","cage":"assets/thumbnails/cage.e883e67e2af6.webp","bpframe":"assets/thumbnails/bpframe.32125b521d03.webp","backplane":"assets/thumbnails/backplane.a0f3339586bf.webp","fanframe":"assets/thumbnails/fanframe.5aa5b99c80c1.webp","fan":"assets/thumbnails/fan.949a28376cda.webp","gpu":"assets/thumbnails/gpu.dbf5ef58d754.webp","bridge":"assets/thumbnails/bridge.a53524d24309.webp","dimm":"assets/thumbnails/dimm.d27c81ff595d.webp","cpu":"assets/thumbnails/cpu.cd4c24fe9802.webp","sink":"assets/thumbnails/sink.010d7f410e94.webp","nic":"assets/thumbnails/nic.646aaa5df3c4.webp","raid":"assets/thumbnails/raid.1c27f8be57b6.webp","raidNvme":"assets/thumbnails/raidNvme.8414fa6b6776.webp","raidSas":"assets/thumbnails/raidSas.79706e50d42f.webp","blank":"assets/thumbnails/blank.04f66b4cfd39.webp","riser":"assets/thumbnails/riser.05ca26f3040d.webp","ocp":"assets/thumbnails/ocp.1bee9c969f42.webp","psu":"assets/thumbnails/psu.92afa1007f35.webp","drive":"assets/thumbnails/drive.127897a112a9.webp","wire":"assets/thumbnails/wire.434c2aa20a3c.webp","driveEmpty":"assets/thumbnails/driveEmpty.0e039c24cbca.webp","sataEmpty":"assets/thumbnails/sataEmpty.27500f763fa9.webp","sata":"assets/thumbnails/sata.8d1f0765660a.webp","power":"assets/thumbnails/power.d2806f3aabd7.webp","cooling":"assets/thumbnails/cooling.abbb5320a9d0.webp","panel":"assets/thumbnails/panel.e24e30530815.webp","storage":"assets/thumbnails/storage.f26052fafad8.webp","standby":"assets/thumbnails/standby.38d31405ef2c.webp","longMcio":"assets/thumbnails/longMcio.1a8654a2c2a5.webp","bpFeed":"assets/thumbnails/bpFeed.d4074b2a1741.webp","fanLoom":"assets/thumbnails/fanLoom.42bbda4f42f3.webp","battery":"assets/thumbnails/battery.a4e30dc22f02.webp"};
 // RackLab / ui/catalog.js
 function driveLoaded(slot){return slot===0||slot===1||(slot>=4&&slot<=11)||slot===20||slot===21}
 const intakeNames=['左侧','中间','右侧'];
 const Nr = [
   {kind:"main",name:"CPU 主板",count:1,spec:"H13DSG-O-CPU · Motherboard",description:"从机头朝机尾看，左侧是 CPU2，右侧是 CPU1。两颗 SP5 处理器各连 12 个 DDR5 插槽。后缘两排 8 针接口为 GPU 供电，PCIe 信号经黑色竖装 MCIO 插座和带金属罩的直角插座传输。",tip:"选中 CPU 主板后，在局部剖视中找到向机尾伸出的窄段。AIOM 与 JMCIO-RA1、RA2 位于这里。拆板前移开所有线束、风扇架、散热器、处理器、内存和插接件。十处孔位按主板手册图 2-1 标出，移动行程为教学示意。"},
-  {kind:"daughter",name:"PCIe 扩展子板",count:1,spec:"AOM-PCIE5-418N-1-P · Daughterboard",description:"机尾上层的独立子板承载 GPU 与 PCIe 网卡。直连型子板有 13 个物理槽位。1–4 接 CPU2，9–12 接 CPU1，本例中央 6 号位使用 CX-7。物理槽数不代表可同时使用的通道数。",tip:"移开板面线束，卸下四颗螺钉，扳起机尾中央锁柄。保持整板水平，沿前缘四根直柱垂直上提。托稳后拔下底面的 09、10 号线。移走子板后才能操作下方的 19、20 号排线和 GPU 主板端供电线。"},
+  {kind:"daughter",name:"PCIe 扩展子板",count:1,spec:"AOM-PCIE5-418N-1-P · Daughterboard",description:"机尾上层的独立子板承载 GPU、PCIe 网卡和阵列卡。直连型子板有 13 个物理槽位。1–4 接 CPU2，9–12 接 CPU1，本例 S6 接 CX-7，S8 接阵列卡，前置 NVMe 改由阵列卡接管。物理槽数不代表可同时使用的通道数。",tip:"移开板面线束，卸下四颗螺钉，扳起机尾中央锁柄。保持整板水平，沿前缘四根直柱垂直上提。托稳后拔下底面的 20、09、10 号线。移走子板后才能操作下方的 19 号排线和 GPU 主板端供电线。"},
 
   {kind:"battery",name:"主板纽扣电池",count:1,spec:"BT1 · CR2032 · 3 V",description:"卧装在 CPU 主板机尾侧的 BT1 电池座内。拆下上方的 PCIe 扩展子板后，才能拨动金属弹片。",tip:"先断开所有电源并做好防静电防护。捏住电池边缘，单独放入螺丝盘右下角的 BT1 格。安装时正极朝上，右缘先入固定唇，再压下弹片侧。"},
   {
@@ -22,13 +22,13 @@ const Nr = [
   {kind:"trim",name:"前面板盖",count:2,spec:"左侧控制面板 · 右侧标牌",
     description:"机头两个把手下方各有一块可独立取下的面盖。控制板和排线固定在机箱上。",tip:"卸下底端螺钉，沿机头方向取下盖板。回装时对正灯窗、按键和定位柱。"},
   {kind:"intake",name:"前进风网罩",count:3,spec:"独立蜂窝网 · 进风侧",
-    description:"面向机头，硬盘托架上方有左、中、右三块独立网罩。每块都有自己的边框，可单独取下。",tip:"上方短板固定在机箱上，直接按下所选网罩的两处弹片，握住边框向外平拉。弹片、插舌和拆装顺序为教学示意。"},
+    description:"面向机头，硬盘托架上方有左、中、右三块独立网罩。每块都有自己的边框，可单独取下。",tip:"上方短板固定在机箱上。按下两处弹片，握住边框向外平拉。装回时对正插舌，平推至两侧自动扣紧。弹片、插舌和拆装顺序为教学示意。"},
   {kind:"cage",name:"前置硬盘笼",count:1,spec:"24 槽 · 上下导轨",
     description:"盘笼包含托架导轨、分隔片和前舱风道支撑。盘位编号与笼体一同移出。",tip:"先清空托架，移开三块网罩、背板支架和前面板线束。侧耳孔位与滑出路径为教学示意。"},
   {kind:"bpframe",name:"硬盘背板支架",count:1,spec:"左右侧孔 · 四处底脚",
     description:"背板装在金属支架上。左右各一颗侧面螺钉和底部四颗螺钉将整套组件固定到底盘。",tip:"先抽出全排托架，移走背板接线和挡住操作路径的风扇架。连板取出，平放后再拆板上四颗螺钉。"},
   {kind:"backplane",name:"硬盘背板",count:1,spec:"BPN-NVME5-HS219N-S24 · 24 口",
-    description:"正面有 24 个盘尾插座，背面为数据和供电接口。本例使用 39、40 号背板供电线和 41 号 SATA 信号线。",tip:"在防静电工作台上拆分。握住板边，不要拉扯插座或触碰端子。"},
+    description:"正面有 24 个盘尾插座，背面为数据和供电接口。39、40 号接背板供电。41 号直连主板的两路 SATA，44、45 号分接阵列卡的两路 NVMe 和八路 SATA。",tip:"在防静电工作台上拆分。握住板边，不要拉扯插座或触碰端子。"},
   {
     kind:"fanframe",name:"系统风扇架",count:1,spec:"双排八位 · 可拆式金属风扇架",
     description:"前后两排各四个导槽，架底的金属夹座固定八只盲插座。隔板下缘有六只黑色护线圈，FRONT 朝向硬盘。",
@@ -49,9 +49,9 @@ const Nr = [
     spec: "80 GB · 双宽 · 被动散热",
     description:
       "教学选配 NVIDIA H100 PCIe。每张卡通过 PCIe 5.0 ×16 直连处理器。无板载风扇，气流沿长轴穿过散热鳍片。上沿是三组 NVLink 触点，靠机头的短边是 16 针供电口。",
-    tip: "先将这对卡的三片桥全部取下。按住锁舌拔下 16 针插头，解除固定件。双手托住卡的两端，沿插槽方向平稳拔出。",
+    tip: "先拆下这对卡的三片桥，断开 16 针供电并卸下两颗螺钉。托住两端垂直拔卡，离机存放时盖好三只保护盖。装回前先在防静电垫上取下全部保护盖，再插卡。",
   },
-  {kind:"bridge",name:"NVLink 桥",count:12,spec:"4 对 H100 · 每对 3 片",description:"同一对 GPU 的 A、B、C 三片桥从机尾向机头排列，分别跨接两卡对应触点。每对卡需装齐三片。面板字母为训练标记，实物按桥位辨认。",tip:"握住桥体两端，等力垂直上提。不要撬单边。装回前核对间距与同一 CPU 域，取下触点护盖，平行压入，复核两侧无翘起。"},
+  {kind:"bridge",name:"NVLink 桥",count:12,spec:"4 对 H100 · 每对 3 片",description:"同一对 GPU 的 A、B、C 三片桥从机尾向机头排列，分别跨接两卡对应触点。每对卡需装齐三片。面板字母为训练标记，实物按桥位辨认。",tip:"握住桥体两端，等力垂直上提。临时拆桥时勿碰在位卡的触点。离机存放要盖回保护盖，再装卡前在工作台取下。固定好两张卡后再对齐桥位，平行压入。"},
   {kind:"dimm",name:"DDR5 内存条",count:24,spec:"ECC RDIMM · 双路各 12 槽",description:"双路各有 12 个通道，每通道一槽。这里示范 24 条满配。从机头看，每颗处理器左边依次是 F1 至 A1，右边是 G1 至 L1。减少条数时参照双路通道表，建议两颗 CPU 对称插装。",tip:"捏住板边，两端释放扣都打开后才能向上拔。插回前核对偏心缺口，双手按压两端，复查锁扣回位。"},
   {
     kind: "cpu",
@@ -80,7 +80,10 @@ const Nr = [
       "MCX75310AAS-NEAT。半高半长 PCB 配全高挡板，一个 OSFP 笼口。卡端支持 NDR / 400GbE，实际吞吐受本机 PCIe 5.0 ×16 与链路条件限制。",
     tip: "先解锁 OSFP 拉环并沿端口轴线取出线缆组件，再卸下挡板螺钉。握住板卡边缘拔出，避开金手指和端口内的触点。",
   },
-  {kind:"ocp",name:"OCP 双口光纤网卡",count:1,spec:"AOC-A25G-i2SM · 2 × 25GbE SFP28",description:"教学选配。机尾下层中央的 AIOM / OCP 3.0 SFF 网卡采用 Intel E810-XXVAM2，主机接口为 PCIe 4.0 ×8。每个 SFP28 笼内插一只 25GBASE-SR 光模块，连接一对水绿色 OM4 多模光纤。板边插座与主板后部的 JMCIO-RA1 / RA2 布线需按实际配置核对。",tip:"按下双联弹片拔出 LC，再翻下金属拉环抽出光模块。两口都清空后，松开蓝色手拧螺钉，沿导轨抽卡。装回先锁卡，再插模块，最后接光纤。不要直视光口。"},
+  {kind:"raid",name:"三模阵列卡",count:1,spec:"MegaRAID 9560-16i · S8 · PCIe 4.0 ×8",
+   description:"教学改线方案。原厂默认提供 4 路前置 NVMe 和 2 路 SATA。这里把直连 NVMe 的通道改配给 S8 和 AIOM，各用 ×8。20 号线接 S8 A。J17 接 00、01 两块 U.2，J18 接 04–11 八块 SATA，20、21 仍直连主板。NVMe 和 SATA 分属不同盘组。",
+   tip:"先移开风扇架，再拔上层 44 号和下层 45 号线。核对卡、背板、固件和 U.2 适配线的侧带信号。本例仅演示物理接法，未经整机兼容性验证。"},
+  {kind:"ocp",name:"OCP 双口光纤网卡",count:1,spec:"AOC-A25G-i2SM · 2 × 25GbE SFP28",description:"教学选配。机尾下层中央的 AIOM / OCP 3.0 SFF 网卡采用 Intel E810-XXVAM2，主机接口为 PCIe 4.0 ×8。每个 SFP28 笼内插一只 25GBASE-SR 光模块，连接一对水绿色 OM4 多模光纤。本例 19 号线从 P1-PCIe5A_VPP 接 JMCIO-RA1，RA2 留空。",tip:"按下双联弹片拔出 LC，再翻下金属拉环抽出光模块。两口都清空后，松开蓝色手拧螺钉，沿导轨抽卡。装回先锁卡，再插模块，最后接光纤。不要直视光口。"},
   {
     kind: "psu",
     name: "电源模块",
@@ -88,7 +91,7 @@ const Nr = [
     spec: "最高 2000 W / 模块 · 热插拔",
     description:
       "四个后置电源模块为系统提供冗余供电。单模块最大输出功率取决于输入电压。",
-    tip: "确认电源线已拔下，按住释放片，拉动把手并托住模块底部。推回时确认卡扣锁定。",
+    tip: "确认电源线已拔下，按住红色释放片，拉动把手并托住模块底部。装回时沿导轨推到底，锁舌会自动卡入。轻拉检查后收回把手。",
   },
   {
     kind: "drive",
@@ -96,7 +99,7 @@ const Nr = [
     count: 24,
     spec: "前置 2.5 英寸 · 热插拔",
     description:
-      "前置 24 个托架中，00、01 装 U.2 SSD，04–11、20、21 装 SATA SSD。其余 2 个 U.2 和 10 个 SATA 托架装有导风占位件，用于维持风道。本例仅 20、21 接入 SATA 数据线。",
+      "前置 24 个托架中，00、01 装 U.2 SSD，04–11、20、21 装 SATA SSD。其余 2 个 U.2 和 10 个 SATA 托架装有导风占位件，用于维持风道。20、21 从主板直连，其余十块由 S8 阵列卡接入。",
     tip: "核对盘位后按释放钮，等把手弹出再平直抽拉。取出 U.2 盘时向外掰开左侧两枚蓝色卡扣，取出 SATA 盘时卸下托架底部四颗螺钉。复位时先推托架，再合上把手。",
   },
 ];
@@ -162,7 +165,16 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
       : (a = Jg(n.focus, M, L)));
     s=[M];
   } else a = n;
-  if(re.solo&&re.selected&&typeof n==='string')s=[o(re.selected).box.expandByScalar(1.7)];
+  if(re.solo&&re.selected&&typeof n==='string'){
+   s=[o(re.selected).box.expandByScalar(1.7)];
+   // A wide lens peers obliquely into all but the centre of a long,
+   // narrow duct. Use a long focal length only when sighting down it.
+   if(n==='front'||n==='rear'){
+    const kind=re.selected.split('-')[0];
+    const axial={gpu:.64,sink:.94,nic:2.2,ocp:3.4,raid:4,riser:3.4}[kind];
+    if(axial)a.fov=Math.max(axial,Math.min(5,.46/t.aspect));
+   }
+  }
   else if(re.rack&&!re.railLab&&n==='iso')s=[new ln(new I(-345,-174,-510),new I(345,365,498+([0,370,740,740,370][re.railStage]??(+re.extended)*740)))];
   const { yaw: c, tilt: l } = a,
     h = new I().setFromSphericalCoords(1, Math.PI / 2 - l, c),
@@ -228,10 +240,15 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
 function t_(n, t, e) {
   const i = fi.smoothstep(e, 0, 1),
     s = t.yaw - n.yaw;
+  const fov=fs(n.fov,t.fov,i);
+  // Interpolate the visible span, avoiding a zoom-out pulse as focal
+  // length and camera distance change by very different factors.
+  const longLens=Math.min(n.fov,t.fov)<6&&n.fov!==t.fov;
+  const distance=longLens?fs(n.distance*Math.tan(on(n.fov)/2),
+    t.distance*Math.tan(on(t.fov)/2),i)/Math.tan(on(fov)/2):fs(n.distance,t.distance,i);
   return {
     yaw: n.yaw + Math.atan2(Math.sin(s), Math.cos(s)) * i,
-    tilt: fs(n.tilt, t.tilt, i),fov:fs(n.fov,t.fov,i),
-    distance: fs(n.distance, t.distance, i),
+    tilt: fs(n.tilt, t.tilt, i),fov,distance,
     center: n.center.clone().lerp(t.center, i),
   };
 }
@@ -260,15 +277,16 @@ function n_(n, t, e, renderer) {
     a = new Map(),
     c = [],
     l = [];
-  n.traverse((v) => {
+  function registerMesh(v,id){
     if (!(v instanceof Kt)||v.userData.workSurface) return;
     const T = v.material;
     !T.visible ||
       (!T.depthWrite && !v.userData.clearGrip) ||
       ((v.castShadow = v.receiveShadow = T.depthWrite),
       v.geometry.boundingBox || v.geometry.computeBoundingBox(),
-      a.set(v, { mesh: v, box: new ln(), id: i.get(v) ?? null, near: 0 }));
-  });
+      a.set(v, { mesh: v, box: new ln(), id, near: 0 }));
+  }
+  n.traverse(v=>registerMesh(v,i.get(v)??null));
   // Consecutive meshes share an assembly. Refit small blocks with the
   // picking bounds, preserving traversal order for coincident surfaces.
   const blocks=[];
@@ -279,12 +297,13 @@ function n_(n, t, e, renderer) {
     (n.updateMatrixWorld(!0), (c.length = l.length = 0));
     for (const v of s.values()) v.makeEmpty();
     n.traverseVisible((v) => {
+      if(v.userData.cardLab&&!a.has(v))registerMesh(v,'gpu-1');
       const T = a.get(v);
       if (!T) return;
       const { id: A, mesh: w, box: P } = T;
       if(!w.geometry.boundingBox)w.geometry.computeBoundingBox();
       (P.copy(w.geometry.boundingBox).applyMatrix4(w.matrixWorld),
-        // Original S5/S7/S8/S13 covers are independent selectable parts.
+        // Original S5/S7/S13 covers are independent selectable parts.
         (!w.userData.deskLoose||re.table&&w.userData.binScrew||A?.startsWith('blank-'))&&c.push(T),
         A && s.get(A).union(P),
         (re.table||!w.userData.parked&&(A!=="cover-1"||re.solo)&&!w.userData.deskLoose&&!t.get(A)?.userData.parked) && l.push(P));
@@ -568,7 +587,7 @@ function n_(n, t, e, renderer) {
   }
   let previous=null;
   function E(v,T,A,quick=false){
-    if(!v.labels||v.solo||!T||!A)return [];
+    if(!v.labels||v.solo||isH100Lab(v)||!T||!A)return [];
     if(v.batchMotion)return flightAnchors(v.batchMotion,T,A);
     if(flightOwner){flightOwner=null;flying.clear()}
     // With the lid seated, a glimpse through the intake or exhaust grille
@@ -578,7 +597,7 @@ function n_(n, t, e, renderer) {
       if(!closed||id==='cover-1'||v.removed.has(id)||t.get(id)?.userData.parked)return true;
       const bounds=s.get(id);
       if(id.startsWith('drive-'))return e.position.z>bounds.max.z;
-      return /^(gpu|blank|nic|ocp|psu)-/.test(id)&&e.position.z<bounds.min.z;
+      return /^(gpu|blank|nic|raid|ocp|psu)-/.test(id)&&e.position.z<bounds.min.z;
     }
     const result=[];
     if(quick){
@@ -2132,10 +2151,25 @@ function m_(n, t) {
   C(n,nickel,0,-40.8,0,76.8,4.65,89,1.35);
   C(n,Ce,0,-38.7,0,57,1.73,76,.8);
   C(n,an,0,-37,0,49.3,2.5,71,.72);
-  // Folded rear corners leave a narrower, projecting bank of horizontal fins.
+  // Estimate the fin count from the exposed side of the SNK-P0084AP4.
+  // Keep the stack between the saddle and the lid, with clear front-to-back slots.
+  const finCount=56, gauge=.24, bottom=-27.15, pitch=(40.05-bottom-gauge)/(finCount-1);
   const fin=plate([[-42,30],[42,30],[42,-43],[40,-45],[29,-45],[24,-47],
-    [19,-54],[18,-59],[-18,-59],[-19,-54],[-24,-47],[-29,-45],[-40,-45],[-42,-43]],.48);
-  for(let j=0;j<49;j++)flat(fin,j%2?an:Ln,-27.15+1.39*j);
+    [19,-54],[18,-59],[-18,-59],[-19,-54],[-24,-47],[-29,-45],[-40,-45],[-42,-43]],gauge);
+  // Extrusion caps sit in shadow between leaves. Split them from the bright
+  // cut edges, keeping the same metal finish for a single batched draw.
+  const inside=kt(0x636668,.59,.34);
+  const [faces,edges]=fin.groups.map(({start,count})=>{
+    const g=new Ye();
+    for(const key of ['position','normal'])
+      g.setAttribute(key,new Fe(fin.attributes[key].array.subarray(3*start,3*(start+count)),3));
+    return g;
+  });
+  for(let j=0;j<finCount;j++){
+    const y=bottom+j*pitch;
+    flat(faces,j===0||j===finCount-1?an:inside,y);
+    flat(edges,Ln,y);
+  }
   for(const d of xe){
     for(const z of [-39,-17,12])C(n,edge,42.05*d,6.5,z,.42,67.6,1.5);
     for(const z of [-52,-46])C(n,Ce,17*d,6.55,z,.55,67.5,3.1);
@@ -2482,9 +2516,8 @@ function driveEjector(deck,root,slide,id,nvme,profile,sideBand){
     lever.rotation.x=-angle;
     // The bevel nudges the latch down again as the handle snaps home.
     const snap=Ze(angle,.00012,.0024)*(1-Ze(angle,.041,.074))*(1-pull);
-    const stroke=Math.max(press,.48*snap);
-    button.position.z=60.14-2.25*stroke;
-    returnPad.scale.z=3.315-2.25*stroke;
+    button.position.z=60.14-2.25*press;
+    returnPad.scale.z=3.315-2.25*press;
     catchTab.position.y=-.96*Math.max(Ze(press,0,.54),snap);
   }
   // The open frame ends just ahead of the drive. Do not fill the air
@@ -3555,7 +3588,7 @@ function D_(n,lid){
     yt(apron,ze,x,170.25,-374.525,1.13,.09,'z',12);
   }
   const rect=(l,r,b,t)=>[[l,b],[r,b],[r,t],[l,t]];
-  const s6=slotsX[5]-7.6,blank=blankHomes;
+  const s6=slotsX[5]-7.6,blank=rearWindows;
   const names=[...Ia.slice(0,4),blank[0][0],s6,...blank.slice(1,3).map(v=>v[0]),...Ia.slice(4),blank[3][0]];
   // 21 physical bays. Give the OSFP spring fingers room beside the narrow S5 blank.
   const webs=Array.from({length:21},(_,j)=>j===9?s6-10.91:j===10?s6+12.08:-208.32+20.32*j);
@@ -3892,18 +3925,10 @@ function O_(n, t) {
         l.fillRect(0.13, 0, 0.74, 6.65),
         (l.fillStyle = "#fff3bc"),
         l.fillRect(0.14, 0, 0.14, 6.65));
-    }),
-    s = hi(1, 1, 16, (l) => {
-      ((l.fillStyle = "#090d10"),
-        l.fillRect(0, 0, 1, 1),
-        (l.fillStyle = "#364048"),
-        l.fillRect(0, 0, 1, 0.31),
-        (l.fillStyle = "#929ca1"),
-        l.fillRect(0, 0, 1, 0.12));
     });
   D_(n,t.get("cover-1"));expansionBoard(makePart(t,"daughter-1"));
   const template=new Oe();
-  passiveH100(template,i,s);
+  passiveH100(template,i);
   for (const [l,h] of Ia.entries()) {
     const u=template.clone();u.position.set(h,108,-230); t.set('gpu-'+(l+1),u);
   }
@@ -3958,10 +3983,14 @@ function O_(n, t) {
     const handle=joint(face,id+'/handle',16.7,3.4,-4.3,(g,p)=>g.rotation.x=1.25*p,[0,-19.2,-3.8]);
     vh(handle,_e,1.28,[[-16.2,0,0],[-16.4,-2.1,-3.2],[-16.4,-14.1,-3.9],[-15,-17.8,-3.9],[-12.6,-19,-3.9],[0,-19.2,-3.9],[12.6,-19,-3.9],[15,-17.8,-3.9],[16.4,-14.1,-3.9],[16.4,-2.1,-3.2],[16.2,0,0]]);
     yt(handle,Be,0,-19.2,-3.9,1.49,20.4,'x',16);
+    // MNL-2614 p.49. A hand operates the red release only on extraction.
+    // The concealed spring tongue can also ride over the bay's stop by itself.
+    const tongue=Xe(face,-27.65,-15,-3.5);tongue.userData.joint=true; tongue.name='PSU spring latch';
     const latch=joint(face,id+'/release',-27.65,-15,-3.5,(g,p)=>{
      const travel=-body.position.z;
      const ride=Ze(travel,.24,1.69)*(1-Ze(travel,7.8,11.64));
-     g.position.x+=5.5*Math.max(p,ride);
+     g.position.x+=5.5*p;
+     tongue.position.x=-27.65+5.5*Math.max(p,ride);
     },[.61,0,-7.73]);
     const wine=kt(0x682838,.11,.52);
     C(latch,wine,0,0,-1.9,10.6,5.3,8.4,.7);
@@ -3970,8 +3999,8 @@ function O_(n, t) {
     lip.closePath();
     sl(latch,new vs(lip,{depth:1.46,bevelThickness:.14,bevelSize:.12,bevelSegments:1}),wine,.6,0,-7.21);
     for(let j=-2;j<=2;j++)C(latch,wine,.6+j*1.67,0,-7.51,.44,4.24,.47,.09);
-    C(latch,Be,-4.08,-.6,2.65,.98,2.56,.70);
-    C(latch,Be,-6.3,-.6,5.3,5.5,3.1,4.6);
+    C(tongue,Be,-4.08,-.6,2.65,.98,2.56,.70);
+    C(tongue,Be,-6.3,-.6,5.3,5.5,3.1,4.6);
   }
 }
 
@@ -4327,7 +4356,7 @@ const frontLanes=[[-175,-159,-143,-127],[143,159,175,191]];
 const gpuFeeds=Array.from({length:20},(_,i)=>[(i>=10?74:-154)+Math.floor(i%10/2)*20,i%2?-119:-132]);
 const fanHeaders=[184,154,104,43,-18,-77,-137,-195];
 const slotsX=[0,2,4,6,7,8,9,10,12,14,16,18,19].map(k=>-174.5+k*20.32);
-const daughterPort=(slot,leg)=>slot===6?[-15.5,leg?-288:-254]:[slotsX[slot-1]-20,leg?-223:-270];
+const daughterPort=(slot,leg)=>slot>=5&&slot<=8?[-15.5+(slot-6)*20.32,leg?-288:-254]:[slotsX[slot-1]-20,leg?-223:-270];
 function mountPCB(g,x,y,z){
  yt(g,Ns,x,y+.24,z,4.3,.4,'y',18);ds(g,x,y+1.2,z,2.8);
 }
@@ -5005,8 +5034,8 @@ function expansionBoard(g){
  const studs=boardPosts,upper=[],lower=[];
  for(const slot of [1,2,3,4,9,10,11,12])for(let leg=0;leg<2;leg++)upper.push([...daughterPort(slot,leg),slot,leg?'B':'A']);
  for(const slot of [5,6,7,8,13])for(const leg of ['A','B']){
-  const x=slot===13?202.5:-15.5+(slot-6)*20.32;
-  lower.push([x,leg==='A'?-254:-288,slot,leg]);
+  const port=slot===13?[202.5,leg==='A'?-254:-288]:daughterPort(slot,leg==='B');
+  lower.push([...port,slot,leg]);
  }
  const shape=new Zs(),corner=2.3;
  for(const [i,[x,z]] of [[left+corner,-363],[-left-corner,-363],[-left,-363+corner],[-left,edge-corner],[-left-corner,edge],[left+corner,edge],[left,edge-corner],[left,-363+corner]].entries())shape[i?'lineTo':'moveTo'](x,-z);
@@ -5332,7 +5361,14 @@ function linkName(index){
  const pair=Math.floor((index-1)/3);
  return 'GPU '+(2*pair+1)+' / '+(2*pair+2)+' · 桥 '+bridgeKey[(index-1)%3];
 }
-function passiveH100(g,edge,vent){
+// The small grilles at the inlet and outlet are not the heat exchanger.
+// The same open, longitudinal passages are used in the server and on the mat.
+function h100Channels(g){
+ const graphite=kt(0x29292e,.37,.62);
+ for(let j=0;j<69;j++)C(g,graphite,-6.43,-35.7+j*1.19,-35.5,22.50,.24,158.86);
+ for(const z of [-114,-82,-18,42.9])C(g,graphite,-17.76,5,z,.16,81.68,1.45);
+}
+function passiveH100(g,edge,kit=null){
  // NVIDIA P1010, PB-11133 figures 3–6. Cover and bracket from IT Creations 900-21010-0000-000, photos 1–5.
  const gold=kt(0xd8c29e,.59,.34),graphite=kt(0x36363b,.35,.5),fin=kt(0x494a4e,.35,.5),plate=kt(0xb4b0ab,.63,.37);
  const left=-19.2,split=5.8,right=18.35,bottom=-42.35,top=55.55;
@@ -5414,17 +5450,25 @@ function passiveH100(g,edge,vent){
  const contour=(a,b,lo,hi)=>[[a,hi],[b,hi],[b,lo],[25.95,lo],[23.9,lo+3.55],[8.5,lo+3.55],[6.45,lo],[a,lo]];
  // The side shell is unprinted. A stepped relief below it clears the PCIe retaining hook.
  side(contour(-133.45,133.65,bottom+.18,top-.18),left+1.27,1.27,gold,0);
- side(contour(-120.8,120.8,bottom+1.60,top-1.60),split,23.73,ps);
+ if(!kit){
+  h100Channels(g);
+  // A thin cold plate borders the channel on the PCB side only.
+  C(g,fin,5.31,5,-35.5,.98,81.95,159);
+ }
  // A single skin wraps the end of the black carrier. The internal web stops
  // before the rear windows so the recessed fins remain visible through them.
  const wells=[-125.4,-67.5,-11.4,44.5,113.4].flatMap(z=>[-37.35,50.83].map(y=>[z,y]));
+ if(kit)g=kit.back;
  side(nvWindows(contour(-133.45,133.65,bottom,top),nvPocket.y),right,1.12,graphite,98,wells);
- const core=contour(-133.45,122.94,bottom,top);
+ if(!kit){
+ const core=contour(-133.45,65,bottom,top);
  side(nvWindows(core,nvPocket.y),right-1.12,right-1.12-nvPocket.x,graphite);
  side(core,nvPocket.x,nvPocket.x-split,graphite);
  for(const y of [top-.71,bottom+.71])C(g,graphite,11.52,y,128.29,11.44,1.42,10.7);
- C(g,ps,11.57,6.48,123.05,11.23,94.78,.24);
+ for(const y of [top-.71,bottom+.71])C(g,graphite,11.52,y,93.96,11.44,1.42,57.93);
+ for(const d of xe)vh(g,ps,1.76,[[10,42+3*d,65],[9.45,40+3*d,83],[10.55,42+3*d,107],[11,42+3*d,123.5]]);
  for(const [a,b,z] of [[-40.75,38.9,133.5],[38.9,45.1,130.25],[45.1,53.75,133.5]])C(g,Ae,6.13,(a+b)/2,(122.9+z)/2,.73,b-a,z-122.9);
+ }else g=kit.pcb;
  // Join the 1.54 mm mask to the shared x16 edge, without filling either key.
  // The slot end wall tops out at -48.94, below the bridge to the retaining tab.
  const board=kt(0x15191b,.15,.49);
@@ -5455,6 +5499,7 @@ function passiveH100(g,edge,vent){
   const trim=new Ye();trim.setAttribute('position',new he(lip,3));trim.computeVertexNormals();
   for(const sheet of [geo,trim])sl(g,sheet,gold,-6.7,y,(start+stop)/2).rotation.set(-dir*Math.PI/2,0,-dir*Math.PI/2);
  }
+ if(kit)g=kit.duct;
  flutes(-133.45,133.65,top,1);
  flutes(-133.45,6.45,bottom,-1);flutes(25.95,133.65,bottom,-1);
  side([[6.45,bottom+.18],[8.5,bottom+3.73],[23.9,bottom+3.73],[25.95,bottom+.18],
@@ -5476,7 +5521,8 @@ function passiveH100(g,edge,vent){
   c.lineTo(234.3,6.21);c.fill();c.restore();
   print('NVIDIA',240.72,8.22,6.48,'#eadbbc');
  });spine.metalness=.24;
- nvSpine(g,spine,path);
+ nvSpine(g,spine,path,kit?17.20:undefined);
+ if(kit)g=kit.pcb;
  nvFingers(g,path,solid);
  // ETB 699-21010-0200-600, bottom and angle views. The six-lobed
  // recesses open into the screw heads, with the dark seat visible below.
@@ -5487,10 +5533,13 @@ function passiveH100(g,edge,vent){
   ring(mat,x,y,z,[[bit,depth],[1.64,depth],[1.96,depth-.17],[1.96,0]],axis,24);
  }
  for(const [z,y] of wells){
+  if(kit)g=kit.back;
   ring(We,right,y,z,[[1.92,-.61],[2.27,-.52],[2.42,-.16],[2.59,0]],'x',16);
+  if(kit)g=kit.screw('rim',right-.45,y,z);
   yt(g,ps,right-.54,y,z,2.27,.18,'x',12);
   drive(graphite,right-.45,y,z,'x',z*y>0?1:3,.32);
  }
+ if(kit)g=kit.back;
  // Model and firmware labels on an in-service P1010, with no unit serial number.
  const label=hi(31,19,15,c=>{
   for(const [x,y,w,h] of [[.74,.72,29.34,10.74],[.87,12.64,17.98,5.91]]){
@@ -5554,12 +5603,17 @@ function passiveH100(g,edge,vent){
   }
  });
  markings.metalness=.15;markings.roughness=.49;markings.polygonOffset=false;
- const underside=sl(g,new gn(43,12),markings,12.075,bottom-.025,-110.43);
+ if(kit){
+  g=kit.duct;
+  C(g,graphite,11.50,bottom+.075,-110.43,11.4,.15,45);
+ }
+ const underside=sl(g,new gn(43,kit?11.28:12),markings,kit?11.50:12.075,bottom-.025,-110.43);
  underside.rotation.set(Math.PI/2,0,-Math.PI/2);
  const inkUV=underside.geometry.attributes.uv;
  for(let k=0;k<4;k++)inkUV.setY(k,(9+12*inkUV.getY(k))/21);
  // UVs belong to this H100 only. Keep the shared substrate and all
  // contact vertices intact, with no extra surface over the thin plating.
+ if(kit)g=kit.pcb;
  const tabFace=g.children.find(m=>m.geometry===pcieShapes.get('notch'));
  tabFace.geometry=tabFace.geometry.clone();tabFace.material=markings;
  const {position,normal,uv}=tabFace.geometry.attributes;
@@ -5567,9 +5621,10 @@ function passiveH100(g,edge,vent){
   if(Math.abs(normal.getX(k))<.5)uv.setXY(k,.5,6.5/21);
   else uv.setXY(k,(.425+(position.getZ(k)-pcieKey+12.15)*.5)/43,(position.getY(k)+55)/21);
  }
- // Fin stacks are recessed behind the two open ends, with a narrow leading edge and a black air channel.
+ // IT Creations P1010, views 0/1. The folded grille vanes end in
+ // open space. There is no sheet across either end of the fin channels.
+ if(kit)g=kit.duct;
  for(const d of xe){
-  C(g,Ae,-6.065,6.60,d*121.185,23.73,94.70,.77);
   // A folded return angles into the rear duct behind the bracket.
   if(d<0){
    const fold=path([[5.24,-133.35],[5.8,-133.35],[5.8,-121.57],[1.13,-121.57],[1.13,-124.1],[5.24,-129.6]]);
@@ -5580,10 +5635,10 @@ function passiveH100(g,edge,vent){
    [1.13,-124.1],[1.13,-121.57],[-17.93,-121.57]]),{depth:.27,bevelEnabled:false});
   for(let j=0;j<18;j++){
    const y=-38.2+j*5.27,relief=d>0&&j===15;
-   const x=relief?3.02:5.24;
-   if(d<0)sl(g,blade,We,0,y+.135,0).rotation.x=Math.PI/2;
-   else C(g,We,(x-17.93)/2,y,126.555,x+17.93,.27,9.97);
-   C(g,fin,(x-17.93)/2,y,d*131.62,x+17.93,.27,.16);
+   const clipped=d<0&&j===16,lo=clipped?-13.68:-17.93,x=clipped?1.1:relief?3.02:5.24;
+   if(d<0&&!clipped)sl(g,blade,We,0,y+.135,0).rotation.x=Math.PI/2;
+   else C(g,We,(x+lo)/2,y,d*126.555,x-lo,.27,9.97);
+   C(g,fin,(x+lo)/2,y,d*131.62,x-lo,.27,.16);
    if(relief)C(g,We,4.3925,y,125.91,2.745,.27,8.68);
   }
  }
@@ -5600,12 +5655,17 @@ function passiveH100(g,edge,vent){
   ring(fin,x,y,133.76,thread,'z',16);
   yt(g,ps,x,y,130.72,1.34,.2,'z',16);
  }
- solid(end,1.32,graphite,0,0,132.44);
+ if(kit){
+  // Leave an open saddle so the captive socket lifts with the board.
+  const sill=path([[5.8,bottom],[17.23,bottom],[17.23,31.74],[5.8,31.74]]);
+  sill.holes.push(...end.holes);solid(sill,1.32,graphite,0,0,132.44);
+ }else solid(end,1.32,graphite,0,0,132.44);
  for(let j=0;j<14;j++){
   const y=-32.92+4.73*j;
   if(y>-9.2&&y<-5.6)continue;
   C(g,We,11.96,y,126.95,9.53,.31,7.58);
  }
+ if(kit)g=kit.pcb;
  C(g,ps,11.92,42,125.84,10.2,20.04,4.68);
  const socket=path([[6.82,31.98],[17.02,31.98],[17.02,52.02],[6.82,52.02]]);
  for(let j=0;j<6;j++)for(const d of xe){
@@ -5620,6 +5680,7 @@ function passiveH100(g,edge,vent){
  // Ramp and vertical catch face, in the seated plug's coordinates.
  hpwrProfile(Xe(g,12,42,146),[[-5.16,-14.17],[-6.38,-14.17],[-6.38,-13.77],[-5.16,-12]],0,3.15,We);
  // One formed steel bracket. The drawn rim wraps around four corner screws.
+ if(kit)g=kit.bracket;
  const outlet=()=>{
   const p=new Gs();
   p.moveTo(-17.58,-31.67);p.lineTo(-17.58,43.45);
@@ -5638,17 +5699,23 @@ function passiveH100(g,edge,vent){
  };
  const bracket=path([[-19.75,55.34],[19.75,55.34],[19.75,-44.56],[18.06,-46.25],[16.8,-46.25],[16.8,-54.18],[16.63,-54.87],[16.01,-55.49],[15.28,-55.65],[6.59,-55.65],[5.83,-55.48],[5.25,-54.91],[5.1,-54.18],[5.1,-48.36],[.98,-44.02],[.47,-43.72],[-.47,-43.72],[-.98,-44.02],[-5.1,-48.36],[-5.1,-54.18],[-5.25,-54.91],[-5.83,-55.48],[-6.59,-55.65],[-15.28,-55.65],[-16.01,-55.49],[-16.63,-54.87],[-16.8,-54.18],[-16.8,-46.25],[-18.06,-46.25],[-19.75,-44.56]]);
  bracket.holes.push(rounded(-18.33,-38.17,24.85,88.52,2.67));
+ const ears=[-15.95,4.02].flatMap(x=>[-35.41,47.22].map(y=>[x,y]));
  solid(bracket,1.08,plate,0,0,-134.53);
  const surround=rounded(-18.66,-38.39,25.44,88.99,2.89);
  const frame=path(surround.getPoints(3).slice(0,-1));frame.holes.push(outlet());
+ // The fasteners go through the pressed surround, inside the large
+ // opening of the backing sheet. Nested holes on the backing would close it.
+ if(kit)for(const [x,y] of ears)frame.holes.push(path(circle(x,y,1.45),true));
  const stamp=new vs(frame,{depth:.76,bevelEnabled:true,bevelSegments:1,bevelThickness:.15,bevelSize:.18,curveSegments:3});
  sl(g,stamp,plate,0,0,-134.69);
- for(const x of [-15.95,4.02])for(const y of [-35.41,47.22]){
+ for(const [x,y] of ears){
+  if(kit)g=kit.screw('ear',x,y,-134.96);
   yt(g,Be,x,y,-134.89,2.29,.14,'z',16);
   C(g,je,x,y,-134.97,2.35,2.35,.02);
   drive(plate,x,y,-134.96,'rear',x*y>0?2:1,.23);
  }
  // The two open slots align with the existing case screws at x ±10, z −137.3.
+ if(kit)g=kit.bracket;
  const bend=[];
  for(const r of [1.59,.51])for(let k=0;k<=6;k++){
   const a=Math.PI*(r>1?k:6-k)/12;
@@ -5811,22 +5878,25 @@ function vh(n, t, e, i) {
 // backplate. Leave the corner open on both faces when a cover is removed.
 const nvPocket={x:9.88,y:46.10,half:24.43};
 const nvCapKeys=i=>['bridge-'+i+'/cap1','bridge-'+i+'/cap2'];
+// Keep the organizer indexed by bridge and side. A card carries one
+// cover from each of its pair's three bridge positions.
+const gpuCapKeys=gpu=>bridgeKey.map((_,j)=>nvCapKeys(3*pairOf(gpu)+j+1)[(gpu-1)%2]);
 function nvCapInfo(key){
  const match=/^bridge-(\d+)\/cap([12])$/.exec(key);
  if(!match)return null;
  const i=Number(match[1]),side=Number(match[2]),gpu=2*Math.floor((i-1)/3)+side,j=(i-1)%3;
  return {i,j,side,gpu,id:'gpu-'+gpu,key,z:bridgePositions[j],letter:bridgeKey[j]};
 }
-function nvWindows(points,base){
+function nvWindows(points,base,corner=.39){
  const top=points[0][1],a=nvPocket.half;
  return [points[0],...bridgePositions.flatMap(z=>[
-  [z-a,top],[z-a,base+.39],[z-a+.39,base],[z+a-.39,base],[z+a,base+.39],[z+a,top]
+  [z-a,top],[z-a,base+corner],[z-a+corner,base],[z+a-corner,base],[z+a,base+corner],[z+a,top]
  ]),...points.slice(1)];
 }
-function nvSpine(g,mat,path){
+function nvSpine(g,mat,path,edge=18.295){
  // Match the UV coordinates of the full-length printed strip, trimming the
  // actual triangles. Leaving a transparent decal here would block picking.
- const outline=nvWindows([[-133.4,18.295],[133.6,18.295],[133.6,5.845],[-133.4,5.845]],nvPocket.x);
+ const outline=nvWindows([[-133.4,edge],[133.6,edge],[133.6,5.845],[-133.4,5.845]],nvPocket.x,.14);
  const geo=new vs(path(outline),{depth:.022,bevelEnabled:false});
  const {position,uv}=geo.attributes;
  for(let i=0;i<uv.count;i++)uv.setXY(i,(position.getX(i)+133.4)/267,(position.getY(i)-5.845)/12.45);
@@ -5889,7 +5959,10 @@ function nvCapHardware(parts){
  for(let i=1;i<=12;i++)for(const key of nvCapKeys(i)){
   const {id,z}=nvCapInfo(key),card=parts.get(id);
   const cap=joint(card,key,13.50,nvPocket.y,z,(node,t)=>{
-   node.position.y+=22*(1-t);
+   // The card lies backplate up. Clear the pocket along the edge, then
+   // lift away from the mat without reaching into the next card's slot.
+   node.position.y+=10.4*Ze(1-t,0,.64);
+   node.position.x+=16*Ze(1-t,.64,1);
    node.visible=t>0;
   });
   cap.name=key;cap.add(sample.clone());cap.visible=false;
@@ -5902,10 +5975,10 @@ function nvCapHardware(parts){
  }
 }
 function nvCapAction(key,fit){
- const {gpu,letter}=nvCapInfo(key),name='GPU '+gpu+' · '+letter+' 位保护盖';
+ const {gpu,letter}=nvCapInfo(key),name='GPU '+gpu+' · NVLink '+letter+' 位保护盖';
  return actionOp((fit?'盖回 ':'取下 ')+name,fit?
-  '确认桥已移开。将保护盖的开口朝下，长侧朝向黑色背板。对准缺口平直套入，检查顶面和背板边缘齐平。勿触摸金手指。':
-  '握住保护盖两端，利用背板侧下缘的凹口平直向上取出。按卡号和桥位收好，检查金手指无异物。',key,{[key]:+fit});
+  '把离机的 H100 平放在防静电垫上，黑色背板朝上。将保护盖的长侧朝向背板，开口对准触点平直套入，检查边缘齐平。':
+  '在防静电垫上扶稳 H100，握住保护盖两端，借背板侧凹口沿卡面平直取下。按卡号和桥位收好，三只都取下后再插卡。勿触摸触点。',key,{[key]:+fit});
 }
 function nvCapHit(key,hit,control,point,parts,flags){
  const {id,z}=nvCapInfo(key);
@@ -5914,6 +5987,535 @@ function nvCapHit(key,hit,control,point,parts,flags){
  if(hit!==id)return false;
  const q=parts.get(id).worldToLocal(point.clone());
  return q.x>=nvPocket.x-.04&&q.x<=18.42&&q.y>=nvPocket.y-.04&&q.y<=55.65&&Math.abs(q.z-z)<nvPocket.half;
+}
+
+// RackLab / model/h100pcb.js
+// P1010, Comino teardown (vengineer.hatenablog.com/entry/2023/07/17/080000).
+// Positions are estimates from the two board views, registered to the edge connectors.
+// The die side faces -X. Use (z,y) in the board plane, including on the reverse.
+function h100PCB(g){
+ const front=12.73,back=14.27,stencil=kt(0x24242a,.15,.56),tin=kt(0xcdcac5,.63,.37),
+  nickel=kt(0xb5b4ae,.63,.37),ink=kt(0x16171c,.15,.56),ceramic=kt(0x717268,.15,.56);
+ const ears=[-125.4,-67.5,-11.4,44.5];
+ const holes=ears.flatMap(z=>[[z,-37.35,1.63],[z,50.83,1.63]]);
+ for(const z of [-74.5,-15.5])for(const y of [-28.2,38.2])holes.push([z,y,1.95]);
+ const feeds=[52.5,56,59.5,63],caps=[[27.8,31.55],[-118,31.55],[-104,32.05]];
+ for(const z of [-125.5,35.4])for(let i=0;i<8;i++)caps.push([z,-29+8.65*i]);
+ const chokes=[],packages=[],decouplers=[];
+ const polymers=[[-45,-8.6],[-45,18.6],[-55.5,10.7],[-34.5,-.7]];
+ for(let i=-4;i<=4;i++)for(let j=-7;j<=7;j++){
+  const z=-45+i*3.54,y=5+j*2.17;
+  if(Math.hypot(z+45,y-5)>16.3||polymers.some(([a,b])=>Math.abs(a-z)<3.68&&Math.abs(b-y)<4.7))continue;
+  decouplers.push([z,y]);
+ }
+ for(const z of [-107.5,-85.5,-4.5,17.5]){
+  const side=Math.sign(z+45),inner=Math.abs(z+45)<50;
+  for(let i=0;i<9;i++){
+   const y=-32+i*8.1;
+   if(!inner&&(side>0?i===0||i===6:i===0||i===2||i===8))continue;
+   chokes.push([z,y,i===8?1:0]);
+   // Driver packages inboard of the magnetics. Leave the four spring seats clear.
+   if(!inner||i>=2&&i<=7)packages.push([z-side*(inner?9.65:11.1),y,inner?4.15:5.35,5.82,false]);
+   if(!inner&&i<8)packages.push([z+side*10.45,y,4.42,5.38,false]);
+   packages.push([z+(inner ? .44 : -1.72)*side,y,5.1,6.21,true]);
+  }
+ }
+ packages.push([-45,-35.25,11.4,4.45,false],[-40.6,37.25,11.2,5.95,false],[45.4,-29,6,5.8,false],
+  [-45,-34.5,9,4.4,true],[-45,38.6,10,4.8,true],[-116,-24,4.5,6.1,true],
+  [-116,-13,4.5,6.1,true],[-116,20,4.5,6.1,true],[32,-24,5.5,5.55,true],[33,17,5.5,6,true],
+  [45,-24,5.5,5,true],[41.8,20,4.8,4.7,true],[-107.5,-16,6.1,5.35,false],[17.5,16.5,7.9,4.8,false]);
+ // The open throat between the two tail ears clears the power cable.
+ const board=new Zs();
+ board.moveTo(-133,44.98);board.lineTo(-133,-41.25);board.lineTo(-132.08,-42.17);
+ for(const [z,y] of [[6.45,-42.17],[8.5,-38.62],[23.9,-38.62],[25.95,-42.17],[64,-42.17],[65,-41.17],[65,-34.8]])board.lineTo(z,y);
+ board.quadraticCurveTo(65,-34,64.3,-33.65);
+ board.bezierCurveTo(49.5,-26.2,41.25,-14.8,41.25,.8);
+ board.bezierCurveTo(41.25,16.45,50.25,27.4,64.34,34.53);
+ board.quadraticCurveTo(65,34.88,65,35.68);board.lineTo(65,45.1);board.lineTo(64,46.1);
+ // Four plated ears between and beyond the three keyed NVLink banks.
+ for(const z of ears.slice().reverse()){
+  board.lineTo(z+3.14,46.1);board.lineTo(z+3.14,50.66);
+  board.quadraticCurveTo(z+3.14,53.72,z,53.72);
+  board.quadraticCurveTo(z-3.14,53.72,z-3.14,50.66);board.lineTo(z-3.14,46.1);
+ }
+ board.lineTo(-131.88,46.1);board.closePath();
+ for(const [z,y,r] of holes){
+  const bore=new Gs();
+  for(let i=0;i<20;i++){
+   const a=Math.PI*i/10;bore[i?'lineTo':'moveTo'](z+r*Math.cos(a),y+r*Math.sin(a));
+  }
+  bore.closePath();board.holes.push(bore);
+ }
+ // One UV island per face. Individual via rings, pin lands and the smallest
+ // passives are drawn at board scale rather than cloned for every GPU.
+ const mask=hi(202,200,9,c=>{
+  const rect=(z,y,w,h,col)=>{c.fillStyle=col;c.fillRect(z-w/2,y-h/2,w,h)};
+  const dot=(z,y,r,col)=>{c.fillStyle=col;c.beginPath();c.arc(z,y,r,0,Math.PI*2);c.fill()};
+  const via=(z,y)=>{dot(z,y,.245,'#89765e');dot(z,y,.138,'#08090d')};
+  const bank=(z,y,n,m,pitch=2.16,gap=1.17)=>{
+   for(let i=0;i<n;i++)for(let j=0;j<m;j++){
+    const a=z+pitch*i,b=y+gap*j,t=((i*17+j*13+Math.floor(z))%7+7)%7;
+    if(t===0){via(a-.42,b);via(a+.42,b);continue}
+    const w=pitch*.78,h=gap*.59;
+    rect(a,b,w+.22,h+.33,'#0d0e12');rect(a,b,w,h,t<4?'#aea597':'#c9c5bd');
+    rect(a,b,w*.6,h+.08,['','#806d56','#473832','#302d2b','#17181c','#747170','#b9a48b'][t]);
+    rect(a,b+h*.42,w,.09,'#e2dfd7');
+   }
+  };
+  rect(101,100,202,200,'#24242a');
+  for(const rear of [false,true]){
+   c.save();c.translate(135,rear?156:56);c.scale(1,-1);
+   c.beginPath();c.rect(-134,-43,200,98);c.clip();
+   // Narrow staggered bundles fan out from the x16 edge and the three NVLink banks.
+   c.strokeStyle='#404047';c.lineWidth=.17;
+   for(const [z0,y0,n,d,p] of [[-86,-42.17,82,1,1],...bridgePositions.map(z=>[z-20,46.1,68,-1,.6])]){
+    for(let i=0;i<n;i++){
+     const z=z0+i*p,y=y0+(2.7+(i%10)*.46)*d,a=z+Math.sign(-45-z)*(4+i%4*.57);
+     c.beginPath();c.moveTo(z,y0);c.lineTo(z,y);c.lineTo(a,y+d*Math.abs(a-z));c.lineTo(a,y+14*d);c.stroke();
+     via(z,y);
+    }
+   }
+   for(let i=0;i<28;i++){
+    const z=-131+i*6.68;
+    for(let j=0;j<13;j++){
+     const y=-38+6.5*j;
+     for(let k=0;k<4;k++)via(z+(k%2)*.82,y+Math.floor(k/2)*.82);
+    }
+   }
+   // Fan out the cable terminations over the two ears without crossing the milled edge.
+   for(let j=0;j<9;j++){
+    c.beginPath();c.moveTo(62-j*1.17,41.7);c.lineTo(62-j*1.17,38.2);
+    c.lineTo(57-j*1.17,33.2);c.lineTo(42,33.2-j*.48);c.lineTo(38,29.2-j*.48);c.stroke();
+    via(38,29.2-j*.48);
+   }
+   for(const d of [-1,1])for(let i=0;i<7;i++){
+    const y=d>0?9+4.1*i:-13-4.1*i,n=[1,1,2,3,5,7,10][i];
+    bank(40,y,n,3,1.74,1.14);
+   }
+   if(!rear)for(const z of [-121,-100,-79,1,22,30]){
+    for(let i=0;i<9;i++){
+     const y=-34+8.15*i;
+     bank(z,y,3,4,1.77,1.28);
+     for(let k=0;k<5;k++)via(z-1.4,y+k*1.02);
+    }
+   }
+   for(const z of [-65,-56,-35,-27]){
+    bank(z,-36.6,4,5,2,1.09);bank(z,37.7,4,4,1.85,1.22);
+   }
+   if(rear){
+    for(const z of [-131,-124,-114,-107,-101,-94,-82,-12,-.5,6,12,22,28,35]){
+     for(let j=0;j<9;j++)bank(z,-34+j*8.1,3,6,1.76,1.18);
+    }
+    for(const z of [-119,-96,-80,2.7,24.5,32.7])bank(z,38,3,4,2.05,1.25);
+    for(const z of [-65.2,-58.2,-51.2,-44.2,-37.2,-30.2]){
+     bank(z,-30.7,4,5,1.64,1.1);bank(z,30.8,4,5,1.64,1.1);
+    }
+    // Decoupling matrix inside the spring's centre opening.
+    for(let j=-14;j<=14;j++){
+     const n=Math.min(10,Math.floor(Math.sqrt(19.5**2-(j*1.27)**2)/1.88));
+     bank(-45-(n-.5)*1.88,5+j*1.27,2*n,1,1.88,1.27);
+    }
+    for(const [z,y] of decouplers)rect(z,y,3.15,1.78,'#19191d');
+    for(const [z,y] of polymers)rect(z,y,4.46,8.18,'#141418');
+    c.save();c.translate(-45,-26.03);c.scale(-1,-1);
+    rect(0,0,5.7,3.76,'#24242a');c.strokeStyle='#b3b4b0';c.strokeRect(-2.43,-1.54,4.86,3.08);
+    c.fillStyle='#ddd9cf';c.textAlign='center';c.font='bold 2.45px Arial';c.fillText('HF',0,.92);c.restore();
+   }else{
+    for(const [z,y] of [[-131,-36],[-131,35],[-116,33],[-111,-36],[-103,34],[-78,34],[-13,35],[8,34],[26,-36],[35,35]]){
+     bank(z,y,4,5,1.69,1.18);
+    }
+    for(const z of [-118,-96.5,-75.8,-14.1,6.6,28]){
+     for(let i=0;i<10;i++)bank(z-2.07,-36.18+i*8.1,4,1,1.45,.95);
+    }
+    for(const [z,y] of chokes){
+     rect(z,y,12.84,8.05,'#121317');
+     for(const d of [-1,1])rect(z+d*5.31,y,1.4,6.72,'#c6bfae');
+    }
+    for(const [z,y] of caps)rect(z,y,6.95,6.95,'#17171b');
+   }
+   for(const [z,y,w,h,reverse] of packages)if(reverse===rear){
+    rect(z,y,w+1.8,h+1.05,'#16161a');
+    for(const d of [-1,1])for(let i=0;i<8;i++)rect(z+d*w*.51,y+(i-3.5)*h/8,1.07,.31,'#afa798');
+    rect(z-w*.56,y+h*.57,.64,.34,'#e6e4dc');
+   }
+   for(const [z,y,r] of holes){
+    dot(z,y,r+1.87,'#24242a');dot(z,y,r+.75,'#b47e54');dot(z,y,r+.37,'#77533f');
+    for(let j=0;j<16;j++)dot(z+(r+1.14)*Math.cos(j*Math.PI/8),y+(r+1.14)*Math.sin(j*Math.PI/8),.182,'#cbc6b8');
+   }
+   for(const z of feeds){
+    rect(z,42.4,3.52,6.4,'#24242a');dot(z,42.8,1.72,'#b07d4b');
+    dot(z,42.8,1.48,'#e3ba79');dot(z,42.8,1.13,'#7c6b58');
+   }
+   c.restore();
+  }
+  rect(.5,.5,.9,.9,'#87745a');
+ });
+ mask.metalness=.17;mask.roughness=.53;mask.polygonOffset=false;
+ const laminate=new vs(board,{depth:1.54,bevelEnabled:false,curveSegments:15});
+ const {position,normal,uv}=laminate.attributes;
+ for(let i=0;i<uv.count;i++){
+  const n=normal.getZ(i);
+  if(Math.abs(n)<.5)uv.setXY(i,.5/202,1-.5/200);
+  else uv.setXY(i,(135+position.getX(i))/202,1-((n>0?56:156)-position.getY(i))/200);
+ }
+ sl(g,laminate,mask,back,0,0).rotation.y=-Math.PI/2;
+ for(const z of feeds){
+  yt(g,tin,14.49,42.8,z,1.22,.44,'x',12);yt(g,nickel,14.79,42.8,z,.86,.16,'x',12);
+  yt(g,tin,12.68,42.8,z,1.25,.1,'x',12);
+ }
+ // The four smaller sense leads land along the inside of the power pads.
+ for(let j=0;j<4;j++)C(g,tin,12.66,39.5,61+j*.64,.14,.91,.52);
+ // Reuse small slices of one print sheet for the choke codes, capacitor tops
+ // and QFN index dots. Only the polished package needs its own surface finish.
+ const print=hi(32,25,20,c=>{
+  c.fillStyle='#202025';c.fillRect(0,0,32,25);
+  for(const [i,code] of ['LR22','LR33','2R2'].entries()){
+   const x=i===2?15:0,y=i===1?9:0;
+   c.fillStyle=i===2?'#93928b':'#76766b';c.fillRect(x,y,14,9);
+   c.fillStyle='#282925';c.textAlign='center';c.font='3.08px Arial';c.fillText(code,x+7,y+5.63);
+  }
+  c.fillStyle='#d3d1d1';c.fillRect(16,10,8,8);
+  c.fillStyle='#b34d85';c.beginPath();c.arc(20,14,3.1,.33,Math.PI-.33);c.fill();
+  c.fillStyle='#51525b';
+  for(const w of [1.26,.58,-.2])for(const offset of [-.87,-.27,.33])c.fillRect(20+offset,14-w,.42,.38);
+  c.fillStyle='#222328';c.fillRect(0,19,8,6);c.fillStyle='#49484b';c.fillRect(1.08,20.4,4.1,.17);
+  c.fillRect(1.08,21.1,3.35,.18);c.fillRect(1.08,21.8,2.8,.16);
+  c.fillStyle='#aaa8a5';c.beginPath();c.arc(6.5,20.35,.26,0,7);c.fill();
+  c.fillStyle='#27262b';c.fillRect(9,19,6,6);c.fillStyle='#913a37';c.fillRect(9.55,19,.79,6);
+  c.fillStyle='#d8cdbf';c.fillRect(16,20,7,4);c.fillStyle='#988468';c.fillRect(17.4,20,4.2,4);
+ });
+ print.metalness=.27;print.roughness=.49;
+ const slices=new Map();
+ function decal(x,y,z,w,h,u,v,a,b,rear=false){
+  const id=[w,h,u,v,a,b].join(',');
+  if(!slices.has(id)){
+   const geom=new gn(w,h),tex=geom.attributes.uv;
+   for(let j=0;j<4;j++)tex.setXY(j,(u+a*tex.getX(j))/32,1-(v+b*(1-tex.getY(j)))/25);
+   slices.set(id,geom);
+  }
+  sl(g,slices.get(id),print,x,y,z).rotation.y=(rear?1:-1)*Math.PI/2;
+ }
+ const bevel=(w,h,d,cut=false)=>{
+  const p=cut?new Gs():new Zs(),a=w/2,b=h/2;
+  [[-a+d,b],[a-d,b],[a,b-d],[a,-b+d],[a-d,-b],[-a+d,-b],[-a,-b+d],[-a,b-d]]
+   .forEach(([z,y],i)=>p[i?'lineTo':'moveTo'](z,y));p.closePath();return p;
+ };
+ const choke=new vs(bevel(11.75,7.75,.5),{depth:4.326,bevelEnabled:false});
+ for(const [z,y,i] of chokes){
+  C(g,ink,12.385,y,z,.69,7.42,11.49);
+  for(const d of [-1,1])C(g,nickel,12.3,y,z+d*5.61,.86,6.51,.78);
+  sl(g,choke,ceramic,12.04,y,z).rotation.y=-Math.PI/2;
+  decal(7.70,y,z,10.79,7.26,1.6,9*i+.88,10.8,7.24);
+ }
+ C(g,stencil,10.48,-32,-107.5,4.5,6.83,8.52);
+ decal(8.21,-32,-107.5,8.52,6.83,16,.66,12,7.68);
+ // The printed top is an inset disc, clear of the rolled lip of the can.
+ const disc=new gn(5.58,5.58,4,4),{position:pos,uv:tex}=disc.attributes;
+ for(let j=0;j<tex.count;j++){
+  const u=pos.getX(j),v=pos.getY(j),s=Math.max(Math.abs(u),Math.abs(v))/(Math.hypot(u,v)||1);
+  pos.setXY(j,u*s,v*s);tex.setXY(j,(20+u*s)/32,1-(14-v*s)/25);
+ }
+ for(const [z,y] of caps){
+  C(g,ink,12.41,y,z,.64,6.38,6.48);
+  yt(g,nickel,9.85,y,z,3.11,4.48,'x',16);
+  yt(g,tin,7.54,y,z,3.02,.14,'x',16);
+  sl(g,disc,print,7.45,y,z).rotation.y=-Math.PI/2;
+ }
+ for(const [z,y,w,h,rear] of packages){
+  const x=rear?back:front,d=rear?1:-1,t=rear?1.1:1.47;
+  C(g,ink,x+d*t/2,y,z,t,h,w);
+  decal(x+d*(t+.014),y,z,w,h,.2,19.1,7.6,5.8,rear);
+ }
+ // Large polymer parts and the taller decouplers are visible through the X-spring.
+ for(const [z,y] of polymers){
+  C(g,nickel,14.46,y,z,.38,7.57,3.83);
+  C(g,ink,15.06,y,z,.83,7,3.84);
+  decal(15.49,y,z,3.84,7,9.05,19.11,5.9,5.78,true);
+ }
+ for(const [z,y] of decouplers){
+  C(g,nickel,14.56,y,z,.58,1.29,2.72);
+  decal(14.866,y,z,2.72,1.29,16.11,20.14,6.78,3.72,true);
+ }
+ // Two stacked organic substrates, a nickel stiffener with an open centre
+ // and the stepped, reflective GH100 surface. The heat contact is at x=8.4.
+ C(g,ink,12.43,5,-45,.6,53.9,53.9);
+ C(g,kt(0x194837,.15,.56),11.65,5,-45,.96,55.1,55.1);
+ C(g,kt(0x927d57,.63,.37),11.07,5,-45,.2,54.98,54.98);
+ C(g,kt(0x24443b,.15,.56),10.78,5,-45,.38,54.98,54.98);
+ const frame=bevel(54.57,54.57,.76);frame.holes.push(bevel(48.7,48.7,1.42,true));
+ sl(g,new vs(frame,{depth:1.47,bevelThickness:.14,bevelSize:.17,bevelSegments:1}),nickel,10.45,5,-45).rotation.y=-Math.PI/2;
+ C(g,ink,9.78,5,-45,1.62,47.72,47.72);
+ C(g,nickel,8.70,5,-45,.56,47.1,47.1);
+ const die=hi(47,47,14,c=>{
+  const polished=c.createLinearGradient(1,2,45,41);
+  for(const [q,col] of [[0,'#53565e'],[.32,'#74757a'],[.7,'#454951'],[1,'#4b4d51']])polished.addColorStop(q,col);
+  c.fillStyle=polished;c.fillRect(0,0,47,47);c.lineWidth=.19;c.strokeStyle='#41444b';
+  for(const y of [.28,35.9])for(let j=0;j<3;j++)c.strokeRect(j*15.51+.29,y,15.34,10.82);
+  c.translate(23.5,23.5);c.rotate(-Math.PI/2);c.textAlign='center';c.fillStyle='#a2a2a1';
+  c.font='bold 2.55px Arial';c.fillText('NVIDIA',0,-.54);c.font='1.94px monospace';c.fillText('GH100',0,2.39);
+ });
+ die.metalness=.71;die.roughness=.27;
+ sl(g,new gn(47,47),die,8.40,5,-45).rotation.y=-Math.PI/2;
+}
+
+// RackLab / model/h100service.js
+// P1010, bench-only. External datums come from PB-11133; internal layout
+// follows the Comino photographs. This is not an NVIDIA torque schedule.
+const isH100Lab=s=>s.step!==null&&s.lesson==='h100';
+const h100Cross=[[-74.5,-28.2],[-15.5,38.2],[-74.5,38.2],[-15.5,-28.2]];
+function h100Lesson(){
+ function phase(out){
+  function step(name,label,text,button=label){
+   const key='h100/'+name;
+   return {key,label,title:label,text,button,part:'gpu-1',cardLab:true,remove:out,flags:{[key]:+out}};
+  }
+  function bank(name,n,label,text){
+   const ops=Array.from({length:n},(_,i)=>step(name+(i+1),label,text));
+   const cross=name==='load',caps=name==='cap';
+   const passes=cross?ops.map(a=>[a]):[[ops[0]],ops.slice(1)];
+   const captions=cross?['第一角','对角','第三角','最后一角'].map(s=>s+' · '+(out?'释放压力':'均匀施压')):
+    ['示范 · '+(caps?'A 位保护盖':'第一颗螺钉'),caps?'同理处理 B、C 位':'同理处理其余 '+(n-1)+' 颗'];
+   return sequenceStep(passes,label,text,captions);
+  }
+  const info='离机教学示意，非原厂维修规程。';
+  return out?[
+   bank('cap',3,'取下 NVLink 保护盖 × 3',info+'卡已断电取出，金色风道朝下。握住护盖沿板边直退，避开触点。'),
+   bank('ear',4,'卸下挡板螺钉 × 4','扶稳出风端挡板，卸下窗口四角的螺钉。这一组固定挡板本身，与锁在机箱上的两颗不同。'),
+   step('bracket','移开双槽挡板','向出风端平移，待折边脱开后再放到右侧。'),
+   bank('rim',10,'卸下背板螺钉 × 10','沿黑色背板两条长边卸下沉头螺钉。将它们放入同一格，和挡板螺钉分开。'),
+   step('back','垂直移开背板','托住两端，沿定位孔抬起背板，露出板背的 X 形压架。'),
+   bank('load',4,'对角松开压架螺钉','托住散热器，交叉、分次卸载，避免封装单侧受力。动画按对角线示意四个固定点。'),
+   step('spring','取下 X 形压架','均匀抬起压架，避开中间开口内的贴片元件。'),
+   step('pcb','分离并翻转 PCB','握住板边，同时托起尾部电源座。短线焊在板上，随板移出。翻面观察 GPU 封装和两侧供电电路。'),
+   step('cooler','取出被动散热器','托住散热器底座移出风道。对照 PCB 查看中央接触面和四列导热垫，封装和板上器件保留在原位。')
+  ]:[
+   step('cooler','放回被动散热器',info+'核对接触面和导热材料的位置。模拟已按要求更换导热材料，将鳍片沿气流方向放回金色风道。'),
+   step('pcb','对准封装与定位孔','将 PCB 翻至元件面朝下，先理顺供电短线，连同电源座一起落位。四个孔与底座对正后再放平。'),
+   step('spring','放正 X 形压架','让中央窗口避开板背元件，将四臂落在绝缘支点上。'),
+   bank('load',4,'对角均匀锁紧压架','先让四角都入扣，再对角、分次均匀施压。动画只示意交叉次序，不给出扭矩。'),
+   step('back','对齐背板开口','将背板的三个缺口对准 NVLink 触点，核对尾部供电座和短线没有受压，再平放背板。'),
+   bank('rim',10,'装回背板螺钉 × 10','按原孔位装回两排螺钉，复查背板平整、边沿贴合。'),
+   step('bracket','对齐双槽挡板','对准出风口和四个安装孔，将挡板平移就位。'),
+   bank('ear',4,'装回挡板螺钉 × 4','扶正折耳，装回窗口四角的螺钉，检查挡板与风道贴合。'),
+   bank('cap',3,'盖好 NVLink 保护盖 × 3','当前卡在工作台存放。对准三个窗口，依次压回保护盖。上机桥接前先在桌上取下护盖。')
+  ];
+ }
+ return [...phase(true),...phase(false)];
+}
+function h100Camera(action,box){
+ const k=action?.key.split('/')[1].replace(/\d+$/,'');
+ // Keep both endpoints in frame on installation. The bracket screws face
+ // out of the short end, the backplate screws face the observer.
+ const poses={
+  cap:[3,-26,278,49,145,-10,50],ear:[171,-12,105,66,163,60,33],
+  bracket:[143,-3,183,54,154,36,40],rim:[0,-7,300,45,132,4,68],
+  back:[0,-80,315,52,245,6,59],load:[45,-5,112,32,99,4,69],
+  spring:[-88,-77,440,55,230,3,63],pcb:[0,78,322,82,279,-7,64],
+  cooler:[-92,10,482,50,149,-5,56]
+ };
+ let data=poses[k];
+ if(!action)data=re.phase==='back'?[0,-6,322,54,164,-16,55]:[-35,0,581,45,435,0,74];
+ else if(!action.remove&&['ear','load','rim'].includes(k))data=k==='ear'?[174,-58,158,61,259,39,52]:
+    k==='rim'?[55,-66,410,45,263,4,69]:[127,-63,242,41,221,7,66];
+ const [x,z,w,h,d,yaw,tilt]=data;
+ box.setFromCenterAndSize(new I(x,19,z),new I(w,h,d));
+ return {yaw:on(yaw),tilt:on(tilt)};
+}
+function h100Mat(root){
+ const mat=Xe(root),rubber=kt(0x456665,.04,.81),foam=kt(0x496665,.03,.86);
+ C(mat,rubber,-35,-4.1,0,626,8.5,492,3.4);
+ const print=hi(624,490,4,c=>{
+  c.fillStyle='#c4d7d7';c.fillRect(0,0,624,490);
+  c.translate(347,245);
+  function zone(x,z,w,d,title){
+   c.beginPath();c.roundRect(x,z,w,d,6);c.fillStyle='#ccdddd';c.fill();
+   c.strokeStyle='#edf4f4';c.lineWidth=.72;c.stroke();
+   c.fillStyle='#416162';c.font='bold 5.4px sans-serif';c.fillText(title,x+6,z+9);
+  }
+  zone(-145,-73,294,140,'01    H100  /  PCIe');
+  zone(-145,-234,294,136,'02    BACKPLATE  /  背板');
+  zone(-145,78,294,148,'03    PCB  /  核心与供电');
+  zone(-333,-73,181,140,'04    HEATSINK  /  散热器');
+  zone(-288,-215,114,115,'05    X  /  压架');
+  zone(157,-73,98,140,'06    I/O  /  挡板');
+  zone(157,-215,98,130,'07    SCREWS  /  螺钉');
+  c.fillStyle='#527272';c.font='bold 5px sans-serif';c.fillText('NVLINK    A   /   B   /   C',-132,-84);
+  c.font='bold 10px Arial';c.fillText('H100   PCIe',-326,200);
+  c.font='bold 5.6px sans-serif';c.fillText('ESD    /    离机结构演示',-326,214);
+  for(const [text,z] of [['挡板   × 4',-187],['背板   × 10',-153],['压架   × 4',-113]])c.fillText(text,165,z);
+ });
+ sl(mat,new gn(624,490),print,-35,.19,0).rotation.x=-Math.PI/2;
+ // Pads under the board and stowage holes for three different screw lengths.
+ for(const x of [-51,48,119])C(mat,foam,x,2.59,149,8,4.78,73,.6);
+ C(mat,foam,-127,1.82,194,15,3.23,18,.6);
+ for(const [n,z] of [[4,-189],[10,-159],[4,-115]]){
+  const tray=kt(0x4a646f,.2,.52),rows=n===10?2:1;
+  const holes=Array.from({length:n},(_,i)=>[202+10*(i%5),z+10*Math.floor(i/5),1.59]);
+  C(mat,ps,222,.65,z+5*(rows-1),58,.9,rows*11+4,.4);
+  const rect=[[193,z-7],[251,z-7],[251,z+7+(rows-1)*10],[193,z+7+(rows-1)*10]];
+  netSheet(mat,tray,0,4.34,0,rect,[],holes,6.48,'y');
+ }
+ Fo(mat);mat.traverse(m=>{m.userData.workSurface=true;m.receiveShadow=true});
+}
+
+// Retain the lead and socket on the PCB. Four soldered power bundles and
+// small sense wires run through the cutout beyond the last VRM phase.
+function h100Tail(g){
+ const sheath=kt(0x313138,.14,.72),boot=kt(0x23232a,.1,.65);
+ for(const [j,z] of [52.5,56,59.5,63].entries()){
+  const row=j===1||j===2,d=j<2?-1:1,x=9.35+row*3,y=42+d*(row?1.64:4.59);
+  const path=[[12.65,42.8,z],[9.8,42.8,z],[6.6,42.8+3*(j-1.5),z+1.8],[5.1,42.8+3*(j-1.5),72],
+    [6.3,42.8+3*(j-1.5),86],[x,y,107],[x,y,123.55]];
+  // Stagger the turns at the solder pads, then run parallel to the socket.
+  sl(g,new Zr(new Qa(path.map(p=>new I(...p))),32,1.29,9),sheath,0,0,0);
+  yt(g,boot,11.97,42.8,z,1.34,1.22,'x');
+ }
+ for(const [j,color] of [0x366693,0xa04936,0x50525a,0x527669].entries()){
+  const p=[[12.67,39.5,61+j*.64],[10,39.5,65],[10,42,70]];
+  for(let i=0;i<=24;i++){
+   const a=i*.65+j*Math.PI/2;p.push([10.5+i*.1+.56*Math.cos(a),42+.56*Math.sin(a),72+1.85*i]);
+  }
+  p.push([14.8,39+j*2,123.52]);
+  sl(g,new Zr(new Qa(p.map(q=>new I(...q))),75,.32,6),kt(color,.08,.62),0,0,0);
+ }
+ C(g,boot,11.8,42,120.7,8.3,15.8,5.65,.78);
+}
+function h100Sink(g){
+ const nickel=kt(0xaeacaa,.74,.32),pad=kt(0xf3ece2,.05,.88);
+ const plate=[[-115,-35.95],[41,-35.95],[44,-32.95],[44,43],[41,46],[-112,46],[-115,43]];
+ netSheet(g,nickel,5.96,0,0,plate,[],h100Cross.map(([z,y])=>[z,y,1.73]),2.28,'x');
+ h100Channels(g);
+ for(const [z,y] of h100Cross){
+  yt(g,nickel,9.9,y,z,1.63,5.6,'x');yt(g,Ae,12.74,y,z,.98,.12,'x');
+ }
+ C(g,kt(0xc28b63,.72,.31),7.48,5,-45,.76,50.6,50.6,.19);
+ const paste=hi(47,47,10,c=>{
+  c.fillStyle='#b9b7b5';c.fillRect(0,0,47,47);
+  for(let i=0;i<3400;i++){
+   c.fillStyle=i%3?'#d7d7d578':'#9092965b';
+   c.fillRect(i*9.321%47,(i*i*.177)%47,.13+i%9*.06,.17);
+  }
+ });
+ C(g,kt(0xb4b4b4,.12,.8),8.13,5,-45,.54,47,47);
+ Le(g,paste,8.407,5,-45,46.96,46.96,'right');
+ for(const z of [-107.5,-85.5,-4.5,17.5]){
+  const skips=z===17.5?[0,6]:z===-107.5?[0,2,8]:[];
+  for(let i=0;i<9;i++)if(!skips.includes(i))C(g,pad,7.4,-32+8.1*i,z,.6,7.98,11.92,.12);
+ }
+}
+function h100Spider(g){
+ const steel=kt(0x3a3a43,.51,.41),dark=kt(0x22232a,.32,.62);
+ const frame=new Zs();
+ for(let i=0;i<4;i++){
+  const a=-i*Math.PI/2,s=Math.sin(a),c=Math.cos(a);
+  for(const [u,v] of [[0,21.8],[12,22.6],[19,25.1],[29.6,35.4],[33.2,35.9],[35.4,34.4],[35.9,31.6],[35.3,29.4],[26.5,19.7],[22.6,12]]){
+   const z=(u*c-v*s)*.915,y=(u*s+v*c)*1.025;
+   if(!i&&!u)frame.moveTo(z,y);else frame.lineTo(z,y);
+  }
+ }
+ frame.closePath();
+ const inner=new Gs();
+ for(let i=0;i<8;i++){
+  const a=i*Math.PI/4+Math.PI/8;inner[i?'lineTo':'moveTo'](19.6*Math.cos(a),20.5*Math.sin(a));
+ }
+ inner.closePath();frame.holes.push(inner);
+ for(const [z,y] of h100Cross){
+  const hole=new Gs();hole.absarc(z+45,y-5,1.55,0,Math.PI*2,false);frame.holes.push(hole);
+  yt(g,dark,15.18,y,z,3.22,1.82,'x');
+ }
+ sl(g,new vs(frame,{depth:.73,bevelEnabled:false,curveSegments:8}),steel,16.61,5,-45).rotation.y=-Math.PI/2;
+ for(let j=0;j<8;j++){
+  const a=j*Math.PI/4;
+  C(g,dark,16.73,5+19.98*Math.cos(a),-45+19.45*Math.sin(a),.24,1.28,16.2,.1).rotation.x=a;
+ }
+}
+function h100Station(root){
+ const lab=Xe(root),axes=Xe(lab,0,20,0);
+ axes.rotation.set(0,-Math.PI/2,Math.PI/2,'YXZ');
+ h100Mat(lab);
+ const pivot=(key,x,y,z,path,point,seconds)=>{
+  const node=joint(axes,'h100/'+key,x,y,z,path,point);
+  joints.get('h100/'+key).duration=seconds;
+  return node;
+ };
+ // Geometry uses the same absolute datums as the eight server cards.
+ // Pull clear of the previous part before traversing to its storage area.
+ const transfer=(name,offset,tip,height,time=.73)=>{
+  const [x,y,z]=offset;
+  return pivot(name,0,0,0,(m,t)=>{
+   const across=Ze(t,.24,.78);
+   m.position.set(height*Ze(t,0,.27)+(x-height)*Ze(t,.75,1),y*across,z*across);
+  },tip,time);
+ };
+ const duct=Xe(axes),back=transfer('back',[-36.98,153,0],[18.35,7,-32],36),
+  spring=transfer('spring',[-34.05,151,276],[16.65,25,-45],45),
+  cooler=transfer('cooler',[-1.96,0,278],[8.4,5,-45],50,.9);
+ const bracket=pivot('bracket',0,0,0,(m,t)=>{
+  m.position.z=-75*Ze(t,0,.8);m.position.x=11*Math.sin(Math.PI*Ze(t,.19,1));
+ },[10,5,-134.53],.6);
+ const flip=pivot('pcb',13.5,0,0,(m,t)=>{
+  m.position.y=-152*Ze(t,.22,.82);
+  m.position.x+=61*Ze(t,0,.28)-87.5*Ze(t,.77,1);
+  m.rotation.z=Math.PI*Ze(t,.28,.74);
+  targets.get('h100/pcb').point.x=t>.5?-5.12:.8;
+ },[.8,5,-45],1.13);
+ // Mark the visible face on each side of the turnover.
+ const pcb=Xe(flip,-13.5);
+ const counts={rim:0,ear:0,load:0},thread=kt(0x79797c,.62,.4);
+ function screw(kind,x,y,z){
+  // Keep the two backplate rows and the order of each row during transit.
+  const i=counts[kind]++,side=kind==='ear';
+  const row=kind==='rim'?(y>0?-159:-149):side?-189:-115;
+  const col=kind==='rim'?4-Math.floor(i/2):i;
+  const base=pivot(kind+(i+1),x,y,z,(m,t)=>{
+   const turn=Ze(t,0,.33),travel=Ze(t,.36,.83);
+   m.position.x=fs(x+(side?0:9*turn),kind==='load'?-12.4:-12.22,travel)+31*Math.sin(Math.PI*Ze(t,.31,1));
+   m.position.y=fs(y,-row,travel);
+   m.position.z=fs(z-(side?13*turn:0),-202-10*col,travel);
+   m.rotation.set(side?0:-6*Math.PI*turn,side?-Math.PI/2*travel:0,side?6*Math.PI*turn:0,'YXZ');
+  },[0,0,0],kind==='load'?.42:.58);
+  const v=Xe(base,-x,-y,-z),len=kind==='load'?6.1:5.6;
+  const shaft=(mat,r,h,u)=>yt(v,mat,x-(side?0:u),y,z+(side?u:0),r,h,side?'z':'x',10);
+  shaft(thread,.88,len,len/2);
+  for(let j=0;j<6;j++)shaft(We,1.01,.22,len-3.55+j*.60);
+  return v;
+ }
+ passiveH100(duct,null,{duct,bracket,back,pcb,screw});
+ h100PCB(pcb);h100Tail(pcb);h100Sink(cooler);h100Spider(spring);
+ for(const [z,y] of h100Cross){
+  const head=screw('load',16.62,y,z);
+  yt(head,thread,16.88,y,z,2.88,.52,'x',20);
+  yt(head,We,17.146,y,z,2.26,.06,'x',20);
+  for(const a of [-.68,.89])C(head,ps,17.194,y,z,.034,.73,3.4).rotation.x=a;
+ }
+ const cap=nvCapMesh();
+ for(const [i,z] of bridgePositions.entries()){
+  const node=pivot('cap'+(i+1),13.5,nvPocket.y,z,(m,t)=>{
+   m.position.y+=32.5*Ze(t,0,.56);m.position.x-=29.76*Ze(t,.54,1);
+  },[4.9,5,0],.46);
+  node.add(cap.clone());
+ }
+ // Open duct and standoffs around the active board, not a solid slab.
+ const metal=kt(0x343438,.35,.52);
+ // Leave the windows open through both the graphic and the supporting lip.
+ const lo=5.8,hi=17.21,step=nvPocket.x;
+ C(duct,metal,(lo+step)/2,54.72,0,step-lo,1.62,266.8);
+ let start=-133.4;
+ for(const end of [...bridgePositions.map(z=>z-nvPocket.half),133.4]){
+  C(duct,metal,(step+hi)/2,54.72,(start+end)/2,hi-step,1.62,end-start);
+  start=end+2*nvPocket.half;
+ }
+ C(duct,metal,8.1,-41.55,-63.5,4.6,1.58,139.9);
+ C(duct,metal,8.1,-41.55,79.8,4.6,1.58,107.55);
+ for(const z of [-125.4,-67.5,-11.4,44.5,113.4])for(const y of [-37.35,50.83]){
+  const high=z>67,top=high?17.18:12.66;
+  yt(duct,metal,(top-17.85)/2,y,z,y>0||high?2.12:1.27,top+17.85,'x');
+  yt(duct,ps,top+.005,y,z,1.04,.06,'x');
+ }
+ for(const x of [-15.95,4.02])for(const y of [-35.41,47.22])yt(duct,metal,x,y,-126,2.18,14.9,'z');
+ Fo(axes);
+ axes.traverse(m=>{if(m instanceof Kt)m.userData.cardLab=true});
+ return lab;
 }
 
 // RackLab / model/network.js
@@ -6100,18 +6702,27 @@ function cxCooler(g){
   if(a===-83){
    netSheet(g,Qe,-6.85,0,0,[[a,-28.1],[b,-28.1],[b,9.1],[-72.6,9.1],[-72.6,3.47],[a,3.47]],[],[],.86,'x');
   }else C(g,Qe,-6.85,-9.5,z,.86,37.2,w,.22);
-  if(a>-30)C(g,Be,-1.52,-9.5,z,9.8,36.96,w-.56,.25);
+  // Below the cap the fins skirt the OSFP cage. Only the portion behind
+  // its closed end (Z = -22) can span the full width of the third stack.
+  const upper=a===-83?-72.6:a,tail=-21.8;
+  C(g,Be,3.05,-25.2,z,.52,5.8,w);
+  C(g,Be,3.05,6.85,(upper+b)/2,.52,4.5,b-upper);
+  if(b>tail)C(g,Be,3.05,-8.85,(tail+b)/2,.52,26.9,b-tail);
   for(let j=0;j<23;j++){
-   const cut=a===-83&&j>18?10.4:0;
-   C(g,fin,-8.21,-27.66+j*1.64,z+cut*.5,2.19,.66,w-cut);
+   const y=-27.66+j*1.64,start=j>18?upper:a;
+   C(g,fin,-8.29,y,(start+b)/2,2.02,.66,b-start);
+   const deep=j<4||j>=20?start:tail;
+   if(b>deep)C(g,fin,-1.815,y,(deep+b)/2,9.21,.42,b-deep);
   }
  }
- for(const d of xe){
-  C(g,Qe,-6.04,-10.5+d*9.8,-41.1,.71,5.3,84);
-  for(const z of [-58.9,-29.2]){
-   C(g,fin,-7.93,-9.56,z,.56,35.1,4.66,.1);
-   C(g,Be,-6.51,-9.56+d*16.93,z,2.8,.92,4.66);
-   C(g,We,-7.54,-9.56+d*16.2,z,.3,.81,2.5);
+ for(const d of xe)C(g,Qe,-6.09,-9.15+d*10.2,-52.4,.66,4.6,61.2);
+ // Fit one strap in each recess, flush with the fin roots, with the two
+ // hooked ends aligned to the outer fins instead of crossing the slots.
+ for(const [z,w] of [[-58.9,5.4],[-29.2,5.2]]){
+  C(g,fin,-7.01,-9.5,z,.54,36.6,w,.09);
+  for(const y of [-27.66,8.42]){
+   C(g,Be,-6.26,y,z,2.04,.66,w-.2);
+   C(g,We,-7.39,y,z,.22,.54,2.5);
   }
  }
  C(g,Be,2.86,-9.56,37.8,.94,40.2,60.4);
@@ -6938,7 +7549,7 @@ function networkPose(kind,w,T,P,f,S){
    const pull=Ze(T,0,.28);
    if(plug.preview!==pull){
     plug.preview=pull;
-    tab.apply(Math.max(tab.t,Ze(pull,0,.16)*(1-Ze(pull,.78,1))));
+    tab.apply(Math.max(tab.t,Number(re.exploded)*Ze(pull,0,.16)*(1-Ze(pull,.78,1))));
     plug.apply(Ze(pull,.16,1));
    }
    T=Ze(T,.28,1);P=T;
@@ -7294,6 +7905,702 @@ function memoryOps(i){
  ]);
 }
 
+// RackLab / model/raid.js
+// Broadcom 95xx-MR-HBA-Tri-Mode-UG116, fig. 5 and tables 14–15.
+// 9560-16i, component side toward -X. J17/C0 is above J18/C1.
+// Mating planes in chassis coordinates, also used by the cable assemblies.
+const raidPorts=[[22.6,105.9,-206.4],[22.6,76.2,-206.4]];
+const raidBack=-363.25,raidSlot=-276-raidBack;
+const raidMounts=[[7.1,7.98,1.64],[7.1,-46.32,1.64]];
+const raidStuds=[[85.32,-.61],[118.84,-.61],[85.32,-34.14],[118.84,-34.14]];
+const raidMemory=[[24.1,.11],[40.77,.11],[24.1,-11.42],[40.77,-11.42],[24.1,-23.1],[40.77,-23.1]];
+
+// Coordinates on the laminate are [distance from the bracket, height above
+// the PCIe card datum]. Only the routed outlines receive solder mask.
+function raidBoard(g){
+ const key=raidSlot+pcieKey,low=pcieTip+1.3;
+ const [a,b,c,d]=[key-12.15,key-.95,key+.95,key+39.15];
+ const shape=[[0,12.42],[.75,13.17],[154.54,13.17],[155.52,12.19],[155.52,-41.77],
+  [154.42,-42.87],[d+1.04,-42.87],[d+.37,-43.14],[d,-43.95],[d,low],[c,low]];
+ for(let i=0;i<=10;i++)shape.push([key+.95*Math.cos(i*Math.PI/10),-48.15+.95*Math.sin(i*Math.PI/10)]);
+ shape.push([b,low],[a,low],[a,-44.04],[a-.37,-43.24],[a-1.17,-42.87],
+  [42.37,-42.87],[41.62,-43.18],[41.18,-43.97],[41.18,-50.12],[40.38,-50.92],
+  [34.06,-50.92],[33.1,-49.96],[33.1,-44.05],[32.69,-43.28],[31.82,-42.87],
+  [15.6,-42.87],[14.76,-43.27],[14.35,-44.04],[14.35,-50.02],[13.45,-50.92],[.73,-50.92],[0,-50.19]);
+ const holes=[...raidMounts,...raidStuds.map(([z,y])=>[z,y,1.47])];
+ const face=Ks(160,144,8,p=>{
+  p.fillStyle='#bfa36b';p.fillRect(0,0,160,144);
+  for(const side of xe){
+   const back=side>0,ink='#e3e9d5';
+   p.save();p.translate(back?158:2,back?87:15);p.scale(-side,-1);
+   function rect(z,y,w,h,color){p.fillStyle=color;p.fillRect(z-w/2,y-h/2,w,h)}
+   function frame(z,y,w,h){p.strokeStyle=ink;p.lineWidth=.14;p.strokeRect(z-w/2,y-h/2,w,h)}
+   function mark(z,y,t,size=1.09,col=ink,angle=0){
+    p.save();p.translate(z,y);p.scale(-side,-1);p.rotate(angle);
+    p.fillStyle=col;p.font='bold '+size+'px monospace';p.textAlign='center';p.textBaseline='middle';p.fillText(t,0,0);p.restore();
+   }
+   function dot(z,y,r,col){p.fillStyle=col;p.beginPath();p.arc(z,y,r,0,Math.PI*2);p.fill()}
+   function via(z,y){dot(z,y,.21,'#a68752');dot(z,y,.1,'#0a4136')}
+   function trace(pts){
+    p.beginPath();for(const [u,v] of pts)p.lineTo(u,v);
+    p.lineWidth=.4;p.strokeStyle='#0c4937';p.stroke();
+    p.lineWidth=.18;p.strokeStyle=back?'#34765a':'#428358';p.stroke();
+   }
+   rect(78,-20.6,157,69.8,back?'#105032':'#145e3c');
+   for(let i=0;i<16;i++){
+    const z=key+2.5+i*2.25,v=1.1*i-23;
+    for(const offset of [-.21,.21]){
+     const u=z+offset,j=offset+i*.59+77;
+     trace([[u,-49.7],[u,-44.44],[j,-44.44+Math.abs(j-u)],[j,v],[j+8,v+8]]);
+     const h=-34.5+i*2.14+offset,r=127.9+i*.76;
+     trace([[117,h],[r,h],[143,h+143-r]]);
+    }
+    via(z,-46.6+i%3*.88);
+   }
+   for(const [u,v,w,h] of [[2,-40,13,42],[47,-37,31,46],[80,-40,43,49],[124,-40,27,50],[16,-31,30,39]]){
+    for(let i=0;i<w*h/9;i++)via(u+(i*1.721)%w,v+((i%13)*3.27+i*.91)%h);
+   }
+   for(const [u,v,r] of holes){
+    dot(u,v,r+1.55,'#d1b075');dot(u,v,r+1.1,'#a78155');dot(u,v,r+.35,'#e3c58e');
+   }
+   for(const [z,y] of [[1.96,9.55],[12.6,-49.57],[151.53,-41.1]]){
+    dot(z,y,1.31,'#aaa55d');dot(z,y,.48,'#d5ad6c');
+   }
+   // Header footprints and reference designators on both sides.
+   for(const [u,n,id] of [[57.9,4,'J23'],[68.57,4,'J21'],[79.09,2,''],[100.92,4,'J19']]){
+    frame(u+n*1.27-1.27,10.86,n*2.54,2.45);
+    for(let j=0;j<n;j++){
+     const x=u+j*2.54;dot(x,10.86,.78,'#b2895d');dot(x,10.86,.52,'#d9d8c1');
+    }
+    mark(u+n*1.27-1.27,8.88,id);
+   }
+   for(const [u,v,n,m] of [[2.8,3.64,7,3],[3.22,-14.4,6,6],[16,-31.6,4,5],[43,-31.7,7,5],[51,8.35,3,7],
+    [64.5,8.1,6,3],[49.9,-10.72,5,6],[60.2,-21.7,7,5],[75.85,7.45,3,8],[96,6.76,7,2],[125,8.45,7,4],
+    [124,-31.67,4,3],[46.28,-43.42,4,3],[147,-3.76,3,6],[143.95,-21,5,7]]){
+    for(let i=0;i<n;i++)for(let j=0;j<m;j++){
+     const z=u+i*1.75,y=v-j*1.48;
+     if((i+j*3)%6===1){via(z,y);continue}
+     rect(z,y,1.16,.54,'#c4bda1');rect(z,y,.58,.55,(i+j)%4?'#94714b':'#212b2b');
+    }
+   }
+   for(const [z,y] of raidMemory)if(!back||z<30)frame(z,y,13.67,9.96);
+   if(back){
+    // Reverse-side package placement follows xFusion's 9560-16i guide, fig. 1-1.
+    for(let i=-12;i<=12;i++)for(let j=-12;j<=12;j++){
+     if(Math.abs(i)+Math.abs(j)>21)continue;
+     const z=102.1+i*1.02,y=-17.38+j*1.02;
+     via(z,y);
+     if(!(i%2||j%2)){rect(z+.5,y+.51,.66,.37,'#c1b8a6');rect(z+.5,y+.51,.36,.37,'#6a5743')}
+    }
+    for(const [u,v,t] of [[9.4,-5.3,'J9'],[11,-28.2,'C998'],[80,8.06,'LED6'],[108,7.33,'LED5'],[109,5.96,'FLT'],[82.58,6.37,'ONFI'],[45,10.42,'U81'],[146,6.65,'U4']])mark(u,v,t);
+    mark(33.65,-15.52,'BROADCOM',2.54,ink,-Math.PI/2);mark(37,0,'CE',4.6);
+    rect(52,-35.1,34.4,8.8,'#105032');
+    mark(52,-33.46,'MegaRAID 9560-16i',2.36);mark(52,-36.83,'05-50077-00    PCIe 4.0 x8',1.31);
+    frame(52,-35.1,33.5,8.1);
+    for(let i=0;i<27;i++)for(const y of [1.4,-26.8])rect(148.6,y-i*.44,2.64,.26,'#bfb697');
+   }else{
+    for(const [u,v,t] of [[12.3,7.95,'J7'],[30.27,12.37,'J14'],[38.4,6.68,'S-CAP'],[84.69,8.1,'J11'],[90.47,8.1,'J4'],
+     [95.87,8.1,'J10'],[116.95,8.1,'J8'],[137.65,-12.36,'J17'],[137.65,-40.83,'J18'],[46.95,-48.34,'J2'],
+     [3,-30.56,'JTAG'],[5.43,-38.55,'PSOC PRG'],[51.18,-.2,'FCC'],[58.75,-32.09,'TP24'],[45.52,-40.57,'F2'],
+     [135.54,12.17,'LED3 SYS HB'],[135.55,10.46,'LED2 TEMP'],[114.59,-41.76,'ASSEMBLED IN THAILAND']])mark(u,v,t);
+    for(let i=0;i<raidMemory.length;i++){
+     const [z,y]=raidMemory[i];mark(z+6,y-5.85,['U3','U21','U8','U5','U11','U9'][i]);
+    }
+    for(let i=0;i<5;i++){const x=2.8+i*2.54;dot(x,-40.9,.78,'#ccb895');dot(x,-40.9,.46,'#553f2c')}
+    frame(7.9,-40.9,13.2,2.47);
+    // WEEE bin pictogram on the short support tab.
+    p.lineWidth=.18;p.strokeStyle=ink;p.beginPath();
+    for(const [u,v] of [[35.4,-45.2],[38.84,-45.2],[38.32,-48.68],[35.96,-48.68],[35.4,-45.2]])p.lineTo(u,v);
+    p.moveTo(34.73,-44.61);p.lineTo(39.56,-49.24);p.moveTo(39.56,-44.61);p.lineTo(34.73,-49.24);
+    p.stroke();rect(37.15,-49.93,3.71,.58,ink);
+   }
+   rect(key+13.51,-52.1,51.45,5.1,'#385332');
+   p.restore();
+  }
+ });
+ // The mask is the board itself. Offsetting it would bury the 15 µm foil
+ // behind the face at shallow viewing angles.
+ face.polygonOffset=false;
+ const pcb=netSheet(g,face,0,0,0,shape,[],holes,pcieBoard*2,'x');
+ const {normal,position,uv}=pcb.geometry.attributes;
+ for(let j=0;j<position.count;j++){
+  const n=normal.getZ(j),u=position.getX(j),v=position.getY(j);
+  if(Math.abs(n)<.5)uv.setXY(j,.002,.998);
+  else uv.setXY(j,(n>0?2+u:158-u)/160,1-((n>0?15:87)-v)/144);
+ }
+ // The same slot datum, contact pitch and bevel as the other CEM cards.
+ // An x8 card only occupies the first 49 stations of each x16 contact bank.
+ for(const [start,end] of [[a,b],[c,d]]){
+  const w=pcieBoard-1.3*Math.tan(Math.PI/9);
+  netSheet(g,0xb59a5a,0,0,(start+end)/2,[[-pcieBoard,low],[-w,pcieTip],[w,pcieTip],[pcieBoard,low]],[],[],end-start);
+ }
+ const gold=kt(0xeabb60,.58,.32);
+ for(const side of xe)for(let i=0;i<49;i++){
+  const short=side>0?i===0:[16,30,47].includes(i),length=short?3.16:4.16;
+  C(g,gold,side*(pcieBoard+pcieFoil)/2,-49.67-length/2,raidSlot+pciePinZ[i],pcieFoil-pcieBoard,length,.67);
+ }
+}
+
+// Anodized pin-fin sink with four sprung retainers, leaving the corner
+// pockets clear down to the base. Both ends of each stud go through the PCB.
+function raidCooler(g){
+ const black=kt(0x242329,.35,.5),brass=kt(0xd6ad60,.59,.34);
+ const z=102.08,y=-17.375;
+ C(g,In,-1.14,y,z,.74,30.8,30.8);
+ C(g,Ce,-1.78,y,z,.54,26,26);
+ netSheet(g,black,-3.13,y,z,[[-21,-20.49],[-20.49,-21],[20.49,-21],[21,-20.49],[21,20.49],[20.49,21],[-20.49,21],[-21,20.49]],
+   [],raidStuds.map(([u,v])=>[u-z,v-y,1.63]),2.16,'x');
+ // A small chamfer keeps the individual tips legible in a face-on view.
+ const pin=netSheet(g,black,0,y,z,[[-4.21,-.96],[-15,-.96],[-15.17,-.79],[-15.17,.79],[-15,.96],[-4.21,.96]],[],[],2);
+ for(let j=-4;j<=4;j++)for(let k=-4;k<=4;k++){
+  if(!j&&!k)continue;
+  if(Math.abs(j)>2&&Math.abs(k)>2)continue;
+  sl(g,pin.geometry,black,0,y+5*j,z+5*k-1);
+ }
+ for(const [u,v] of raidStuds){
+  yt(g,brass,-6.54,v,u,1.13,15.88,'x');
+  yt(g,Ce,-4.44,v,u,2.46,.46,'x');yt(g,brass,-14.93,v,u,2.54,1.09,'x',22);
+  yt(g,brass,1.27,v,u,1.96,1,'x');
+  C(g,0x72502c,1.78,v,u,.03,.32,3.21).rotation.x=.54;
+  const spring=Array.from({length:49},(_,i)=>new I(-4.88-i*.193,v+1.71*Math.cos(i*Math.PI/4),u+1.71*Math.sin(i*Math.PI/4)));
+  sl(g,new Zr(new Qa(spring),48,.224,5,false),Be,0,0,0);
+ }
+}
+
+function raidPackages(g){
+ const chip=kt(0x29292c,.14,.54),sand=kt(0xbb9765,.14,.54);
+ // One print atlas for the DDR packages, marked choke and the two labels.
+ const ink=Ks(60,20,15,p=>{
+  p.fillStyle='#29292c';p.fillRect(0,0,60,20);
+  function text(s,x,y,h,w,col='#b3ab89'){
+   p.font='bold '+h+'px monospace';p.fillStyle=col;p.textAlign='center';p.fillText(s,x,y,w);
+  }
+  text('DDR4',6,4.09,1.38,9.5);text('D9VPP',6,5.52,1.02,9.5);
+  p.fillRect(10.28,.91,.53,.53);
+  p.fillStyle='#f0efe7';p.fillRect(14.1,.1,14.8,13.8);p.fillRect(31.3,.1,9.74,9.75);
+  text('9560-16i',21.6,8.21,1.79,13,'#252729');text('05-50077-00',21.6,10.37,1.23,12,'#252729');
+  for(let i=0;i<52;i++)if(i%7!==1)p.fillRect(15.45+i*.235,2.48,.097+(i%3)*.038,3.57);
+  for(let i=0;i<23;i++)for(let j=0;j<23;j++)if((i*j+i*11+j*7)%17<8)p.fillRect(32.51+i*.31,1+j*.31,.31,.31);
+  text('BROADCOM',36.15,9.16,.98,9,'#292a2c');
+  p.fillStyle='#929085';p.fillRect(43,0,7.2,7.21);text('R47',46.6,4.8,3.01,6.7,'#272822');
+ });
+ function stamp(side,x,y,z,w,h,u,v){
+  const geom=new gn(w,h),uv=geom.attributes.uv;
+  for(let j=0;j<uv.count;j++)uv.setXY(j,(u+uv.getX(j)*w)/60,1-(v+(1-uv.getY(j))*h)/20);
+  sl(g,geom,ink,x,y,z).rotation.y=side*Math.PI/2;
+ }
+ for(const [z,y] of raidMemory)for(const s of xe){
+  if(s>0&&z>30)continue;
+  C(g,chip,s*1.39,y,z,1.24,7.94,11.38,.18);
+  stamp(s,s*2.022,y,z,10.72,7.33,.65,.36);
+ }
+ for(const [s,z,y,w,h] of [[-1,12.14,-32.5,6.1,6.7],[-1,38.13,-34.6,3.81,3.8],[-1,5.4,-10.71,4.26,3.28],
+  [-1,21.36,-34.92,3.17,3.16],[-1,62.43,-4.73,3.1,3.18],[-1,74.6,-35.11,3.67,3.24],
+  [1,62.5,-.64,14,14],[1,130.54,3.32,12.26,17.47],[1,145.51,1.18,5.3,3.2],[1,146.34,-20.19,4.32,3.4]]){
+  C(g,chip,s*1.39,y,z,1.24,h,w,.12);
+  for(const side of xe)for(let i=0;i<Math.floor(w/.64);i++){
+   C(g,an,s*.97,y+side*(h/2+.4),z-w/2+.52+i*.64,.4,.91,.25);
+  }
+ }
+ stamp(1,2.024,-.64,62.5,11.68,10.83,15.64,1.44);
+ stamp(1,2.024,6.96,130.54,9.35,9.42,31.48,.22);
+ for(const [z,y,w,h,t] of [[32.16,-33.47,7,7,3.53],[65.12,-14.66,10,7.41,4.36]]){
+  C(g,In,-1.1,y,z,.66,h+.37,w+.41,.18);
+  C(g,0x929085,-1.43-t/2,y,z,t,h,w,.33);
+  if(w===7)stamp(-1,-1.44-t,y,z,6.42,6.42,43.39,.39);
+ }
+ for(const [side,z,y,count] of [[-1,2.48,-18.83,4],[-1,42.76,-32.9,4],[-1,71.72,-9.53,4],[-1,63,-26.79,5],
+  [-1,71.76,-39.64,3],[1,12.46,-12.08,3],[1,79.29,-9.96,5],[1,108,-38.54,5],[1,128.4,-13.05,4]]){
+  for(let j=0;j<count;j++){
+   const u=z+j*1.86;
+   C(g,sand,side*1.21,y,u,.88,1.43,.98);
+   for(const d of xe)C(g,Ln,side*1.21,y+d*.943,u,.88,.46,.98);
+  }
+ }
+ // J7, J14, the two LED headers, J4 and the four-pin UART. The optional
+ // CacheVault module is absent, leaving all nine contacts in J14 visible.
+ for(const [z,n] of [[86.1,2],[91.48,2],[96.84,2],[116.81,4]]){
+  C(g,In,-1.92,10.84,z,2.3,2.54,n*2.54,.11);
+  for(let i=0;i<n;i++)C(g,Ns,-5.68,10.84,z+(i-(n-1)*.5)*2.54,5.22,.57,.57);
+ }
+ for(const [z,n,w] of [[15.7,2,7.39],[35.55,9,11.36]]){
+  const y=9.81;
+  C(g,Gr,-1.38,y,z,1.22,4.28,w);
+  for(const s of xe){
+   C(g,Gr,-3.74,y+s*1.9,z,3.5,.48,w);
+   C(g,Gr,-3.74,y,z+s*(w/2-.27),3.5,3.32,.54);
+  }
+  C(g,Gr,-3.81,y+2.54,z,3.36,.81,w*.4);
+  for(let i=0;i<n;i++)C(g,Ns,-3.49,y,z+(i-(n-1)/2)*(n===2?3.9:1),3.01,.42,.42);
+ }
+ for(const [s,z,y] of [[-1,128.18,12.12],[-1,128.18,10.42],[1,80.13,9.52],[1,107.75,8.64]]){
+  C(g,an,s*.94,y,z,.34,.9,1.66);C(g,0xf2e9ce,s*1.28,y,z,.34,.93,1.03);
+ }
+}
+
+// Full-height bracket. The formed ear and lower tongue use the same rail
+// and guide clearances as the S8 filler. Only the PCB area is perforated.
+function raidShield(parent){
+ const g=Xe(parent,25.36,108,-364),steel=kt(0xd5dadd,.57,.37);
+ const plate=new Zs(),a=9.45,top=55.34;
+ const outline=[[-a,top],[-a,-48.4],[-8.25,-49.6],[-5.36,-49.6],[-5.36,-60.78],[-4.03,-62.23],
+  [4.03,-62.23],[5.36,-60.78],[5.36,-49.6],[8.25,-49.6],[a,-48.4],[a,top]];
+ for(const [i,point] of outline.entries())plate[i?'lineTo':'moveTo'](...point);
+ plate.closePath();
+ for(const col of [-1,0,1])for(let row=0;row<(col?14:15);row++){
+  const hole=new Gs(),x=-1.68+col*3.59,y=-42.17+row*4.58+(col?2.29:0);
+  for(let j=0;j<6;j++){
+   const a=j*Math.PI/3;hole[j?'lineTo':'moveTo'](x+1.98*Math.cos(a),y+1.98*Math.sin(a));
+  }
+  hole.closePath();plate.holes.push(hole);
+ }
+ sl(g,new vs(plate,{depth:1.08,bevelEnabled:false}),steel,0,0,-.54);
+ const fold=[];
+ for(const r of [1.59,.51])for(let k=0;k<=8;k++){
+  const u=(r>1?k:8-k)*Math.PI/16;
+  fold.push([-1.05+r*Math.cos(u),top+r*Math.sin(u)]);
+ }
+ netSheet(g,steel,0,0,0,fold,[],[],a*2,'x');
+ netSheet(g,steel,0,top+1.05,0,[[-a,-1.05],[a,-1.05],[a,-3.07],[7.28,-3.07],[6.47,-3.9],
+  [6.47,-5.1],[7.32,-5.91],[a,-5.91],[a,-7.53],[8.33,-8.65],[-8.37,-8.65],[-a,-7.57]],[],[[0,-3.3,1.72]],1.08,'y');
+ // Turned tabs on the back side, screw heads on the component side.
+ for(const [z,y] of raidMounts){
+  const x=slotsX[7]-25.36,u=raidBack+364+z;
+  netSheet(g,steel,x+1.31,y,0,[[.54,-3.44],[u+2.6,-3.44],[u+3.55,-2.49],[u+3.55,2.49],[u+2.6,3.44],[.54,3.44]],
+   [],[[u,0,1.37]],1.08,'x');
+  yt(g,Ce,x+.62,y,u,1.31,3.27,'x');
+  const bolt=Xe(g,x-1.67,y,u);bolt.rotation.z=Math.PI/2;
+  ds(bolt,0,0,0,2.29);
+ }
+}
+
+// Right-angle, 74-contact SlimSAS socket. Local +Y points toward the latch.
+// The cable shoulder stops at Z=0, the 0.94 mm paddle enters the sprung slit.
+function raidSocket(parent,i){
+ const g=Xe(parent,...raidPorts[i]);g.rotation.z=Math.PI/2;tagTerminal(g);
+ const dark=kt(0x21242b,.13,.53),steel=kt(0xc9c9be,.59,.34),fixed=5.65;
+ const half=14.57,depth=15.96;
+ C(g,dark,0,0,-(depth+fixed)/2,half*2,10.66,depth-fixed);
+ C(g,dark,0,-3.0675,-fixed/2,half*2,4.525,fixed);
+ for(const s of xe){
+  C(g,dark,s*13.31,1.6875,-fixed/2,2.52,4.985,fixed);
+  C(g,dark,s*8.525,2.4925,-fixed/2,7.05,3.375,fixed);
+  C(g,steel,s*9.785,4.755,-fixed/2,9.57,1.15,fixed);
+ }
+ C(g,dark,0,1.56,-fixed/2,10,1.51,fixed);
+ C(g,steel,0,4.475,-.55,10,1.71,1.1);
+ netSheet(g,steel,0,4.755,0,[[-5,-fixed],[5,-fixed],[5,-1.1],[-5,-1.1]],
+  [[-3.48,-2.54,1.88,2.21],[3.48,-2.54,1.88,2.21]],[],1.15,'y');
+ // Each leaf meets a gold pad on the opposite face of the cable tongue.
+ for(const s of xe){
+  const section=[[-fixed,.805],[-4.68,.708],[-3.21,.47],[-2.54,.47],[-.76,.66],[-.24,.805],
+   [-.68,.805],[-2.61,.596],[-3.19,.596],[-4.57,.805]];
+  const leaf=netSheet(g,0xd5ae65,-10.8,0,0,section.map(([z,y])=>[z,y*s]),[],[],.29,'x');
+  for(let k=1;k<37;k++){const pin=leaf.clone();pin.position.x+=k*.6;g.add(pin)}
+ }
+ for(let k=0;k<37;k++)C(g,an,(k-18)*.6,-5.11,-depth-.46,.28,.44,.92);
+ C(g,0xf1eee4,0,5.41,-9.61,20.46,.16,7.27,.075);
+ Nn(g,'C'+i,'#413e36',0,5.51,-9.61,5.63,3.84,'top');
+}
+
+function raidCard(parts,frame){
+ const g=makePart(parts,'raid-1'),x=slotsX[7],board=Xe(g,x,108,raidBack);
+ raidBoard(board);raidPackages(board);raidCooler(board);raidShield(g);
+ for(let i=0;i<raidPorts.length;i++)raidSocket(g,i);
+ screw(frame,'raid-1/bolt',25.36,165.83,-367.3,2.5);
+ target(g,'raid-1/grip',x,121.17,raidBack+124.1);
+ target(g,'raid-1/edge',x,56.45,-276+pcieKey);
+ target(frame,'raid-1/seat',x,slotY+8.88,-276+pcieKey);
+ target(g,'raid-1/hole',25.36,164.93,-367.3);
+ return g;
+}
+
+// RackLab / model/raidlooms.js
+// SlimSAS ×8 at J17/J18. The branched topology follows Broadcom's 95xx
+// user guide, cable 05-60004-00. The routing, labels and lengths match this
+// training chassis. All shoulders use local +Z out of the port and +Y at the latch.
+function raidSlim8(g,leaf,pad){
+ const dark=kt(0x181c24,.09,.54),edge=kt(0x333945,.08,.44),alloy=kt(0xc1cad1,.69,.28);
+ C(g,0x486949,0,0,-2.6,22.6,.84,5.2,.08);
+ for(const d of xe)for(let j=0;j<37;j++){
+  const length=j%3===0?4.95:4.16;
+  C(g,0xddb662,.6*(j-18),.445*d,-.08-length/2,.36,.05,length);
+ }
+ // The middle of the moulding is recessed for the two moving tangs.
+ C(g,dark,0,-.36,5.95,25.86,5.68,11.9,.34);
+ C(g,edge,0,-.33,.27,26.52,5.92,.54,.14);
+ C(g,dark,0,0,11.41,22.76,5.43,1.18,.15);
+ for(const d of xe){
+  C(g,dark,9.2*d,2.71,5.3,7.41,1.16,10.59,.24);
+  C(g,edge,5.44*d,3.34,3.43,.81,1.14,6.42,.16);
+  C(g,edge,12.97*d,-.16,5.83,.49,4.55,8.81,.13);
+  for(const z of [2.1,8.5]){
+   yt(g,0x0b1016,10.79*d,3.31,z,.76,.06,'y',16);
+   yt(g,edge,10.79*d,3.36,z,.43,.06,'y',12);
+  }
+  C(leaf,alloy,d*3.48,3.64,-2.03,1.45,.68,.86,.07);
+  C(leaf,alloy,d*3.48,3.26,-.49,1.55,.25,4.02);
+ }
+ netSheet(leaf,alloy,0,3.26,0,[[-4.25,1.49],[4.25,1.49],[4.25,3.3],[3.78,3.84],[-3.78,3.84],[-4.25,3.3]],[],[],.25,'y');
+ netSheet(pad,alloy,0,0,0,[[3.8,3.13],[5.51,4.43],[9.55,4.43],[10.16,4.27],[10.24,4.53],[9.61,4.71],[5.43,4.71],[3.8,3.39]],[],[],7.56,'x');
+ for(const z of [6.54,7.76,8.98])C(pad,0xe1e6ea,0,4.86,z,5.94,.32,.61,.14);
+}
+// The existing MCIO header on the backplane contains a central tongue.
+// Two narrow contact carriers slip around it. The blue tab draws a fork
+// beneath the keeper while the gold contact rows remain on the plug.
+function raidMcio8(g,leaf,tab){
+ const resin=kt(0x212831,.1,.58),edge=kt(0x39414d,.13,.49),alloy=kt(0xc0c9d0,.67,.29);
+ for(const d of xe){
+  C(g,resin,0,1.62*d,-3.11,23.62,.89,6.22,.08);
+  if(d>0)C(g,alloy,0,-2.22,-3.12,24.18,.31,6.24,.06);
+  C(g,alloy,d*11.97,.09,-3.06,.27,4.72,6.12,.065);
+  for(let j=0;j<37;j++){
+   const length=j%3===0?5.97:5.22;
+   C(g,0xd9ae57,(j-18)*.6,1.13*d,-.04-length/2,.35,.09,length);
+  }
+ }
+ C(g,resin,0,-.13,5.82,25.37,5.49,11.64,.32);
+ C(g,edge,0,-.04,.43,25.88,5.58,.86,.12);
+ C(g,edge,0,0,11.73,22.6,5.29,.54,.18);
+ for(const d of xe){
+  C(g,alloy,d*8.84,2.32,-3,5.9,.35,6);
+  C(g,resin,d*9.32,2.79,5.63,6.6,.78,9.8,.17);
+  yt(g,0x141920,d*10.44,3.21,7.83,.68,.07,'y',16);
+  C(leaf,alloy,d*3.43,2.59,-1.79,1.55,.25,4.91);
+  C(leaf,alloy,d*3.43,2.86,-3.46,1.32,.49,1.2,.105);
+  C(g,alloy,d*3.28,3.44,3.56,1.21,1.98,.49);
+ }
+ C(leaf,alloy,0,2.68,.97,8.42,.27,.77);
+ C(g,alloy,0,4.36,3.55,7.58,.4,.94,.11);
+ C(g,0x1767ae,0,3.56,2.99,4.76,.25,2.23).rotation.x=-.27;
+ const tape=0x217dc4;
+ C(tab,tape,0,0,0,10.42,.43,6.3,.21);
+ for(const d of xe)C(tab,0x529cdb,d*4.68,.22,0,.24,.05,4.77);
+ Nn(tab,'00/01','#132c40',0,.235,0,7.22,3.7,'top','#f5f7f2');
+ const strap=C(g,tape,0,0,0,4.76,.24,1);strap.userData.joint=true;
+ strap.userData.control=tab.userData.control;
+ return t=>{
+  const len=6.85+2.29*t;
+  strap.position.set(0,3.82+.42*t,3.86+len/2);
+  strap.rotation.x=-Math.atan2(.84*t,len);
+  strap.scale.z=Math.hypot(len,.84*t);
+  tab.position.set(0,3.82+.84*t,6.99+len);
+ };
+}
+function raidTerminal(g,h,index){
+ const card=!index,mcio=index===1&&!h.branch,origin=card?h.points[0]:index===1?h.points.at(-1):h.branch;
+ const axis=h.id+['/lift','/pull','/liftB'][index],key=h.id+['/a','/b','/branch'][index],lock=h.id+'/clip'+'ABC'[index];
+ const carrier=Xe(g);carrier.userData.joint=true;
+ const head=joint(carrier,axis,...origin,(node,t)=>{
+  node.position.z+=(card?8:mcio?-8.5:-6.4)*t;
+  joints.get(lock).apply();
+ });
+ head.userData.control=key;
+ const frame=slimFrame(head,[0,0,0],true);
+ if(card)frame.rotation.set(0,0,Math.PI/2);
+ frame.userData.terminal=key;
+ const stroke=()=>Math.abs(head.position.z-origin[2]);
+ if(mcio){
+  const leaf=Xe(frame);leaf.userData.joint=true;leaf.userData.control=lock;
+  const tab=joint(frame,lock,0,0,0,(_,t)=>{
+   const d=stroke(),cam=Ze(d,0,.42)*(1-Ze(d,3.91,5.14));
+   leaf.position.y=-.31*Math.max(t,cam);draw(t);
+  },[0,.26,0]);
+  const draw=raidMcio8(frame,leaf,tab);draw(0);
+ }else{
+  const leaf=joint(frame,lock,0,0,0,(node,t)=>{
+   const d=stroke(),cam=Ze(d,0,card?.29:.11)*(1-Ze(d,card?2.56:1.66,card?3.5:2.74));
+   const press=Math.max(t,cam);
+   node.position.y=-(card?.59:.15)*press;
+   hinge.rotation.x=(card?.115:.135)*press;
+  });
+  const y=card?3.13:3.06,z=card?3.8:2.85;
+  const hinge=Xe(leaf,0,y,z),pad=Xe(hinge,0,-y,-z);
+  hinge.userData.joint=pad.userData.joint=true;
+  (card?raidSlim8:slimTail)(frame,leaf,pad);
+  target(pad,lock,0,card?5.02:4.63,card?7.76:5.15);
+ }
+ target(frame,key,card||mcio?8.6:5.24,card?3.29:mcio?3.18:2.97,card?6.4:7.54);
+ const inverse=frame.quaternion.clone().invert(),tail=card||mcio?12:9.5;
+ return {stroke,tail,origin,preview(travel,press){
+  const slide=joints.get(axis),clip=joints.get(lock);
+  if(slide.pose!==Math.max(slide.t,travel))slide.apply(Math.max(slide.t,travel));
+  if(clip.pose!==Math.max(clip.t,press))clip.apply(Math.max(clip.t,press));
+ },align(p,tangent,wide){
+  const axis=tangent.clone().multiplyScalar(card?1:-1),up=axis.clone().cross(wide);
+  carrier.quaternion.setFromRotationMatrix(new ae().makeBasis(wide,up,axis)).multiply(inverse);
+  carrier.position.copy(p).addScaledVector(axis,-tail).sub(head.position.clone().applyQuaternion(carrier.quaternion));
+ }};
+}
+// Affix the white sleeve to a straight length of braid. Local X runs along
+// the cord. The folded label wraps underneath both curved sides.
+function raidBand(root,h,leg){
+ const tag=Xe(root),sas=!!h.branch,r=leg?2.54:4.22,w=leg?16.6:31.5,d=leg?7.1:11.7;
+ tag.userData.joint=true;tag.userData.control=h.id+'/carry';
+ const profile=[[-d/2,r],[d/2,r],[d/2,.58],[r*.85,-.75*r],[r*.53,-r],[-r*.53,-r],[-r*.85,-.75*r],[-d/2,.58]];
+ const paper=new Zs(),cut=new Gs();
+ for(const [shape,scale] of [[paper,1],[cut,.974]]){
+  for(const [j,[z,y]] of profile.entries())shape[j?'lineTo':'moveTo'](scale*z,scale*y);
+  shape.closePath();
+ }
+ paper.holes.push(cut);
+ sl(tag,new vs(paper,{depth:w,bevelEnabled:false}),0xeff1ea,w/2,0,0).rotation.y=-Math.PI/2;
+ const ink=Js(w,d,20,c=>{
+  c.fillStyle='#f7f6f0';c.fillRect(0,0,w,d);
+  c.fillStyle=sas?'#e09a40':'#3980b8';c.fillRect(0,0,leg?3.48:6.29,d);
+  c.fillStyle=sas?'#191f28':'#ffffff';
+  c.font='bold '+(leg?2.16:3.87)+'px monospace';c.textAlign='center';
+  c.fillText(leg?'P'+(leg-1):h.id.slice(5),leg?1.74:3.15,leg?4.3:6.01);
+  c.fillStyle='#1b2027';
+  if(leg){
+   c.font='bold 2.32px monospace';c.fillText(leg===1?'04–07':'08–11',10,3.36);
+   c.font='bold 1.32px monospace';c.fillText('SLIMSAS ×4',10,5.46);return;
+  }
+  c.fillStyle=sas?'#191f28':'#ffffff';c.font='bold 1.74px monospace';c.fillText(sas?'C1':'C0',3.15,9.15);
+  c.fillStyle='#1b2027';c.textAlign='left';
+  c.font='bold 2.38px monospace';c.fillText(sas?'J18   SAS / SATA':'J17   U.2 ENABLER',7.21,3.11,23.54);
+  c.font='bold 1.79px monospace';c.fillText(sas?'SFF-8654   8i → 2×4i':'MCIO ×8   NVMe 00/01',7.21,5.92,23.5);
+  for(let j=0;j<73;j++)if((j%5)!==1)c.fillRect(7.28+j*.313,7.05,j%3?.17:.3,3.53);
+ },.01,.66);
+ qs(tag,ink,0,r+.02,0,w,d);
+ return tag;
+}
+function raidBraid(sas){
+ const mat=hi(10,12,16,c=>{
+  c.fillStyle='#121820';c.fillRect(0,0,10,12);c.lineCap='round';
+  for(let x=-1;x<=11;x++)for(let y=-1;y<=13;y++){
+   const k=(x+y)%2?1:-1;
+   c.save();c.translate(x,y);c.rotate(k*.76);
+   c.fillStyle=k>0?sas?'#3e4248':'#304256':sas?'#2b3038':'#273344';
+   c.fillRect(-.73,-.45,1.46,.9);
+   c.fillStyle=k>0?sas?'#626870':'#586f84':sas?'#454952':'#3e5066';
+   for(const v of [-.32,-.09,.14])c.fillRect(-.62,v,1.24,.08);
+   c.restore();
+  }
+ });
+ mat.metalness=.11;mat.roughness=.62;mat.polygonOffset=false;
+ return mat;
+}
+// The two 4-lane exits are offset either side of the stamped divider.
+function raidFork(g,id){
+ const split=Xe(g),black=kt(0x191d24,.065,.62);
+ split.userData.joint=true;split.userData.control=id+'/carry';
+ C(split,black,0,0,0,11.56,8.61,16,1.15);
+ for(const z of [-6,5.92])C(split,0x3d4249,0,0,z,11.84,8.87,.79,.36);
+ for(const d of xe)yt(split,black,2.68*d,0,7.42,2.8,1.21,'z',18);
+ Nn(split,'SAS  ×8','#eee9dc',0,4.32,.11,9.3,2.89,'top');
+ return split;
+}
+// A clamped spline gives each moulded boot a tangent lead-in. Sample once
+// in millimetres so the texture, labels and branching point retain their
+// position on the cord even when the released ends have gathered slack.
+function raidRun(g,h,route,leg,start,end,braid){
+ const pts=ribbonPath(route,14),arc=[0];
+ for(let k=1;k<pts.length;k++)arc.push(arc[k-1]+pts[k].distanceTo(pts[k-1]));
+ const L=arc.at(-1),N=Math.ceil(L/1.49),step=L/N,sides=18;
+ const base=[],line=[],tan=[],span=[],uv=[],indices=[],ring=[];
+ const geo=new Ye(),R=leg?2.38:4.01;
+ let cursor=1;
+ for(let i=0;i<=N;i++){
+  const s=i*step;
+  while(cursor<arc.length-1&&arc[cursor]<s)cursor++;
+  const p=pts[cursor-1].clone().lerp(pts[cursor],(s-arc[cursor-1])/(arc[cursor]-arc[cursor-1]));
+  base.push(p);line.push(new I());tan.push(new I());
+  const edge=Math.min(start?s:Infinity,end?L-s:Infinity),wide=leg?5.24:9.77,thin=leg?2.08:2.19;
+  const blend=1-Ze(edge,0,leg?10:end&&L-s<s?7.5:12.8);
+  span.push([R+(wide-R)*blend,R+(thin-R)*blend]);
+  for(let j=0;j<=sides;j++){
+   const v=i*(sides+1)+j;
+   if(i&&j)indices.push(v-sides-2,v-sides-1,v,v-sides-2,v,v-1);
+   uv.push(s/10,(leg?1:2)*j/sides);
+  }
+ }
+ for(let j=0;j<=sides;j++)ring.push([Math.cos(j*Math.PI*2/sides),Math.sin(j*Math.PI*2/sides)]);
+ const pos=new he(new Float32Array(3*(N+1)*(sides+1)),3);
+ geo.setAttribute('position',pos);geo.setAttribute('uv',new he(uv,2));geo.setIndex(indices);
+ const n=sides*6,first=start?10:0,last=end?N-(leg?8:9):N;
+ if(first)geo.addGroup(0,first*n,1);
+ geo.addGroup(first*n,(last-first)*n,0);
+ if(last<N)geo.addGroup(last*n,(N-last)*n,1);
+ const mesh=sl(g,geo,[braid,kt(0x1e232a,.07,.65)],0,0,0);
+ mesh.userData.joint=true;mesh.userData.control=h.id+'/carry';
+ const tag=raidBand(g,h,leg),at=Math.round((leg?L*(leg===1?.41:.25):201)/step);
+ if(!leg)target(tag,h.id+'/carry',0,4.24,0);
+ const delta=new I(),wide=new I(),thin=new I(),axis=new I(),basis=new ae();
+ const half=Math.PI/2,turns=[],slack=[],fold=[];
+ for(let k=0;k<=N;k++){
+  // The bare corridor between the coolers is free to take the extra
+  // length from J17/J18. The branches bow independently above the tray.
+  const s=k*step;
+  slack.push(leg?Ze(s,10,L*.48)*(1-Ze(s,L*.48,L-21)):Ze(s,30,99)*(1-Ze(s,99,174)));
+  fold.push(Ze(s,161,246)*(1-Ze(s,246,353)));
+  turns.push(new I());
+ }
+ // Solve the height of a bow against the actual jacket length. The shape
+ // weights vanish at both ferrules and on the splitter.
+ function takeUp(weights,dy,dz){
+  let lo=0,hi=53;
+  for(let pass=0;pass<12;pass++){
+   const bend=(lo+hi)/2;
+   let length=0;
+   for(let k=1;k<=N;k++){
+    delta.subVectors(line[k],line[k-1]);
+    const rise=bend*(weights[k]-weights[k-1]);
+    delta.y+=dy*rise;delta.z+=dz*rise;
+    length+=delta.length();
+   }
+   if(length<L)lo=bend;else hi=bend;
+  }
+  for(let k=1;k<N;k++){line[k].y+=dy*lo*weights[k];line[k].z+=dz*lo*weights[k]}
+ }
+ function relax(a,b){
+  for(let k=0;k<=N;k++){
+   const s=k*step,t=L-s,p=line[k].copy(base[k]);
+   p.z+=a*(1-Ze(s,7,61))-b*(1-Ze(t,5,leg?49:46));
+   if(!leg&&end&&b){
+    const roll=b*Ze(t,7,21)*(1-Ze(t,24,54));
+    p.x-=roll*.78;p.y+=roll*.46;
+   }
+  }
+  if(!(a||b))return;
+  // Redistribute slack by solving for one smooth bow with fixed shoulders.
+  // Keep the lower SAS branch away from the upper one when only P0 is free.
+  takeUp(slack,leg===1?0:1,leg===1?-1:0);
+ }
+ // Interpolate tangents, then integrate segment lengths. A pointwise blend
+ // would collapse the long hairpin and turn the two SAS exits inside out.
+ function straighten(flat,anchor){
+  if(!flat)return;
+  const side=leg?(leg===1?1:-1):0;
+  for(let k=1;k<=N;k++){
+   const s=(k-.5)*step,from=line[k-1],t=delta.subVectors(line[k],from),u=s/L;
+   const yaw=Math.atan2(t.x,t.z),pitch=Math.atan2(t.y,Math.hypot(t.x,t.z));
+   const spread=side*.38*Math.sin(Math.PI*u)**2;
+   const level=leg?-.097*Ze(s,2,10)*(1-Ze(s,22,31))+.032*Ze(s,L-32,L-19)*(1-Ze(s,L-14,L-3)):0;
+   const a=yaw+(half-spread-yaw)*flat,b=pitch+(level-pitch)*flat;
+   turns[k].set(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)).multiplyScalar(t.length()*(1-flat)+step*flat);
+  }
+  // Keep the middle of the lead in the operator's hands while unfolding.
+  const middle=Math.round(N/2);
+  const centre=line[middle].clone().lerp(axis.set((h.branch?-427:-L/2)+step*middle,4.38,0),flat);
+  if(leg)line[0].copy(anchor);
+  else line[0].lerp(axis.set(h.branch?-427:-L/2,4.38,0),flat);
+  for(let k=1;k<=N;k++)line[k].copy(line[k-1]).add(turns[k]);
+  if(!leg){
+   centre.sub(line[middle]);
+   for(const p of line)p.add(centre);
+  }
+ }
+ function pose(flat,carry,anchor){
+  relax(start?.stroke()||0,end?.stroke()||0);
+  // Feed the loose card end forward from under the crossbar. Keep the
+  // original side turn in place until the near end is past the apron.
+  if(carry&&flat<1){
+   const feed=107*Ze(carry,0,.112);
+   const draw=!h.branch?45*Ze(carry,.104,.203):6*Ze(carry,0,.054)+40*Ze(carry,.103,.203);
+   for(let k=0;k<=N;k++){
+    const p=line[k],s=step*k,e=L-s;
+    if(leg){p.z-=draw;continue}
+    p.z+=feed*(1-Ze(s,220,401));
+    p.z-=draw*(1-Ze(e,end?48:93,end?131:242));
+    if(end)p.x+=41*Ze(carry,.104,.203)*(1-Ze(e,52,129));
+   }
+   if(!leg)takeUp(fold,.67,.74);
+  }
+  straighten(flat,anchor);
+  // The paper is stiffer than the jacket inside it. Keep the short section
+  // beneath the printed face straight while the loose spans take the bow.
+  const land=leg?7:12;
+  axis.subVectors(line[at+land],line[at-land]).normalize();
+  for(let k=at-land-7;k<=at+land+7;k++){
+   const along=delta.subVectors(line[k],line[at]).dot(axis);
+   delta.copy(line[at]).addScaledVector(axis,along);
+   line[k].lerp(delta,1-Ze(Math.abs(k-at),land,land+7));
+  }
+  for(let k=0;k<=N;k++){
+   const p=line[k],t=tan[k].subVectors(line[Math.min(N,k+1)],line[Math.max(0,k-1)]).normalize();
+   // Force the first and last ring square to the ferrules. The two branch
+   // roots share the centreline of the rigid splitter, even in transit.
+   if(k===0||k===N){
+    const yaw=(!k&&!start||k===N&&!end)?-half+Math.PI*flat:half*flat;
+    t.set(Math.sin(yaw),0,Math.cos(yaw));
+   }
+   wide.set(0,1,0).addScaledVector(t,-t.y).normalize();
+   wide.applyAxisAngle(t,half*flat*(2*Ze(k/N,.08,.92)-1));
+   thin.crossVectors(t,wide);
+   if(!k&&start)start.align(p,t,wide);
+   if(k===N&&end)end.align(p,t,wide);
+   const [a,b]=span[k];
+   for(let j=0;j<=sides;j++){
+    const [c,s]=ring[j];
+    delta.copy(p).addScaledVector(wide,a*c).addScaledVector(thin,b*s);
+    pos.setXYZ(k*(sides+1)+j,delta.x,delta.y,delta.z);
+   }
+  }
+  const t=tan[at];wide.set(0,1,0).addScaledVector(t,-t.y).normalize();thin.crossVectors(t,wide);
+  tag.position.copy(line[at]);tag.quaternion.setFromRotationMatrix(basis.makeBasis(t,wide,thin));
+  finishWireShape(mesh);
+  return line[N];
+ }
+ return pose;
+}
+function raidHarness(g,h){
+ h.raidRoot=g;
+ const sas=!!h.branch,braid=raidBraid(sas);
+ const A=raidTerminal(g,h,0),B=raidTerminal(g,h,1);
+ const [x,y,z]=A.origin,[bx,by,bz]=B.origin;
+ const from=[x,y,z+A.tail],to=[bx,by,bz-B.tail];
+ // Cross in front of the two motherboard MCIO banks, then skirt the
+ // ±190 mm ends of the central fan plate below its 49 mm folded ledge.
+ // On the left the cable passes inside TB826 and over the 41 sleeve.
+ const path=sas?[from,[x,y,-172],[18,80,-133],[11,85,-86],[11,86,-30],[11,86,17],
+  [18,84,52],[39,82,76],[77,74,72],[113,68,73],[139,58,79],[152,55,96],[171,54,99],
+  [193,51,99],[203,46,104],[203,43,114],[203,41,141],[202,49,175],[193,50,193],
+  [168,52,199],[120,52,201],[101,51,201],[90,51,201]]:
+  [from,[x,y,-172],[19,105.9,-144],[-10,103,-96],[-14,99,-38],[-14,98,16],[-17,96,50],
+   [-35,86,76],[-71,78,72],[-104,70,73],[-125,58,79],[-139,53,96],[-159,52,99],
+   [-180,51,98],[-197.8,49.7,97],[-202.3,46.7,106],[-202.6,46.6,118],[-200,47.2,126],
+   [-192.1,46.5,133],[-193.4,43,140],[-196.6,42,150],[-194,42,164],[-185.5,46.5,179],
+   [-185.5,59,193],[-192.1,58.5,202],[bx,45,208],[bx,by,213],to];
+ const main=raidRun(g,h,path,0,A,sas?null:B,braid);
+ let branch,split,left,right;
+ if(sas){
+  branch=raidTerminal(g,h,2);split=raidFork(g,h.id);
+  const [cx,cy,cz]=branch.origin;
+  left=raidRun(g,h,[[74,48.32,201],[62,48.32,201],[40,47,201],[-25,46,201],[-79,46,201],
+   [-97,54.4,202],[bx,65,207],[bx,by,219],to],1,null,B,braid);
+  right=raidRun(g,h,[[74,53.68,201],[62,53.68,201],[48,55,198],[3,55,197],[-19,55,198],
+   [cx,66,209],[cx,cy,220],[cx,cy,cz-branch.tail]],2,null,branch,braid);
+ }
+ let prev,previousPrep=0,opening=false;
+ const plugs=branch?[A,B,branch]:[A,B];
+ h.poseRaid=(w,t,prep,blend)=>{
+  // The exploded view disconnects both ends before either board moves.
+  // Preview poses must never advance the service flags or joint clocks.
+  if(prep||previousPrep){
+   if(prep!==previousPrep)opening=prep>previousPrep;
+   const draw=Ze(prep,.23,1),hold=opening?Ze(prep,0,.21)*(1-Ze(prep,.56,.94)):0;
+   for(const plug of plugs)plug.preview(draw,hold);
+   previousPrep=prep;
+  }
+  const carry=prep?0:t,flat=prep?0:blend??Ze(carry,.43,1);
+  w.y+=196*Ze(carry,0,.43);
+  const state=[flat,Math.min(carry,.205),A.stroke(),B.stroke(),branch?.stroke()].join();
+  if(prev===state)return;prev=state;
+  const end=main(flat,carry);
+  if(sas){
+   const yaw=Math.PI*(flat-.5),z=new I(Math.sin(yaw),0,Math.cos(yaw));
+   const x=new I(0,1,0).applyAxisAngle(z,-flat*Math.PI/2);
+   split.quaternion.setFromRotationMatrix(new ae().makeBasis(x,z.clone().cross(x),z));
+   split.position.copy(end).addScaledVector(z,8);
+   const exit=end.clone().addScaledVector(z,16);
+   left(flat,carry,exit.clone().addScaledVector(x,-2.68));
+   right(flat,carry,exit.clone().addScaledVector(x,2.68));
+  }
+ };
+ h.poseRaid(new I(),0,0);
+}
+
 // RackLab / model/cables.js
 // Illustrative harness schedule. x8 A/B pairs are assigned once; one root port goes to AIOM.
 const harness=[];
@@ -7499,24 +8806,28 @@ function ribbonFinish(rear,B){
 }
 // WEEE §8 calls for lifting the assembly before servicing the underside.
 // Keep all four front sleeves coaxial with the posts. The amount of
-// clearance shown is illustrative. Both S6 plugs share the board's rise.
+// clearance shown is illustrative. All lower plugs share the board's rise.
 function aomServiceRise(t){return 116*Ze(t,0,1)}
 // Draw the disconnected heads past the front edge before lifting the
 // whole lead. A vertical stroke from the seated Z would cross the PCB.
-function s6CarryRise(t){return 183*Ze(t,.62,1)}
-// Both S6 braids pass the posts on the left. Feed the service loop from
-// that transverse run, keeping the last crimp square with the level board.
+function lowerCarryRise(t){return 183*Ze(t,.62,1)}
+// Feed S6 from the left transverse run and S8 from the right outer loop.
+// Both keep the last crimp square with the level board.
 // Cubic splines are linear in their controls, so a single precomputed
-// lateral mode lets us close the length constraint without re-tessellating.
-function s6Braid(h,spine,length,geo,N){
- const home=h.points.slice(1,-1),k=home.length-13;
- const service=(h.id==='wire-9'?
+// mode lets us close the length constraint without re-tessellating.
+function lowerBraid(h,spine,length,geo,N){
+ const home=h.points.slice(1,-1),k=home.length-13,raid=h.id==='wire-20';
+ const service=(raid?
+   [[91,55,-139],[79,82,-142],[61,102,-161],[46,117,-190],[41,130,-222],[40,138,-239]]:
+   h.id==='wire-9'?
    [[-125,49,-154],[-70,86,-158],[-6,108,-183],[12,124,-204],[13,133,-222],[12,138,-239]]:
-   [[-125,44,-139],[-66,60,-141],[5,78,-155],[31,99,-193],[31,116,-228],[28,132,-266]]
+   [[-125,44,-139],[-66,60,-141],[5,78,-155],[18,99,-193],[13,113,-228],[12,128,-266]]
  ).map(p=>new I(...p));
- const weights=[0,0,.1,.65,1,1,.96,.62];
- const mode=ribbonPath(home.map(([x,y,z],i)=>[x+(weights[i-k]||0),y,z]))
-   .map((p,i)=>p.x-spine[i].x);
+ const weights=raid?[0,0,1,1,1,.6,.18]:[0,0,.1,.65,1,1,.96,.62];
+ const axis=raid?'y':'x';
+ const mode=ribbonPath(home.map((p,i)=>{
+  const q=p.slice();q[raid?1:0]+=weights[raid?i:i-k]||0;return q;
+ })).map((p,i)=>p[axis]-spine[i][axis]);
  const pos=geo.attributes.position,normal=geo.attributes.normal;
  const cross=new I(),up=new I(),target=new I(),bend=new I(),v=new I();
  const ring=Array.from({length:N+1},(_,i)=>[Math.cos(i*2*Math.PI/N),Math.sin(i*2*Math.PI/N)]);
@@ -7535,7 +8846,7 @@ function s6Braid(h,spine,length,geo,N){
    return v.toArray();
   });
   if(carry){
-   // Only the S6 end travels forward. The motherboard plug rises between
+   // Only the underside end travels forward. The motherboard plug rises between
    // the cooler lead and the fan frame, then tucks aft to clear its lip.
    // A threads the PSU roof cutout. B clears the loose GPU power head.
    const free=Ze(carry,0,.05),swing=Ze(carry,.135,.34);
@@ -7544,9 +8855,10 @@ function s6Braid(h,spine,length,geo,N){
     const j=i-k,p=path[i];
     p[2]-=back*(1-Ze(i,2,5));
     if(h.id==='wire-9'){
-     if(j===-1){p[2]+=14.8*free;p[0]-=2.4*free}
-     if(j===0)p[2]+=14*free;
-    }else p[0]-=9*swing*Ze(i,2,5)*(1-Ze(i,7,10));
+     if(j===-1){p[2]+=12.8*free;p[0]-=2.4*free}
+     if(j===0)p[2]+=12.5*free;
+     p[1]+=9*Ze(carry,0,.14)*(1-Ze(carry,.28,.52))*Ze(j,3,6)*(1-Ze(j,6,9));
+    }else if(!raid)p[0]-=9*swing*Ze(i,2,5)*(1-Ze(i,7,10));
     p[1]+=32*clear*Ze(j,-6,-3)*(1-Ze(j,1,4));
     if(j>=7)p[2]+=forward;
     else if(j>=-3){
@@ -7562,13 +8874,13 @@ function s6Braid(h,spine,length,geo,N){
    let sum=0,slope=0;
    for(let i=1;i<=end;i++){
     const d=mode[i]-mode[i-1];
-    v.subVectors(points[i],points[i-1]);v.x+=reach*d;
-    const len=v.length();sum+=len;slope+=v.x*d/len;
+    v.subVectors(points[i],points[i-1]);v[axis]+=reach*d;
+    const len=v.length();sum+=len;slope+=v[axis]*d/len;
    }
    if(Math.abs(sum-length)<.0001||Math.abs(slope)<.001)break;
    reach+=(length-sum)/slope;
   }
-  for(let i=0;i<=end;i++)points[i].x+=reach*mode[i];
+  for(let i=0;i<=end;i++)points[i][axis]+=reach*mode[i];
   widths[0].set(0,0,1);
   for(let i=0;i<=end;i++){
    const b=tangents[i].subVectors(points[Math.min(i+1,end)],points[Math.max(i-1,0)]).normalize();
@@ -7585,6 +8897,15 @@ function s6Braid(h,spine,length,geo,N){
   if(roll<(carry?0:-Math.PI/2))roll+=2*Math.PI;
   for(let j=0,n=0;j<=end;j++){
    const a=tangents[j],u=widths[j].applyAxisAngle(a,roll*Ze(arc[j],length*.54,length-18));
+   if(raid){
+    // Present the thin edge in the six-millimetre riser-to-tray gap.
+    const p=points[j];
+    const flat=Ze(p.x,27,43)*(1-Ze(p.x,67,90))*(1-Ze(p.y,46,59))*(1-Ze(Math.abs(p.z+139),6,18));
+    if(flat){
+     target.set(a.z,0,-a.x).normalize();
+     u.lerp(target,flat).normalize();
+    }
+   }
    up.crossVectors(u,a).normalize();
    for(const [c,s] of ring){
     v.copy(points[j]).addScaledVector(u,3.76*c).addScaledVector(up,1.01*s);
@@ -7598,7 +8919,7 @@ function s6Braid(h,spine,length,geo,N){
  };
 }
 function mcioBundle(g,h){
- const s6=h.to.includes('S6 ·'),front=h.type==='aiom'||s6;
+ const below=h.below,front=h.type==='aiom'||below;
  const spine=ribbonPath(h.points.slice(1,-1)),end=spine.length-1;
  const at=k=>spine[Math.min(end,Math.max(0,k))],tan=spine.map((p,i)=>at(i+1).clone().sub(at(i-1)).normalize());
  const width=[new I(0,0,1)],arc=[0];
@@ -7607,7 +8928,7 @@ function mcioBundle(g,h){
   v.addScaledVector(a.clone().add(b),-v.dot(b)/(1+a.dot(b))).normalize();
   width.push(v);arc.push(arc.at(-1)+spine[i].distanceTo(spine[i-1]));
  }
- const n=width[end],w=s6?new I(0,0,1):new I(1,0,0);
+ const n=width[end],w=below?new I(0,0,1):new I(1,0,0);
  if(n.dot(w)<0)w.negate();
  const roll=Math.atan2(n.clone().cross(w).dot(tan[end]),n.dot(w));
  const first=front?arc[end]*.54:36,last=front?arc[end]-18:Math.min(arc[end]-9,108);
@@ -7618,14 +8939,20 @@ function mcioBundle(g,h){
  const near=h.cpuHead=joint(Xe(g),h.id+'/lift',0,0,0,(q,t)=>q.position.y=11.5*t);
  let pull=0;
  const far=h.ioHead=joint(Xe(g),h.id+'/pull',0,0,0,(q,t)=>{
-  if(s6)pull=10.8*t;else q.position.z=12*t;
+  if(below)pull=10.8*t;else q.position.z=12*t;
  });
  const pos=[],uv=[],ix=[],normal=[],ts=[],N=12;
  const length=arc[end],cross=new I();
  const indices=new Set(jacketRings(spine,.064));
  for(let k=0;k<=end;k++){
-  if(!s6&&!indices.has(spine[k])&&k%6!==0)continue;
-  const p=spine[k],u=width[k],v=cross.crossVectors(u,tan[k]).normalize();
+  if(!below&&!indices.has(spine[k])&&k%6!==0)continue;
+  const p=spine[k],u=width[k];
+  // Turn the AIOM jacket edge-on between the post and the PSU flange.
+  if(!below){
+   const corner=Ze(p.x,163,185)*(1-Ze(p.x,195,202))*(1-Ze(p.z,-148,-128));
+   u.applyAxisAngle(tan[k],1.36*corner);
+  }
+  const v=cross.crossVectors(u,tan[k]).normalize();
   const j=ts.length;
   ts.push([1-Ze(arc[k],2,51),Ze(arc[k],length-48,length-2)]);
   for(let i=0;i<=N;i++){
@@ -7651,16 +8978,16 @@ function mcioBundle(g,h){
  geo.setAttribute('position',attr);geo.setAttribute('normal',new Fe(new Float32Array(normal),3));geo.setAttribute('uv',new Fe(new Float32Array(uv),2));geo.setIndex(ix);
  const sleeve=sl(g,geo,mcioBundle.braid,0,0,0);sleeve.userData.joint=true;
  h.parkLong=longMcioDesk(h,sleeve,length,N);
- const flex=s6?s6Braid(h,spine,length,geo,N):null;
+ const flex=below?lowerBraid(h,spine,length,geo,N):null;
  let lastA=-1,lastB=-1,lastPre=-1,lastCarry=-1;
  h.follow=(carry=0)=>{
-  const a=near.position.y,b=s6?pull:far.position.z;
+  const a=near.position.y,b=below?pull:far.position.z;
   h.nearCatch(a);h.farCatch(b);
-  if(s6){
+  if(below){
    // Once both plugs leave, the tray may return without dragging the
    // parked lead. The desk carrier then cancels this same service frame.
    const pre=carry?1:(joints.get('daughter-1/prelift')?.pose||0);
-   const back=8*Ze(carry,.096,.148);
+   const back=3.96*Ze(carry,.096,.148);
    const forward=(-106-h.points.at(-1)[2])*Ze(carry,.24,.62);
    // joint.apply resets the local position even if the stroke was unchanged.
    // The stroke is measured in the plug frame, independently of tray lift.
@@ -7673,10 +9000,14 @@ function mcioBundle(g,h){
    }
    return;
   }
-  if(lastA===a&&lastB===b)return;
-  lastA=a;lastB=b;
+  const back=3.96*Ze(carry,.02,.115);
+  near.position.z=-back;
+  if(lastA===a&&lastB===b&&lastCarry===carry)return;
+  lastA=a;lastB=b;lastCarry=carry;
+  const clear=3.86*Ze(carry,0,.025)*(1-Ze(carry,.12,.25));
   for(let j=0,i=0;j<ts.length;j++){
-   const dy=a*ts[j][0],dz=b*ts[j][1];
+   const corner=Ze(pos[i],160,188)*(1-Ze(pos[i],196,210))*(1-Ze(pos[i+2],-144,-110));
+   const dy=a*ts[j][0],dz=b*ts[j][1]-back*ts[j][0]+clear*corner;
    for(let k=0;k<=N;k++,i+=3){attr.array[i+1]=pos[i+1]+dy;attr.array[i+2]=pos[i+2]+dz}
   }
   attr.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere();
@@ -7685,37 +9016,48 @@ function mcioBundle(g,h){
 // The lead-ins share the connector centres with the motherboard and riser.
 // Control points are in chassis millimetres, excluding both rigid plug bodies.
 function signalRoute(cpu,pair,leg,slot){
- const left=cpu===2,aiom=slot===null;
+ const left=cpu===2,raid=slot===8,aiom=slot===null;
  const x=pair===5?frontLanes[2-cpu][(left?1:3)-leg]:cpuLanes[2-cpu][(pair-1)*2+leg];
- const z=pair===5?86.6:-100,[endX,endZ]=aiom?[-33+26*leg,-216]:daughterPort(slot,leg);
+ const z=pair===5?86.6:-100,[endX,endZ]=aiom?[-33,-216]:daughterPort(slot,raid?0:leg);
  const points=[[x,24,z]];
  if(pair!==5){
   // The flat pair has a folded path built from the two measured end datums.
   points.push([endX,54.1,endZ+9]);
+ }else if(raid){
+  // P1-5B goes to J8A. Keep the braid above the right-hand AIOM run
+  // and skirt the top edge of the I/O riser before turning down to J8A.
+  points.push([x,33.9,z],[x,39,z],[x,75,z],[211.5,75,z],[211.5,75,52],
+   [211.5,75,-21],[211.5,75,-92],[211.5,72,-121],[202,60,-132],[184,39,-139],
+   [127,37.5,-139],[84,37.5,-139],[70,45.2,-139],[53,45.2,-139],[27,45.2,-139],
+   [26,36.5,-183],[30,28,-227],[36.2,23.5,endZ],
+   [endX+9,23.5,endZ],[endX+6,23.5,endZ],[endX+2.6,24.21,endZ],
+   [endX+.49,26.33,endZ],[endX,29.1,endZ],[endX,39,endZ]);
  }else{
   points.push([x,33.9,z],[x,39,z]);
-  const outer=left?-1:1,side=outer*(leg?202.6:211.5),up=leg?59.2:70.4;
-  const y=left?37.5:29.8,run=leg?-139.03:-162;
-  points.push([x,up,leg&&!left?73.5:86.6],[side,up,leg&&!left?73.5:86.6],[side,up,52],[side,up,-21],[side,up,-92],
+  const outer=left?-1:1,side=outer*(aiom?209:leg?202.6:211.5),up=leg||aiom?59.2:70.4;
+  const y=left?37.5:29.8,run=leg?-139.03:aiom?-159.5:-162;
+  points.push([x,up,86.6],[side,up,86.6],[side,up,52],[side,up,-21],[side,up,-92],
     [side,up-2,-116]);
   // Guide the A bundle between the two corner posts, above its B partner.
-  if(leg)points.push([side,y+1,-125],[outer*201,y,run],[outer*185,y,run]);
+  if(aiom)points.push([side,44,-120],[199.6,y+5,-136],[199.6,y+5,-160],[167,y,run]);
+  else if(leg)points.push([side,y+1,-125],[outer*201,y,run],[outer*185,y,run]);
   else points.push([side,up-8,-118],[outer*201,y+6,-128],[outer*197.3,y+4,-136],[outer*197.3,y+3,-152],[outer*197.3,y+2,-167],[outer*167,y,-168]);
   if(aiom){
-   // Both AIOM bundles cross over the top edge of the vertical I/O riser.
+   // The AIOM bundle crosses over the top edge of the vertical I/O riser.
    points.push([135,y,run],[100,y,run],[83,33,run],[70,45.1,run],[58,45.1,run],[41,45.3,run],[29,33.4,run],[17,y,run],[endX,y,run],[endX,20,-180],[endX,19.1,-191],[endX,19.1,-197],[endX,19.1,-207]);
   }else{
-   const lane=endX+(leg?39:26);
+   const lane=endX+(leg?32:20);
    points.push([-125,y,run],[-58,y,run],[lane,y,run],[lane,y,-185],
     [lane,34.5,-211],[lane,27.6,endZ+21],[lane,23.5,endZ],
     [endX+12,23.5,endZ],[endX+6,23.5,endZ],[endX+2.6,24.21,endZ],
     [endX+.49,26.33,endZ],[endX,29.1,endZ],[endX,39,endZ]);
   }
  }
- lead(aiom?'aiom':'signal',mcioName(cpu,pair,leg),aiom?'JMCIO-RA'+(leg+1):'子板 S'+slot+' · '+'AB'[leg],points,
- aiom?'AIOM 输入示例。两条 MCIO ×8 接入主板后部的 JMCIO-RA1 和 RA2。复接前查验原线签。':'这根 MCIO ×8 与同组另一根配对，为'+(slot===6?' CX-7':' GPU '+(slot<5?slot:slot-4))+' 提供 PCIe 5.0 ×16。A / B 为本例的分支标记。');
+ lead(aiom?'aiom':'signal',mcioName(cpu,pair,leg),aiom?'JMCIO-RA1':'子板 S'+slot+' · '+'AB'[raid?0:leg],points,
+ aiom?'AIOM 输入示例。MCIO ×8 接入主板后部的 JMCIO-RA1，RA2 留空。复接前查验原线签。':raid?'P1-PCIe5B 接到子板底面 J8A，为 S8 阵列卡提供 PCIe ×8 通道。按原机线签核对。':'这根 MCIO ×8 与同组另一根配对，为'+(slot===6?' CX-7':' GPU '+(slot<5?slot:slot-4))+' 提供 PCIe 5.0 ×16。A / B 为本例的分支标记。');
+ harness.at(-1).below=slot===6||raid;
 }
-for(const cpu of [2,1])for(let k=1;k<=5;k++)for(let j=0;j<2;j++)signalRoute(cpu,k,j,k<5?k+(cpu===2?0:8):cpu===2?6:null);
+for(const cpu of [2,1])for(let k=1;k<=5;k++)for(let j=0;j<2;j++)signalRoute(cpu,k,j,k<5?k+(cpu===2?0:8):cpu===2?6:j?8:null);
 for(let i=0;i<8;i++){
  const feed=i<4?i*2:i*2+2,[x,z]=gpuFeeds[feed],to=Ia[i]+12;
  lead('power','GPU_PWR'+(feed+1)+' / '+(feed+2),'H100 '+(i+1)+' · 16 针',gpuPowerRoute(x,z,to),'本例采用 CBL-PWEX-0962Y-30 型 Y 线。主板两个 8 针，卡端一个 12+4 针。GPU_PWR 对应手册的 JPWR。配对和线色仅作示意，按原机线号复核，勿混接 CPU 或背板电源。','gpu-'+(i+1));
@@ -7791,6 +9133,13 @@ function standbyRoute(d,bow){
   [0,54.8,z+5.8],[0,54.8,z]];
 }
 lead('standby','JPW_STBY1','子板 STBY PWR',[standbyEnds[0],...standbyRoute(0,standbyBends[0][0]),standbyEnds[1]],'CBL-PWEX-1080-10，双排 4 针 MiniFit，10 cm，16 AWG。线色和走线仅供辨认，复接时请核对原机线签和锁扣方向。');
+// Storage-side links of the S8 upgrade. Numbering is independent of the
+// host cable (20) and of the motherboard's two SATA lanes (41).
+lead('array','J17 · C0 · SlimSAS ×8','背板 MCIO · NVMe 00–01',[raidPorts[0],[-2.94-11*Da,38.2,234.1]],
+ '上层 44 号线。两路 PCIe ×4 经 U.2 适配线接入阵列卡，供 00、01 号 NVMe 盘使用。按背板核对引脚、侧带信号和固件。');
+lead('array','J18 · C1 · SlimSAS ×8','背板 SAS · 04–07 / 08–11',[raidPorts[1],[-2.94-6*Da,64,240]],
+ '下层 45 号线从 ×8 拆成两支 ×4，分别接 04–07 和 08–11 号 SATA 盘。按线签区分两支，不能与主板的 41 号线混插。');
+harness.at(-1).branch=[-2.94-2*Da,69,240];
 Nr.push({kind:'wire',name:'内部线缆',count:harness.length,fixed:true,spec:'信号 · 供电 · 风扇 · 前面板',description:'',tip:'此处展示一套教学线序，实机以线标、板卡版本及厂商线表为准。逐根对照两端，不能只按颜色插线。板间接插件与电源盲插座不计作软线。'});
 // Both halves share the same shoulder datum. A vacant board socket has no
 // training target. Use the endpoint itself so A and B cannot be interchanged.
@@ -7974,6 +9323,7 @@ function drawHarness(parts,body){
  for(const [index,h] of harness.entries()){
   const g=makePart(parts,h.id),pts=h.points,start=pts[0],end=pts.at(-1);
   if(h.type==='standby'){standbyBundle(g,h);continue}
+  if(h.type==='array'){raidHarness(g,h);continue}
   if(h.type==='storage'){slimHarness(g,h);continue}
   if(h.from.startsWith('BP_PWR')){bpBundle(g,h);continue}
   if(h.type==='fan'&&!h.device){trayHarness(g,h,body);continue}
@@ -7988,7 +9338,7 @@ function drawHarness(parts,body){
   }
   if(h.type==='control'){panelBundle(g,h);continue}
   if(signal){
-    if(h.type==='signal'&&!h.to.includes('S6 ·'))gpuRibbon(g,h,index);
+    if(h.type==='signal'&&!h.below)gpuRibbon(g,h,index);
     else mcioBundle(g,h);
   }
   const source=isGPU?null:harnessFrame(Xe(h.cpuHead||g,...start),signal);
@@ -8009,11 +9359,11 @@ function drawHarness(parts,body){
    target(plug,h.device+'/plug',-4.99,5.6,-2.8);
   }else{
    const b=Xe(h.ioHead||g,...end);
-   if(signal){if(h.to.includes('S6 ·')){b.rotation.x=Math.PI/2;b.rotation.z=Math.PI/2}mcioTail(b,false,index)}
+   if(signal){if(h.below){b.rotation.x=Math.PI/2;b.rotation.z=Math.PI/2}mcioTail(b,false,index)}
   }
   if(isGPU)target(joints.get(h.device+'/plug').g,h.id+'/b',-4.99,5.6,-3.83);
   else if(signal){
-   const below=h.to.includes('S6 ·');
+   const below=h.below;
    target(h.ioHead||g,h.id+'/b',end[0]+(below?-2.55:5.8),end[1]+(below?-1.42:2.55),end[2]+(below?5.8:1.42));
   }
  }
@@ -8575,7 +9925,7 @@ function mcioTail(frame,source,index){
  // faces +X, the downward-mounted S6 key faces -X, and both RA keys face up.
  const root=Xe(frame),g=Xe(root);
  if(source)root.rotation.z=Math.PI;
- const single=harness[index].type==='aiom'||harness[index].to.includes('S6 ·');
+ const single=harness[index].type==='aiom'||harness[index].below;
  const teeth=Xe(g,0,2.83,0);
  teeth.userData.joint=true;teeth.userData.terminal=frame.userData.terminal;
  harness[index][source?'nearTeeth':'farTeeth']=teeth;
@@ -8867,7 +10217,7 @@ function standbyTail(g,rocker){
  // The bridge and release pad pivot together on the two fixed posts.
  if(rocker){
   const arm=Xe(rocker,0,-6.26,-2.1);
-  arm.userData.terminal=g.userData.terminal;g=arm;
+  arm.userData.terminal=rocker.userData.control;g=arm;
  }
  for(const d of xe)C(g,shell,d*1.63,6.26,1.59,.7,.76,12.9,.085);
  C(g,shell,0,6.26,-4.41,3.96,.76,.9,.09);
@@ -8878,15 +10228,23 @@ function standbyTail(g,rocker){
 let flexStandby;
 function standbyBundle(owner,h){
  const g=joint(owner,h.id+'/lift',0,0,0,(p,t)=>{
-  boardRocker.rotation.x=.16*Ze(t,0,.18)*(1-Ze(t,.72,1));
-  p.position.y=16*Ze(t,.18,.87);
+  p.position.y=16*t;
+  joints.get(h.id+'/clipA').apply();
  });
  joint(owner,h.id+'/pull',0,0,0,()=>{});
  joints.get(h.id+'/pull').duration=.8;
  const slide=Xe(g),a=standbyFrame(g,0),b=standbyFrame(slide,1);
- const boardRocker=Xe(a,0,6.26,2.1),rocker=Xe(b,0,6.26,2.1);
- slide.userData.joint=boardRocker.userData.joint=rocker.userData.joint=true;
- standbyTail(a,boardRocker);standbyTail(b,rocker);
+ slide.userData.joint=true;
+ // Only extraction holds a thumb pad down. On return the small ramp on
+ // the socket cams the hook over its shoulder just before full seating.
+ for(const frame of [a,b]){
+  const key=h.id+(frame===a?'/clipA':'/clipB');
+  const rocker=joint(frame,key,0,6.26,2.1,(node,t)=>{
+   const d=frame===a?g.position.y:slide.position.z;
+   node.rotation.x=Math.max(.16*t,.135*Ze(d,.12,.58)*(1-Ze(d,1.38,4.15)));
+  },[0,.75,4.8]);
+  standbyTail(frame,rocker);
+ }
  for(const [part,key] of [[a,'/a'],[b,'/b']]){
   part.updateMatrix();
   const latch=new I(part===a?-3.85:3.85,5.13,5.7).applyMatrix4(part.matrix);
@@ -8909,18 +10267,27 @@ function standbyBundle(owner,h){
  });
  qs(flag,mark,0,.098,-8.15,24,16);
  const cores=[],rings=9,radius=1.16;
- let last=-1;
- flexStandby=prep=>{
-  rocker.rotation.x=.16*Ze(prep,0,.18)*(1-Ze(prep,.72,1));
-  const q=Ze(prep,.18,.87);
-  if(q===last)return;
-  last=q;
+ let last=-1,lastRise=-1;
+ flexStandby=(prep,previewPress=0)=>{
+  const q=Ze(prep,0,1),rise=g.position.y;
+  const latch=joints.get(h.id+'/clipB');
+  if(q===last&&rise===lastRise){
+   if(latch.pose!==Math.max(latch.t,previewPress))latch.apply(Math.max(latch.t,previewPress));
+   return;
+  }
+  last=q;lastRise=rise;
   // The 9.6 mm noses must clear both the header and the PCB edge
   // 16.13 mm ahead of it before the board can move vertically.
   const d=q*(1+q)/2,step=q*(standbyBends.length-1),j=Math.min(standbyBends.length-2,Math.floor(step));
   const [bow,near,far]=standbyBends[j].map((v,k)=>fi.lerp(v,standbyBends[j+1][k],step-j));
   slide.position.z=28*d;
-  const p=ribbonPath(standbyRoute(d,bow),10),n=p.length-1,arc=[0],u=[new I(1,0,0)];
+  // Free exploration can release the motherboard end first. Leave the
+  // other plug in its socket and take up the rise in the loose wire.
+  slide.position.y=-rise*(1-Ze(d,.58,1));
+  latch.apply(Math.max(latch.t,previewPress));
+  const route=standbyRoute(d,bow);
+  for(let i=0;i<route.length;i++)route[i][1]+=slide.position.y*Ze(i,2,8);
+  const p=ribbonPath(route,10),n=p.length-1,arc=[0],u=[new I(1,0,0)];
   const tangent=(line,k)=>line[Math.min(k+1,n)].clone().sub(line[Math.max(0,k-1)]).normalize();
   const t=p.map((v,k)=>tangent(p,k));
   for(let k=1;k<=n;k++){
@@ -9064,11 +10431,11 @@ function longMcioDesk(h,sleeve,length,N){
   const pos=new Fe(new Float32Array(knots.length*stride*3),3);
   geo.setAttribute('position',pos);geo.setAttribute('uv',new Fe(new Float32Array(uv),2));geo.setIndex(ix);
   const src=installed.attributes.position,dst=laid.attributes.position,p=new I(),q=new I(),v=new I();
-  // During the hand-off the S6 plugs are both free. A direct blend of
+  // During the hand-off the underside plugs are both free. A direct blend of
   // corresponding rings shortens the U and pinches the elliptical braid.
   // Restore the measured centreline length about its midpoint, carry both
   // shoulders with the end rings and leave the plug bodies at true scale.
-  const centers=id===9||id===10?knots.map(()=>new I()):null;
+  const centers=h.below?knots.map(()=>new I()):null;
   const middle=new I(),wide=new I(),thin=new I();
   const rim=Array.from({length:stride},(_,i)=>[3.76*Math.cos(i*2*Math.PI/N),rise*Math.sin(i*2*Math.PI/N)]);
   function fair(){
@@ -9278,6 +10645,7 @@ function operate(s,a){
   const {cursor,removed,flags}=state;
   return {cursor,removed,flags,exploded:false};
  }
+ if(a.cardLab)return {flags:{...s.flags,...a.flags},removed:s.removed,cursor:s.cursor,exploded:false};
  if(a.inspection)return {removed:s.removed,cursor:s.cursor,flags:s.flags,exploded:false};
  const id=a.part,changed=!!a.move||(!a.safety&&a.index==null);
  const removed=changed?new Set(s.removed):s.removed,cursor={...s.cursor};
@@ -9307,6 +10675,7 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
  if(!part||!mark)return false;
  const item=hit===id,op=key.split('/')[1],local=g=>g.worldToLocal(point.clone());
  const delta=()=>local(mark.g).sub(mark.point);
+ if(key.startsWith('h100/'))return item&&(action===key||delta().length()<3);
  const {abs}=Math;
  if(id==='cover-1'&&item){
   if(key==='lid/release')return action==='lid/release'||action==='lid/release2';
@@ -9318,6 +10687,18 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
   return item&&(op!=='press'||local(part).x<0);
  }
  if(id==='daughter-1')return daughterSurface(key,hit,action,point,mark,flags,ray);
+ if(id===raidId){
+  if(op==='seat'&&hit==='daughter-1')return abs(delta().x)<4.3&&abs(delta().z)<46;
+  if(op==='hole')return action===id+'/bolt'||delta().lengthSq()<36;
+  if(op==='edge')return item&&abs(delta().z)<10&&abs(delta().y)<9;
+  if(op==='grip'||op==='seat')return item;
+ }
+ if(raidLeads.includes(id)){
+  if(op==='carry')return item;
+  const end=cableBySurface.get(key);
+  if(end&&action&&cableBySurface.get(action)===end)return true;
+  return !op.startsWith('clip')&&delta().lengthSq()<68;
+ }
  if(id==='riser-1')return ptgHit(op,item,hit,action,point,parts,ray);
  if(id===mainId){
   if(op==='clear'||op==='carry')return item;
@@ -9458,7 +10839,7 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
    return abs(q.x-Math.sign(slot.point.x)*2.03)<3.02&&abs(q.z+rdimmMark-rdimmKey)<67&&q.y>-4&&q.y<12;
   }
  }
- if(id.startsWith('bridge-')&&/^cap[12]$/.test(op))return nvCapHit(key,hit,action,point,parts,flags);
+ if(id.startsWith('gpu-')&&nvCapInfo(key))return nvCapHit(key,hit,action,point,parts,flags);
  if(id.startsWith('bridge-')&&(op==='seat'||op==='grip')){
   if(item)return true;
   if(op==='seat'&&hit?.startsWith('gpu-')){
@@ -9556,6 +10937,12 @@ function screw(parent,key,x,y,z,r=3,kind='cross',captive=false){
  if(!captive)target(parent,key,x,y,z);
  yt(g,Ce,0,-3,0,r*.52,5.4);ds(g,0,0,0,r,kind);
 }
+// The passive deflection depends on the current distance to the stop.
+// Re-evaluate after a workbench transfer replaces the native part pose.
+function refreshTabs(kind,id){
+ if(kind==='fan'){joints.get(id+'/release').apply();joints.get(id+'/release2').apply()}
+ if(kind==='intake'){joints.get(id+'/left').apply();joints.get(id+'/right').apply()}
+}
 function fanTabs(fan,i){
   // The two spring arms flex toward the centre of the cartridge.
   const resin=kt(0xe2cfa5,.09,.51);
@@ -9621,7 +11008,10 @@ function lidButtons(lid){
     node.position.y-=1.68*t;
     leaf.rotation.x=Math.asin(1.68*t/17.75);
   },[0,1.78,0]);
-  joints.get(key).duration=.55;
+  const button=joints.get(key);
+  button.duration=.55;
+  // The bevel depresses the hidden leaf without a second button press.
+  button.cam=t=>{leaf.rotation.x=Math.asin(1.68*Math.max(t,Ze(button.t,0,1))/17.75)};
   const dark=kt(0x303b44,.24,.44),grip=kt(0x78858c,.61,.36);
   const profile=[[0,1.10],[6.37,1.10],[6.69,1.25],[6.73,1.52],[6.51,1.78],[5.96,1.88],[5.48,1.76],[4.76,1.58],[0,1.58]];
   sl(cap,new $r(profile.map(p=>new it(...p)),40),dark,0,0,0);
@@ -9664,6 +11054,7 @@ function serviceHardware(frame,parts){
 }
 function cameraAtStep(id,box,extension){
  const action=currentOp(re),k=action?.key,mark=targets.get(k);
+ if(isH100Lab(re))return h100Camera(action,box);
  if(action?.patch)return rackLinkCamera(re,box);
  if(action?.rails)return rackLessonCamera(action,box);
  if(action?.safety&&(action.demo||!k&&re.flags['ac/4'])&&!re.exploded&&!re.blocked){
@@ -9682,9 +11073,10 @@ function cameraAtStep(id,box,extension){
  if(bayAccess.has(id))return frontCamera(id,k,center,box);
  if(id===fanFrameId)return fanFrameCamera(k,center,box);
  if(id===mainId)return mainCamera(k,center,box);
+ if(blankControls.has(k))return blankCamera(k,center,box);
+ if(id===raidId||raidLeads.includes(id))return raidCamera(action,center,box);
  if(id==='wire-41')return slimCamera(action,center,box);
  if(fanLoomIds.includes(id))return fanLoomCamera(id,action,center,box);
- if(blankControls.has(k))return blankCamera(k,center,box);
  if(id===batteryId)return batteryCamera(k,center,box);
  if(id==='daughter-1')return daughterCamera(k,center,box);
  if(id==='riser-1')return ptgCamera(k,center,box);
@@ -9751,11 +11143,15 @@ function cameraAtStep(id,box,extension){
    else if(k.includes('/bolt')){width=105;depth=108}
  }
  else if(k.startsWith('wire-')){
-  const index=Number(id.slice(5))-1,h=harness[index],near=k.endsWith('/a')||k.endsWith('/branch')||isMcioLead(id)&&k.endsWith('/clipA');
+  const index=Number(id.slice(5))-1,h=harness[index],near=k.endsWith('/a')||k.endsWith('/branch')||k.endsWith('/clipA');
   // Use the actual endpoints of the A/B pair, including the reversed front banks.
   const paired=h.type==='signal'||h.type==='aiom',mate=paired?harness[index^1]:null;
   width=142;depth=135;tilt=near?74:69;yaw=near?6:-15;
-  if(action.move&&Th()?.demo?.kind==='sequence'&&(paired||h.type==='standby')){
+  if(action.move&&Th()?.demo?.kind==='sequence'&&(h.below||h.type==='aiom')){
+   const left=h.points[0][0]<0;
+   center.copy(targets.get(daughterKey+'prelift').g.parent.localToWorld(new I(left?-93:92,130,-82)));
+   width=282;height=319;depth=420;yaw=left?-49:49;tilt=52;
+  }else if(action.move&&Th()?.demo?.kind==='sequence'&&(paired||h.type==='standby')){
    // The loose cable travels 183 mm between the bench and its connector.
    center.y+=action.move*91.5;width=209;depth=238;height=220;yaw=39;tilt=43;
   }else if(h.poseY&&/\/(a|branch|clipA|clipB)$/.test(k)){
@@ -9763,7 +11159,7 @@ function cameraAtStep(id,box,extension){
    yaw=second?-65:158;tilt=second?22:40;width=50;height=39;depth=50;
   }else if(h.poseY&&k.endsWith('/carry')){
    yaw=-140;tilt=40;width=130;height=206;depth=120;center.y+=45;
-  }else if(paired&&!near&&index%2&&h.type==='signal'&&!h.to.includes('S6 ·')){
+  }else if(paired&&!near&&index%2&&h.type==='signal'&&!h.below){
    yaw=66;tilt=16;width=50;height=24;depth=62;
    center.x-=6;center.z-=7;center.y+=2;
   }else if(paired&&near){
@@ -9771,13 +11167,11 @@ function cameraAtStep(id,box,extension){
    // The raised B fold masks the shorter A strap at a steep angle.
    if(!(index%2)&&cardLeads.includes(id)){yaw=30;tilt=25;}
    center.x+=(mate.points[0][0]-h.points[0][0])/2;center.z-=5.8;center.y+=2.7;
-  }else if(paired&&!near&&h.to.includes('S6 ·')){
-   // Aim from the accessible side of the raised module, above the CPU bays.
-   const board=targets.get(daughterKey+'prelift').g;
-   center.copy(board.localToWorld(new I(-15.5,34,-271)));
-   yaw=-64;tilt=-24;width=52;depth=46;height=62;
+  }else if(paired&&!near&&h.below){
+   // Reuse the same supported-board datum in manual service and playback.
+   return undersideCamera(id,box);
   }else if(paired){
-   const a=h.points.at(-1),b=mate.points.at(-1);
+   const a=h.points.at(-1),b=h.type==='aiom'?a:mate.points.at(-1);
    yaw=h.type==='aiom'?-10:20;tilt=64;width=70;depth=h.type==='aiom'?67:88;height=38;
    center.x+=(b[0]-a[0])/2-6;center.z+=(b[2]-a[2])/2+(h.type==='aiom'?1.4:-5.7);
   }
@@ -9851,8 +11245,9 @@ function cameraAtStep(id,box,extension){
     }
   }
   else if(/^bridge-\d+\/cap[12]$/.test(k)){
-    center.y+=re.flags[k]?4.2:8.3;center.z-=re.flags[k]?4:5.4;
-    width=19;depth=64;height=34;yaw=80;tilt=k.endsWith('cap1')?53:29;
+    // The backplate faces up and the NVLink edge faces left on the mat.
+    center.x-=6;center.y+=4;center.z-=re.flags[k]?4:5.4;
+    width=49;depth=79;height=33;yaw=-79;tilt=47;
   }
   else if(action.index===procedures.get(id).ops.length-1){
     // Look across the two end stops after pressing, before returning to the overview.
@@ -9887,7 +11282,7 @@ function splitOps(id,remove=true){
 
 function portrait(id,box){
  const kind=es(id).kind;
- const [yaw,tilt]=({trim:[24,11],intake:[24,15],bpframe:[12,18],backplane:[14,21],cage:[32,26],blank:[214,22],riser:[-104,13],main:[3,76],battery:[-12,56],daughter:[-7,73],gpu:[-57,26],nic:[-139,-14],dimm:[78,10],wire:[17,53],ocp:[215,36],bridge:[96,-69],fanframe:[21,23],fan:[22,17],drive:[53,20],psu:[212,22],cover:[34,46]})[kind]??[32,36];
+ const [yaw,tilt]=({trim:[24,11],intake:[24,15],bpframe:[12,18],backplane:[14,21],cage:[32,26],blank:[214,22],riser:[-104,13],main:[3,76],battery:[-12,56],daughter:[-7,73],gpu:[-57,26],raid:[-65,16],nic:[-139,-14],dimm:[78,10],wire:[17,53],ocp:[215,36],bridge:[96,-69],fanframe:[21,23],fan:[22,17],drive:[53,20],psu:[212,22],cover:[34,46]})[kind]??[32,36];
  box.expandByScalar(1.7);
  return {yaw:on(yaw),tilt:on(tilt)};
 }
@@ -9898,14 +11293,14 @@ function cutaway(s){
  if(!s.removed.has('cover-1'))return '';
  const kind=es(s.selected).kind;
  if(kind==='riser'&&!/\/(tab|plug|jack)[12]$/.test(currentOp(s)?.key??''))return 'riser';
- if(kind==='nic'){
+ if(kind==='nic'||kind==='raid'){
   const key=currentOp(s)?.key??'';
   if(key.endsWith('/edge'))return 'edge';
   if(key.endsWith('/seat')||key.endsWith('/lift')&&s.flags[key])return 'cardSeat';
  }
  if(kind==='bridge'){
   const op=currentOp(s),i=Number(s.selected.slice(7));
-  if(/\/(seat|cap[12])$/.test(op?.key)||op?.index===procedures.get(s.selected).ops.length-1&&i%3!==0&&!s.removed.has('bridge-'+(i+1)))return 'bridgeSeat';
+  if(op?.key?.endsWith('/seat')||op?.index===procedures.get(s.selected).ops.length-1&&i%3!==0&&!s.removed.has('bridge-'+(i+1)))return 'bridgeSeat';
  }
  if(kind==='fanframe'&&currentOp(s)?.key?.endsWith('/guide'))return 'fanFrameGuide';
  if(kind==='fan'&&currentOp(s)?.key?.endsWith('/seat'))return 'fanSeat';
@@ -9917,8 +11312,8 @@ function cutaway(s){
  if(kind==='cpu'&&currentOp(s)?.key?.endsWith('/force')&&s.flags[currentOp(s).key]&&!s.blocked)return 'frame';
  if(kind==='gpu'&&currentOp(s)?.key?.endsWith('/fingers'))return 'edge';
  if(kind==='dimm'&&/\/(front|rear|key|slot)$/.test(currentOp(s)?.key??'')&&!s.blocked)return 'memory';
- if(lowerLeads.includes(s.selected)&&/\/(b|clipB)$/.test(currentOp(s)?.key)||
-    kind==='daughter'&&/\/(prelift|lift|seat)$/.test(currentOp(s)?.key))return 'underside';
+ if(lowerLeads.includes(s.selected)&&/\/(b|clipB)$/.test(currentOp(s)?.key))return 'underside';
+ if(kind==='daughter'&&/\/(prelift|lift|seat)$/.test(currentOp(s)?.key))return 'support';
  if(['wire','main','daughter'].includes(kind))return kind;
  return '';
 }
@@ -9928,12 +11323,13 @@ function cutaway(s){
 // Preserve the actual operations for installation-only starts, reduced motion
 // and both passes of the animated example.
 const demoNames={
- intake:['前进风网罩','片','按住左右弹片，向机头平直拉出两处下插舌。','对准下插舌，按住弹片平推到位，确认两侧扣紧。'],
- bridge:['NVLink 桥','片','握住两端同步拔起，盖回两张卡的保护帽。','先取下两端护帽，对正同一桥位，平稳压到底。'],
+ intake:['前进风网罩','片','按住左右弹片，向机头平直拉出两处下插舌。','对准下插舌，平推边框到位，确认两侧弹片自动扣紧。'],
+ bridge:['NVLink 桥','片','握住两端同步拔起。勿触碰在位卡的触点，离机存放时要盖回保护盖。','确认两卡已固定、触点无遮挡，对正同一桥位，平稳压到底。'],
+ gpuCaps:['NVLink 保护盖','张卡','在防静电垫上扶稳板卡，按 A、B、C 逐一盖好三只保护盖。','先在防静电垫上取下每张卡的 A、B、C 三只保护盖。按卡号收好，全部取下后再插卡。'],
  gpuFeed:['H100 卡端供电','路','按住锁舌，握住 16 针插头朝机头拔出。','按原线签对准防呆键，插到底并复查锁舌。'],
  gpu:['H100 加速卡','张','卸下两颗固定螺钉，垂直拔卡，再用原螺钉固定补位挡板。','先卸补位挡板，对准槽键压入，再用原螺钉固定。'],
- power:['GPU 主板端供电','组','按线签解锁两支 8 针插头，依次拔出，再移开 Y 线。','按原路径放回 Y 线，对照两支线签，分别接回 8 针插头。'],
- signal:['PCIe 信号线','根','先拉紧拉带，再握壳退出插头。两端离座后移开排线。','按原线号理顺折返段，依次接回主板和子板端。'],
+ power:['GPU 主板端供电','组','按线签解锁两支 8 针插头，依次拔出，再移开 Y 线。','按原路径放回 Y 线，对照两支线签，握壳压入 8 针插头，确认锁舌回弹。'],
+ signal:['PCIe 信号线','根','先拉紧拉带，再握壳退出插头。两端离座后移开排线。','按线号理顺折返段。保持拉带松弛，依次推入主板和子板端，确认锁齿自动扣紧。'],
  drive:['硬盘托架','个','按释放钮，打开把手，沿导轨抽出。盘体和占位件留在架内。','对准原盘位推入，压合把手，检查面板齐平。'],
  u2Disk:['U.2 SSD','块','翻至标签朝上，依次掰开左轨两枚蓝色卡扣。抬起左侧，向左移出右侧定位柱。','先将右侧孔套上定位柱，放平左侧，再依次扣回两枚蓝色卡扣。'],
  sataDisk:['SATA SSD','块','托稳盘体，卸下底部四颗螺钉。翻至标签朝上，垂直提起盘体。','对准底部四个孔位放平盘体，托稳后翻至底面，装回四颗螺钉。'],
@@ -9943,6 +11339,7 @@ const demoNames={
 };
 function demoKind(a){
  const id=a.part;
+ if(id.startsWith('gpu-')&&nvCapInfo(a.key))return 'gpuCaps';
  if(id.startsWith('gpu-')&&/\/(clip|plug)$/.test(a.key))return 'gpuFeed';
  if(yLeads.includes(id)&&a.key.startsWith('gpu-'))return 'gpuFeed';
  if(id.startsWith('wire-')&&cardLeads.includes(id))return 'signal';
@@ -9962,8 +11359,8 @@ function demoStep(kind,items){
  const [noun,unit,remove,install]=first.bpEndOnly?
   ['背板端供电插头','只','按住锁舌，握壳向机尾拔出并避开支架。39、40 号线的主板端留在原位。','核对 39、40 号线的线签，将插头向机头推到底，确认锁舌扣紧。']:demoNames[kind];
  const connector=kind==='gpuFeed'||kind==='signal'||kind==='power'||kind==='bp';
- const verb=connector?(out?'断开':'接回'):(out?'拆下':'装回');
- const label=verb+(/^[A-Z]/.test(noun)?' ':'')+noun+' × '+items.length;
+ const verb=kind==='gpuCaps'?(out?'盖回':'取下'):connector?(out?'断开':'接回'):(out?'拆下':'装回');
+ const label=verb+(/^[A-Z]/.test(noun)?' ':'')+noun+' × '+(kind==='gpuCaps'?items.flat().length:items.length);
  const sample=Dn(first.part),repeat='其余 '+(items.length-1)+' '+unit+'同步操作';
  return {...first,move:0,flags:{},label,title:label,button:'示范并完成本组',
   text:'先示范 '+sample+'。'+(out?remove:install)+repeat+'。',
@@ -9977,9 +11374,13 @@ function compactLesson(steps){
   if(new Set(bank.map(a=>a.part)).size<2)continue;
   const first=steps.indexOf(bank[0]);
   if(steps.indexOf(bank.at(-1))-first===bank.length-1){
-   const before=[],after=[];
-   for(const op of bank)(demoKind(op)===firstKind?before:after).push(op);
-   steps.splice(first,bank.length,...(bank[0].remove?[...before,...after]:[...after,...before]));
+   const before=[],after=[],caps=[];
+   for(const op of bank){
+    const kind=demoKind(op);
+    (kind===firstKind?before:kind==='gpuCaps'?caps:after).push(op);
+   }
+   // Finish the whole bank of covers before any card leaves the mat.
+   steps.splice(first,bank.length,...(bank[0].remove?[...before,...after,...caps]:[...caps,...after,...before]));
   }
  }
  const result=[];
@@ -9992,7 +11393,9 @@ function compactLesson(steps){
    if(items.at(-1)?.[0].part!==op.part)items.push([]);
    items.at(-1).push(op);
   }
-  if(items.length===1)result.push(...items[0]);
+  if(items.length===1&&kind==='gpuCaps'){
+   result.push(orderedSequence(items[0],(a.remove?'盖回':'取下')+' NVLink 保护盖 × 3',a.text));
+  }else if(items.length===1)result.push(...items[0]);
   else result.push(demoStep(kind,items));
  }
  return compactOperations(result);
@@ -10022,8 +11425,7 @@ function opening(){
  ],[
   act('检查风道和紧固件','逐区复查插头、锁扣和紧固件。所有电缆低于盖板，无遗落的工具、螺钉或防尘帽。','lid/home'),
   act('落下盖板','让上盖略向机尾错开。两侧导向槽对准机箱折边，双手平稳放下。','lid/home',{},-1),
-  act('向机头推至双扣卡入','沿导轨向机头平推。锁舌越过固定边后应弹入方孔，两个按钮随之回弹。','lid/track',{'lid/slide':0}),
-  act('复查两个按钮和前缘','确认两钮都已回弹、前缘贴平。轻推上盖，若一侧松动，重新对准导向槽。','lid/release'),
+  act('推回上盖并检查双扣','沿导轨向机头平推，两侧锁舌会自动弹入方孔，无需按下按钮。检查前缘贴平，若一侧松动，重新对准导向槽。','lid/track',{'lid/slide':0}),
   bolt(1,false),bolt(-1,false)
  ]);
 }
@@ -10038,18 +11440,15 @@ function fanOps(i){
   act('提离风扇座 '+i,'沿导向槽向上抬起风扇，脱离底部盲插接口后松开释放杆。线束和插座留在风扇架内。',id+'/grip',{[k]:0,[k+'2']:0},1)
  ],[
   act('对齐底部盲插接口','核对风扇型号，保持原来的进排风方向。让底部灰色接头对正座口，两侧滑块同时进入导向槽。',id+'/seat',presentToSlot(id)),
-  act('放回风扇 '+i,'沿导向槽向下放到底，只按压外框上沿。锁片应在就位时回弹。',id+'/seat',pressToStop(id),-1),
-  act('复查两侧释放片','确认模块与相邻风扇等高，轻提不松脱。不要以扇叶作为受力点。',k)
+  act('放回风扇 '+i+' 并检查锁片','只按压外框上沿，沿导向槽压到底，两侧锁片会自动扣紧。确认与相邻风扇等高，轻提不松脱。',id+'/seat',pressToStop(id),-1)
  ]);
 }
 function bridgeOps(i){
- const id='bridge-'+i,title=linkName(i),[a,b]=nvCapKeys(i);
+ const id='bridge-'+i,title=linkName(i);
  define(id,[
   act('核对 '+title,'从机尾依次为 A、B、C。记录对应的一对卡与桥位，先释放桥接，再拔任一张卡。',id+'/grip'),
-  act('取下桥 '+bridgeKey[(i-1)%3],'握桥体两侧，同步向上拔，避免对单侧触点施加杠杆力。放在防静电垫上。',id+'/grip',{},1),
-  nvCapAction(a,true),nvCapAction(b,true)
+  act('取下桥 '+bridgeKey[(i-1)%3],'握桥体两侧，同步向上拔，放在防静电垫上。临时拆桥时勿碰在位卡的触点。取出板卡存放时，在工作台盖回保护盖。',id+'/grip',{},1)
  ],[
-  nvCapAction(b,false),nvCapAction(a,false),
   act('对齐 '+title,'确认两卡同属一个 CPU 域，挡板已锁好。检查两个桥接口均无保护帽、无异物。',id+'/seat',presentToSlot(id)),
   act('两端同时压入桥体','对正同一行触点。两端平稳压入，检查桥体水平贴合，不跨到另一对卡。',id+'/seat',pressToStop(id),-1),
   act('复核桥 '+bridgeKey[(i-1)%3],'检查桥体两边无缝隙。每对 H100 使用三片桥，全部装齐后再合盖。',id+'/grip')
@@ -10062,8 +11461,10 @@ function gpuOps(i){
   act('按下 16 针插头锁舌','确认三片桥均已移除。记录 GPU '+i+' 供电走向，握住插头外壳，压下侧面锁舌。',clip,{[clip]:1}),
   act('拔出 H100 供电线','沿短边接口轴线朝机头退出插头，握壳不拽线。插头离座后让线束避开拔卡路径。',plug,{[plug]:1,[clip]:0}),
   fastener(-1,true),fastener(1,true),
-  act('托住两端取出 H100','握两端金属外壳，垂直拔离 S'+slot+'，金手指完全出槽后再避让机尾横梁。',id+'/body',{},1)
+  act('托住两端取出 H100','握两端金属外壳，垂直拔离 S'+slot+'，金手指完全出槽后再避让机尾横梁。将板卡平放在防静电垫上。',id+'/body',{},1),
+  ...gpuCapKeys(i).map(key=>nvCapAction(key,true))
  ],[
+  ...gpuCapKeys(i).map(key=>nvCapAction(key,false)),
   act('核对 H100 金手指','检查板边两侧的镀金触点，靠挡板的短段与长段之间有定位缺口。不要用手触摸触点。',id+'/fingers'),
   act('对正 S'+slot+' 与后窗','挡板下舌对准机尾开口，金手指缺口正对插槽定位键。确认辅助电源线已避让。',id+'/seat',presentToSlot(id)),
   act('垂直插回 H100','扶住两端同时下压，挡板与机箱贴合后停止。切勿靠螺钉强拉就位。',id+'/seat',pressToStop(id),-1),
@@ -10144,8 +11545,7 @@ function storageOps(slot){
     ]),
     act('对准 '+bay+' 号盘位','保持把手打开，核对盘位编号。托架上下导轨同时对齐。'+(!loaded?'将托架尾端朝向机箱内部。':sata?'确认插头和背板插座无异物。':'核对 U.2 盲插接口已对正。'),key('bay'),presentToSlot(id)),
     act('沿导轨推入托架','平托框体往机尾推。接近背板时把手会开始回收，此时停止推框体。遇阻先退出重新检查。',key('frame'),{[lever]:.46,...pressToStop(id)},-1),
-    act('压合把手并锁定','向内压紧把手直到锁扣咬合。'+(loaded&&sata?'托架最后一段行程让 SATA 插头完全进入背板。':'确认把手贴合面板。'),lever,{[lever]:0,[slide]:0}),
-    act('复核 '+bay+' 号托架','确认释放钮回弹、把手没有翘起且与相邻面板平齐。轻拉检查锁定，保持整机断电。',button)
+    act('压合把手并检查锁定','向内压紧把手直到锁扣咬合，无需按释放钮。'+(loaded&&sata?'托架最后一段行程让 SATA 插头完全进入背板。':'')+'确认把手与相邻面板平齐，轻拉不松脱。',lever,{[lever]:0,[slide]:0})
   ]);
 }
 function supplyOps(i){
@@ -10160,9 +11560,8 @@ function supplyOps(i){
     act('核对电源型号与触点','核对替换件与原模块型号相同。本例为 PWS-2K08A-1R。检查板边触点及导向边无损伤。',id+'/pins'),
     act('对准电源仓 '+i,'铭牌朝上，触点朝机箱深处，交流入口朝向机尾。将两侧导轨对正原电源仓。',id+'/bay'),
     act('托住模块平推入仓','托稳底部，沿导轨平推至接近配电插座。遇阻先退出复查，不可左右扭动。',id+'/rail',{},-1),
-    act('推到底并听锁扣回弹','按压模块金属边框，推至盲插接口完全接合，观察释放片回弹并锁住。',e,{[e]:0,[l]:0}),
-    act('轻拉确认锁定','握住拉环轻拉，模块不应退出。确认释放片已复位，再将拉环折回风扇护网外侧。',h,{[h]:0}),
-    act('复核电源 '+i+' 已就位','确认电源面板与相邻模块平齐。此训练保持所有交流线断开，待整机复核结束后再按现场流程恢复供电。',l)
+    act('推到底并听锁扣回弹','按住金属边框沿导轨推到底，盲插接口接合后，侧面锁舌自动卡入。装回时无需拨动红色释放片。',e,{[e]:0}),
+    act('检查锁定并收回拉环','检查电源 '+i+' 面板与相邻模块平齐。握住拉环轻拉，确认模块不会退出，再将拉环折回护网外侧。保持四路交流线断开。',h,{[h]:0})
   ]);
 }
 for(let slot=0;slot<24;slot++)storageOps(slot);
@@ -11401,13 +12800,13 @@ function daughterOps(){
  const out=[
   ...[1,2,3,4].map(i=>fastener(i,true)),
   act('扳起机尾中央锁柄','扶稳子板，勾住机尾中央黑色锁柄的活动端，绕转轴向上扳开，确认锁钩已脱离固定座。',k('lock'),{[k('lock')]:1}),
-  act('保持水平，垂直提起整块子板','双手托住两侧板边，前后同时向上提，让套筒沿前缘四根定位销垂直退出。保持子板水平悬空，请同伴理顺底面的 09、10 号线。遇阻即停，不可掀起一边或拉扯线身。',k('prelift'),{[k('prelift')]:1}),
-  act('移走扩展子板','确认底面两根线均已移开。握住两侧板边，连同支架一起向上提离机箱，平放到防静电垫上。',k('lift'),{},1)
+  act('保持水平，垂直提起整块子板','双手托住两侧板边，前后同时向上提，让套筒沿前缘四根定位销垂直退出。保持子板水平悬空，请同伴理顺底面的 20、09、10 号线。遇阻即停，不可掀起一边或拉扯线身。',k('prelift'),{[k('prelift')]:1}),
+  act('移走扩展子板','确认底面三根线均已移开。握住两侧板边，连同支架一起向上提离机箱，平放到防静电垫上。',k('lift'),{},1)
  ];
  const back=[
   act('核对四根直柱','对照两侧 GND 和 12V 丝印，检查主板四根直柱和子板套筒。确认没有偏斜、变形或异物。',k('align')),
-  act('水平托稳子板，露出底面','双手托住两侧板边，将整块子板水平悬在安装位正上方。请同伴先将 10、09 号线接回 S6 底面插座，再落板。',k('seat'),{},-1),
-  act('沿四根直柱垂直落板','确认 09、10 号插头均已扣牢。一人理顺线束，另一人将前缘四个套筒对准直柱，保持整板水平，前后同步垂直落下，避免夹线。',k('prelift'),{[k('prelift')]:0}),
+  act('水平托稳子板，露出底面','双手托住两侧板边，将整块子板水平悬在安装位正上方。请同伴先将 10、09 号线接回 S6，再将 20 号线接回 S8 A，确认三处都锁紧后再落板。',k('seat'),{},-1),
+  act('沿四根直柱垂直落板','确认 20、09、10 号插头均已扣牢。一人理顺线束，另一人将前缘四个套筒对准直柱，保持整板水平，前后同步垂直落下，避免夹线。',k('prelift'),{[k('prelift')]:0}),
   act('扳回机尾中央锁柄','确认支架已坐平。握住黑色锁柄的活动端，绕轴向下扳平，确认锁钩扣牢，子板无翘起。',k('lock'),{[k('lock')]:0}),
   ...[4,3,2,1].map(i=>fastener(i,false))
  ];
@@ -11551,7 +12950,7 @@ function ptgPreview(t){
  // As in the other cable previews, keep lesson state and preview pose separate.
  for(const name of ['com','vga','tab1','tab2','plug1','plug2']){
   const j=joints.get('riser-1/'+name);
-  const q=name.startsWith('tab')?Ze(t,0,.17)*(1-Ze(t,.78,.98)):Ze(t,.17,1);
+  const q=name.startsWith('tab')?Number(re.exploded)*Ze(t,0,.17)*(1-Ze(t,.78,.98)):Ze(t,.17,1);
   if(j.pose!==Math.max(j.t,q))j.apply(Math.max(j.t,q));
  }
 }
@@ -11846,16 +13245,19 @@ function ptgLanLead(frame,j,bank){
 // RackLab / training/service.js
 // In free service, removing the actual loom requires releasing both ends.
 const cardLeads=harness.slice(0,18).filter(w=>!w.to.includes('S6 ·')).map(w=>w.id);
-const lowerLeads=['wire-9','wire-10'],upperLeads=[...cardLeads,'wire-43'];
-const aiomLeads=['wire-19','wire-20'];
+const lowerLeads=['wire-20','wire-9','wire-10'],upperLeads=[...cardLeads,'wire-43'];
+const aiomLeads=['wire-19'];
 for(const id of [...upperLeads,...lowerLeads,...aiomLeads]){
  const h=harness[Number(id.slice(5))-1],standby=h.type==='standby',low=lowerLeads.includes(id);
  const n=String(Number(id.slice(5))).padStart(2,'0')+' · ',source=h.from,tip=standby?'STBY PWR':h.to;
  const lift=id+'/lift',pull=id+'/pull',a=id+'/a',b=id+'/b';
+ const ca=id+'/clipA',cb=id+'/clipB';
  if(standby){
   define(id,[
-   act(n+'拔下 '+tip,'握住白色壳体，压下锁舌，沿机头方向水平退出，直到插头完全让开板边。',b,{[pull]:1}),
-   act(n+'拔下 '+source,'按住主板侧白色插头的卡钩，捏住壳体垂直拔出。',a,{[lift]:1}),
+   act(n+'按住 '+tip+' 锁舌','扶稳子板端白色插壳，压下锁舌使卡钩离开挡边。',cb,{[cb]:1}),
+   act(n+'拔下 '+tip,'保持按压，握壳向机头水平退出，插头完全让开板边后松手。',b,{[pull]:1,[cb]:0}),
+   act(n+'按住 '+source+' 锁舌','按住主板侧白色插头的锁舌。',ca,{[ca]:1}),
+   act(n+'拔下 '+source,'捏住壳体垂直拔出，离座后松开锁舌。',a,{[lift]:1,[ca]:0}),
    act(n+'移开线束','确认两端完全脱开，再托住线身放到防静电工作区，按标号分组。',a,{},1)
   ],[
    act(n+'取回原线束','对照线标 '+source+' → '+tip+'，握住两端壳体，恢复原来的走向。',a,{},-1),
@@ -11864,7 +13266,7 @@ for(const id of [...upperLeads,...lowerLeads,...aiomLeads]){
   ]);
   continue;
  }
- const ca=id+'/clipA',cb=id+'/clipB',folded=cardLeads.includes(id);
+ const folded=cardLeads.includes(id);
  const color=folded?'白色':'蓝色',care=low?'请同伴水平托稳子板。':'';
  const exit=low?'垂直于底面向外':'沿板面向机头';
  const steps=define(id,[
@@ -11875,15 +13277,15 @@ for(const id of [...upperLeads,...lowerLeads,...aiomLeads]){
   act(n+'移开线束',folded?'握住两端插壳，沿原来的弯折方向理出排线，避开邻线并保留 A、B 叠放顺序。':'确认两端完全脱开，再托住线身放到防静电工作区，按标号分组。',a,{},1)
  ],[
   act(n+'取回原线束',care+'对照线标 '+source+' → '+tip+(folded?'，按 A、B 叠放顺序理回折返段。':'，握住两端壳体，恢复原来的走向，保持弯曲半径。'),a,{},-1),
-  act(n+'接回 '+source,'对正主板防呆筋，按住插壳垂直推入至锁齿回弹。让拉带露在外面。',a,{[lift]:0}),
+  act(n+'接回 '+source,'对正主板防呆筋，握住插壳垂直推入至锁齿回弹。拉带留在外侧，保持松弛。',a,{[lift]:0}),
   act(n+'接回 '+tip,care+(low?'子板仍须悬空。对准底面插座键位，垂直于板面推入插壳，确认两侧卡齿扣住，再理顺拉带。':'对正插座，沿板面推入插壳至止挡，确认锁齿回弹，拉带未被夹住。'),b,{[pull]:0})
  ]);
  for(const step of steps)if(step.key===ca||step.key===cb)step.button=n+'拉带解锁';
 }
-// WEEE §8. The S6 pair moves up with the tray.
-// The AIOM leads on the motherboard stay in place until the tray is away.
+// WEEE §8. The S6 pair and S8 lead move with the tray.
+// The AIOM lead stays on the motherboard until the tray is away.
 function addBoardLessons(){
- const cards=Array.from({length:8},(_,i)=>'gpu-'+(i+1)),escalation=['cover-1','brace-1',...bridgeSet,...cards,'nic-1',...upperLeads];
+ const cards=Array.from({length:8},(_,i)=>'gpu-'+(i+1)),escalation=['cover-1',...raidService,raidId,'brace-1',...bridgeSet,...cards,'nic-1',...upperLeads];
  const out=ids=>ids.flatMap(id=>splitOps(id)),back=ids=>ids.slice().reverse().flatMap(id=>splitOps(id,false));
  const board=procedures.get('daughter-1').ops;
  const off=[...out(escalation),...board.slice(0,6),...out(lowerLeads),board[6]];
@@ -11910,14 +13312,15 @@ function serviceBlock(state,id){
   if(id==='wire-42'&&k!=='wire-42/b'&&!off('wire-41'))return '请先移开 41 号 SATA 线。它经过 JF1 上方，挡住排线插头的拔出路径。';
   if(id==='wire-41'&&off(id)&&(off('wire-42')||state.flags['wire-42/lift']))return '先接好 42 号前面板排线的主板端，再恢复上方的 SATA 线。';
  }
+ const arrayBlock=raidBlock(state,id);if(arrayBlock)return arrayBlock;
  const frameBlock=fanFrameBlock(state,id);if(frameBlock)return frameBlock;
  const fanBlock=fanLoomBlock(state,id);if(fanBlock)return fanBlock;
  const bpBlock=bpServiceBlock(state,id,phase);if(bpBlock)return bpBlock;
  const feedBlock=yServiceBlock(state,id,phase);if(feedBlock)return feedBlock;
- if(aiomLeads.includes(id)&&!off('daughter-1'))return '请先移走 PCIe 扩展子板。19、20 号 AIOM 排线接在下方的主板上，托起子板时仍不能拔插。';
+ if(aiomLeads.includes(id)&&!off('daughter-1'))return '请先移走 PCIe 扩展子板。19 号 AIOM 排线接在下方的主板上，托起子板时仍不能拔插。';
  if(id==='riser-1'&&phase>=4&&phase<20){
   if(!off('daughter-1'))return '先移走上方的 PCIe 扩展子板，留出竖板上提空间。';
-  if(aiomLeads.some(v=>!off(v)))return '先移开横跨竖板上方的 19、20 号 MCIO 线。';
+  if(aiomLeads.some(v=>!off(v)))return '先移开横跨竖板上方的 19 号 MCIO 线。';
  }
  if(isMcioLead(id)&&!currentOp(state)?.inspection){
   const f=state.flags,op=currentOp(state);
@@ -11932,9 +13335,9 @@ function serviceBlock(state,id){
   if(!off('nic-1'))return '请先拆除 S6 的 ConnectX-7 网卡。';
   for(let i=1;i<=8;i++)if(!off('gpu-'+i))return '请先拆除 H100 '+i+' 及其桥片。';
   for(const w of upperLeads)if(!off(w))return '请先拆下 '+w.slice(5).padStart(2,'0')+' 号线束，复核板面全部插头。';
-  if((phase===6||phase===8)&&lowerLeads.some(w=>!off(w)))return '托稳子板，先断开并移走底面 S6 的 09、10 号线。';
-  if(off(id)&&aiomLeads.some(w=>looseMcio(state,w)))return '先接牢主板上的 19、20 号 AIOM 排线，确认两端均已锁紧，再装回上方的子板。';
-  if(phase===9&&lowerLeads.some(w=>looseMcio(state,w)))return '水平托稳子板，先接牢 09、10 号线的两端，确认底面锁齿回弹后再落板。';
+  if((phase===6||phase===8)&&lowerLeads.some(w=>!off(w)))return '托稳子板，先断开并移走底面 S6 和 S8 的 20、09、10 号线。';
+  if(off(id)&&aiomLeads.some(w=>looseMcio(state,w)))return '先接牢主板上的 19 号 AIOM 排线，确认两端均已锁紧，再装回上方的子板。';
+  if(phase===9&&lowerLeads.some(w=>looseMcio(state,w)))return '水平托稳子板，先接牢 10、09、20 号线的两端，确认底面锁齿回弹后再落板。';
   if(off('riser-1')||state.cursor['riser-1']>=5&&state.cursor['riser-1']<20)return '先装回后置 I/O 转接板并接好两根短线。';
  }
  if(/^(gpu|nic)-/.test(id)&&(off('daughter-1')||state.cursor['daughter-1']))return '先将扩展子板装回并锁定。';
@@ -11945,11 +13348,18 @@ function serviceBlock(state,id){
    if(loose)return '先接好 '+loose.slice(5).padStart(2,'0')+' 号线束的两端，装卡后会挡住插座。';
  }
  if(lowerLeads.includes(id)&&!currentOp(state)?.inspection){
-  if(off('daughter-1'))return '请先取回扩展子板，在机箱上方水平托稳，露出 S6 底面插座。';
+  if(off('daughter-1'))return '请先取回扩展子板，在机箱上方水平托稳，露出 S6、S8 底面插座。';
   if(!state.flags['daughter-1/prelift'])return '先卸四颗螺钉，扳起机尾中央锁柄，再保持整板水平，沿前缘四根直柱垂直上提。';
+
+  const index=lowerLeads.indexOf(id);
+  if(currentOp(state)?.remove){
+   const above=lowerLeads.slice(0,index).find(w=>!off(w));
+   if(above)return '先移开上层的 '+above.slice(5).padStart(2,'0')+' 号线，再操作 '+id.slice(5).padStart(2,'0')+' 号线。';
+  }else{
+   const below=lowerLeads.slice(index+1).reverse().find(w=>looseMcio(state,w));
+   if(below)return '先接好下层的 '+below.slice(5).padStart(2,'0')+' 号线，再恢复 '+id.slice(5).padStart(2,'0')+' 号线。';
+  }
  }
- if(id==='wire-10'&&currentOp(state)?.move===1&&!off('wire-9'))return '09 号线压在上层。请先把 09 号线移到工作台，再取出 10 号线。';
- if(id==='wire-9'&&currentOp(state)?.move===-1&&off('wire-10'))return '请先取回下层的 10 号线，再把 09 号线放在上层。';
  if(upperLeads.includes(id)&&!currentOp(state)?.inspection){
    if(off('daughter-1')||state.cursor['daughter-1']||state.flags['daughter-1/prelift'])return '请先放平并锁定扩展子板。';
    const h=harness[Number(id.slice(5))-1],slot=Number(h.to.match(/S(\d+)/)?.[1]);
@@ -12007,7 +13417,6 @@ function yServiceBlock(s,id,i){
   const gpu=harness[+id.slice(5)-1].device;
   if(i>=2&&i<10){
    if(!off('daughter-1'))return '请先移开 PCIe 扩展子板，再操作下方的两只 8 针插头。';
-   if(+id.slice(5)>=25&&!off('wire-20'))return '先移走横跨供电口的 20 号 MCIO 排线。';
   }else if(!cardReady(s,gpu))
    return '先将 '+Dn(gpu)+' 插到底并固定挡板，再连接卡端供电。';
  }
@@ -12017,7 +13426,6 @@ function yServiceBlock(s,id,i){
   const loose=yLeads.find(missing);
   if(loose)return '先复位 '+loose.slice(5)+' 号供电线的两支 8 针插头，子板会挡住插座。';
  }
- if(id==='wire-20'&&off(id)&&yLeads.slice(4).some(missing))return '先复位 25–28 号供电线的主板插头。';
 }
 
 // RackLab / training/bpfeed.js
@@ -12765,11 +14173,12 @@ for(const id of captiveFanIds){
 // Supermicro AS-4125GS-TNRT_callout_rear.JPG. 21 shield positions map to
 // 13 daughterboard slots. The three punched slots sit above the midline.
 // The folds, guides and screw clearances follow the modelled rear rail.
-const blankHomes=[[-37.54,16.51,5],[5.04,18.9,7],[25.36,18.9,8],[207.47,17.2,13]];
+const rearWindows=[[-37.54,16.51,5],[5.04,18.9,7],[25.36,18.9,8],[207.47,17.2,13]];
+const blankHomes=rearWindows.filter(([,,slot])=>slot!==8);
 const blankControls=new Map(),blankPieces=[];
 Nr.splice(Nr.findIndex(v=>v.kind==='nic')+1,0,{
  kind:'blank',name:'PCIe 空槽挡板',count:blankHomes.length,spec:blankHomes.map(([,,slot])=>'S'+slot).join('、')+' · 全高单槽',
- description:'每个空槽都预装一块带三个通风长孔的金属挡板。整机拆解时保留这些挡板，也可以单独选择槽位拆装。每取下一张双宽 H100，用两块备用挡板补位。取下 ConnectX-7 时用一块。',
+ description:'每个空槽都预装一块带三个通风长孔的金属挡板。整机拆解时保留这些挡板，也可以单独选择槽位拆装。每取下一张双宽 H100，用两块备用挡板补位。取下 ConnectX-7 或阵列卡时各用一块。',
  tip:'先扶住挡板，卸下折耳螺钉，再沿导槽向上提。装回时先插入下舌，确认折耳平贴后再锁紧。切勿用螺钉强行拉入。'
 });
 function slotFiller(g,b){
@@ -12817,7 +14226,7 @@ function slotFiller(g,b){
 function blankLayout(){
  const all=[];
  function add(id,slot,x,w,side=0){
-  const gpu=id.startsWith('gpu-'),nic=id.startsWith('nic-'),resident=!gpu&&!nic;
+  const gpu=id.startsWith('gpu-'),nic=id.startsWith('nic-'),resident=id.startsWith('blank-');
   const tag=gpu?(side<0?'A':'B'):'',z=nic?-368:-367.3;
   all.push({id,slot,x,w,side,gpu,nic,resident,tag,z,
    plate:id+'/blank'+tag,insert:id+'/blankIn'+tag,fasten:id+'/blankBolt'+tag,bolt:id+'/bolt'+(gpu?side:'')});
@@ -12825,6 +14234,7 @@ function blankLayout(){
  for(const [i,[x,w,slot]] of blankHomes.entries())add('blank-'+(i+1),slot,x,w);
  for(const [i,x] of Ia.entries())for(const d of xe)add('gpu-'+(i+1),i<4?i+1:i+5,x+10*d,18.9,d);
  add('nic-1',6,slotsX[5]-7.6,18.42);
+ add(raidId,8,25.36,18.9);
  return all.sort((a,b)=>a.x-b.x);
 }
 // A flanged cross-recess head with a cut driving socket and threaded shank.
@@ -12934,7 +14344,8 @@ function blankOps(){
   if(id.startsWith('blank-')){define(id,take,add);continue}
   const out=splitOps(id),back=splitOps(id,false);
   out.splice(out.findIndex(a=>a.move===1)+1,0,...add);
-  back.unshift(...take);
+  // Prepare the H100 on the mat before opening its rear windows.
+  back.splice(back.findIndex(a=>!nvCapInfo(a.key)),0,...take);
   define(id,out,back);
  }
 }
@@ -13185,10 +14596,13 @@ function intakeParts(cage,parts,screen){
    // The sprung hook clears the underside of the fixed stop as its
    // textured nose depresses. The bent end is tucked behind the top rail.
    const finger=joint(mesh,key,x,164.26,355.58,(p,u)=>{
-    p.rotation.x=.176*u;
+    // A short bevel passes the stop in the last few millimetres of insertion.
+    // The two fingers spring home together, with no separate hand presses.
+    const z=mesh.position.z,ride=Ze(z,.08,.36)*(1-Ze(z,2.65,3.68));
+    p.rotation.x=.176*Math.max(u,ride);
    },[0,.02,13.36]);
    C(finger,Ke,0,0,5.8,11.96,.84,11.86,.24);
-   C(finger,Ke,0,1.64,8.48,11.86,3.31,1.18,.24);
+   netSheet(finger,Ke,0,0,0,[[7.89,0],[7.89,2.39],[8.77,3.29],[9.07,3.29],[9.07,0]],[],[],11.86,'x');
    C(finger,Ke,0,.82,-.03,11.96,1.73,.92,.21);
    C(finger,pn,0,0,12.16,12.4,4.43,2.21,.46);
    for(const y of [-1,0,1])C(finger,Ke,0,y,13.3,9.6,.4,.31,.14);
@@ -13214,9 +14628,7 @@ function intakeOps(){
    act('压下'+name+'右侧弹片','保持左侧弹片压下，再按下同一块网罩的右侧弹片。',right,{[right]:1}),
    act('取下'+name,'握住两侧边框，朝机头平直拉出两处下插舌。托稳网罩再松开弹片，按原位置分开放好。',grip,{[left]:0,[right]:0},1)
   ],[
-   act('对正'+name+'下插舌','网面朝外，将两处下插舌滑入对应的导向片，按住弹片并平推到位。',grip,{[left]:1,[right]:1},-1),
-   act('扣回'+name+'右侧弹片','保持边框贴合，松开右侧弹片使其回弹。',right,{[right]:0}),
-   act('扣回'+name+'左侧弹片','松开左侧弹片，检查两边等高，确认这块网罩已扣牢。',left,{[left]:0})
+   act('对正下插舌并推入'+name,'网面朝外，两处下插舌对准导向片。握住边框平推到位，两侧弹片越过挡边后自动扣紧。检查边框平齐、轻拉不松脱。',grip,{},-1)
   ]);
  }
  const turn=(i,remove)=>{
@@ -13233,11 +14645,78 @@ function intakeOps(){
  ]);
 }
 
+// RackLab / training/raid.js
+// Teaching retrofit. S8 and AIOM take one x8 host link each. The ROC's
+// downstream lanes are independent of these two CPU ports.
+const raidId='raid-1',raidLeads=['wire-44','wire-45'];
+const raidService=[...fanFrameModules,...fanLoomIds,fanFrameId,...raidLeads];
+define(raidId,[
+ act('卸下 S8 挡板螺钉','确认 J17 和 J18 的两束数据线均已移开。扶稳卡边，卸下全高挡板的固定螺钉。',raidId+'/bolt',{[raidId+'/bolt']:1}),
+ act('垂直拔出 S8 阵列卡','握住板边和全高挡板，平稳向上提。金手指退出槽口后，把卡放在防静电垫上。',raidId+'/grip',{},1)
+],[
+ act('核对阵列卡金手指','对照 S8 槽键检查 PCIe ×8 金手指缺口。短段靠机尾，手指避开触点。',raidId+'/edge'),
+ act('对正 S8 与挡板下舌','对好槽键和后窗下舌，保持板卡竖直，先放至槽口。',raidId+'/seat',presentToSlot(raidId)),
+ act('将阵列卡压入 S8','在板边两端均匀施力。×8 卡只占用 ×16 插槽的前段，确认两端等高、挡板齐平。',raidId+'/seat',pressToStop(raidId),-1),
+ act('固定 S8 阵列卡','扶稳折耳，拧紧原螺钉。先接下方 J18，再接上方 J17，核对两路盘组。',raidId+'/hole',{[raidId+'/bolt']:0})
+]);
+for(const id of raidLeads){
+ const h=harness[+id.slice(5)-1],n=id.slice(5)+' · ',k=id+'/';
+ const heads=[['a','clipA','lift',h.from],['b','clipB','pull',h.branch?'背板 SAS 04–07':h.to]];
+ if(h.branch)heads.push(['branch','clipC','liftB','背板 SAS 08–11']);
+ const out=[],back=[];
+ for(const [key,clip,flag,name] of heads){
+  const card=key==='a',strap=!h.branch&&!card;
+  out.push(act(n+'解锁 '+name,'核对 '+name+' 线签。握住接头外壳，'+(strap?'拉紧 MCIO 拉带，确认卡齿脱离。':'压住锁片，让卡齿脱离挡边。'),k+clip,{[k+clip]:1}),
+   act(n+'拔下 '+name,'保持解锁，沿插座轴线向'+(card?'机头':'机尾')+'直退，完全离座再松手。不要拉拽线身。',k+key,{[k+flag]:1,[k+clip]:0}));
+  back.unshift(act(n+'接回 '+name,'对照 '+name+' 线签和防呆键，握住插壳向'+(card?'机尾':'机头')+'平推至锁齿自动扣紧。轻拉确认，复查接合面。',k+key,{[k+flag]:0}));
+ }
+ out.push(act(n+'移开阵列卡数据线','确认所有插头都已退出，沿原路径理出线束，放入对应的线缆区。',k+'carry',{},1));
+ back.unshift(act(n+'布放阵列卡数据线','按端口组核对线签，保持接头根部平直，理顺弯曲段并避开风扇架导向槽。',k+'carry',{},-1));
+ define(id,out,back);
+}
+function raidBlock(s,id){
+ const out=k=>onMat(s,k),ready=k=>!s.removed.has(k)&&!s.cursor[k];
+ if(id===raidId){
+  if(!ready('daughter-1')||looseMcio(s,'wire-20'))return '先接好 20 号线并固定 PCIe 子板，再操作 S8 阵列卡。';
+  if(!raidLeads.every(out))return '先移开 44、45 号数据线，避免提卡时拉扯前背板。';
+ }
+ if(id==='daughter-1'&&!out(raidId))return '请先移走 S8 阵列卡。';
+ if(raidLeads.includes(id)){
+  if(!ready(raidId))return '先将阵列卡装入 S8，固定挡板后再接线。';
+  if(!out(fanFrameId))return '先移开风扇架，露出背板数据口和理线路径。';
+  if(id==='wire-45'&&!out('wire-44'))return '先移开上层 44 号线，再操作下层 J18 分线。';
+  if(id==='wire-44'&&out(id)&&!ready('wire-45'))return '先接好下层 45 号分线，再布放 44 号线。';
+ }
+ if(id===fanFrameId&&out(id)&&!raidLeads.every(ready))return '请先装回阵列卡并接好 45、44 号线，再放回风扇架。';
+}
+function arrayHead(stage,t){
+ return stage==='sas'?(t<.22?'a':t<.47?'b':t<.73?'branch':'carry'):(t<.27?'a':t<.61?'b':'carry');
+}
+function raidCamera(op,c,box){
+ const key=op.key.split('/')[1];
+ function frame(w,h,d,yaw,tilt){
+  box.setFromCenterAndSize(c,new I(w,h,d));return {yaw:on(yaw),tilt:on(tilt)};
+ }
+ if(op.part===raidId){
+  if(key==='edge')return frame(48,46,99,-88,-24);
+  if(key==='grip'){c.y+=42;return frame(144,233,227,-126,45)}
+  if(key==='seat')return frame(104,97,169,-87,48);
+  return frame(48,44,52,167,40);
+ }
+ if(key==='carry'){
+  box.setFromObject(harness[+op.part.slice(5)-1].raidRoot,true).expandByScalar(17);
+  return {yaw:on(-22),tilt:on(68)};
+ }
+ const card=key==='a'||key==='clipA';
+ c.z+=card?5:-5;
+ return frame(54,54,72,card?-59:134,27);
+}
+
 // RackLab / training/front.js
 frontBackplaneOps();
 intakeOps();
 const frontTrays=Array.from({length:24},(_,i)=>'drive-'+(i+1));
-const frontLeads=['wire-39','wire-40','wire-41'];
+const frontLeads=['wire-39','wire-40','wire-41',...raidLeads];
 // Edges mean that the items in the list clear the named part first.
 // The PCB is serviced on the bench, after the complete carrier is out.
 const bayAccess=new Map([
@@ -13353,8 +14832,7 @@ function screwSequence(zone,ops){
 // indices. Never group across another component, a task split or a bank demo.
 const lessonRuns={
  cover:[
-  ['release track','按住双钮，向机尾滑开','同时按住两个按钮，平推上盖。锁舌滑出固定边后松手，遇阻先检查两侧螺钉和按钮。'],
-  ['track release','推回上盖并检查双扣']
+  ['release track','按住双钮，向机尾滑开','同时按住两个按钮，平推上盖。锁舌滑出固定边后松手，遇阻先检查两侧螺钉和按钮。']
  ],
  gpu:[
   ['clip plug','解锁并拔出 H100 供电线'],
@@ -13369,10 +14847,10 @@ const lessonRuns={
  drive:[
   ['release handle','释放并打开托架把手'],
   ['retainer1 retainer-1','掰开 U.2 托架的两枚蓝色卡扣','托住盘体，先操作左轨把手端，再操作接口端。捏住蓝色卡扣的斜纹端向外掰，让锁销退出侧孔。不要掰金属导轨。'],
-  ['retainer-1 retainer1','扣回 U.2 托架的两枚蓝色卡扣','托稳盘体，先对准接口端侧孔，再对准把手端。逐个向内按回卡扣，检查两枚蓝色拨片贴合导轨。'],
-  ['handle release','压合把手并检查锁定']
+  ['retainer-1 retainer1','扣回 U.2 托架的两枚蓝色卡扣','托稳盘体，先对准接口端侧孔，再对准把手端。逐个向内按回卡扣，检查两枚蓝色拨片贴合导轨。']
  ],
- fan:[['release grip','捏住释放片，提离风扇座'],['seat release','放回风扇并检查锁片']],
+ fan:[['release grip','捏住释放片，提离风扇座']],
+ raid:[['blankIn blankBolt','装入并固定 S8 空槽挡板'],['blankBolt blank','卸下 S8 空槽挡板']],
  nic:[['tab plug','拉环解锁并拔出 OSFP 插头'],
   ['blankIn blankBolt','装入并固定 S6 空槽挡板'],['blankBolt blank','卸下 S6 空槽挡板']],
  ocp:[
@@ -13384,7 +14862,7 @@ const lessonRuns={
   ['jack2 jack1','接回 LAN2、LAN1 网线','核对线签，先接回 LAN2，再接回 LAN1。让弹片对准缺口，推至卡住，轻拉确认。'],
   ['com vga','断开 COM 和 VGA 短线'],['vga com','接回 VGA 和 COM 短线']
  ],
- psu:[['handle release','提起拉环并按住电源释放片',undefined,'检查锁定并收回拉环']],
+ psu:[['handle release','提起拉环并按住电源释放片']],
  battery:[['press check','按下弹片侧边缘并复核极性']]
 };
 function orderedSequence(ops,label,text){
@@ -13403,20 +14881,22 @@ function cableRun(a){
  if(lowerLeads.includes(a.part))return 'under';
  if(aiomLeads.includes(a.part))return 'aiom';
  if(captiveFanIds.includes(a.part))return 'tails';
- if(['wire-41','wire-42','wire-43'].includes(a.part))return a.part;
+ if(['wire-41','wire-42','wire-43',...raidLeads].includes(a.part))return a.part;
 }
 function cableSequence(run,ops){
  const out=ops[0].remove,verb=out?'断开':'接回';
  const [name,text]={
-  under:['子板底面线 '+(out?'09、10':'10、09'),
-   '请同伴始终水平托稳子板。09 对应 P2-PCIe5A_VPP 与 S6 A，10 对应 P2-PCIe5B 与 S6 B。'+
-   (out?'先 09 后 10。每根先拔子板端，再拔主板端，先拉紧拉带再握壳直退。':'先 10 后 09。每根先接主板端，再从板底垂直插紧，拉带留在外侧。')],
-  aiom:['AIOM 信号线 '+(out?'19、20':'20、19'),
-   '移走 PCIe 子板后才能操作下方的排线。19 对应 P1-PCIe5A_VPP 与 JMCIO-RA1，20 对应 P1-PCIe5B 与 JMCIO-RA2。'+
+  under:['子板底面线 '+(out?'20、09、10':'10、09、20'),
+   '请同伴始终水平托稳子板。09 对应 P2-PCIe5A_VPP 与 S6 A，10 对应 P2-PCIe5B 与 S6 B，20 对应 P1-PCIe5B 与 S8 A。'+
+   (out?'按 20、09、10 的顺序。每根先拔子板端，再拔主板端，先拉紧拉带再握壳直退。':'按 10、09、20 的顺序。每根先接主板端，再从板底垂直插紧，拉带留在外侧。')],
+  aiom:['AIOM 信号线 19',
+   '移走 PCIe 子板后才能操作下方的排线。19 对应 P1-PCIe5A_VPP 与 JMCIO-RA1。'+
    (out?'各端先拉紧拉带，再握壳拔出。先拔 RA 端，再拔 P1 端。':'理顺排线，依次接回 P1 端和 RA 端，确认卡齿扣住。')],
   tails:['FAN9 和 FAN10 引线',out?'确认风扇停转，分别握住插壳垂直拔出。引线另一端留在散热器上。':'核对 FAN10、FAN9 的导向筋，分别垂直压入，检查线缆避开叶轮。'],
   'wire-41':['41 号 SATA 线',out?'从背板端开始，再到主板端。每端按住锁片、握壳拔出，最后移走线束。':'按原路径放回线束。先插主板端，再插背板端，两端都要确认锁片回弹。'],
   'wire-42':['42 号前面板排线',ops.map(op=>op.text).join('')],
+  'wire-44':['44 号 U.2 数据线',out?'在 J17 压下锁片并握壳拔出，再拉紧背板 MCIO 拉带，拔下 00–01 端插头。':'沿原路径布线，先接背板 NVMe 00–01，再接阵列卡上层 J17。检查锁片回弹。'],
+  'wire-45':['45 号 SATA 分线',out?'逐端压下锁片，握壳拔出 J18 和背板 04–07、08–11 两支。按线签分清盘组。':'先按线签接回背板 08–11、04–07 两支，再插入阵列卡下层 J18。检查三处锁片回弹。'],
   'wire-43':['43 号待机供电线',ops.map(op=>op.text).join('')]
  }[run];
  return orderedSequence(ops,verb+(run==='under'?'':' ')+name,text);
@@ -13464,6 +14944,7 @@ function inside(...ids){return [...safety,...cycle(['cover-1',...ids])]}
 function outside(id){return [...safety,...procedures.get(id).ops]}
 const bridgeSet=Array.from({length:12},(_,i)=>'bridge-'+(i+1));
 lesson('gpu','更换 H100','gpu-1','横梁、三片 NVLink 桥与 16 针供电',inside('brace-1',...bridgeSet.slice(0,3),'gpu-1'));
+lesson('h100','H100 本体拆装','gpu-1','离机结构演示 · 背板、压架、PCB 与散热器',h100Lesson());
 lesson('u2','更换 U.2 SSD','drive-1','00 号盘位 · 免工具侧扣与定位柱',outside('drive-1'));
 lesson('paste','更换导热硅脂','sink-1','CPU 1 · 保持 SP5 压框锁紧',inside('sink-1'));
 lesson('memory','更换 DDR5 内存','dimm-11','双端锁扣、缺口与插槽复核',inside('dimm-11'));
@@ -13481,7 +14962,7 @@ function backplaneLesson(){
   out.push(...pr.ops.slice(0,last));
   back.unshift(...pr.ops.slice(from));
  }
- ['cover-1',...frontTrays,...fanFrameModules,...fanLoomIds,fanFrameId,'wire-41'].forEach(add);
+ ['cover-1',...frontTrays,...raidService,'wire-41'].forEach(add);
  for(const end of bpEnds.values()){
   out.push(...end.out);back.unshift(...end.back);
  }
@@ -13489,11 +14970,12 @@ function backplaneLesson(){
  lesson('backplane','更换硬盘背板',frontBoardId,'整架退盘、断开背板端、取出支架并分离背板',[...out,...back]);
 }
 backplaneLesson();
+lesson('raid','更换阵列卡',raidId,'风扇架、两束数据线、S8 固定螺钉和补位挡板',inside(...raidService,raidId));
 lesson('nic','更换 ConnectX-7','nic-1','S6 单口网卡与 OSFP 直连铜缆',inside('nic-1'));
 lesson('ocp','更换 OCP 光纤网卡','ocp-1','双芯 LC、两只 SFP28 模块与 AIOM 卡',outside('ocp-1'));
 lesson('blank','拆装 PCIe 空槽挡板','blank-1','S5 后窗 · 定位舌、折耳与固定螺钉',inside('blank-1'));
 lesson('cpu','更换 EPYC 处理器','cpu-1','散热器、压框、载架与 SP5 插座',inside('sink-1','cpu-1'));
-lesson('psu','更换电源模块','psu-1','断电后操作释放扣与助拔把手',outside('psu-1'));
+lesson('psu','更换电源模块','psu-1','拆下时按住释放片，装回时推入自动锁定',outside('psu-1'));
 lesson('lid','拆装机箱上盖','cover-1','侧面螺钉、双按钮和滑动锁舌',inside());
 // The two S6 leads stay attached until the daughterboard is supported.
 // Each card-end operation belongs to the numbered Y lead and updates the GPU's
@@ -13504,7 +14986,7 @@ function cableLesson(){
  const part=id=>pair(splitOps(id),splitOps(id,false));
  const riser=procedures.get('riser-1').ops,board=procedures.get('daughter-1').ops;
  pair(riser.slice(0,4),riser.slice(20));
- part('cover-1');part('brace-1');bridgeSet.forEach(part);
+ part('cover-1');raidService.forEach(part);part(raidId);part('brace-1');bridgeSet.forEach(part);
  for(const id of yLeads)pair(splitOps(id).slice(0,2),splitOps(id,false).slice(-2));
  for(const id of yLeads){
   const gpu=harness[+id.slice(5)-1].device;
@@ -13517,16 +14999,17 @@ function cableLesson(){
  aiomLeads.forEach(part);
  pair([riser[4],{...riser[5],nextIndex:18}],riser.slice(18,20));
  for(const id of yLeads)pair(splitOps(id).slice(2),splitOps(id,false).slice(0,-2));
- fanLoomIds.map(fanLoomFan).forEach(part);fanLoomIds.forEach(part);
  captiveFanIds.forEach(part);
  ['wire-41','wire-42',...bpFeeds.map(h=>h.id)].forEach(part);
- lesson('wiring','拆装机内线缆','wire-19','43 根线缆分组示范，含 Y 线分支与风扇盲插座',[...out,...back]);
+ lesson('wiring','拆装机内线缆','wire-19','45 根线缆分组示范，含阵列卡分线和 Y 线',[...out,...back]);
  lessons.get('wiring').split=out.length;
 }
 cableLesson();
 addBoardLessons();
 const assembly=['fan-1','brace-1',...bridgeSet.slice(0,3),'gpu-1','nic-1','ocp-1','dimm-11','sink-1','cpu-1','drive-1','drive-21','psu-1'];
-lesson('all','整机综合拆装','main-1','多类硬件、线缆、U.2 侧扣和 SATA 底部螺钉',inside(...assembly));
+const lanOps=procedures.get('riser-1').ops;
+lesson('all','整机综合拆装','main-1','机尾网线、板卡、U.2 侧扣和 SATA 底部螺钉',
+ [...safety,...lanOps.slice(0,4),...cycle(['cover-1',...assembly]),...lanOps.slice(-2)]);
 for(const item of lessons.values()){
  const {steps,id,part}=item;
  item.split??=steps.findIndex(a=>
@@ -14480,6 +15963,9 @@ function fixtureBoard(root,parts){
   }
   c.restore();
   rule(-1218,-1242,226,201,'25    L  /  R   前面板盖');
+  rule(-971,-1242,958,201,'26    J17  /  U.2    44');
+  rule(2,-1242,957,201,'27    J18  /  SATA    45');
+  rule(974,-1242,238,201,'28    S8  /  RAID');
   rule(-238,-817,476,324,'08    NVLink  /  桥片与护盖');
   rule(-153,497,393,354,'09    FASTENERS  /  分类紧固件');
   rule(260,-817,450,487,'10    MCIO  /  信号排线');
@@ -14543,7 +16029,7 @@ function fixtureBoard(root,parts){
   ['上盖',screws('cover-1'),['左','右']],['横梁',screws('brace-1')],
   ['风扇架',screws(fanFrameId)],['竖板',screws('riser-1')],['扩展子板',screws('daughter-1')],['主板 1–5',board.slice(0,5)],
   ...[1,3,5,7].map(i=>['GPU '+i+'–'+(i+1),[...screws('gpu-'+i),...screws('gpu-'+(i+1))],[i+'A',i+'B',(i+1)+'A',(i+1)+'B']]),
-  ['网卡',screws('nic-1'),['S6']],['主板 6–10',board.slice(5),[6,7,8,9,10]],
+  ['扩展卡',[...screws('nic-1'),...screws(raidId)],['S6','S8']],['主板 6–10',board.slice(5),[6,7,8,9,10]],
   ...driveBays.slice(0,5),['空槽挡板',blankHomes.flatMap((_,i)=>screws('blank-'+(i+1))),blankHomes.map(b=>'S'+b[2])],
   ...driveBays.slice(5),['BT1',[]],
   ['背板支架',screws(frontFrameId),['左','右','底1','底2','底3','底4']],
@@ -14685,6 +16171,7 @@ function fixtureBoard(root,parts){
    case 'cover':return [-462,-32];
    case 'gpu':return [-1149+128*(ix%4),-354+Math.floor(ix/4)*302,Math.PI/2];
    case 'fan':return [-1149+128*(ix%4),362-Math.floor(ix/4)*122,0,Math.PI/2];
+   case 'raid':return [1092,-1129,Math.PI/2,0];
    case 'nic':return [-572,-662,Math.PI/2];
    case 'riser':return [-374,-670,Math.PI/2];
    case 'psu':return [-1160+96*ix,615];
@@ -14706,6 +16193,7 @@ function fixtureBoard(root,parts){
     if(i>=29&&i<=36)return [793+(i-29)*53,-914];
     if(i===39||i===40)return [374,-950+70*(i-39)];
     if(i===41||i===42)return [770,i===41?905:985];
+    if(i>=44)return [i===44?-492:481,-1128];
     if(i===43)return [1106,318];
     if(i===9||i===10||i===19||i===20)return [793+[9,10,19,20].indexOf(i)*119,550];
     const j=ix-(i>10?2:0);return [296+j%8*54,-676+Math.floor(j/8)*222,Math.PI/2];
@@ -14746,6 +16234,14 @@ function fixtureBoard(root,parts){
   const c=bounds.getCenter(new I());
   node.position.set(x-c.x,.26-bounds.min.y,z-c.z);
  }
+ function parkGpu(part,x,z){
+  // A cover clearing the pocket must not shift the stationary board's
+  // bounding box, even in a partially completed manual pass.
+  const caps=gpuCapKeys(Number(part.id.slice(4))).map(k=>joints.get(k).g).filter(g=>g.visible);
+  for(const cap of caps)cap.visible=false;
+  storePart(part,x,z,Math.PI/2);
+  for(const cap of caps)cap.visible=true;
+ }
  const set=(state,layer,all,choice)=>{
   visible=!state.solo&&!state.rack&&!state.exploded&&!state.transition&&
    !['pins','edge','bridgeSeat','riser'].includes(layer);
@@ -14755,9 +16251,14 @@ function fixtureBoard(root,parts){
   const base=rackBin?parts.get(batteryId).parent:table;
   if(tray.parent!==base)base.add(tray);
   stand.visible=!!rackBin;
+  const benchGpu=state.selected?.startsWith('gpu-')&&onMat(state,state.selected)&&!layer;
   sideCart.visible=state.rack&&!state.solo&&!state.railLab&&!state.exploded&&
-   (state.selected===frontFrameId||state.selected===frontBoardId)&&
-   (state.removed.has(frontFrameId)||all.find(p=>p.id===frontFrameId).t>0);
+   (benchGpu||(state.selected===frontFrameId||state.selected===frontBoardId)&&
+    (state.removed.has(frontFrameId)||all.find(p=>p.id===frontFrameId).t>0));
+  if(sideCart.visible&&benchGpu){
+   const card=all.find(p=>p.id===state.selected),center=sideCart.localToWorld(new I(-248,0,0));
+   if(card.t===1)parkGpu(card,center.x,center.z);
+  }
   const short=visible&&(state.table||state.removed.size>1&&bridgeSet.some(id=>state.removed.has(id)));
   for(const update of deskCordEnds)update(short);
 
@@ -14788,9 +16289,10 @@ function fixtureBoard(root,parts){
   }
   if(visible&&!layer)for(const p of all){
    if(p.t<1||!state.removed.has(p.id)||p.kind==='blank'||p.id===batteryId)continue;
-   if(p.kind!=='cover'&&p.id===state.selected&&!state.table)continue;
+   if(p.kind!=='cover'&&p.id===state.selected&&!state.table&&!benchGpu)continue;
    const slot=landing(p.kind,Number(p.id.split('-')[1]));
    if(!slot)continue;
+   if(p.kind==='gpu'){parkGpu(p,...slot);continue}
    const disk=p.kind==='drive'&&joints.get(p.id+'/ssd');
    if(disk&&(disk.t===1||p.separating)){
     // Keep the drive in the same hierarchy, with its own mat location.
@@ -15818,8 +17320,9 @@ function cableHarness(frame,host,ports){
   const run=patchTube(rack,item.colour,item.r,nearId);
   const second=type==='lc'||type==='ib'?patchTube(rack,type==='lc'?0x42d1c9:0x36383b,item.r,farId):null;
   const prior={};
-  const release=(nodes,t,tab=0)=>{
-    const pressed=Math.max(tab,Ze(t,0,.16)*(1-Ze(t,.51,.81)));
+  const release=(nodes,t,out,tab=0)=>{
+    const pressed=Math.max(tab,out?Ze(t,0,.16)*(1-Ze(t,.51,.81)):
+     type==='ib'?0:Ze(t,.13,.23)*(1-Ze(t,.31,.43)));
     for(const g of nodes){
      if(type==='ib')g.position.z=(nearTabs.includes(g)?-13:0)-4.5*pressed;
      if(type==='lan'&&g.position.z===0)g.scale.y=(17.365*Math.sin(.188-.13*pressed)+.395*Math.cos(.188-.13*pressed)-.23)/3.5;
@@ -15841,7 +17344,7 @@ function cableHarness(frame,host,ports){
    near.position.y+=({ib:55,ac:-110,lc:-29,lan:41})[type]*move;
    if(type==='ac')near.position.x+=(n<=2?-1:1)*move*13;
    far.position.set(...ports[id]);far.position.z-=end*({ib:79,ac:44,lc:29,lan:34})[type];
-   release(nearTabs,a,tab);release(farTabs,b);
+   release(nearTabs,a,j.target,tab);release(farTabs,b,farJ.target);
    const tip=(p,x,y,z)=>new I(x,y,z).applyQuaternion(p.quaternion).add(p.position).toArray();
    if(type==='ac'){
     const [x,y,z]=tip(near,0,0,-48),[u,v,w]=tip(far,0,0,-51),side=Math.sign(u),outer=n===1||n===4;
@@ -15901,7 +17404,21 @@ const pairedMCIO={ms:1790,travel:[.56,1],at:{
 const twoBranches={ms:1810,travel:[.56,1],at:{
  clipA:[0,.09,.21,.27],lift:[.10,.25],clipB:[.275,.36,.49,.55],pull:[.37,.54],liftB:[.37,.54]
 }};
+const patchHosts={lan:'riser',fiber:'ocp',dac:'nic'};
+function patchLane(key){
+ const m=/^(riser|ocp|nic)-1\/(?:tab|plug)([12]?)$/.exec(key);
+ return m&&({riser:'lan',ocp:'fiber',nic:'dac'})[m[1]]+'-'+(m[2]||1);
+}
+const unplugRear={ms:1290,at:Object.fromEntries(['','1','2'].flatMap(n=>[
+ ['tab'+n,[0,.19,.52,.63]],['plug'+n,[.21,.97]]
+]))};
 const batchPrograms={
+ raid:{stages:[['raid',.63,1520],['raidBlank',1,1160]],travel:[.23,.63],at:{
+  bolt:[0,.21,.862,1],blank:[.63,.857]}},
+ nvme:{ms:1980,travel:[.64,1],at:{clipA:[0,.073,.188,.23],lift:[.08,.22],clipB:[.305,.386,.51,.561],pull:[.39,.54]}},
+ sas:{ms:1980,travel:[.73,1],at:{clipA:[0,.06,.15,.19],lift:[.065,.178],clipB:[.25,.316,.4,.448],pull:[.32,.44],
+  clipC:[.49,.56,.66,.708],liftB:[.565,.692]}},
+ lan:unplugRear,fiber:unplugRear,dac:unplugRear,
  cover:{ms:1690,travel:[.55,1],at:{'bolt-1':[0,.135],bolt1:[.14,.275],
   release:[.29,.39,.51,.56],release2:[.29,.39,.51,.56],slide:[.4,.54]}},
  trim:{ms:1050,travel:[.31,1]},
@@ -15914,17 +17431,16 @@ const batchPrograms={
   sataDisk:{face:[.685,.8]}},
  fan:{ms:1380,travel:[.24,1],at:{release:[0,.16,.4,.51],release2:[0,.16,.4,.51]}},
  fanframe:{ms:1840,travel:[.585,1],at:{guide:[.415,.565]}},
- bridge:{ms:1590,travel:[0,.63],at:{cap1:[.71,.84],cap2:[.85,.99]}},
+ bridge:{ms:1280,travel:[0,1]},
  // The same two screws secure the replacement shields after the card leaves.
- gpu:{stages:[['gpuFeed',.28,1140],['gpu',.68,1770],['gpuBlank',1,1580]],travel:[.435,.68],at:{
+ gpu:{stages:[['gpuFeed',.28,1140],['gpu',.68,1770],['gpuBlank',.9,1580],['gpuCaps',1,1880]],travel:[.435,.68],at:{
   clip:[0,.075,.202,.263],plug:[.087,.265],
-  'bolt-1':[.28,.35,.773,.839],bolt1:[.355,.428,.934,1],
-  blankA:[.68,.77],blankB:[.84,.931]}},
+  'bolt-1':[.28,.35,.745,.789],bolt1:[.355,.428,.855,.9],
+  blankA:[.68,.742],blankB:[.79,.852]}},
  nic:{stages:[['nic',.68,1930],['nicBlank',1,1050]],travel:[.38,.68],at:{
-  tab:[0,.055,.144,.18],plug:[.06,.17],bolt:[.18,.274,.886,1],
+  bolt:[0,.274,.886,1],
   lift:[.28,.363],blank:[.68,.88]}},
  ocp:{stages:[['optics',.56,1820],['ocp',1,1430]],travel:[.728,1],at:{
-  tab1:[0,.04,.085,.11],tab2:[0,.04,.085,.11],plug1:[.045,.14],plug2:[.045,.14],
   bail1:[.15,.24],bail2:[.15,.24],optic1:[.25,.395],optic2:[.25,.395],
   bolt:[.56,.65],release:[.652,.719]}},
  psu:{ms:1480,travel:[.41,1],at:{handle:[0,.14],release:[.15,.26,.48,.59],engage:[.27,.4]}},
@@ -15933,7 +17449,6 @@ const batchPrograms={
  daughter:{ms:1340,travel:[0,1]},
  dimm:{ms:1950,travel:[.4,1],at:{rear:[.01,.166],front:[.18,.345]}},
  riser:{stages:[['riser',.60,1920],['ioPlate',1,1220]],travel:[.31,.60],at:{
-  tab1:[0,.035,.085,.12],tab2:[0,.035,.085,.12],plug1:[.04,.118],plug2:[.04,.118],
   com:[.125,.207],vga:[.212,.30],bracket:[.836,1]}},
  cooling:{ms:830,at:{plug:[.08,.93]}},
  sink:{ms:1980,travel:[.607,.89],at:{plug:[0,.111],tim:[.9,1]}},
@@ -15941,10 +17456,10 @@ const batchPrograms={
  main:{ms:1990,travel:[.60,1],at:{clear:[.44,.59]}},
  battery:{ms:1410,travel:[.18,.99],at:{clip:[0,.17,.46,.55],tilt:[.02,.16,.17,.26]}},
  blank:{ms:1290,at:{bolt:[0,.24],blank:[.27,.995]}},
- signal:pairedMCIO,under:pairedMCIO,underB:pairedMCIO,aiom:pairedMCIO,power:twoBranches,bp:twoBranches,
+ signal:pairedMCIO,underRaid:pairedMCIO,under:pairedMCIO,underB:pairedMCIO,aiom:pairedMCIO,power:twoBranches,bp:twoBranches,
  sata:{...pairedMCIO,at:{...pairedMCIO.at,liftB:[.10,.25],liftA:[.37,.54]}},
  panel:{ms:1450,travel:[.45,1],at:{lift:[0,.205],pull:[.22,.43]}},
- standby:{ms:1450,travel:[.45,1],at:{pull:[0,.205],lift:[.22,.43]}},
+ standby:pairedMCIO,
  loom:{ms:1710,travel:[.59,1],at:{lift:[0,.17],'lock/b':[.18,.375],pull:[.39,.569]}}
 };
 const stageOwners=new Map();
@@ -15963,18 +17478,31 @@ function batchPulse(key,path,install,changed,travelling){
  if(!path)return false;
  const slot=blankControls.get(key);
  if(slot)return !slot.resident&&key===slot.bolt&&changed(slot.plate);
+ // A return may wrap the removal cursor. Never replay a release gesture
+ // when seating. The angled entry of the CR2032 is a real two-step motion.
+ if(install&&key!==batteryKey+'tilt')return false;
  // Only momentary controls may spring back. A permanent slide, handle,
  // paddle or plate never travels just because it shares a procedure step.
- if(!/\/(?:clip[AB]?|tab[12]?|release2?|left|right|tilt)$/.test(key))return false;
+ if(!/\/(?:clip[ABC]?|tab[12]?|release2?|left|right|tilt)$/.test(key))return false;
  return path.some(({op})=>op.remove!==install&&(
   op.move?travelling.has(op.part):
   Object.keys(op.flags).some(k=>k!==key&&changed(k))
  ));
 }
 function batchJoint(w,key,j,a,b,install){
- const name=deskNode(w.id),plan=batchPrograms[name],local=key.slice(key.indexOf('/')+1);
+ const name=deskNode(w.id),plan=batchPrograms[name],cap=nvCapInfo(key);
+ const local=cap?'cap'+cap.letter:key.slice(key.indexOf('/')+1);
  if(!plan)throw Error('没有对应的拆装动作 '+name);
  let span=plan.at?.[local];
+ if(install&&name==='psu'&&local==='engage')span=[.15,.40];
+ // A user can reverse just after separating the PSU's blind-mate plug.
+ // Let go of an already-held release before pushing the module home.
+ if(install&&name==='psu'&&local==='release'&&b)span=[.41,.49];
+ if(cap){
+  // Both passes work A to C, even though the install clock runs backwards.
+  const start=.916+.028*(install?2-cap.j:cap.j);
+  span=[start,start+.026];
+ }
  if(!span&&name==='drive')span=plan[pinFamily(w.id)]?.[local];
  if(name==='ocp'&&install){
   // Close the bails on the mat before carrying either module to its cage.
@@ -16018,37 +17546,52 @@ function batchValue(c,smooth){
 // The progress line names the action being shown, not an arbitrary slice
 // of a bank. Use the same time windows in reverse during installation.
 const batchCues={
+ psu:[[.14,'提起拉环','轻拉检查并收回拉环'],[.27,'按住红色释放片','推到底，锁舌自动卡入'],[.41,'拉开盲插接口','推入盲插接口'],[1,'托稳并抽出电源','对准导轨平推入仓']],
  support:[[.42,'卸下四颗螺钉','装回四颗螺钉'],[.64,'扳起机尾锁柄','扣紧机尾锁柄'],[1,'保持整板水平，沿四根直柱上提','保持整板水平，对准直柱落板']],
  dimm:[[.17,'打开机尾侧卡扣','锁紧机尾侧卡扣'],[.4,'打开机头侧卡扣','锁紧机头侧卡扣'],[1,'垂直提离插槽','对正缺口并压入插槽']],
- gpuFeed:[[.087,'按下 16 针锁舌','确认锁舌回弹'],[.28,'拔出 16 针供电插头','插回 16 针供电插头']],
+ gpuFeed:[[.087,'按下 16 针锁舌','确认锁舌回弹'],[.28,'拔出 16 针供电插头','推入 16 针插头至自动锁定']],
+ standby:[[.27,'按住子板端锁舌并拔出','推入子板端至锁舌回弹'],[.56,'按住主板端锁舌并拔出','压入主板端至锁舌回弹'],[1,'取出待机供电线','按原走向放回待机供电线']],
  gpu:[[.351,'卸下挡板螺钉 A','锁紧挡板螺钉 A'],[.435,'卸下挡板螺钉 B','锁紧挡板螺钉 B'],[.68,'垂直拔卡并放至工作台','对正金手指并压入插槽']],
- gpuBlank:[[.775,'插入挡板 A','取下挡板 A'],[.84,'用原螺钉 A 固定','卸下螺钉 A'],[.935,'插入挡板 B','取下挡板 B'],[1,'用原螺钉 B 固定','卸下螺钉 B']],
- nic:[[.18,'解锁并拔出 DAC','插回 DAC'],[.28,'卸下固定螺钉','锁紧固定螺钉'],[1,'垂直拔出网卡','对正插槽压入网卡']],
+ gpuBlank:[[.745,'插入挡板 A','取下挡板 A'],[.79,'用原螺钉 A 固定','卸下螺钉 A'],[.855,'插入挡板 B','取下挡板 B'],[.9,'用原螺钉 B 固定','卸下螺钉 B']],
+ raid:[[.23,'卸下 S8 固定螺钉','锁紧 S8 固定螺钉'],[1,'垂直提离插槽','对准 S8 压入']],
+ nvme:[[.27,'解锁并拔出 J17','推入 J17 至锁止'],[.61,'拉带解锁并拔出 MCIO','接回 NVMe 00–01'],[1,'取出线束','按原走向布线']],
+ sas:[[.235,'解锁并拔出 J18','推入 J18 至锁止'],[.47,'拔下 04–07 分支','插回 04–07 分支'],[.72,'拔下 08–11 分支','插回 08–11 分支'],[1,'取出分线','按原走向布线']],
+ nic:[[.28,'卸下固定螺钉','锁紧固定螺钉'],[1,'垂直拔出网卡','对正插槽压入网卡']],
  drive:[[.13,'释放把手并退出连接器','推入托架并扣回把手'],[.365,'沿导轨抽出','沿导轨推入'],[.5,'移到工作台','拿起并对正导轨']],
  u2Disk:[[.61,'翻至标签朝上','复核侧扣后翻至底面'],[.705,'掰开把手端蓝色卡扣','扣回把手端蓝色卡扣'],[.805,'掰开接口端蓝色卡扣','扣回接口端蓝色卡扣'],[1,'抬起左侧，向左移出定位柱','右侧孔套上定位柱，再放平左侧']],
  sataDisk:[[.685,'卸下底部螺钉','装回底部螺钉'],[.805,'托住盘体翻至标签朝上','托稳盘体翻至底面'],[1,'垂直提离托架','对准底部四孔，垂直放入']],
- optics:[[.15,'释放并拔出 LC 接头','接回 LC 光纤'],[.25,'打开拉环','核对模块就位'],[.56,'沿轴线取下光模块','对正并插入光模块']],
+ optics:[[.25,'打开拉环','核对模块就位'],[.56,'沿轴线取下光模块','对正并插入光模块']],
  cpu:[[.18,'松开压框螺钉','锁紧压框螺钉'],[.37,'打开压框','合上压框'],[.56,'竖起导轨','放平导轨'],[1,'沿导轨取出载架','沿导轨插入载架']],
  sink:[[.12,'拔出风扇线','接回风扇线'],[.607,'依次松开 6 → 1 号螺钉','依次锁紧 1 → 6 号螺钉'],[.90,'垂直抬离插座','对准固定孔落座'],[1,'清除导热材料','更新导热材料']],
  loom:[[.175,'垂直拔下主板插头','对正并压入主板插头'],[.383,'松开线座压片螺钉','拧紧线座压片螺钉'],[.59,'向下取出盲插座','从下方装回盲插座'],[1,'取出风扇延长线','按原路径放回风扇延长线']],
- fan:[[.24,'捏住双侧释放片','确认锁片回弹'],[1,'沿导向槽提起','沿导向槽压入']],
- intake:[[.32,'按下各自的左右弹片','松开左右弹片'],[1,'分片退出下方插舌','对正各自的插舌']],
- bridge:[[.635,'两端同步取下','两端对正压入'],[1,'盖回保护帽','取下保护帽']],
- cover:[[.28,'卸下两侧螺钉','锁紧两侧螺钉'],[.55,'按住双钮向机尾滑动','前推至双钮复位'],[1,'提起上盖','放回上盖']]
+ fan:[[.24,'捏住双侧释放片','确认锁片回弹'],[1,'沿导向槽提起','沿导向槽压入至自动锁定']],
+ intake:[[.32,'按下各自的左右弹片','确认两侧弹片自动扣紧'],[1,'分片退出下方插舌','对正插舌，平推至自动扣紧']],
+ bridge:[[1,'两端同步取下，勿触碰触点','两端对正压入']],
+ cover:[[.28,'卸下两侧螺钉','锁紧两侧螺钉'],[.55,'按住双钮向机尾滑动','前推至双扣自动卡入'],[1,'提起上盖','放回上盖']]
 };
 function batchCaption(step,install){
  const {stage,peers}=step;
  const controls=step.spans;
  const active=key=>controls.some(s=>s.key===key);
  const id=peers[0].id;
+ if(patchHosts[stage]){
+  const name=stage==='lan'?'LAN'+id.at(-1)+' · RJ45':stage==='fiber'?'P'+id.at(-1)+' · 双工 LC':'CX-7 · OSFP DAC';
+  const action=install?'对正推入，确认自动锁止':peers[0].u<.21?(stage==='dac'?'拉动解锁环':'压下弹片'):'握住插头直拔';
+  return (step.role==='sample'?'示范 · ':step.role==='rest'?'其余 '+peers.length+' 路 · ':'')+name+' · '+action;
+ }
  const disk=stage==='disk'&&pinFamily(id),list=batchCues[disk||stage];
  const row=list?.find(([end])=>peers[0].u<=end);
  const title=disk?pinTitles[disk]:stageName(stage,install);
  const index=id.startsWith('cooling-')?'FAN'+(8+Number(id.slice(8))):step.role==='sample'?pinIndex(id):'';
  const label=step.role==='sample'?'示范 · '+title+' '+index:
   step.role==='rest'?'其余 '+peers.length+(disk?' 块':' 件')+' · '+title:title;
+ if(stage==='gpuCaps'){
+  const next=controls.find(s=>s.at<=peers[0].u&&peers[0].u<=s.until);
+  return label+' · 工作台 NVLink'+(next?' '+next.key.at(-1)+' 位':'');
+ }
  if(stage==='optics'&&install&&peers[0].u>.47)return label+' · 在工作台合上拉环';
  const moved=active(undefined);
+ if(stage==='psu'&&install&&!moved&&active('release')&&peers[0].u>=.41)return label+' · 松开已按下的释放片';
  if(stage==='bp'&&!moved&&active('pull')&&!active('lift'))return label+' · '+(install?'插回背板端':'只拔背板端');
  if(stage==='intake'&&!moved){
   const side=active('left')&&active('right')?'两侧':active('left')?'左侧':'右侧';
@@ -16069,10 +17612,21 @@ function batchCaption(step,install){
 // these once, before the joint and its target start travelling to the mat.
 // Keys use the mechanism's removal clock, so the reverse path also follows
 // the part into its seat. A repeat pass uses the wider view of the whole bank.
+// The service frame is relative to the chassis, even when a batch was
+// solved from the fully seated pose. Include the other S6 socket as a guide.
+function undersideCamera(id,box){
+ const h=harness[+id.slice(5)-1],mate=harness[(+id.slice(5)-1)^1];
+ const [x,y,z]=h.points.at(-1);
+ const center=new I(x,y+aomServiceRise(1)-6,z+(mate.below?mate.points.at(-1)[2]-z:0)*.31);
+ targets.get(daughterKey+'prelift').g.parent.localToWorld(center);
+ box.setFromCenterAndSize(center,new I(52,54,58));
+ // Look at S8 from aft of S6 so the 09 braid clears the 20 pull tab.
+ return {yaw:on(mate.below?-64:-119),tilt:on(-24)};
+}
 function serviceFrames(step){
  const {stage,peers,role}=step;
- if(role==='rest'&&stage!=='loom')return;
- const id=peers[0].id.replace(/^cooling-/,'sink-').replace(/^support-/,'daughter-');
+ if(role==='rest'&&stage!=='loom'&&stage!=='aiom'&&stage!=='power'&&!patchHosts[stage])return;
+ const id=patchHosts[stage]?patchHosts[stage]+'-1':peers[0].id.replace(/^cooling-/,'sink-').replace(/^support-/,'daughter-');
  const frames=[];
  function at(time,key,size,yaw,tilt,dx=0,dy=0,dz=0){
   const mark=typeof key==='string'&&targets.get((id==='cover-1'?'lid':id)+'/'+key);
@@ -16135,13 +17689,39 @@ function serviceFrames(step){
   }
   case 'bridge':at(0,'grip',[106,88,75],16,38,0,19,0);break;
   case 'gpuFeed':at(0,'clip',[70,55,68],-18,34,0,1,8);break;
+  case 'gpuCaps':{
+   const mark=targets.get(gpuCapKeys(Number(id.slice(4)))[1]);
+   const point=mark.g.localToWorld(mark.point.clone());
+   at(0,point.toArray(),[85,63,186],-78,52,0,9,-4);break;
+  }
   case 'gpu':
    at(.388,'bolt-1',[103,72,94],157,51,10,0,13);
    at(.504,'body',[148,291,311],135,43,0,37,-55);break;
-  case 'gpuBlank':case 'nicBlank':case 'blank':
+  case 'gpuBlank':case 'nicBlank':case 'raidBlank':case 'blank':
    at(0,stage==='gpuBlank'?'blankBoltA':'blankBolt',[109,178,99],154,35,0,-42,0);break;
+  case 'lan':case 'fiber':{
+   const n=peers[0].id.at(-1),lan=stage==='lan';
+   at(0,'jack'+n,lan?[52,37,69]:[63,40,77],lan?(n==='1'?142:218):190,lan?27:14,0,1,-21);
+   break;
+  }
+  case 'dac':at(0,'plug',[109,77,183],201,16,0,5,-44);break;
+  case 'raid':
+   at(.18,'bolt',[88,67,69],165,39,0,-8);
+   at(.37,'grip',[142,213,210],-116,48,0,51);break;
+  case 'nvme':case 'sas':{
+   const sas=stage==='sas';
+   at(sas?.19:.23,'a',[55,57,69],-59,27,0,0,5);
+   at(sas?.25:.305,'b',[49,48,61],134,26,0,0,-5);
+   frames.at(-1).cut=true;
+   at(sas?.45:.56,'b',[49,48,61],134,26,0,0,-5);
+   if(sas){
+    at(.49,'branch',[49,48,61],134,26,0,0,-5);
+    frames.at(-1).cut=true;
+    at(.708,'branch',[49,48,61],134,26,0,0,-5);
+   }
+   at(sas?.77:.654,[-42,79,12],[450,174,495],-19,67);break;
+  }
   case 'nic':
-   at(.122,'plug',[109,77,150],193,17,0,5,-38);
    at(.25,'bolt',[102,105,98],170,45,0,-16);
    at(.43,'grip',[149,263,222],143,43,0,44);break;
   case 'optics':at(.398,'cage1',[107,56,102],186,12,-12,3,-21);break;
@@ -16151,19 +17731,41 @@ function serviceFrames(step){
    at(psu?.56:.79,key,[214,123,303],216,25,psu?0:33,16,-110);break;
   }
   case 'standby':at(0,'b',[134,72,106],-12,58,-22,0,14);break;
-  case 'signal':case 'aiom':case 'under':case 'underB':case 'sata':{
-   const low=stage==='under'||stage==='underB';
-   // Look up at the underside of the level tray. The solved starting
-   // endpoint may still be seated, or already raised in a partial batch.
-   const end=low?[-15.5,34+aomServiceRise(1),harness[+id.slice(5)-1].points.at(-1)[2]]:'b';
-   at(.19,end,[86,56,88],low?-64:-9,low?-23:69,0,low?0:6);
-   at(.36,'a',[88,72,94],stage==='sata'?1:16,stage==='sata'?83:64,0,9);break;
+  case 'aiom':case 'under':case 'underB':case 'underRaid':{
+   // Hold each face for the complete release and extraction stroke. Cut
+   // between the two ends only once the first plug has cleared its seat.
+   const below=stage!=='aiom';
+   if(below){
+    const box=new ln();
+    frames.push({time:.265,...undersideCamera(id,box),bounds:[box],shot:true});
+   }else at(.265,'b',[73,45,71],-10,64,0,1,5);
+   at(.275,'a',[60,46,56],38,42,0,8,-5.8);
+   frames.at(-1).cut=true;
+   at(.55,'a',[60,46,56],38,42,0,8,-5.8);
+   at(.655,stage==='underRaid'||!below?[92,110,-82]:[-93,110,-82],[282,226,416],stage==='underRaid'||!below?49:-49,52);break;
   }
+  case 'signal':case 'sata':
+   at(.19,'b',[86,56,88],-9,69,0,6);
+   at(.36,'a',[88,72,94],stage==='sata'?1:16,stage==='sata'?83:64,0,9);break;
   case 'panel':at(0,'carry',[86,92,163],-5,75);break;
-  case 'bp':case 'power':
-   if(stage!=='bp'||step.spans.some(s=>s.key==='lift'||s.key==='clipA'))
-    at(.2,'a',[103,88,103],stage==='bp'?22:89,stage==='bp'?69:47,0,10);
-   at(.38,stage==='bp'?'b':'branch',[117,112,122],stage==='bp'?145:89,stage==='bp'?69:47,0,12);break;
+  case 'power':
+   if(role==='rest'&&peers.length>1){
+    // The upright returns mask alternate connectors from above. View
+    // each row from its open side as the two banks of plugs come free.
+    at(.265,[0,49,-124],[343,95,91],-170,54);
+    at(.275,[0,49,-124],[343,95,91],10,26);
+    frames.at(-1).cut=true;
+    at(.55,[0,49,-124],[343,95,91],10,26);
+   }else{
+    at(.265,'a',[53,46,53],158,40,0,4);
+    at(.275,'branch',[53,46,53],-65,22,0,4);
+    frames.at(-1).cut=true;
+    at(.55,'branch',[53,46,53],-65,22,0,4);
+   }
+   at(.68,[0,118,-99],[388,253,158],-25,46);break;
+  case 'bp':
+   if(step.spans.some(s=>s.key==='lift'||s.key==='clipA'))at(.2,'a',[103,88,103],22,69,0,10);
+   at(.38,'b',[117,112,122],145,69,0,12);break;
   case 'support':
    at(.32,'lock',[430,100,252],-7,71,0,0,107);
    at(.47,'lock',[76,52,65],-7,45);
@@ -16195,8 +17797,8 @@ function serviceFrames(step){
 
 // RackLab / runtime/batchmotion.js
 // A shared clock drives the existing parts and their hardware in parallel.
-// Times are offsets within the teardown. Installation runs the same paths
-// in reverse, using the actual positions at the start and end of this batch.
+// Both directions share guide geometry. Their controls and timing come
+// from the operations for the requested direction and the actual endpoints.
 function makeBatchMotion(state,parts,solve,pose,desk){
  const {before,install,log,single}=state.batchMotion;
  const benchLift=desk.height(before.benchChoice);
@@ -16237,7 +17839,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
  for(const [key,j] of joints){
   const a=seated.flags[key]??0,b=loose.flags[key]??0;
   if(a===b&&(a||!batchPulse(key,log.get(key),install,changed,travelling)))continue;
-  let id=owner(key);
+  let id=patchLane(key)??nvCapInfo(key)?.id??owner(key);
   if(/^sink-[12]\/plug$/.test(key)&&!changes.has(id))id='cooling-'+id.slice(5);
   if(/^daughter-1\/(bolt|lock|prelift)/.test(key))id='support-1';
   controls.push(batchJoint(lane(id),key,j,a,b,install));
@@ -16261,13 +17863,13 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   const {level,peers,stage}=step;
   if(step!==current){
    current=batch.step=step;
-   step.section=step.role!=='rest'&&['signal','sata','aiom'].includes(stage);
+   step.section=['under','underB','underRaid','aiom','power'].includes(stage)||step.role!=='rest'&&['signal','sata'].includes(stage);
    const i=state.batchMotion.phase=install?levels.length-1-level:level;
    document.getElementById("flow-dialog")?.updateFlow?.(i);
    state.batchMotion.stage=stage;
    state.batchMotion.role=step.role;
    state.batchMotion.activeIds=[...new Set(peers.map(({id})=>
-     id==='support-1'?'daughter-1':id.startsWith('cooling-')?captiveFanIds[Number(id.slice(8))-1]:id))];
+     patchHosts[stage]?patchHosts[stage]+'-1':id==='support-1'?'daughter-1':id.startsWith('cooling-')?captiveFanIds[Number(id.slice(8))-1]:id))];
    if(bar&&!single)document.getElementById('batch-phase').textContent='第 '+(i+1)+' / '+levels.length+' 批';
   }
   if(!bar)return;
@@ -16295,7 +17897,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    offset:node.worldToLocal(center),origin:node.position.clone()};
  }
  solve(seated);
- for(const step of steps)if(!['disk','ioPlate'].includes(step.stage))step.frames=serviceFrames(step);
+ for(const step of steps)if(!['disk','ioPlate','gpuCaps'].includes(step.stage))step.frames=serviceFrames(step);
  for(const t of tracks){
   t.on=capture(t);
   if(t.kind==='sink')t.tail=parts.find(p=>p.id==='wire-'+(36+Number(t.id.slice(5)))).node;
@@ -16328,6 +17930,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   for(const t of units)t.off=capture(t);
  }
  solve(loose);
+ for(const step of steps)if(step.stage==='gpuCaps')step.frames=serviceFrames(step);
  for(const t of tracks){
   t.off??=capture(t);
   if(install&&t.id===before.benchChoice)t.off.c.y+=benchLift;
@@ -16354,7 +17957,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
  // native solve. No animated pose is used as a new mechanical datum.
  function restore(){
   for(const h of spares)h.node.position.copy(h.to);
-  for(const h of caps)h.node.position.copy(h.home);
+  for(const h of caps){h.node.position.copy(h.home);h.node.rotation.z=0}
   for(const item of expanded)item.node.quaternion.copy(item.base);
   // The expanded view is applied after transfer(). Unwind it first, then
   // restore the native joint pose, before solving the next frame.
@@ -16384,6 +17987,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   }
   // Keep the tray level and at its actual height on partial starts.
   const board=kind==='daughter',low=lowerLeads.includes(t.id);
+  const feed=yLeads.includes(t.id),aiom=aiomLeads.includes(t.id);
   if(u<=0)return;
   // Start from the released guide, not the fully seated position. The CPU
   // carrier is still vertical as it leaves the hinged SP5 rail.
@@ -16392,8 +17996,8 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   const drive=kind==='drive',rear=kind==='psu'||kind==='ocp',slide=rear||drive||kind==='trim'||kind==='cage'||kind==='intake';
   // Pull bays along their rails before turning them. A card first clears
   // its socket vertically. Side travel is deliberately shared across a row.
-  const clearVertical=board||['dimm','gpu','fan','cpu','sink','riser','nic'].includes(kind);
-  const run=smooth(u,low?.42:clearVertical?.406:slide?.35:.295,low?.9:.86);
+  const clearVertical=board||['dimm','gpu','fan','cpu','sink','riser','nic','raid'].includes(kind);
+  const run=smooth(u,low?.42:feed||aiom?.38:clearVertical?.406:slide?.35:.295,low?.9:.86);
   const lift=smooth(u,slide?.26:.015,slide?.51:.405);
   const land=smooth(u,.76,1),turn=smooth(u,low?.42:.4,.78);
   const index=Number(t.id.split('-')[1])-1;
@@ -16420,6 +18024,10 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    else if(kind==='cover')at.z-=lidStroke*remaining('lid/slide');
    else if(drive)at.z+=7*remaining(t.id+'/slide');
   }
+  // Follow the same escape path as a single cable before travelling to
+  // the mat. In particular, the two Y returns share space with the posts.
+  if(feed)moveYLead(harness[index],at,part.wireCarry);
+  else if(aiom)at.y+=183*part.wireCarry;
   const initialY=at.y;
   if(drive){
    // Withdraw clear of the cage, then carry the bank toward the centre of
@@ -16434,9 +18042,9 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    // housings need more fore-aft room while rolling onto their faces.
    if(kind==='fan')at.z=fs(on.c.z,off.c.z,smooth(u,.39,.59));
   }
-  // The two free S6 heads clear different obstacles. Their local travel
-  // is handled by the braid solver before any sideways desk movement.
-  at.y=fs(low?initialY+s6CarryRise(part.wireCarry):fs(initialY,height,lift),off.c.y,land);
+  // The braid solver threads the loose S6 / S8 heads back past the PCB.
+  const raised=low?initialY+lowerCarryRise(part.wireCarry):feed||aiom?initialY:fs(initialY,height,lift);
+  at.y=fs(raised,off.c.y,land);
   const clear=kind==='trim'?53:kind==='cage'?158:kind==='intake'?71:rear?(kind==='psu'?-258:-183):0;
   at.z+=clear*smooth(u,.012,.27)*(1-run);
   const original=delta.copy(node.position);
@@ -16475,7 +18083,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    part.t=fs(on.t,off.t,u);
    if(row.kind==='wire'){
     const low=lowerLeads.includes(row.id);
-    if(low)part.wireCarry=smooth(u,0,.42);
+    if(low||aiomLeads.includes(row.id)||yLeads.includes(row.id))part.wireCarry=smooth(u,0,low?.42:.38);
     part.wireBlend=smooth(u,low?.42:.38,.86);
    }
   }
@@ -16483,8 +18091,18 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   let detail;
   const {stage,role,peers}=current,first=peers[0];
   const fanSocket=stage==='loom'&&first.u>=.175&&first.u<.59;
-  state.batchMotion.underside=fanSocket;
-  if(stage==='loom'&&first.u<.59){
+  // The cut and the occluders switch in the same frame, in either direction.
+  const low=lowerLeads.includes(first.id),second=first.u>=.27;
+  state.batchMotion.underside=fanSocket||low&&!second;
+  if(stage==='nvme'||stage==='sas'){
+   detail={part:first.id,key:first.id+'/'+arrayHead(stage,first.u)};
+   state.batchMotion.step.section=true;
+  }else if(low||stage==='aiom'||stage==='power'){
+   const id=first.id;
+   detail={part:id,key:id+(stage==='power'?(second?'/branch':'/a'):(second?'/a':'/b'))};
+  }else if(stage==='support'&&first.u>=.64){
+   detail={part:'daughter-1',key:daughterKey+'prelift'};
+  }else if(stage==='loom'&&first.u<.59){
    const id=first.id;
    detail={part:id,key:id+(!fanSocket?'/a':first.u<.3825?'/lock/b':'/b'),
     bank:role==='rest'?peers.map(p=>p.id):null};
@@ -16497,7 +18115,9 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    const id=before.benchChoice,b=blankPieces.find(b=>b.id===id);
    parts.find(p=>p.id===id).node.position.y+=benchLift*smooth(joints.get(b.plate).t,.8,1);
   }
-  if(current.section)for(const p of feeds)p.node.visible=false;
+  if(stage==='power'){
+   for(const peer of peers)parts.find(p=>p.id===peer.id).node.visible=true;
+  }else if(current.section)for(const p of feeds)p.node.visible=false;
   for(const {part,c,node,to} of disks){
    if(!part.separating)continue;
    delete part.separating;
@@ -16506,6 +18126,7 @@ function makeBatchMotion(state,parts,solve,pose,desk){
   }
   for(const row of tracks){
    transfer(row);
+   refreshTabs(row.kind,row.id);
    if(row.id===single&&row.travel>0&&row.clock===current.peers[0]){
     // Track the actual pivot as the part leaves its guide and reaches
     // the mat. Both directions use the same journey and the same camera.
@@ -16550,16 +18171,17 @@ function makeBatchMotion(state,parts,solve,pose,desk){
    node.position.copy(src).lerp(to,open);
    node.position.y+=Math.max(65,343-src.y)*4*open*(1-open);
   }
-  // Caps start in the numbered organizer. Travel above the bridge before
-  // entering the last 22 mm of the GPU-mounted joint, with one copy visible.
+  // Cross the mat only after the card lands. Match the backplate-up pose
+  // before handing each cover off to its short card-mounted stroke.
   for(const {node,c,home} of caps){
    const cap=c.j.g;
    node.visible=!cap.visible;
    if(!node.visible)continue;
-   const lift=smooth(c.clock.u,.28,c.start);
+   const lift=smooth(c.clock.u,c.start-.015,c.start);
    if(lift===0)continue;
    const dest=node.parent.worldToLocal(cap.getWorldPosition(tmp));
    node.position.copy(home).lerp(dest,lift);
+   node.rotation.z=Math.PI/2*lift;
    node.position.y+=185*4*lift*(1-lift);
   }
   for(const {c,node,to} of modules){
@@ -16678,7 +18300,7 @@ const { smoothstep: Ze } = fi,
     psu: 0.52,
     fan: 0.55,
     gpu: 0.5,bridge:.44,
-    nic: 0.46,ocp:.52,
+    raid:.6,nic: 0.46,ocp:.52,
     sink: 0.62,
     cpu: 0.62,
   };
@@ -16688,10 +18310,11 @@ function Rr(n, t, e) {
 }
 function V_() {
   const n = new Oe(),
-    t = Xe(n),
+    original = Xe(n),
+    t = Xe(original),
     e = Xe(t),
     i = new Map();
-  (T_(e, i), g_(e, i), O_(e, i),drawHarness(i,e),buildFanFrame(e,i),gpuBar(e,i),serviceHardware(e,i),riserHardware(e,i),installBlanks(e,i), Fo(e));
+  (T_(e, i), g_(e, i), O_(e, i),drawHarness(i,e),buildFanFrame(e,i),gpuBar(e,i),serviceHardware(e,i),riserHardware(e,i),raidCard(i,e),installBlanks(e,i), Fo(e));
   const s = Array.from(i, ([f, S]) => {
       (Fo(S), (S.userData.partId = f), t.add(S));
       const E = f.split("-")[0];
@@ -16709,7 +18332,7 @@ function V_() {
         internal: E !== "intake" && E !== "trim" && E !== "ocp" && E !== "drive" && E !== "psu" && E !== "cover",
         node: S,
         home: S.position.clone(),
-        entry: E==='battery'?.5:E==='riser' ? .162 : E==='gpu' ? .18 : E==='bridge' ? .23 : E==='dimm' ? .26 : E==='sink' ? .142 : E==='drive' ? .58 :
+        entry: E==='raid'?.166:E==='battery'?.5:E==='riser' ? .162 : E==='gpu' ? .18 : E==='bridge' ? .23 : E==='dimm' ? .26 : E==='sink' ? .142 : E==='drive' ? .58 :
           E==='fan' ? (S.position.z>148 ? .425 : .59) : undefined,
         t: 0,
         target: 0,
@@ -16718,25 +18341,25 @@ function V_() {
     r = s.find((f) => f.kind === "cover"),
     o = k_();
   const ports={...rackPower(o),...switchStack(o)};
-  const rackVisual=Xe(n);(Fo(o),rackVisual.add(o));
+  const rackVisual=Xe(original);(Fo(o),rackVisual.add(o));
   const patchwork=cableHarness(o,t,ports);
-  const workbench=fixtureBoard(n,i),lever={t:0,target:0};
+  const workbench=fixtureBoard(original,i),lever={t:0,target:0};
   const usedCell=i.get(batteryId).clone(true);
   usedCell.position.set(cellTray[0]-12.5,cellTray[1],cellTray[2]);
   usedCell.traverse(m=>m.userData={workSurface:true});
   workbench.tray.add(usedCell);
-  const slides=mountingKit(n,t,o,e),
+  const slides=mountingKit(original,t,o,e),
     c = { t: 0, target: 0 },
     l = { t: 0 };
   let h = !1,
     u = !1,
     p = !1,
     d = !1;
-  // Exploded views use the installed fasteners and plug paths without
-  // advancing the user's teardown. Replay in reverse only after seating.
+  // Preview poses do not advance the procedure. Release tabs are pulled
+  // only when opening the view, never while pushing the plugs back in.
   const prep={t:0},fasteners=[],cords=[],clips=[];
   for(const [key,j] of joints){
-    if(/^(?:gpu-\d+\/bolt-?1|nic-1\/bolt|ocp-1\/bolt)$/.test(key))fasteners.push(j);
+    if(/^(?:gpu-\d+\/bolt-?1|(?:nic|raid)-1\/bolt|ocp-1\/bolt)$/.test(key))fasteners.push(j);
     if(/^(?:gpu|sink)-\d+\/plug$/.test(key))cords.push(j);
     if(/^gpu-\d+\/clip$/.test(key))clips.push(j);
   }
@@ -16755,12 +18378,12 @@ function V_() {
     };
     present(fasteners,Ze(prep.t,.08,1));
     present(cords,Ze(prep.t,.18,1));
-    present(clips,Ze(prep.t,0,.18)*(1-Ze(prep.t,.66,.87)));
+    present(clips,u?Ze(prep.t,0,.18)*(1-Ze(prep.t,.66,.87)):0);
     for(const h of flatLeads){
       if(h.long)continue;
       const j=joints.get(h.id+'/lift');
       const strap=joints.get(h.id+'/clipA');
-      const release=Ze(prep.t,0,.22)*(1-Ze(prep.t,.56,1));
+      const release=u?Ze(prep.t,0,.22)*(1-Ze(prep.t,.56,1)):0;
       strap.apply(Math.max(strap.t,release));
       j.apply(Math.max(j.t,Ze(prep.t,.24,1)));
     }
@@ -16771,7 +18394,7 @@ function V_() {
     const solo=state.solo,layer=cutaway(state);
     const k=currentOp(state)?.key??'',isWire=layer==='wire';
     const showModule=layer==='memory'&&/\/(key|slot)$/.test(k);
-    e.visible=!solo&&!(layer==='riser'&&!/\/(com|vga)$/.test(k)&&!(k==='riser-1/seat'&&state.flags[k]))&&layer!=='bridgeSeat'&&layer!=='pins'&&layer!=='edge'&&!showModule;
+    e.visible=!solo&&layer!=='underside'&&!(layer==='riser'&&!/\/(com|vga)$/.test(k)&&!(k==='riser-1/seat'&&state.flags[k]))&&layer!=='bridgeSeat'&&layer!=='pins'&&layer!=='edge'&&!showModule;
     rackVisual.visible=e.visible&&layer!=='fanFrameGuide'&&!isWire&&layer!=='riser'&&!['supplyAccess','cpuPlug','powerPlug','cardSeat'].includes(layer);
     ptgVisibility(state,k);
     const shownWire=isWire?harness[+state.selected.split('-')[1]-1]:null;
@@ -16819,6 +18442,15 @@ function V_() {
      const setAside=carried?frontPair.t===1:state.removed.has(id)&&(part.t===1||otherGuide);
      if(!benchPair&&!state.exploded&&setAside&&id!==state.selected&&(state.rack||state.selected)){node.visible=false;continue}
      if(!layer)continue;
+     // The S6 / S8 sockets face the chassis floor. At a shallow angle the eye
+     // can be outside a side panel or inside the PSU bay on narrow screens.
+     if(layer==='underside'){
+       node.visible=kind==='daughter'||lowerLeads.includes(id);continue;
+     }
+     if(layer==='support'){
+       if(['fanframe','fan','sink','dimm','brace'].includes(kind)||kind==='wire'&&!lowerLeads.includes(id))node.visible=false;
+       continue;
+     }
      // Cut through the front bay only in the fan wiring and guide close-ups.
      if((isWire||fanCut)&&['intake','cage','trim'].includes(kind))node.visible=false;
      if((fanCut||shownWire?.to.startsWith('风扇座'))&&(id===frontFrameId||id===frontBoardId))node.visible=false;
@@ -16827,18 +18459,16 @@ function V_() {
      }
      if(layer==='bridgeSeat'){
       const pair=Math.floor((Number(state.selected.slice(7))-1)/3);
-      const cover=nvCapInfo(k);
-      node.visible=kind==='gpu'&&pairOf(Number(id.slice(4)))===pair||
-       (cover?kind==='bridge'&&!state.removed.has(id)&&Math.floor((Number(id.slice(7))-1)/3)===pair:id===state.selected);
+      node.visible=kind==='gpu'&&pairOf(Number(id.slice(4)))===pair||id===state.selected;
       continue;
      }
      if(layer==='pins'){node.visible=id===state.selected;continue}
      if(layer==='powerPlug'){
-      if(kind==='gpu'||kind==='bridge'||kind==='nic')node.visible=id===state.selected;
+      if(kind==='gpu'||kind==='bridge'||kind==='nic'||kind==='raid')node.visible=id===state.selected;
       if(kind==='wire')node.visible=harness[+id.split('-')[1]-1].device===state.selected;
       continue;
      }
-     if(layer==='cardSeat'){if(kind==='gpu'||kind==='wire'||kind==='bridge'||kind==='nic')node.visible=id===state.selected;continue}
+     if(layer==='cardSeat'){if(kind==='gpu'||kind==='wire'||kind==='bridge'||kind==='nic'||kind==='raid')node.visible=id===state.selected;continue}
      if(layer==='fanSeat'){if(kind==='fan'&&id!==state.selected||kind==='wire'&&harness[+id.split('-')[1]-1].to!=='风扇座 '+state.selected.split('-')[1])node.visible=false;continue}
      if(layer==='edge'){node.visible=id===state.selected||kind==='daughter';continue}
      if(layer==='memory'){if(kind==='wire'||kind==='gpu'||kind==='bridge'||/\/(key|slot)$/.test(k)&&id!==state.selected&&['dimm','sink','fan'].includes(kind))node.visible=false;continue}
@@ -16846,15 +18476,20 @@ function V_() {
      if(layer==='frame'){if(kind==='wire'||kind==='fan')node.visible=false;continue}
      if(layer==='latch'){if(id===state.selected)node.visible=false;continue}
      if(layer==='wire'){
+       if(shownWire?.type==='array'){
+        node.visible=[state.selected,raidId,frontBoardId,'daughter-1'].includes(id);continue;
+       }
+       if(kind==='raid'){node.visible=false;continue}
        if(fanBay&&['main','cpu','daughter','psu','drive','ocp'].includes(kind))node.visible=false;
        if(kind==='wire')node.visible=id===state.selected||id===pairedWire;
        const h=harness[+state.selected.split('-')[1]-1];
        if(['gpu','bridge','nic','sink','dimm','fan','brace'].includes(kind))node.visible=id===h.device&&(k===h.id+'/b'||k.startsWith(h.device+'/'));
        if(h.type==='control'||h.type==='storage'||h.from.startsWith('BP_PWR'))if(kind==='drive')node.visible=false;
-       if((h.type==='aiom'||h.to.includes('S6 ·')||h.device?.startsWith('gpu-')&&!k.endsWith('/b'))&&kind==='daughter')node.visible=false;
-     }else if(layer==='main'&&['gpu','bridge','nic','sink','cpu','dimm','daughter','wire','brace','fanframe','fan'].includes(kind))node.visible=false;
+       if((h.type==='aiom'||h.below||h.device?.startsWith('gpu-')&&!k.endsWith('/b'))&&
+          (kind==='daughter'||kind==='fanframe'))node.visible=false;
+     }else if(layer==='main'&&['gpu','bridge','nic','raid','sink','cpu','dimm','daughter','wire','brace','fanframe','fan'].includes(kind))node.visible=false;
      else if(layer==='daughter'){
-       if(['gpu','bridge','nic','brace'].includes(kind)||kind==='wire'&&!lowerLeads.includes(id))node.visible=false;
+       if(['gpu','bridge','nic','raid','brace'].includes(kind)||kind==='wire'&&!lowerLeads.includes(id))node.visible=false;
      }
     }
     if(!i.get('nic-1').visible||k.startsWith('ocp-1/')&&!state.exploded)joints.get('nic-1/plug').g.visible=false;
@@ -16903,8 +18538,9 @@ function V_() {
     // including on the return stroke when the smaller parts finish first.
     const guideShift=172*Ze(cage.t,0,1),followGuide=guideShift*Ze(prep.t,0,1);
     const trayLift=inspectState.removed.has('daughter-1')?0:58*Ze(daughterPart.t,0,1)*Ze(prep.t,0,.1);
-    flexStandby(Math.max(prep.t,joints.get('wire-43/pull').t));
-    for (const { kind: E, node: v, t: T, home: A, leads, wireCarry } of s) {
+    flexStandby(Math.max(Ze(prep.t,.18,1),joints.get('wire-43/pull').t),
+      u?Ze(prep.t,0,.18)*(1-Ze(prep.t,.48,.68)):0);
+    for (const { kind: E, node: v, t: T, home: A, leads, wireCarry, wireBlend } of s) {
       const w = v.position.copy(A),
         P = Ze(T, 0, 1);
       switch (E) {
@@ -16920,12 +18556,13 @@ function V_() {
             break;
           }
           if(lead.trayPose){lead.trayPose(w,T,prep.t);break}
+          if(lead.poseRaid){lead.poseRaid(w,T,prep.t,wireBlend);break}
           if(lead.moveSlim){lead.moveSlim(w,T,prep.t);break}
           if(lead.posePanel){lead.posePanel(w,prep.t?0:P);break}
           if(lead.poseBP){lead.poseBP(w,prep.t?0:P,prep.t?0:Ze(frontPair.t,0,1));break}
           if(lead.poseY&&!prep.t&&T>0){moveYLead(lead,w,P);break}
           if((lead.follow||lead.type==='standby')&&!prep.t&&T>0){
-            w.y+=lowerLeads.includes(lead.id)?s6CarryRise(carry):183*carry;
+            w.y+=lowerLeads.includes(lead.id)?lowerCarryRise(carry):183*carry;
             break;
           }
           if(device?.startsWith('sink-')){
@@ -16954,9 +18591,9 @@ function V_() {
           for(const side of xe){
             const bolt=joints.get('lid/bolt'+side),button=joints.get(side<0?'lid/release':'lid/release2');
             bolt.apply(Math.max(bolt.t,slide>0?1:T/.1));
-            const unloading=rail.target===1||T>0;
-            button.apply(travel>0||slide>0&&unloading?(unloading?1-Ze(travel,.57,.86):
-              (1-Ze(travel,.5,.72))*Ze(travel,0,.082)):Math.max(button.t,T>0?Ze(T,.03,.10):0));
+            const unloading=rail.target===1||T>0&&r.target===1;
+            button.apply(unloading?(slide>0||travel>0?1-Ze(travel,.57,.86):Math.max(button.t,Ze(T,.03,.10))):button.t);
+            if(!unloading)button.cam((1-Ze(travel,.5,.72))*Ze(travel,0,.082));
           }
           w.z-=lidStroke*travel;
           if(d){
@@ -16976,6 +18613,7 @@ function V_() {
           ((w.z += 164 * P + followGuide + 160 * f), (w.x *= 1 + 0.53 * f));
           if(!f)joints.get(v.userData.partId+'/handle')?.apply();
           break;
+        case "raid":w.y+=163*P+48*f;break;
         case "ocp": case "nic":networkPose(E,w,T,P,f,S);break;
         case "psu":
           ((w.z -= 236 * P + 54 * f),
@@ -17015,7 +18653,9 @@ function V_() {
         case "bpframe":case "backplane":
           carrierPose(v,P,Ze(frontPair.t,0,1),E==='backplane',f,Ze(prep.t,0,1));break;
         case "trim":w.z+=44*P+124*f;w.x+=Math.sign(A.x)*118*f;break;
-        case "intake":w.z+=102*P+followGuide+343*f;w.y+=116*f;break;
+        case "intake":
+          w.z+=102*P+followGuide+343*f;w.y+=116*f;
+          refreshTabs(E,v.userData.partId);break;
         case "cage":w.z+=guideShift+160*f;break;
         case "fanframe":fanFramePose(w,T,f,prep.t);break;
         case "fan": {
@@ -17023,8 +18663,7 @@ function V_() {
           ((w.y += 133 * Ze(T, 0, y ? 0.72 : 1) + (y ? 4 : 53) * f),
             (w.z += y ? 70 * Ze(T, 0.64, 1) + 97 * f : 95 * f),
             (w.x *= 1 + (S ? 0.1 : 0.3) * f));
-          const key=v.userData.partId+'/release';
-          joints.get(key).apply();joints.get(key+'2').apply();
+          refreshTabs(E,v.userData.partId);
           break;
         }
         case "sink":
@@ -17050,9 +18689,17 @@ function V_() {
     }else occlusion();
     workbench.set(inspectState,cutaway(inspectState),s,choice);patchwork.set(inspectState,cutaway(inspectState));
   }
-  let flight=null;
+  let flight=null,cardLab=null;
   function _(f,reset=false) {
     if(flight){flight.restore();flight=null}
+    const inLab=isH100Lab(f);
+    if(inLab&&!cardLab)cardLab=h100Station(n);
+    if(cardLab)cardLab.visible=inLab;
+    original.visible=!inLab;
+    if(inLab){
+      // The complete chassis remains dormant while the bench joints move.
+      inspectState=f;setJoints(f,reset);return;
+    }
     if(f.batchMotion){
       flight=makeBatchMotion(f,s,state=>_(state,true),g,workbench);
       return;
@@ -17079,6 +18726,7 @@ function V_() {
   }
   function m(f,gestureDt=f) {
     if(flight)return flight.tick();
+    if(cardLab?.visible)return tickJoints(f);
     const S = c.t === c.target && o.visible === h,
       E = u && S && s.every((T) => T.t === 1);
     let v = Rr(l, Number(E), f / 0.46);
@@ -17203,7 +18851,7 @@ function W_(n, t) {
     (c) => {
       const l = new ln();
       for (const g of c) l.union(g);
-      const ground=!re.solo&&!re.batchMotion?.underside&&!/wire-(29|3[0-6])\/(?:lock\/)?b/.test(currentOp(re)?.key??'')&&cutaway(re)!=='pins';
+      const ground=!isH100Lab(re)&&!re.solo&&!re.batchMotion?.underside&&!/wire-(29|3[0-6])\/(?:lock\/)?b/.test(currentOp(re)?.key??'')&&!['pins','underside'].includes(cutaway(re));
       ((a.plane.visible = ground&&l.min.y < -1), (o.plane.visible = ground&&!a.plane.visible));
       const { plane: h, contact: u } = a.plane.visible ? a : o;
       ((h.position.y = !re.rack&&!re.solo&&!re.exploded?-.047:l.min.y - 0.5),
@@ -17310,6 +18958,8 @@ function X_(n, t) {
   function Z(ut) {
     ((y = !0),
       a.target.copy(ut.center),o.fov=ut.fov,
+      // Leave room to frame a 268 mm card after rotating an end view.
+      a.maxDistance=25000*Math.max(1,1.8/o.fov),
       o.position
         .setFromSphericalCoords(ut.distance, Math.PI / 2 - ut.tilt, ut.yaw)
         .add(ut.center),
@@ -17386,7 +19036,8 @@ function X_(n, t) {
     }
     // Reaching the rear limit must not block lateral or vertical movement.
     const depth = Math.min(z * travel, Math.max(0, a.maxDistance - distance));
-    stride.multiplyScalar(travel);
+    // Lateral speed follows field width in the axial inspection views.
+    stride.multiplyScalar(travel*(o.fov<6?Math.tan(on(o.fov)/2)/Math.tan(on(25)/2):1));
     stride.z = depth;
     if (!stride.lengthSq()) return false;
     o.getWorldDirection(forward);
@@ -17466,13 +19117,14 @@ function X_(n, t) {
   shot('disk',-81,71,[730,-5,-803],[1207,109,218]);
   shot('fan loom fanframe',20,49,[-224,14,8],[224,233,246]);
   shot('brace bridge gpuFeed',15,54,[-214,65,-363],[214,215,-26]);
-  shot('gpu gpuBlank nic nicBlank blank',155,47,[-225,45,-398],[225,260,-90]);
+  shot('gpuCaps',-80,68,[-1223,-5,-513],[-692,96,107]);
+  shot('gpu gpuBlank nic nicBlank raid raidBlank blank',155,47,[-225,45,-398],[225,260,-90]);
   shot('optics ocp psu',170,19,[-229,-12,-534],[229,165,-294]);
-  shot('standby signal aiom sata panel bp',58,58,[-228,0,-359],[228,192,251]);
+  shot('standby signal aiom sata nvme sas panel bp',58,58,[-228,0,-359],[228,192,251]);
   shot('bpframe',159,61,[-231,0,125],[231,207,279]);
   shot('cage',28,46,[-231,0,114],[231,238,395]);
   shot('backplane',10,66,[-1211,0,1047],[-709,176,1260]);
-  shot('support under underB daughter power riser',124,46,[-230,0,-374],[230,264,-36]);
+  shot('support underRaid under underB daughter power riser',124,46,[-230,0,-374],[230,264,-36]);
   shot('ioPlate',27,45,[-460,0,-778],[-249,134,-562]);
   shot('dimm cooling sink cpu',9,61,[-220,4,-119],[220,168,115]);
   shot('battery main',35,55,[-218,0,-378],[218,177,125]);
@@ -17506,7 +19158,7 @@ function X_(n, t) {
       const previous=w.poses[q-1],next=w.poses[q],mix=(time-start)/(end-start);
       // Do not sweep a macro lens through a wall or the opposite side of
       // a board. Cut between faces and blend nearby views.
-      const cut=step.stage==='loom'&&end-start<.05||previous.center.distanceTo(next.center)>325||
+      const cut=frames[q].cut||step.stage==='loom'&&end-start<.05||previous.center.distanceTo(next.center)>325||
         Math.cos(next.yaw-previous.yaw)<-.45;
       dest=time>=end?next:cut?(mix<.5?previous:next):t_(previous,next,mix);
       if(time<end)break;
@@ -17522,7 +19174,8 @@ function X_(n, t) {
       const origin=w.from,travel=origin.center.distanceTo(dest.center);
       // A cut between distant work areas avoids looking through the
       // chassis. For a short pan, clear the intervening components.
-      if(travel<610){
+      const acrossTray=origin.tilt*dest.tilt<0&&(lowerLeads.includes(step.peers[0].id)||step.stage==='support'||step.stage==='daughter');
+      if(travel<610&&!acrossTray){
         dest=t_(origin,dest,entry);
         dest.distance+=Math.max(0,travel-56)*.82*Math.sin(Math.PI*entry)**2;
       }
@@ -17564,7 +19217,7 @@ function X_(n, t) {
     if (
       ((E = !1),
       v &&
-        ((o.near = Math.max(0.3, a.getDistance() * 0.025)),
+        ((o.near = Math.max(.3,a.getDistance()*.025,o.fov<6?a.getDistance()-800:0)),
         (o.far = a.getDistance() + 6e3),
         o.updateProjectionMatrix(),
         o.updateMatrixWorld(),l.workbench.display(o),
@@ -17612,7 +19265,8 @@ function X_(n, t) {
   // The detachable cable shells are chassis children. Resolve their owning
   // cards for browsing only, after physical service hits have been evaluated.
   function cableOwner(id){
-    if(d.step===null&&!d.solo&&nvCapInfo(p.surfaceKey()))return p.surfaceKey().split('/')[0];
+    const cap=nvCapInfo(p.surfaceKey());
+    if(d.step===null&&!d.solo&&cap)return cap.id;
     if(id||d.step!==null)return id;
     const key=p.surfaceKey();
     if(key.startsWith('fanframe-1/bolt'))return fanFrameId;
@@ -17648,7 +19302,7 @@ function X_(n, t) {
     const frame=/^cpu-[12]\/(rail|force)$/.test(key);
     const lead=d.selected.startsWith('wire-')?d.selected:null;
     const ac=key?.startsWith('ac/')?key.at(-1):null;
-    if(!slot&&!screw&&!frame&&!lead&&!ac&&!/^(?:intake|battery|drive|fan|dimm|bridge|psu|gpu|nic|ocp|sink)-/.test(d.selected))return;
+    if(!slot&&!screw&&!frame&&!lead&&!ac&&!/^(?:intake|battery|drive|fan|dimm|bridge|psu|gpu|nic|raid|ocp|sink)-/.test(d.selected))return;
     const q=Ot(source),hit=p.pick(q.x,q.y,_,m);
     // At low zoom the ring can cover a different rear screw, link or cap.
     const surface=p.surfaceKey(),other=blankControls.get(surface),cap=nvCapInfo(key);
@@ -17677,7 +19331,7 @@ function X_(n, t) {
     // accelerator or a separate rear blank must not advance this card.
     if(/^(gpu|sink)-/.test(d.selected)&&hit?.startsWith('wire-')&&
         harness[+hit.slice(5)-1]?.device!==d.selected||
-        /^(nic|ocp)-/.test(d.selected)&&hit?.startsWith('blank-')){
+        /^(nic|raid|ocp)-/.test(d.selected)&&hit?.startsWith('blank-')){
       ev.stopImmediatePropagation();return;
     }
     if(surface!==key&&(frame||screw&&hit&&hit!==d.selected&&!slot)){
@@ -17691,10 +19345,8 @@ function X_(n, t) {
     if(screw&&/\/bolt/.test(surface)&&surface!==key.replace('/hole','')&&(!slot||slot!==other)){
       ev.stopImmediatePropagation();return;
     }
-    if(slot&&other&&slot!==other||d.selected.startsWith('bridge-')&&(
-       hit?.startsWith('bridge-')&&hit!==d.selected||
-       nvCapInfo(surface)&&surface!==key||
-       cap&&hit?.startsWith('gpu-')&&hit!==cap.id)){
+    if(slot&&other&&slot!==other||d.selected.startsWith('bridge-')&&hit?.startsWith('bridge-')&&hit!==d.selected||
+       cap&&(nvCapInfo(surface)&&surface!==key||hit?.startsWith('gpu-')&&hit!==cap.id)){
       ev.stopImmediatePropagation();return;
     }
     if(d.selected.startsWith('dimm-')&&key?.endsWith('/slot')&&hit==='main-1'&&
@@ -17779,7 +19431,8 @@ function X_(n, t) {
       // the next chassis-side socket, fastener or switch under the cursor.
       if(!d.busy&&d.step===null&&!d.exploded&&!d.rack&&!d.solo&&!d.fastRails){
        const item=deskOwner(d,pt);
-       if(item&&onMat(d,item)&&(l.parts.get(item)?.userData.parked||item.startsWith('blank-'))){
+       const capStep=item===d.selected&&nvCapInfo(key)&&!browsingMat(d);
+       if(item&&!capStep&&onMat(d,item)&&(l.parts.get(item)?.userData.parked||item.startsWith('blank-'))){
         $t=null;t.select(item);return;
        }
       }
@@ -17964,7 +19617,7 @@ function captiveReady(s,id){
  const host=harness[+id.slice(5)-1].device;
  return !s.removed.has(host)&&((s.cursor[host]||0)<=1||s.cursor[host]===procedures.get(host).ops.length-1);
 }
-// The four factory fillers stay bolted to the empty chassis. They are
+// The three factory fillers stay bolted to the empty chassis. They are
 // individually serviceable and can still be restored by an all-parts refit.
 const servicePart=id=>!id.startsWith('blank-');
 function batchState(s,active){
@@ -17986,7 +19639,7 @@ function trayCount(s){
  const reused=blankPieces.filter(b=>!b.resident&&s.flags[b.plate]&&!s.flags[b.bolt]).length;
  const retained=Object.keys(s.flags).filter(k=>s.flags[k]&&/^(?:(?:cpu|sink|ocp)-\d+\/bolt\d*|wire-\d+\/lock\/b)$/.test(k)).length;
  if(!loose&&!reused&&!retained)return '';
- const note='螺丝盘只计已取下并收好的螺丝。补位挡板复用显卡和网卡原螺丝。散热器、SP5 压框、OCP 和风扇线座压片的螺丝在本例中松开后仍留在部件上。';
+ const note='螺丝盘只计已取下并收好的螺丝。补位挡板复用板卡原螺丝。散热器、SP5 压框、OCP 和风扇线座压片的螺丝在本例中松开后仍留在部件上。';
  return `<div class="tray-count" title="${note}"><span>螺丝盘 <b>${loose}</b> 颗</span>${reused?`<span>补位挡板 <b>${reused}</b> 颗</span>`:''}${retained?`<span>随件保留 <b>${retained}</b> 颗</span>`:''}</div>`;
 }
 function groupBar(s,active,detail){
@@ -18010,7 +19663,7 @@ function batchBar(s){
 function detailBatch(s,kind){
  if(s.rack||s.solo||s.step!==null)return '';
  const group=deskGroups().find(g=>g.kind===kind);
- return group?`<section class="detail-batch">${groupBar(s,group,true)}${kind==='wire'?'<p class="batch-note">41 根可取出，另 2 根固定引线只拔插主板端。</p>':''}</section>`:'';
+ return group?`<section class="detail-batch">${groupBar(s,group,true)}${kind==='wire'?'<p class="batch-note">43 根可取出，另 2 根固定引线只拔插主板端。</p>':''}</section>`:'';
 }
 function deskLinks(groups){
  const all=groups[0].ids;
@@ -18026,11 +19679,15 @@ function deskLinks(groups){
   if(fanLoomIds.includes(id))needs(fanLoomFan(id));
   if(id==='wire-42')needs('wire-41');
   if(id==='wire-10')needs('wire-9');
+  if(id==='wire-9')needs('wire-20');
   if(aiomLeads.includes(id))needs('daughter-1');
   if(bpEnds.has(id))needs(...aiomLeads,'wire-41');
-  if(yLeads.includes(id))needs('daughter-1',...(+n>=25?['wire-20']:[]));
+  if(yLeads.includes(id))needs('daughter-1');
   if(kind==='cpu')needs('sink-'+n);
-  if(kind==='daughter')needs('nic-1',...groups.find(g=>g.kind==='gpu').ids,...upperLeads,...lowerLeads);
+  if(id===raidId)needs(...raidLeads);
+  if(id==='wire-44')needs(fanFrameId);
+  if(id==='wire-45')needs('wire-44');
+  if(kind==='daughter')needs(raidId,'nic-1',...groups.find(g=>g.kind==='gpu').ids,...upperLeads,...lowerLeads);
   if(kind==='battery')needs('daughter-1');
   if(kind==='riser')needs('daughter-1',...aiomLeads);
   if(upperLeads.includes(id)){
@@ -18067,10 +19724,11 @@ function deskNode(id){
  if(!id.startsWith('wire-'))return id.split('-')[0];
  const i=Number(id.slice(5));
  if(i===37||i===38)return 'sink';
- return i===9?'under':i===10?'underB':i<=18?'signal':i<=20?'aiom':i<=28?'power':
+ if(i===44||i===45)return i===44?'nvme':'sas';
+ return i===9?'under':i===10?'underB':i<=18?'signal':i===20?'underRaid':i===19?'aiom':i<=28?'power':
    i<=36?'loom':i<=40?'bp':i===41?'sata':i===42?'panel':'standby';
 }
-const batchNames={gpuFeed:'H100 供电',gpuBlank:'GPU 补位挡板',nicBlank:'网卡补位挡板',disk:'托架内 SSD',optics:'LC 与光模块',ioPlate:'竖板支架',trim:'前面板盖',intake:'进风网罩',bpframe:'背板支架',backplane:'硬盘背板',cage:'硬盘笼',battery:'BT1 电池',cover:'上盖',brace:'横梁',bridge:'NVLink 桥',gpu:'H100',nic:'CX-7',blank:'挡板',
+const batchNames={nvme:'44 号 U.2 线',sas:'45 号 SATA 分线',raid:'S8 阵列卡',raidBlank:'阵列卡补位挡板',lan:'RJ45 网线',fiber:'双工 LC 光纤',dac:'OSFP 直连线',underRaid:'底面 20 号线',gpuCaps:'盖回保护盖',gpuFeed:'H100 供电',gpuBlank:'GPU 补位挡板',nicBlank:'网卡补位挡板',disk:'托架内 SSD',optics:'SFP28 光模块',ioPlate:'竖板支架',trim:'前面板盖',intake:'进风网罩',bpframe:'背板支架',backplane:'硬盘背板',cage:'硬盘笼',battery:'BT1 电池',cover:'上盖',brace:'横梁',bridge:'NVLink 桥',gpu:'H100',nic:'CX-7',blank:'挡板',
  fan:'风扇',fanframe:'风扇架',main:'主板',riser:'后置转接板',daughter:'移走子板',support:'扳锁并托板',
  cpu:'CPU',sink:'散热器',dimm:'内存',ocp:'OCP',drive:'托架与盘',psu:'电源',
  cooling:'散热器引线',under:'底面 09 号线',underB:'底面 10 号线',signal:'PCIe 信号线',aiom:'AIOM 排线',power:'GPU 供电线',
@@ -18082,9 +19740,14 @@ function serviceGraph(groups,links){
   return nodes.get(name);
  }
  for(const id of groups[0].ids)node(deskNode(id)).ids.push(id);
+ // The cables can leave the rear panel before any card moves.
+ for(const [link,host] of Object.entries(patchHosts)){
+  node(link);
+  node(host).needs.add(link);
+ }
  node('cooling').needs.add('cover');
  const support=node('support');
- node('under').needs.add('support');
+ node('underRaid').needs.add('support');
  node('daughter').needs.add('underB');
  for(const [id,pre] of links){
   const name=deskNode(id),dep=deskNode(pre);
@@ -18102,8 +19765,8 @@ function serviceGraph(groups,links){
 }
 // Follow one work area at a time. A later operation can move ahead only
 // when all of its physical prerequisites have been satisfied.
-const workOrder=('cover trim intake drive fan loom fanframe brace bridge gpu nic ocp psu '+
- 'standby signal aiom sata panel bp bpframe backplane cage support under underB daughter '+
+const workOrder=('lan fiber dac cover trim intake drive fan loom fanframe nvme sas raid brace bridge gpu nic ocp psu '+
+ 'standby signal aiom sata panel bp bpframe backplane cage support underRaid under underB daughter '+
  'power riser dimm cooling sink cpu battery main blank').split(' ');
 function deskNodeStages(name,peers){
  const stages=batchPrograms[name]?.stages;
@@ -18153,7 +19816,7 @@ function batchTimeline(waves,levels,install,example,single=false){
    const spans=active.flatMap(spansOf);
    const travel=plan.travel&&start<=plan.travel[0]&&plan.travel[0]<end;
    const partial=spans.length&&(single||stage==='disk'||travel&&spans.every(s=>s.key));
-   const from=partial?Math.min(...spans.map(s=>s.at)):start;
+   const from=partial?Math.min(...spans.map(s=>s.at))-(stage==='gpuCaps'?.015:0):start;
    // The final part of the SSD stroke carries it from the tray to the mat.
    const to=partial&&!spans.some(s=>s.key==='ssd')?Math.max(...spans.map(s=>s.until)):end;
    const stroke=partial?Math.max(360,span*(to-from)/(end-start)):span;
@@ -18315,7 +19978,7 @@ function deskBatch(mode,kind=re.batchKind){
 // Exact service positions, independent of any half-finished manual action.
 // Recreate the selected state using the same graph and procedural joints.
 const deskStops=[
- ['完整装机',[]],['打开上盖',['cover']],['移除板卡',['gpu','nic']],
+ ['完整装机',[]],['打开上盖',['cover']],['移除板卡',['gpu','nic','raid']],
  ['移出子板',['daughter']],['仅留主板',null],['完全拆开',['all']]
 ];
 let stopsCache;
@@ -18361,7 +20024,7 @@ const fastHardware=(()=>{
    const key=Object.keys(op.flags||{}).find(k=>k.includes('/bolt'));
    // A card and its temporary window plates exchange the original hardware.
    // Count both plate placement and screw turns in that part of the cycle.
-   const spare=/^(?:nic|gpu)-/.test(id)&&op.key?.includes('/blank');
+   const spare=/^(?:nic|gpu|raid)-/.test(id)&&op.key?.includes('/blank');
    if(!key&&!spare){group=null;continue}
    if(!group||group.remove!==op.remove||group.spare!==spare){
     group={start:op.index,remove:op.remove,spare,steps:[],length:pr.ops.length};
@@ -18413,6 +20076,8 @@ function fastBatchOp(s,op){
 }
 function fastCandidate(s,row,base){
  if(!base||!row||row.id!==base.part)return;
+ // Jumping straight to a spare screw would skip the mat-side covers.
+ if(nvCapInfo(base.key))return;
  const {id,key,plate}=row,open=s.flags[key]?0:1;
  if(plate&&s.removed.has(id))return s.flags[plate]?row.spare[open]:undefined;
  const data=fastHardware.parts.get(id),i=base.index;
@@ -18604,6 +20269,10 @@ for(const h of harness){
  if(captiveFanIds.includes(id)){
   addCableEnd(id,from,device+'/plug');
   cableBySurface.set(id+'/a',cableByCode.get(device+'/plug'));
+ }else if(h.type==='array'){
+  addCableEnd(id,from,id+'/lift',id+'/clipA');
+  addCableEnd(id,h.branch?'背板 SAS 04–07':to,id+'/pull',id+'/clipB');
+  if(h.branch)addCableEnd(id,'背板 SAS 08–11',id+'/liftB',id+'/clipC');
  }else if(yLeads.includes(id)){
   const [a,b]=from.split(' / ');
   addCableEnd(id,a,id+'/lift',id+'/clipA');
@@ -18611,7 +20280,7 @@ for(const h of harness){
   addCableEnd(id,to,device+'/plug',device+'/clip');
   cableBySurface.set(id+'/b',cableByCode.get(device+'/plug'));
  }else{
-  const slim=h.type==='storage',clip=slim||bpFeeds.includes(h)||isMcioLead(id);
+  const slim=h.type==='storage',clip=slim||h.type==='standby'||bpFeeds.includes(h)||isMcioLead(id);
   addCableEnd(id,from,id+(slim?'/liftA':'/lift'),clip?id+'/clipA':null);
   addCableEnd(id,to,id+(slim?'/liftB':'/pull'),clip?id+'/clipB':fanLoomIds.includes(id)?id+'/lock/b':null);
  }
@@ -18841,11 +20510,12 @@ function dagButton(){
  return '<button type="button" data-dag aria-haspopup="dialog" aria-label="查看拆装依赖图" title="查看拆装依赖图（DAG）"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="7" y="1.5" width="6" height="5" rx="1.2"/><path d="M10 7v3M4 13v-3h12v3"/><rect x="1" y="13" width="6" height="5" rx="1.2"/><rect x="13" y="13" width="6" height="5" rx="1.2"/></svg>依赖图</button>';
 }
 function stageName(n,install){
+ if(n==='gpuCaps'&&install)return '取下保护盖';
  return install&&n==='daughter'?'水平托板':install&&n==='support'?'落板并锁紧':batchNames[n];
 }
 function flowData(motion,install,includeBlanks=false){
  const groups=deskGroups(),order=serviceGraph(groups,deskLinks(groups));
- const levels=motion?.levels||batchSchedule([...groups[0].ids.filter(id=>includeBlanks||servicePart(id)),'support-1'].map(id=>({id})));
+ const levels=motion?.levels||batchSchedule([...groups[0].ids.filter(id=>includeBlanks||servicePart(id)),'support-1','lan-1','fiber-1','dac-1'].map(id=>({id})));
  const present=new Set(levels.flat().map(stageOwner)),parents=new Map(),edges=[];
  const stages=name=>levels.flat().filter(k=>stageOwner(k)===name);
  const link=(from,to)=>edges.push(install?[to,from]:[from,to]);
@@ -18858,10 +20528,11 @@ function flowData(motion,install,includeBlanks=false){
   parents.set(name,ancestors);
   if(!present.has(name))continue;
   const row=stages(name);
-  for(let i=1;i<row.length;i++)link(row[i-1],row[i]);
+  // A card on the mat can be capped independently of the rear blanks.
+  for(let i=1;i<row.length;i++)link(row[i]==='gpuCaps'&&row.includes('gpu')?'gpu':row[i-1],row[i]);
   // Omit transitive shortcuts, keeping the same reachability.
   for(const from of ancestors)if(![...ancestors].some(v=>parents.get(v).has(from)))
-   link(from==='drive'?stages(from)[0]:stages(from).at(-1),row[0]);
+   link(from==='drive'?stages(from)[0]:stages(from).filter(k=>k!=='gpuCaps').at(-1)??stages(from)[0],row[0]);
  }
  return {rows:install?levels.slice().reverse():levels,edges};
 }
@@ -18885,8 +20556,8 @@ function openFlow(s){
  close.onclick=()=>dialog.close();
  dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
  dialog.onclose=()=>{dialog.remove();if(!document.activeElement||document.activeElement===document.body)document.querySelector('[data-dag]')?.focus({preventScroll:true})};
- const lane={gpuFeed:5,gpuBlank:5,nicBlank:5,disk:8,optics:9,ioPlate:5,trim:0,intake:8,cage:8,bpframe:7,backplane:7,psu:0,fan:1,loom:1,fanframe:1,dimm:2,sink:3,cpu:3,brace:4,nic:4,standby:4,
-  cover:4.5,support:4.5,under:4.5,underB:4.5,daughter:4.5,main:4.5,battery:6,power:4,bridge:5,gpu:5,signal:5,riser:5,
+ const lane={lan:2,dac:4,fiber:9,raid:2,raidBlank:2,nvme:2,sas:2,gpuCaps:6,gpuFeed:5,gpuBlank:5,nicBlank:5,disk:8,optics:9,ioPlate:5,trim:0,intake:8,cage:8,bpframe:7,backplane:7,psu:0,fan:1,loom:1,fanframe:1,dimm:2,sink:3,cpu:3,brace:4,nic:4,standby:4,
+  cover:4.5,support:4.5,under:4.5,underB:4.5,underRaid:4.5,daughter:4.5,main:4.5,battery:6,power:4,bridge:5,gpu:5,signal:5,riser:5,
   aiom:6,bp:7,sata:7,panel:8,drive:8,blank:8,cooling:9,ocp:9};
  const label=n=>stageName(n,install);
  function draw(){
@@ -19038,10 +20709,10 @@ function pinFamily(id){
  return kind;
 }
 const pinTitles={u2Disk:'U.2 SSD',u2Tray:'U.2 空托架',sataDisk:'SATA SSD',sataTray:'SATA 空托架',
- nic:'CX-7 网卡',ocp:'OCP 光纤网卡',riser:'后置转接板',blank:'PCIe 挡板',brace:'GPU 横梁',
+ raid:'S8 阵列卡',nic:'CX-7 网卡',ocp:'OCP 光纤网卡',riser:'后置转接板',blank:'PCIe 挡板',brace:'GPU 横梁',
  'lead-under':'子板底面线','lead-cooling':'散热器引线'};
 const smallTitles={backplane:'背板',bpframe:'背板架',intake:'网罩',cage:'盘笼',battery:'纽扣电池',main:'主板',daughter:'子板',cover:'上盖',fanframe:'风扇架',gpu:'H100',bridge:'NVLink',
- dimm:'DDR5',sink:'散热器',nic:'CX-7',ocp:'OCP',riser:'转接板',blank:'挡板',brace:'横梁',
+ dimm:'DDR5',sink:'散热器',raid:'阵列卡',nic:'CX-7',ocp:'OCP',riser:'转接板',blank:'挡板',brace:'横梁',
  fan:'风扇',psu:'电源',u2Tray:'U.2 空架',sataTray:'SATA 空架','lead-under':'底面线','lead-signal':'PCIe 线','lead-cooling':'散热器线'};
 function pinTitle(family,id,compact){
  return compact&&smallTitles[family]||pinTitles[family]||
@@ -19139,7 +20810,10 @@ function nv(stage,select){
       Math.abs(w*.5-p.x)*.09-Math.max(0,top-p.y,p.y-bottom)*.4;
     if(weight>score){best=p;score=weight}
    }
-   entries.push({...best,family,size:list.length,rank:best.id===selected?1e9:area});
+   // A plate occupies very few pixels beside a dual-slot card. Keep the
+   // visible rear service points labelled on a pulled-out rack as well.
+   const rear=state.rack&&state.extended&&['blank','nic','raid'].includes(family);
+   entries.push({...best,family,size:list.length,rank:best.id===selected?1e9:rear?1e6+area:area});
   }
   const gap=small?30:35;
   const columns=Math.max(2,Math.floor((w-10)/88));
@@ -19288,10 +20962,10 @@ function yh(kind,id=''){
  let key=kind;
  if(kind==='wire'&&id){
   const h=harness[+id.split('-')[1]-1];
-  key=({storage:'storage',standby:'standby',control:'panel',power:'power',fan:'cooling'})[h.type]??'wire';
+  key=({array:h.branch?'raidSas':'raidNvme',storage:'storage',standby:'standby',control:'panel',power:'power',fan:'cooling'})[h.type]??'wire';
   if(h.type==='fan'&&!h.device)key='fanLoom';
   if(h.type==='power'&&!h.device)key='bpFeed';
-  if(h.type==='aiom'||h.to.includes('S6 ·'))key='longMcio';
+  if(h.type==='aiom'||h.below)key='longMcio';
  }
  if(kind==='drive'&&id){
   const slot=+id.split('-')[1]-1;
@@ -19425,14 +21099,14 @@ function pendingMount(n,id){
  const f=n.flags;
  if(id==='cover-1'){
   if(f['lid/slide'])return '待就位';
-  if(f['lid/release']||f['lid/release2'])return '待锁定';
+  if(f['lid/release']||f['lid/release2'])return '按钮已按下';
   if(f['lid/bolt-1']||f['lid/bolt1'])return '待固定';
  }
  if(id.startsWith('psu-')&&f[id+'/engage'])return '待就位';
- if(/^(fan|psu)-/.test(id)&&f[id+'/release'])return '待锁定';
+ if(/^(fan|psu)-/.test(id)&&f[id+'/release'])return '释放片已按下';
  if(id.startsWith('psu-')&&f[id+'/handle'])return '拉环打开';
  if(id.startsWith('drive-')&&(n.flags[id+'/handle']||n.flags[id+'/slide']))return '待锁定';
- if(intakeIds.includes(id)&&(f[id+'/left']||f[id+'/right']))return '待锁定';
+ if(intakeIds.includes(id)&&(f[id+'/left']||f[id+'/right']))return '弹片已按下';
  if(id.startsWith('dimm-')&&(n.flags[id+'/rear']||n.flags[id+'/front']))return '待锁定';
  if(n.flags[id+'/prelift'])return '已托起';
  if(n.flags[id+'/clear']||n.flags[id+'/guide'])return '待就位';
@@ -19446,10 +21120,10 @@ function pendingMount(n,id){
   const host=harness[+id.slice(5)-1].device;
   if(f[id+'/lift']||f[id+'/pull']||f[id+'/liftA']||f[id+'/liftB']||host&&f[host+'/plug'])return '已断开';
   if(f[id+'/lock/b'])return '待固定';
-  if(f[id+'/clipA']||f[id+'/clipB']||host&&f[host+'/clip'])return '待锁定';
+  if(f[id+'/clipA']||f[id+'/clipB']||host&&f[host+'/clip'])return '已解锁';
  }
  if(/^(sink|gpu)-/.test(id)&&f[id+'/plug'])return '待接线';
- if(f[id+'/clip']||f[id+'/tab']||f[id+'/tab1']||f[id+'/tab2'])return '待锁定';
+ if(f[id+'/clip']||f[id+'/tab']||f[id+'/tab1']||f[id+'/tab2'])return '已解锁';
  if(/^(riser|nic|ocp)-/.test(id)&&(f[id+'/plug']||f[id+'/plug1']||f[id+'/plug2']||f[id+'/com']||f[id+'/vga']))return '待接线';
  return '';
 }
@@ -19483,6 +21157,7 @@ function K_(n, t) {
         <button class="part-art" id="inspect-model" title="单独旋转查看部件" aria-pressed="${n.solo}">${yh(e.kind,t)}<span>${n.solo?"返回整机":"单件细看"}${Te("right")}</span></button>
         <div><h2>${Dn(t)}</h2><span class="spec">${e.spec}</span></div>
       </div>
+      ${e.kind==='gpu'?'<button class="card-lab-entry" id="h100-lab"'+(n.busy?' disabled':'')+'>H100 本体拆装'+Te('right')+'</button>':''}
       ${detailBatch(n,e.kind)}
       ${cablePanel(n,t)}
       ${fastPanel(n,t)}
@@ -19494,7 +21169,7 @@ function K_(n, t) {
           : ""
       }
       ${!n.batchMotion&&!n.solo&&!unplugged&&currentOp(n)?.label?`<section class="live-op"><h3>${currentOp(n).label}</h3><p>${currentOp(n).text}</p></section>`:""}
-      <div class="description">${e.kind==="drive"?'<div class="pathlabel">'+(!driveLoaded(+t.split('-')[1]-1)?'空托架 · 带导风占位件':+t.split('-')[1]<=4?'Solidigm D7-PS1010 · 3.84 TB · 未接数据线':'Solidigm D3-S4620 · 3.84 TB · '+([21,22].includes(+t.split('-')[1])?'已接 SATA':'未接数据线'))+'</div>':''}${e.kind==="wire"?wireInfo(+t.split("-")[1]):e.description}</div>
+      <div class="description">${e.kind==="drive"?'<div class="pathlabel">'+(!driveLoaded(+t.split('-')[1]-1)?'空托架 · 带导风占位件':+t.split('-')[1]<=4?'Solidigm D7-PS1010 · 3.84 TB · 阵列卡 J17 · 44 号线':'Solidigm D3-S4620 · 3.84 TB · '+([21,22].includes(+t.split('-')[1])?'主板 SATA0–1 · 41 号线':'阵列卡 J18 · 45 号线'))+'</div>':''}${e.kind==="wire"?wireInfo(+t.split("-")[1]):e.description}</div>
       <div class="tips"><h3>${Te("tip")}拆装要点</h3><p>${e.tip}</p></div>
     </div>
     ${bh(n)}`;
@@ -19595,6 +21270,7 @@ function Q_(n, t) {
     e.querySelector("#focus")?.addEventListener("click", () => n.patch?t.patch(n.patch):t.select(r, !0)),
     e.querySelector("#isolate")?.addEventListener("click",t.inspect),
     e.querySelector("#inspect-model")?.addEventListener("click",t.inspect),
+    e.querySelector("#h100-lab")?.addEventListener("click",()=>t.training(true,'h100','out')),
     e.querySelector("#separate")?.addEventListener("click",t.toggleExploded),
     e.querySelector("#toggle")?.addEventListener("click", t.togglePart),
     e.querySelector("#single-part")?.addEventListener("click", t.singlePart),
@@ -19975,7 +21651,7 @@ ${sv}`));
       const m = _.key.toLowerCase();
       (/^[1-4]$/.test(m) && p(Bo[Number(m) - 1]),
         m === "l" && n.toggleLabels(),
-        m === "x" && n.toggleExploded(),
+        m === "x" && !t("explode").disabled && n.toggleExploded(),
         m === "f" && l.selected && (l.patch?n.patch(l.patch):n.select(l.selected, !0)));
     }));
   function d(_) {
@@ -19984,10 +21660,11 @@ ${sv}`));
     if(m?.batchMotion&&!l.batchMotion)document.getElementById('flow-dialog')?.updateFlow?.(0,true);
     if(l.table&&!m?.table){clearTimeout(h);a.classList.remove('shown')}
     e.classList.toggle('close-table',!!l.batchMotion||!l.rack&&l.removed.size>1&&(!l.table||l.nearWork||l.view==='free'));
+    document.querySelector(".mount-options").hidden=isH100Lab(l);
     const cue=t("context-view"), section=cutaway(l);
     cue.hidden=!l.solo&&!section;
     cue.disabled=!!section&&!l.solo;
-    cue.innerHTML=l.solo?Te("back")+"返回整机":section==="underside"?"水平托板 · S6 底面":section?"局部剖视 · 隐去遮挡件":"";
+    cue.innerHTML=l.solo?Te("back")+"返回整机":section==="underside"?"托稳子板 · 底面剖视":section?"局部剖视 · 隐去遮挡件":"";
     const f = (S, E) => t(S).setAttribute("aria-pressed", String(E));
     if (
       (f("explore", l.step === null),
@@ -19997,7 +21674,7 @@ ${sv}`));
       f("explode", l.exploded),
       f("label-switch", l.labels),
       (o.hidden = !l.rack||l.railLab),
-      (t('bench').disabled=t('rack').disabled=t('explode').disabled=!!(l.railLab||l.batchMotion)),
+      (t('bench').disabled=t('rack').disabled=t('explode').disabled=!!(l.railLab||l.batchMotion||isH100Lab(l))),
       (t('train').disabled=!!l.batchMotion),
       l.rack &&
         (!m?.rack || m.extended !== l.extended||m.railStage!==l.railStage) &&
@@ -20053,7 +21730,7 @@ function Na() {
     blocked: null,
   };
 }
-let re = Na();
+let re = Na(),beforeCardLab=null;
 function Th() {
   return re.step === null ? void 0 : An[re.step];
 }
@@ -20077,6 +21754,7 @@ function ov(state=re) {
   if (state.step !== null && !s) return "训练已完成，退出训练后可自由拆装。";
   if (s && n !== s.part)
     return s.reminder??`本步请先选择${Dn(s.part)}。点击空白处可重新选中。`;
+  if(s?.cardLab)return null;
   const { kind: r } = es(n);
 
   const key=currentOp(state)?.key||'';
@@ -20105,13 +21783,16 @@ function ov(state=re) {
   if(r==='gpu'&&!t.has('brace-1'))return '请先拆下 GPU 固定横梁，留出向上取卡的空间。';
   if(r==="gpu"&&!t.has(n)&&currentOp(state)?.remove!==false){
     const k=pairOf(o)*3;
-    for(let j=1;j<=3;j++)if(!t.has('bridge-'+(k+j))||state.cursor['bridge-'+(k+j)]!==procedures.get('bridge-'+(k+j)).split)return '请先取下 '+linkName(k+j)+'，盖回两张卡上的保护盖。';
+    for(let j=1;j<=3;j++)if(!t.has('bridge-'+(k+j))||state.cursor['bridge-'+(k+j)]!==procedures.get('bridge-'+(k+j)).split)return '请先取下 '+linkName(k+j)+'，勿碰触点。离机后在工作台盖回保护盖。';
   }
+  if(r==='gpu'&&nvCapInfo(key)&&!onMat(state,n))return '请将 H100 放在防静电垫上，再操作 NVLink 保护盖。';
+  if(r==='gpu'&&key===n+'/seat'&&gpuCapKeys(o).some(k=>state.flags[k]))return '先在工作台取下这张卡的三只 NVLink 保护盖，再对正插槽。';
   if(r==="bridge"&&t.has(n)){
     const k=Math.floor((o-1)/3)*2;
     // The numbered Y lead can be disconnected while the card remains
     // bolted in. Its shared plug cursor is not a mechanical obstruction.
     if(!cardReady(state,'gpu-'+(k+1))||!cardReady(state,'gpu-'+(k+2)))return '请先装好并固定这一对 H100。';
+    if(nvCapKeys(o).some(k=>state.flags[k]))return '该桥位仍有保护盖。请先取出对应的 H100，在工作台取下保护盖。';
   }
   return r === "cpu" && (!t.has(`sink-${o}`)||!state.flags[`sink-${o}/tim`])
     ? `请先拆下 CPU 散热器 ${o} 并清理旧导热材料。`
@@ -20274,11 +21955,11 @@ function finishMove(wide=false){
   rn({...next,busy:false},true);return;
  }
  const upcoming=An[step+1];
- rn({...next,busy:false,step:step+1,selected:upcoming?.part??id},!!upcoming);
+ rn({...next,busy:false,step:step+1,selected:upcoming?.part??id},!!upcoming||isH100Lab(re));
  if(restoreFocus&&document.activeElement===document.body){
   document.querySelector(upcoming?'#toggle:enabled':'.complete button:enabled')?.focus({preventScroll:true});
  }
- if(!upcoming)we.notify('已完成「'+taskTitle(re)+'」，保持断电。');
+ if(!upcoming&&!isH100Lab(re))we.notify('已完成「'+taskTitle(re)+'」，保持断电。');
 }
 const Ah = {
     patch(code){
@@ -20300,6 +21981,10 @@ const Ah = {
     },
     select(n, t = !1) {
       if(re.busy)return;
+      if(isH100Lab(re)){
+        if(t&&n===re.selected)rn({},true);
+        return;
+      }
       if(re.fastRails){if(!n)fastRailExit();else if(t&&n===re.selected)rn({},true);return}
       if(n!==re.selected)we.notify('');
       if(re.railLab&&n&&n!==re.selected)return;
@@ -20357,10 +22042,13 @@ const Ah = {
         next.cursor[n]===(mode==='out'?pr.split:0)&&
         (mode==='out'?onMat(next,n):!next.removed.has(n))?mode:null;
       const returning=browsingMat(re)&&!onMat(next,n)&&!a.remove;
-      if((pendingEnd==='out'&&a.move===1)||returning){
+      // At the first manual cap, leave the mat overview and frame the
+      // actual board before its first cover starts to move.
+      const capOnDesk=browsingMat(re)&&nvCapInfo(a.key);
+      if((pendingEnd==='out'&&a.move===1)||returning||capOnDesk){
        const log=new Map();
        logBatchAction(re,a,log);
-       return movePiece(next,log,returning,{stepOnly:!pendingEnd});
+       return movePiece(next,log,capOnDesk?!a.remove:returning,{stepOnly:!pendingEnd});
       }
       next.benchChoice=null;
       const restoreFocus=t!==null&&event?.detail===0&&event.currentTarget?.id==='toggle'&&
@@ -20378,11 +22066,13 @@ const Ah = {
       re={...re,benchChoice:null,removed:next.removed,flags:next.flags,busy:true,exploded:false};
       const button=document.getElementById('toggle');
       if(button)button.disabled=true;
+      const labEntry=document.getElementById('h100-lab');
+      if(labEntry)labEntry.disabled=true;
       document.getElementById('hotspot').hidden=true;
       rs.render(re);
     },
     toggleRack() {
-      if(re.busy||re.railLab)return;
+      if(re.busy||re.railLab||isH100Lab(re))return;
       const n = !re.rack,
         t = !n || re.removed.has("cover-1") || !!re.cursor["cover-1"];
       const flags={...re.flags};
@@ -20400,7 +22090,7 @@ const Ah = {
         ));
     },
     toggleExtended() {
-      if(re.busy||re.railLab)return;
+      if(re.busy||re.railLab||isH100Lab(re))return;
       if (!re.rack) return we.notify("请先切换到机架模式。");
       if (!re.extended && Object.keys(disconnected).some(k=>re.flags[k]!==1)){
         if(re.step===null)Ah.patch(rackLinks.find(x=>x.type==='ac'&&!re.flags[x.nearKey]).id+'/near');
@@ -20419,7 +22109,7 @@ const Ah = {
       we.notify(['已推入机架','中轨伸出，继续拉出内轨。','已到检修止挡。','两侧释放杆已下压，保持托稳。','已越过止挡，继续向内推。'][stage]);
     },
     toggleExploded() {
-      if(re.busy||re.railLab)return;
+      if(re.busy||re.railLab||isH100Lab(re))return;
       const animate=!matchMedia('(prefers-reduced-motion: reduce)').matches&&we.stage.dataset.webgl!=='unavailable';
       const expand=!re.exploded,selected=re.patch?null:re.selected;
       // The toolbar and the camera share the same preset when leaving the mat.
@@ -20444,13 +22134,21 @@ const Ah = {
       rs.zoom(n);
     },
     reset() {
-      pending=null;lastPress=-Infinity;
+      beforeCardLab=null;pending=null;lastPress=-Infinity;
       (rn(Na(),false,true), rs.view("iso"), we.notify("已重置，全部部件已装回"));
     },
     training(n,id='all',phase='both',keep=false) {
       if(!n&&re.fastRails)return fastRailExit();
       const task=lessons.get(id);
-      if(n&&!task)return;
+      if(n&&(!task||id==='h100'&&re.busy))return;
+      if(n&&id==='h100'&&!isH100Lab(re))beforeCardLab=re.step===null?re:Na();
+      if(!n&&isH100Lab(re)){
+       pending=null;lastPress=-Infinity;
+       const previous=beforeCardLab??Na();beforeCardLab=null;
+       rn(previous,!!previous.selected,true);
+       if(!previous.selected)rs.view(previous.view==='free'?'iso':previous.view);
+       we.notify('已退出单卡演示，恢复整机状态。');return;
+      }
       if(!n&&re.railLab){
        pending=null;lastPress=-Infinity;
        const mounted=re.lesson==='rack-in'&&!Th();
@@ -20468,7 +22166,7 @@ const Ah = {
             lessonState(task,phase,keep),
             true,true,
           ),
-          we.notify(we.stage.clientHeight<410?"":phase==="back"?"已断电，部件已拆出。按原孔位和线标装回。":task.name+" · 请按本步指引操作。"))
+          we.notify(id==="h100"?"":we.stage.clientHeight<410?"":phase==="back"?"已断电，部件已拆出。按原孔位和线标装回。":task.name+" · 请按本步指引操作。"))
         : Th()?.safety ? (rn(Na(),false,true),rs.view("iso"),we.notify("已退出安全准备，返回断电工作台。")) : (rn({ step: null }), we.notify("已退出训练，保留部件状态。重新选课将从第一步开始。"));
     },
   },

@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="zh-CN" data-revision="v10.57">
+<html lang="zh-CN" data-revision="v10.58">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
     <title>RackLab · 超微 AS-4125GS-TNRT 超算硬件实训</title>
     <link rel="icon" type="image/svg+xml" href="assets/images/racklab.bc68ea7c6f83.svg" />
-    <link rel="stylesheet" href="assets/site.151e4e013a66.css" />
+    <link rel="stylesheet" href="assets/site.9c777a4fde12.css" />
     <script defer src="assets/vendor.837ec66c7add.js"></script>
-    <script defer src="assets/app.f197c1dc412b.js"></script>
+    <script defer src="assets/app.064e195495f5.js"></script>
   </head>
   <body>
     <header class="app-header">
@@ -102,7 +102,7 @@
         </div>
         <dl>
           <dt><i data-icon="cube"></i>观察模型</dt>
-          <dd>按住左键旋转，右键拖动平移，滚动滚轮缩放。触屏上单指旋转，双指平移或捏合缩放。顶栏「速度」可随时调整拆装动画的播放速度，各模式共用。</dd>
+          <dd>按住左键旋转，右键拖动平移，滚动滚轮缩放。触屏上单指旋转，双指平移或捏合缩放。顶栏「速度」可随时调整拆装动画的播放速度，各模式共用。单件细看时，按 2 或 3 可沿风道查看散热鳍片。</dd>
           <dt><i data-icon="focus"></i>选择与拆装</dt>
           <dd>标注指向视野中可见的部件，名称后的 × 表示同类可见数量，部件上的数字或字母是编号。放大可查看密集部件的编号。点击模型、标注或部件清单可选择具体部件。选择「拆下此件」可自动完成这件的操作，也可逐步操作。拆下的部件会放到桌上。点桌上部件可在原地轻抬，选择「装回原位」将它装回。可点选螺钉编号或线缆端点进行单独操作。两条固定风扇引线随散热器移动。点击空白处返回清单。</dd>
           <dt><i data-icon="remove"></i>一键拆装</dt>
@@ -110,7 +110,7 @@
           <dt><i data-icon="rack"></i>机架与分解视图</dt>
           <dd>切换到机架后，先拉出机箱再开盖。装回上盖后才能推入。分解视图用于观察部件间的位置，不改变拆装状态。</dd>
           <dt><i data-icon="course"></i>拆装训练</dt>
-          <dd>选择维修任务后，可练习拆卸或从已拆出的状态练习安装。点击蓝色定位环或操作按钮完成当前步骤。同组螺钉、卡扣或线缆只需点一次，有顺序要求的动作会依次演示。完成安全准备后退出，工作台保留部件状态。重新选课会从所选阶段的第一步开始。</dd>
+          <dd>选择维修任务后，可练习拆卸或从已拆出的状态练习安装。点击蓝色定位环或操作按钮完成当前步骤。同组螺钉、卡扣或线缆只需点一次，有顺序要求的动作会依次演示。H100 本体拆装使用独立演示卡，退出时恢复原来的整机状态。其他训练完成安全准备后退出，工作台保留部件状态。重新选课会从所选阶段的第一步开始。</dd>
           <dt class="keys"><i data-icon="keyboard"></i>快捷键</dt>
           <dd class="keys">
             移动方向随镜头转动，组合按键可斜向移动。
@@ -127,7 +127,7 @@
             <span><kbd>L</kbd>标注</span><span><kbd>F</kbd>定位</span>
           </dd>
         </dl>
-        <p class="reference">超微 AS-4125GS-TNRT 训练模型 · 基于 <a target="_blank" rel="noopener" href="https://www.supermicro.com/manuals/superserver/4U/MNL-2614.pdf#page=15">系统手册 · 图 1-5、3-4</a> 和 <a target="_blank" rel="noopener" href="https://www.supermicro.com/GreenComputing/EPEAT/Product_Disassembly_Instruction_AS-4125GS-TNRT.pdf#page=13">前舱拆解图 · 第 6、13 节</a>，以机头朝向操作者为准。<br>H100、NVLink、CX-7 与双口 OCP 为教学选配，未核实整机兼容认证。<a href="https://www.nvidia.com/content/dam/en-zz/Solutions/gtcs22/data-center/h100/PB-11133-001_v01.pdf#page=12" target="_blank" rel="noopener">H100 外形与桥接</a>。<a href="https://networking-docs.nvidia.com/connectx7hw/specifications" target="_blank" rel="noopener">CX-7 规格</a> · <a href="https://www.supermicro.com/manuals/motherboard/H13/MNL-2560.pdf#page=12" target="_blank" rel="noopener">H13 通道分配</a>。本训练为教学示意，模拟设备断电状态，非原厂维修流程。实机须核对板卡版本、批准的线束和散热限制。示例线序为 8 个 GPU、CX-7 与 AIOM 各占一组 ×16，未给 NVMe 预留原生通道。</p>
+        <p class="reference">超微 AS-4125GS-TNRT 训练模型 · 基于 <a target="_blank" rel="noopener" href="https://www.supermicro.com/manuals/superserver/4U/MNL-2614.pdf#page=15">系统手册 · 图 1-5、3-4</a> 和 <a target="_blank" rel="noopener" href="https://www.supermicro.com/GreenComputing/EPEAT/Product_Disassembly_Instruction_AS-4125GS-TNRT.pdf#page=13">前舱拆解图 · 第 6、13 节</a>，以机头朝向操作者为准。<br>H100、NVLink、CX-7 与双口 OCP 为教学选配，未核实整机兼容认证。<a href="https://www.nvidia.com/content/dam/en-zz/Solutions/gtcs22/data-center/h100/PB-11133-001_v01.pdf#page=12" target="_blank" rel="noopener">H100 外形与桥接</a>。<a href="https://networking-docs.nvidia.com/connectx7hw/specifications" target="_blank" rel="noopener">CX-7 规格</a> · <a href="https://www.supermicro.com/manuals/motherboard/H13/MNL-2560.pdf#page=12" target="_blank" rel="noopener">H13 通道分配</a>。本训练为教学示意，模拟设备断电状态，非原厂维修流程。实机须核对板卡版本、批准的线束和散热限制。本例将原生 NVMe 通道改配为 S8 和 AIOM 各 ×8，由 S8 阵列卡接入两块 U.2 与八块 SATA。通道拆分、背板和线束适配尚未实机验证。H100 单卡演示参考 <a href="https://vengineer.hatenablog.com/entry/2023/07/17/080000" target="_blank" rel="noopener">Comino 拆解实拍</a>，不提供原厂拆解顺序或扭矩。</p>
       </form>
     </dialog>
   </body>

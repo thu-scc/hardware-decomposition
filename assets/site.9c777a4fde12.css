@@ -702,3 +702,6 @@ body:has(#labels.corner-mark) .model-title{visibility:hidden}
 .actions .piece-step button{min-height:36px;padding:6px 8px;color:#204fb8;background:#eff5ff;border:1px solid #d9e6ff;box-shadow:none;font-size:13px}
 .actions .piece-step button:hover:enabled{background:#dfeaff}
 .actions .piece-step button:disabled{color:#768397;background:#f3f5f9;border-color:#e5e9f1}
+.card-lab-entry{display:flex;width:100%;align-items:center;justify-content:space-between;gap:6px;color:#185adb;background:#edf4ff;padding:10px 14px;border-radius:9px;font-size:14px;font-weight:600}
+.card-lab-entry:hover{background:#e2ecff}
+.card-lab-entry svg{width:16px;height:16px}
