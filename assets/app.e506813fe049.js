@@ -7,18 +7,39 @@ const modelThumbs = {"main":"assets/thumbnails/main.127592ead6d0.webp","daughter
 // Query URLs work on Pages and offline. Cable numbers remain physical labels.
 const storageURL=new URL(location.href);
 const withRaid=storageURL.searchParams.get('storage')!=='direct';
-const nvmeBays=withRaid?2:4;
 const sataLeads=withRaid?[]:['wire-41'];
 const arrayCards=withRaid?['raid-1']:[];
-const isNvmeBay=slot=>slot>=0&&slot<nvmeBays;
-function driveLoaded(slot){
- return slot>=0&&slot<24&&(withRaid||isNvmeBay(slot)||slot===20||slot===21);
-}
+// Bay numbers are zero-based. An unassigned bay contains a filler.
+const driveGroups=withRaid?[
+ {first:0,last:1,wire:44,nvme:true},
+ {first:2,last:23,wire:45,nvme:false}
+]:[
+ {first:0,last:1,wire:44,nvme:true},
+ {first:2,last:3,wire:45,nvme:true},
+ {first:20,last:21,wire:41,nvme:false}
+];
+const driveGroup=slot=>driveGroups.find(g=>slot>=g.first&&slot<=g.last);
+const isNvmeBay=slot=>!!driveGroup(slot)?.nvme;
+const driveLoaded=slot=>!!driveGroup(slot);
 const occupiedBays=Array.from({length:24},(_,i)=>i).filter(driveLoaded);
-function diskDescription(slot){
- if(!driveLoaded(slot))return '空托架 · 带导风占位件';
- if(isNvmeBay(slot))return 'Solidigm D7-PS1010 · 3.84 TB · '+(withRaid?'阵列卡 J17 · 44 号线':slot<2?'主板 P2-PCIe5B · 44 号线':'主板 P1-PCIe5B · 45 号线');
- return 'Solidigm D3-S4620 · 3.84 TB · '+(withRaid?'SAS 扩展器 · 阵列卡 J18 · 45 号线':'主板 SATA0–1 · 41 号线');
+function diskDescription(slot,state){
+ const group=driveGroup(slot);
+ if(!group)return '空托架 · 带导风占位件。';
+ const {wire,nvme}=group,h=harness[wire-1],controller=withRaid?'阵列卡':'主板';
+ const model=nvme?'D7-PS1010':'D3-S4620';
+ const spec='Solidigm '+model+' · 3.84 TB。默认经'+(h.branch?' SAS 扩展器和':'')+
+  ' '+wire+' 号线接至'+controller+' '+h.from.split(' · ')[0]+'。';
+ if(!state)return spec;
+ // Read the same physical plugs as the cable panel, including both SAS uplinks.
+ const drive='drive-'+(slot+1),off=state.removed.has(h.id);
+ const status=cableByPart.get(h.id).map(end=>{
+  const name=end.name===h.from?controller+'端':h.branch?end.name.replace('SAS 扩展器','')+' ':'背板端';
+  return name+(off||state.flags[end.flag]?'未接':state.flags[end.catchKey]?'已解锁':'已接');
+ });
+ if(off)status.unshift('整根线已在桌面');
+ const seat=state.flags[drive+'/ssd']?'盘体已取下，盘尾未接背板。':
+  state.removed.has(drive)||state.flags[drive+'/slide']?'托架已离座，盘尾未接背板。':'';
+ return spec+seat+'当前'+status.join('，')+'。';
 }
 for(const tab of document.querySelectorAll('[data-storage]')){
  const selected=tab.dataset.storage===(withRaid?'raid':'direct');
@@ -127,7 +148,7 @@ const Nr = [
     count: 24,
     spec: "前置 2.5 英寸 · 热插拔",
     description:
-      withRaid?"00、01 号位装 U.2 NVMe，02–23 号位装 SATA SSD。24 块盘均接入阵列卡，主板 SATA 口留空。":"00–03 号位装 U.2 NVMe。20、21 号位通过主板 SATA 口接入两块 SSD。其余 18 个托架内保留导风占位件。",
+      withRaid?"默认配置中，00、01 号位装 U.2 NVMe，02–23 号位装 SATA SSD。主板 SATA 口留空。":"默认配置中，00–03 号位装 U.2 NVMe，20、21 号位装 SATA SSD。其余 18 个托架内保留导风占位件。",
     tip: "核对盘位后按释放钮，等把手弹出再平直抽拉。取出 U.2 盘时向外掰开左侧两枚蓝色卡扣，取出 SATA 盘时卸下托架底部四颗螺钉。复位时先推托架，再合上把手。",
   },
 ].filter(e=>withRaid||e.kind!=="raid");
@@ -7976,7 +7997,7 @@ function networkOps(){
   act('拔出 OSFP 插头','保持解锁，托住插头沿轴线直退。等金属壳完全离开端口，再把线缆放到一侧。不要拉扯线身。',n+'plug',{[n+'plug']:1,[n+'tab']:0}),
   act('卸下 S6 挡板螺钉','一手扶住网卡，另一手用匹配的十字起子逆时针旋出挡板上沿的固定螺钉，单独收好。',n+'bolt',{[n+'bolt']:1}),
   act('垂直拔离 S6 插槽','握住板边和金属挡板，均匀向上提，直到金手指完全退出。',n+'lift',{[n+'lift']:1}),
-  act('取出 ConnectX-7','GPU 固定横梁留在原位。保持板卡竖直，避开后窗折边和相邻卡。托住两端取出，放在防静电垫上，避免碰触金手指。',n+'grip',{},1)
+  act('取出 ConnectX-7','取出网卡无需改变 GPU 固定横梁的当前状态。保持板卡竖直，避开后窗折边和相邻卡。托住两端取出，放在防静电垫上，避免碰触金手指。',n+'grip',{},1)
  ],[
   act('核对 S6 定位缺口','检查 PCIe x16 两段金手指之间的定位缺口。短段靠近机尾挡板，握住板边，避免碰触镀金表面。',n+'edge'),
   act('将网卡移至 S6 正上方','握板边沿原路径放低。将缺口对准 S6 槽键，挡板下舌对准机尾后窗，保持两端等高。',n+'seat',{},-1),
@@ -11348,7 +11369,9 @@ function projectAction(s,camera,width,height,picker,bar){
 
  btn.style.width=btn.style.height=diameter;
  btn.classList.toggle("keyed",a.key.endsWith("/key"));btn.style.left=x+'px';btn.style.top=y+'px';btn.hidden=false;
- btn.setAttribute('aria-label',a.label);btn.title=a.label;
+ const title=a.orderNote?a.orderNote+' '+a.button:a.label;
+ btn.classList.toggle('manual-turn',!!a.orderNote);
+ btn.setAttribute('aria-label',title);btn.title=title;
  if(a.key==='lid/release'){
   // A single accessible action drives both hands. Either visible ring triggers it.
   const rhs=targets.get('lid/release2'),q=rhs.g.localToWorld(rhs.point.clone()),dist=q.distanceTo(camera.position);
@@ -11946,10 +11969,11 @@ function storageOps(slot){
       '托住盘体，找到左轨靠近'+(front?'把手':'接口')+'的卡扣。'+
       (open?'从有斜纹的一端向外掰，使锁销退出侧孔。不要掰动金属导轨。':'对准盘体侧孔，向内按回卡扣，直到蓝色拨片与导轨贴合。'),k,{[k]:+open});
   };
-  define(id,[
-    act('核对 '+bay+' 号盘位','面对机头，从左到右为 00–23 号。'+(!loaded?
+  const checkText=state=>'面对机头，从左到右为 00–23 号。'+(!loaded?
       '这是一个'+(nvme?' U.2 免工具':' SATA ')+'空托架，内有导风占位件。记录编号，保留占位件和固定件以维持风道。':
-      diskDescription(slot)+'。'+(nvme?'左轨有两枚蓝色卡扣。':'托架底部有四颗固定螺钉。')+'记录盘号和槽位。')+'确认已停机并断电。',key('number')),
+      diskDescription(slot,state)+(nvme?'左轨有两枚蓝色卡扣。':'托架底部有四颗固定螺钉。')+'记录盘号和槽位。')+'确认已停机并断电。';
+  define(id,[
+    {...act('核对 '+bay+' 号盘位',checkText(),key('number')),liveText:checkText},
     act('按下托架释放钮','向机箱内按压'+(nvme?'黄色':'暗红色')+'释放钮。观察把手下端弹出，不要用工具撬动。',button,{[button]:1,[lever]:.34}),
     act('打开托架把手','松开释放钮，握把手向外转至打开位置。'+(!loaded?'让定位扣退出卡槽，空托架会向前退出少许。':sata?'托架向前退出少许，盘尾接口与背板分开。':'让定位扣退出机箱卡槽，U.2 接口与背板分开。'),lever,{[button]:0,[lever]:1,[slide]:1}),
     act('抽出 '+bay+' 号托架','握住打开的把手，另一手托住框体。沿上下导轨向机头平直拉出，避免横向摆动。',lever,{},1),
@@ -18153,6 +18177,8 @@ const batchCues={
  gpu:[[.351,'卸下挡板螺钉 A','锁紧挡板螺钉 A'],[.435,'卸下挡板螺钉 B','锁紧挡板螺钉 B'],[.68,'垂直拔卡并放至工作台','对正金手指并压入插槽']],
  gpuBlank:[[.745,'插入挡板 A','取下挡板 A'],[.79,'用原螺钉 A 固定','卸下螺钉 A'],[.855,'插入挡板 B','取下挡板 B'],[.9,'用原螺钉 B 固定','卸下螺钉 B']],
  raid:[[.23,'卸下 S8 固定螺钉','锁紧 S8 固定螺钉'],[1,'垂直提离插槽','对准 S8 压入']],
+ raidBlank:[[.862,'装入 S8 空槽挡板','取下 S8 空槽挡板'],[1,'锁紧 S8 挡板螺钉','卸下 S8 挡板螺钉']],
+ nicBlank:[[.886,'装入 S6 空槽挡板','取下 S6 空槽挡板'],[1,'锁紧 S6 挡板螺钉','卸下 S6 挡板螺钉']],
  nvme:!withRaid?directCues('00–01'):[[.27,'解锁并拔出 J17','推入 J17 至锁止'],[.61,'拉带解锁并拔出 MCIO','接回 NVMe 00–01'],[1,'取出线束','按原走向布线']],
  sas:!withRaid?directCues('02–03'):[[.235,'解锁并拔出 J18','推入 J18 至锁止'],[.47,'拔下 上行 A','插回 上行 A'],[.72,'拔下 上行 B','插回 上行 B'],[1,'取出分线','按原走向布线']],
  nic:[[.28,'卸下固定螺钉','锁紧固定螺钉'],[1,'垂直拔出网卡','对正插槽压入网卡']],
@@ -18161,7 +18187,7 @@ const batchCues={
  sataDisk:[[.685,'卸下底部螺钉','装回底部螺钉'],[.805,'托住盘体翻至标签朝上','托稳盘体翻至底面'],[1,'垂直提离托架','对准底部四孔，垂直放入']],
  optics:[[.25,'打开拉环','核对模块就位'],[.56,'沿轴线取下光模块','对正并插入光模块']],
  cpu:[[.18,'松开压框螺钉','锁紧压框螺钉'],[.37,'打开压框','合上压框'],[.56,'竖起导轨','放平导轨'],[1,'沿导轨取出载架','沿导轨插入载架']],
- sink:[[.12,'拔出风扇线','接回风扇线'],[.607,'依次松开 6 → 1 号螺钉','依次锁紧 1 → 6 号螺钉'],[.90,'垂直抬离插座','对准固定孔落座'],[1,'清除导热材料','更新导热材料']],
+ sink:[[.12,'拔出风扇线','接回风扇线'],[.607,'依次松开 6 → 1 号螺钉','依次锁紧 1 → 6 号螺钉'],[.90,'垂直抬离插座','对准固定孔落座'],[1,'清除旧导热材料','更新导热材料']],
  fanPlug:[[1,'握住插壳，垂直拔出','按线签对正，垂直按到底']],
  fanframe:[[.41,'卸下两侧四颗螺钉','装回两侧四颗螺钉'],[.58,'托稳两端，退出定位销','沿定位销落到底'],[1,'托住余线，连同风扇移至工作台','托住余线，放回整架']],
  loom:[[.32,'在工作台松开线座压片螺钉','拧紧线座压片螺钉'],[.59,'向下取出盲插座','从下方装回盲插座'],[1,'取出风扇延长线','按原路径放回风扇延长线']],
@@ -19467,8 +19493,11 @@ function V_() {
     // back at once would turn still-horizontal drives inside occupied bays.
     if(reset)p=false;
     if(reset)workbench.clear();
-    choice=browsingMat(f)?f.selected:null;
-    inspectState=choice?{...f,selected:null}:f;
+    // A finished removal stays flat on the mat. Only free exploration
+    // raises a selected part above its pocket.
+    const stored=browsingMat(f);
+    choice=stored&&f.step===null?f.selected:null;
+    inspectState=stored?{...f,selected:null}:f;
     setJoints(f,!p);drivers.start(f);
     ((h = f.rack), (lever.target=Number(h&&f.railStage===3)),(c.target = h&&!f.railLab?([0,.5,1,1,.5][f.railStage]??Number(f.extended)):0), (u = f.exploded));
     for(const part of s){
@@ -20500,7 +20529,8 @@ function trayCount(s){
 }
 function groupBar(s,active,detail){
  const status=batchState(s,active),{count,aligned}=status;
- const progress=aligned&&!count?'待就位 '+aligned:'已拆 '+count+' / '+status.total;
+ const pending=count&&active.ids.some(id=>remainingPieceWork(s,id));
+ const progress=aligned&&!count?'待就位 '+aligned:(pending?'已取出 ':'已拆 ')+count+' / '+status.total;
  const group=active.kind!=='all';
  const reset=group&&!detail?'<button id="desk-all" title="返回整机拆装">'+Te('back')+'整机</button>':'';
  return `<div class="batch-range">${reset}<strong>${group?active.name:'整机拆装'}</strong><span>${progress}</span>${dagButton()}</div>
@@ -20927,6 +20957,14 @@ function fastAdvance(s,group,chosen){
  const pending=group.steps.filter(a=>(s.flags[a.flag]||0)!==a.value);
  let op=chosen||pending[0]?.op;
  if(!op)return;
+ // Manual turns are allowed. Derive the next recommended number from the
+ // remaining physical joints, even after several out-of-order turns.
+ if(chosen&&op.part.startsWith('sink-')&&pending[0]&&pending[0].op!==chosen){
+  const number=op.key.slice(-1),next=pending[0].flag.slice(-1),verb=op.remove?'松开':'锁紧';
+  const orderNote='当前选中 '+number+' 号，建议先'+verb+' '+next+' 号。';
+  const orderFeedback='已'+verb+' '+number+' 号，偏离推荐顺序。下一颗请'+verb+' '+next+' 号。';
+  op={...op,orderNote,orderFeedback,button:'手动'+verb+' '+number+' 号螺钉',text:orderNote+op.text};
+ }
  // Number 4 need not be the last SATA screw in free exploration.
  if(op.part.startsWith('drive-')&&(pending.length===1)!==Object.hasOwn(op.flags,op.part+'/bolt4')){
   const close=op.remove?(pending.length===1?'保持托架和盘体贴合，准备翻面。':'把螺钉放入零件盘，勿让盘体滑出。'):
@@ -21018,7 +21056,7 @@ function fastPanel(s,id){
  const data=fastHardware.parts.get(id);
  if(!data||s.step!==null||s.solo||s.patch||s.railLab||s.table)return '';
  const {list,pr}=data,base=serviceOperation(s,pr);
- const active=fastPhysical(currentOp(s)?.key),captive=/^(sink|cpu|ocp)-/.test(id);
+ const current=currentOp(s),active=fastPhysical(current?.key),captive=/^(sink|cpu|ocp)-/.test(id);
  const loose=list.filter(row=>s.flags[row.key]).length;
  let button='',any=false;
  const buttons=list.map((row,i)=>{
@@ -21041,7 +21079,8 @@ function fastPanel(s,id){
  const reset=s.fastKey&&fastPhysical(fastBatchOp(s,base)?.key)!==active?
   '<button type="button" id="fast-resume" class="fast-resume">继续原步骤</button>':'';
  return '<section class="fast-panel" aria-label="逐颗拆装螺钉"><h3>逐颗拆装 <span>'+(captive?'已松 ':'已取下 ')+loose+' / '+list.length+
-  '</span></h3><div class="fast-grid">'+buttons+'</div>'+button+reset+
+  '</span></h3><div class="fast-grid">'+buttons+'</div>'+
+  (current?.orderNote?'<p class="fast-order" role="status">'+current.orderNote+'</p>':'')+button+reset+
   (notes.length?'<p class="fast-note">'+notes.join('')+'</p>':'')+'</section>'+(id==='cover-1'?fastRailEntry(s):'');
 }
 function fastBind(element){
@@ -21903,12 +21942,13 @@ function j_(n) {
   const t = Nr.map((e) => {
     const n=display;
     const i = Eh(e).filter(r=>onMat(n,r)),align=Eh(e).find(r=>n.removed.has(r)&&!onMat(n,r)||!n.removed.has(r)&&pendingMount(n,r)),
+      stored=i.length===1?partStatus(n,i[0]):i.length+' 件'+(i.some(id=>remainingPieceWork(n,id))?'已取出':'已拆下'),
       s =
         i.length === 0
           ? (align?`<small class="removed">${partStatus(n,align)}</small>`:"")
-          : `<small class="removed">${i.length > 1 ? i.length + " 件" : ""}已拆下</small>`;
+          : `<small class="removed">${stored.replace(/^已取出，/,'')}</small>`;
     return `<button class="part-row" data-part="${i[0] ?? align ?? e.kind + "-1"}"
-      aria-label="${e.name}，共 ${e.count} 件${i.length ? "，已拆下 " + i.length + " 件" : align?"，"+partStatus(n,align):""}"
+      aria-label="${e.name}，共 ${e.count} 件${i.length ? "，"+stored : align?"，"+partStatus(n,align):""}"
       title="查看${e.name}（共 ${e.count} 件）">
       ${yh(e.kind,i[0])}
       <span class="part-caption">
@@ -21932,14 +21972,14 @@ function j_(n) {
 }
 function actionIcon(a,back){
  const label=a?.label||'';
- if(a?.check||/^(确认|检查|复核|核对|查看|识别)/.test(label))return 'check';
+ if(a?.check||/^(确认|检查|复核|核对|查看|识别|清除)/.test(label))return 'check';
  if(/^(取下|拆|卸|拔|抽|松开|取出|移开|拉出|提起|旋出|抬起)/.test(label))return 'remove';
  if(/^(装|插|接|推|拧紧|锁紧|扣回|盖|压入|放回|放入|压紧|合上|复位|将.*(?:装回|放回|压入|推入))/.test(label))return 'install';
  return (a?.move?a.move<0:a?.remove!==undefined?!a.remove:back)?'install':'remove';
 }
 function bh(n) {
   if(n.batchMotion?.single)return `<div class="actions">
-    <div class="batch-range"><strong>${n.batchMotion.install?'正在装回':'正在拆下'} · ${Dn(n.selected)}</strong></div>
+    <div class="batch-range"><strong>正在${n.batchMotion.finish?.label??(n.batchMotion.install?'装回':'拆下')} · ${Dn(n.selected)}</strong></div>
     <progress id="batch-progress" aria-label="当前部件拆装进度" max="1" value="0"></progress>
     <div id="batch-names" role="status">准备操作</div>
   </div>`;
@@ -21949,22 +21989,26 @@ function bh(n) {
     e = n.step === null ? null : An[n.step],
     i = n.removed.has(t),
     s = i ? "装回" : "拆下",
-    r = n.blocked ? `<p class="warning">${Te("info")}${n.blocked}</p>` : "",
     o =
       e && e.part !== t
         ? `<button class="primary" data-part="${e.part}">${Te("focus")}${e.returnLabel??"选择"+Dn(e.part)}</button>`
         : `<button id="toggle" class="primary" ${n.blocked||n.busy||n.exploded ? "disabled" : ""}>
         ${Te(actionIcon(currentOp(n),i))}${currentOp(n)?.button ?? currentOp(n)?.label ?? s+(e ? Dn(t) : "部件")}
       </button>`;
-  const mode=pieceAction(n),install=mode==='back';
-  const single=mode?`<button id="single-part" class="primary" ${n.blocked||n.busy?"disabled":""}
-    title="只${install?'装回':'拆下'}${Dn(t)}，按顺序完成本件操作">${Te(install?'install':'remove')}${install?'装回原位':'拆下此件'}</button>`:'';
-  return `<div class="actions">${r}
+  const plan=piecePlan(n),{install,finish,reason}=plan??{};
+  const warning=(text,scope='')=>text?`<p class="warning">${Te("info")}${scope}${text}</p>`:'';
+  const shared=reason===n.blocked;
+  const mainWarning=plan?warning(reason,shared?'':'整件操作 · '):warning(n.blocked);
+  const stepWarning=plan&&!shared?warning(n.blocked,'逐步操作 · '):'';
+  const title=finish?.label?finish.label+' · '+Dn(t):'只'+(install?'装回':'拆下')+Dn(t)+'，按顺序完成本件操作';
+  const single=plan?`<button id="single-part" class="primary" ${reason||n.busy?"disabled":""}
+    title="${title}">${Te(finish?.icon??(install?'install':'remove'))}${finish?.label??(install?'装回原位':'拆下此件')}</button>`:'';
+  return `<div class="actions">${mainWarning}
     <div>
       <button id="focus" class="secondary" title="定位所选部件 (F)">${Te("focus")}定位</button>
       ${single||o}
     </div>
-    ${single?`<div class="piece-step"><span>逐步操作</span>${o}</div>`:''}
+    ${single?stepWarning+`<div class="piece-step"><span>逐步操作</span>${o}</div>`:''}
   </div>`;
 }
 function pendingMount(n,id){
@@ -22002,17 +22046,21 @@ function pendingMount(n,id){
 function partStatus(n,id){
  if(fanOnFrame(n,id))return '随架取出';
  if(id===frontBoardId&&n.removed.has(frontFrameId)&&!n.removed.has(id))return '随架取出';
- if(n.removed.has(id))return onMat(n,id)?'已拆下':'待就位';
+ if(n.removed.has(id))return onMat(n,id)?remainingPieceWork(n,id)?.status??'已拆下':'待就位';
  const mount=pendingMount(n,id);if(mount)return mount;
  if(disconnectedDevice(n,id))return '已断开';
  return '已安装';
+}
+function operationText(op,state){
+ // Grouped lessons copy the first action but supply their own instructions.
+ return op.demo?op.text:op.liveText?.(state)??op.text;
 }
 function K_(n, t) {
   if(n.batchMotion?.single)n={...n.batchMotion.before,batchMotion:n.batchMotion,busy:true};
   if(n.fastRails)return fastRailPanel(n);
   if(rackItem(n))return rackLinksPanel(n);
   const e = es(t),
-    unplugged=disconnectedDevice(n,t),
+    unplugged=disconnectedDevice(n,t),op=currentOp(n),status=partStatus(n,t),
     i = n.removed.has(t),
     s = Eh(e)
       .map((r, o) => {
@@ -22023,7 +22071,7 @@ function K_(n, t) {
       .join("");
   return `<div class="panel-head">
       <button id="back">${Te("back")}部件清单</button>
-      <span class="status ${partStatus(n,t)==="已安装"?"":"out"}">${partStatus(n,t)}</span>
+      <span class="status ${status==="已安装"?"":"out"}${status.length>4?" long":""}">${status}</span>
     </div>
     <div class="panel-scroll">
       <div class="detail-heading">
@@ -22041,8 +22089,8 @@ function K_(n, t) {
       </div>`
           : ""
       }
-      ${!n.batchMotion&&!n.solo&&!unplugged&&currentOp(n)?.label?`<section class="live-op"><h3>${currentOp(n).label}</h3><p>${currentOp(n).text}</p></section>`:""}
-      <div class="description">${e.kind==="drive"?'<div class="pathlabel">'+diskDescription(+t.split('-')[1]-1)+'</div>':''}${e.kind==="wire"?wireInfo(+t.split("-")[1]):e.description}</div>
+      ${!n.batchMotion&&!n.solo&&!unplugged&&op?.label?`<section class="live-op"><h3>${op.label}</h3><p>${operationText(op,n)}</p></section>`:""}
+      <div class="description">${e.kind==="drive"?'<div class="pathlabel">'+diskDescription(+t.split('-')[1]-1,n)+'</div>':''}${e.kind==="wire"?wireInfo(+t.split("-")[1]):e.description}</div>
       <div class="tips"><h3>${Te("tip")}拆装要点</h3><p>${e.tip}</p></div>
     </div>
     ${bh(n)}`;
@@ -22096,7 +22144,7 @@ function J_(n, t) {
       <div class="progress"><span>第 ${t + 1} 步</span> / ${An.length}
         <progress value="${t + 1}" max="${An.length}" aria-label="当前步骤"></progress>
       </div>
-      <h3 aria-live="polite">${e.title??e.label}</h3><p>${e.text}</p>
+      <h3 aria-live="polite">${e.title??e.label}</h3><p>${operationText(e,n)}</p>
     </div>
     <ol class="syllabus">${i}</ol>
     ${bh(n)}`;
@@ -22113,8 +22161,8 @@ function patchLesson(panel,state,step) {
   panel.querySelector('.progress span').textContent='第 '+(step+1)+' 步';
   panel.querySelector('progress').value=step+1;
   panel.querySelector('.course-step h3').textContent=op.title??op.label;
-  panel.querySelector('.course-step p').textContent=op.text;
  }
+ if(index!==step||op.liveText)panel.querySelector('.course-step p').textContent=operationText(op,state);
  panel.querySelector('.actions').outerHTML=bh(state);
  return true;
 }
@@ -22518,7 +22566,7 @@ ${sv}`));
     document.addEventListener("keydown", (_) => {
       // A held Enter key must not activate the next step or its completion action.
       if (_.repeat && (_.key === "Enter" || _.key === " ") &&
-          _.target.matches?.("#inspector.training #toggle, #inspector.training .complete button")) _.preventDefault();
+          _.target.matches?.("#inspector #toggle, #inspector.training .complete button")) _.preventDefault();
       if (_.repeat || shortcutsBlocked(_)) return;
       if (_.key === "Escape") {
         s.hidden
@@ -22609,8 +22657,8 @@ function Na() {
   };
 }
 let re = Na(),beforeCardLab=null;
-// A stripped bench chassis cannot be slid into a live rack. Keep both
-// work areas independent during the visit, including partially turned screws.
+// A stripped chassis or a loose lid with live cables requires a separate
+// rack example. Keep the workbench's actual connections and fasteners.
 let benchSession=null,rackSession=null;
 function Th() {
   return re.step === null ? void 0 : An[re.step];
@@ -22715,6 +22763,11 @@ let pending=null,lastPress=-Infinity;
 // focus or pointer choice belongs to the user, even if it ends on the page.
 function cancelStepFocus(){
  if(pending)pending.restoreFocus=false;
+ if(re.batchMotion?.single&&re.batchMotion.finish)re.batchMotion.finish.restoreFocus=false;
+}
+function restoreStepFocus(requested,complete=false){
+ if(requested&&document.activeElement===document.body)
+  document.querySelector(complete?'.complete button:enabled':'#toggle:enabled')?.focus({preventScroll:true});
 }
 document.addEventListener('focusin',cancelStepFocus);
 document.addEventListener('pointerdown',cancelStepFocus,true);
@@ -22740,8 +22793,8 @@ function playExample(){
 // Selecting a stored part is a presentation change only. The procedure
 // still knows the next real operation and checks the original prerequisites.
 function browsingMat(s){
- return !!s.benchChoice&&s.benchChoice===s.selected&&onMat(s,s.selected)&&
-   !s.solo&&!s.exploded&&!s.rack&&!s.busy&&s.step===null;
+ const browsing=s.step===null?s.benchChoice===s.selected:s.phase==='out'&&!An[s.step];
+ return browsing&&!!s.selected&&onMat(s,s.selected)&&!s.solo&&!s.exploded&&!s.rack&&!s.busy;
 }
 function deskOwner(s,id){
  if(s.step!==null||s.rack||s.solo||s.exploded)return id;
@@ -22762,12 +22815,39 @@ function pieceAction(s){
  if(intactCarrier(s,s.selected,pr))return 'back';
  return pr.ops[s.cursor[s.selected]||0]?.remove?'out':'back';
 }
+// Moving a part out of the chassis and finishing its removal are separate
+// milestones. Inspect the procedure, independent of a selected screw or plug.
+function remainingPieceWork(s,id){
+ if(!onMat(s,id))return;
+ const pr=procedures.get(id),i=s.cursor[id];
+ if(!pr||!i||i>=pr.split||intactCarrier(s,id,pr))return;
+ const op=fastBatchOp(s,pr.ops[i]),key=op.key;
+ let label=i+1===pr.split?op.label:'完成剩余步骤',icon='check',status,message;
+ if(key===id+'/tim'){
+  status='待清理';message='已清除旧导热材料';
+ }else if(key.includes('/blank')){
+  const insert=key.includes('/blankIn');
+  status=insert?'待装补位挡板':'待固定补位挡板';
+  if(key===id+'/blankIn')label=compactOperations(pr.ops.slice(i,pr.split))[0].label;
+  icon='install';
+  message=id.startsWith('gpu-')?'已固定补位挡板并盖好保护盖':'已固定补位挡板';
+ }else if(nvCapInfo(key)){
+  status='待盖保护盖';message='已盖好 NVLink 保护盖';icon='install';
+ }else if(id.startsWith('drive-')){
+  const empty=!driveLoaded(+id.slice(6)-1);
+  status=empty?'待平放':'待拆硬盘';message=empty?'已平放空托架':'已取出硬盘';
+ }else if(id==='riser-1'){
+  status='待拆支架';message='已取下转接板支架';
+ }else return;
+ return {status:'已取出，'+status,label,icon,message:Dn(id)+' · '+message};
+}
 // Only this part's own procedure may run. In particular, a missing frame
 // or an inaccessible cable cannot silently trigger a group disassembly.
 function piecePlan(s){
  const mode=pieceAction(s);
  if(!mode)return;
  const id=s.selected,pr=procedures.get(id),install=mode==='back';
+ const finish=install?undefined:remainingPieceWork(s,id);
  const q={...s,fastKey:null,cableEnd:null,benchChoice:null},log=new Map();
  if(intactCarrier(s,id,pr))q.cursor={...q.cursor,[id]:pr.ops.findLastIndex(a=>a.key===id+'/bench')};
  for(let i=0;i<pr.ops.length*2;i++){
@@ -22776,18 +22856,19 @@ function piecePlan(s){
    // A supported board or a lead with its board end seated must wait for
    // another component. Stop at the reachable state without moving its peer.
    if((id==='daughter-1'||yLeads.includes(id)||fanLoomIds.includes(id))&&i&&(log.size||q.removed!==s.removed))
-    return {next:q,log,install,message:reason};
-   return {reason};
+    return {next:q,log,install,finish:{message:reason}};
+   return {install,finish,reason};
   }
   if(!op||op.part!==id||op.remove===install||op.inspection)break;
   applyBatchAction(q,op,log);
-  if(q.cursor[id]===(install?0:pr.split))return {next:q,log,install};
+  if(q.cursor[id]===(install?0:pr.split))return {next:q,log,install,finish};
  }
- return {reason:'请先完成当前步骤，再操作这件部件。'};
+ return {install,finish,reason:'请先完成当前步骤，再操作这件部件。'};
 }
-function settlePiece(id,install,{stepOnly,message}={}){
+function settlePiece(id,install,{stepOnly,message,restoreFocus}={}){
  if(stepOnly){
   rn({busy:false,batchMotion:null,table:false},true,true);
+  restoreStepFocus(restoreFocus&&re.selected===id);
   return;
  }
  const result=message||Dn(id)+(install?' 已装回原位':' 已放到桌面');
@@ -22828,19 +22909,21 @@ function finishMove(wide=false){
   return;
  }
  if(!pending)return;
- const {next,step,id,pendingEnd,restoreFocus}=pending; pending=null;
+ const {next,step,id,pendingEnd,finish,restoreFocus,orderFeedback}=pending; pending=null;
  if(step===null){
   if(pendingEnd){
    re={...re,...next};
-   settlePiece(id,pendingEnd==='back');return;
+   settlePiece(id,pendingEnd==='back',finish);return;
   }
-  rn({...next,busy:false},true);return;
+  rn({...next,busy:false},true);
+  restoreStepFocus(restoreFocus&&re.selected===id);
+  if(orderFeedback)we.notify(orderFeedback);
+  return;
  }
  const upcoming=An[step+1];
- rn({...next,busy:false,step:step+1,selected:upcoming?.part??id},!!upcoming||isH100Lab(re));
- if(restoreFocus&&document.activeElement===document.body){
-  document.querySelector(upcoming?'#toggle:enabled':'.complete button:enabled')?.focus({preventScroll:true});
- }
+ const finished={...next,busy:false,step:step+1,selected:upcoming?.part??id};
+ rn(finished,!!upcoming||isH100Lab(re)||browsingMat({...re,...finished}));
+ restoreStepFocus(restoreFocus,!upcoming);
  if(!upcoming&&!isH100Lab(re))we.notify('已完成「'+taskTitle(re)+'」，保持断电。');
 }
 const Ah = {
@@ -22890,16 +22973,18 @@ const Ah = {
         re.blocked && we.notify(re.blocked));
     },
     singlePart(){
-      if(re.busy||re.blocked)return;
+      if(re.busy)return;
       const plan=piecePlan(re);
       if(!plan)return;
       if(plan.reason)return we.notify(plan.reason);
-      movePiece(plan.next,plan.log,plan.install,{message:plan.message});
+      movePiece(plan.next,plan.log,plan.install,plan.finish);
     },
     togglePart(event) {
       if(re.busy)return;
       if(re.exploded)return we.notify("请先合并视图，待部件复位后再操作。");
-      if(event?.isTrusted){
+      // Repeated keydown events are already filtered on the step button.
+      // A fresh keypress can follow an instant inspection immediately.
+      if(event?.isTrusted&&!(event.detail===0&&event.currentTarget?.id==='toggle')){
        const now=performance.now();
        if(now-lastPress<290)return;
        lastPress=now;
@@ -22923,19 +23008,22 @@ const Ah = {
       const pendingEnd=mode&&!a.inspection&&!a.cableDirect&&
         next.cursor[n]===(mode==='out'?pr.split:0)&&
         (mode==='out'?onMat(next,n):!next.removed.has(n))?mode:null;
+      const finish=pendingEnd==='out'?remainingPieceWork(re,n):undefined;
       const returning=browsingMat(re)&&!onMat(next,n)&&!a.remove;
       // At the first manual cap, leave the mat overview and frame the
       // actual board before its first cover starts to move.
       const capOnDesk=browsingMat(re)&&nvCapInfo(a.key);
+      const restoreFocus=event?.detail===0&&event.currentTarget?.id==='toggle'&&
+        document.activeElement===event.currentTarget;
       if((pendingEnd==='out'&&a.move===1)||returning||capOnDesk){
        const log=new Map();
        logBatchAction(re,a,log);
-       return movePiece(next,log,capOnDesk?!a.remove:returning,{stepOnly:!pendingEnd});
+       return movePiece(next,log,capOnDesk?!a.remove:returning,{
+        ...finish,label:capOnDesk?a.label:finish?.label,stepOnly:!pendingEnd,restoreFocus
+       });
       }
       next.benchChoice=null;
-      const restoreFocus=t!==null&&event?.detail===0&&event.currentTarget?.id==='toggle'&&
-        document.activeElement===event.currentTarget;
-      pending={next,step:t,id:n,pendingEnd,restoreFocus};
+      pending={next,step:t,id:n,pendingEnd,finish,restoreFocus,orderFeedback:a.orderFeedback};
       if(a.demo){
        if(matchMedia('(prefers-reduced-motion: reduce)').matches||we.stage.dataset.webgl==='unavailable')return finishMove();
        pending.demo=a.demo;pending.pass=0;
@@ -22959,12 +23047,22 @@ const Ah = {
     },
     toggleRack() {
       if(re.busy||re.railLab||isH100Lab(re))return;
+      const looseLid=re.removed.has('cover-1')||!!re.cursor['cover-1'];
       if(re.step===null){
-       if(!re.rack&&(re.removed.has(mainId)||re.removed.has('daughter-1')||re.table&&re.removed.size>1)){
+       const stripped=re.removed.has(mainId)||re.removed.has('daughter-1')||re.table&&re.removed.size>1;
+       const attached=!re.rack&&looseLid?rackLinks.filter(d=>!re.flags[d.nearKey]):[];
+       if(!re.rack&&(stripped||attached.length)){
         benchSession=re;
-        const target=rackSession??{...Na(),flags:{},rack:true,extended:false,railStage:0};
+        // Start the example at the same lid position if the chassis can
+        // still be serviced. Only this copy parks the heads for extension.
+        const target=rackSession??(stripped
+          ? {...Na(),flags:{},rack:true,extended:false,railStage:0}
+          : {...Na(),rack:true,railStage:2,removed:new Set(re.removed),cursor:{...re.cursor},flags:{...re.flags}});
         rn({...target,labels:re.labels},false,true);rs.view('iso');
-        we.notify('工作台拆装进度已保留，当前查看机架中的独立样机。');return;
+        we.notify(rackSession?'已恢复独立机架样机，工作台拆装和接线不变。':
+          stripped?'工作台拆装进度已保留，当前查看机架中的独立样机。':
+          '上盖未固定，查看已拉出的独立机架样机。样机已拔 '+attached.map(d=>d.name).join('、')+'，工作台接线不变。');
+        return;
        }
        if(re.rack&&benchSession){
         const previous=benchSession;benchSession=null;
@@ -22974,8 +23072,7 @@ const Ah = {
         we.notify('已回到工作台，保留原拆装进度。');return;
        }
       }
-      const n = !re.rack,
-        t = !n || re.removed.has("cover-1") || !!re.cursor["cover-1"];
+      const n = !re.rack, t = !n || looseLid;
       const flags={...re.flags};
       if(re.step===null){
        for(const item of rackLinks)if(!n&&item.type==='ac')flags[item.nearKey]=1;
@@ -23057,19 +23154,25 @@ const Ah = {
        rn({...Na(),rack:mounted,extended:!mounted,railStage:mounted?0:null,...(mounted?{removed:new Set(),cursor:{},flags:{...disconnected,...Object.fromEntries(rackLinks.map(d=>[d.nearKey,1]))}}:{})},false,true);
        rs.view('iso');we.notify(mounted?'机箱已就位，保持断电。':'已退出导轨操作。');return;
       }
-      if(pending&&!n&&re.step!==null&&!Th()?.safety){
-       const {next}=pending;pending=null;
-       rn({...next,busy:false,batchMotion:null,playing:null,step:null},true,true);
-       we.notify("已退出训练，保留部件状态。重新选课将从第一步开始。");return;
-      }
+      const inFlight=pending;
       pending=null;lastPress=-Infinity;
-      n
-        ? (rn(
-            lessonState(task,phase,keep),
-            true,true,
-          ),
-          we.notify(id==="h100"?"":we.stage.clientHeight<410?"":phase==="back"?"已断电，部件已拆出。按原孔位和线标装回。":task.name+" · 请按本步指引操作。"))
-        : Th()?.safety ? (rn(Na(),false,true),rs.view("iso"),we.notify("已退出安全准备，返回断电工作台。")) : (rn({ step: null }), we.notify("已退出训练，保留部件状态。重新选课将从第一步开始。"));
+      if(n){
+       rn(lessonState(task,phase,keep),true,true);
+       we.notify(id==="h100"?"":we.stage.clientHeight<410?"":phase==="back"?"已断电，部件已拆出。按原孔位和线标装回。":task.name+" · 请按本步指引操作。");
+       return;
+      }
+      if(Th()?.safety){
+       rn(Na(),false,true);rs.view('iso');we.notify('已退出安全准备，返回断电工作台。');return;
+      }
+      // A lesson may show an extended rack without having trained cable
+      // removal. Exit to the bench before the rack's parking rules run.
+      const change=inFlight?{...inFlight.next,busy:false,batchMotion:null,playing:null}:{};
+      const flags=change.flags??re.flags;
+      const toBench=re.rack&&(re.extended||re.railStage)&&rackLinks.some(d=>!flags[d.nearKey]);
+      if(toBench)Object.assign(change,{rack:false,extended:true,railStage:null,transition:false,busy:false});
+      const mat=!inFlight&&browsingMat({...re,...change});
+      rn({...change,step:null,benchChoice:mat?re.selected:null},!!(inFlight||toBench),!!(inFlight||toBench));
+      we.notify((toBench?'外线仍连接，已返回工作台并保留接线。':'已退出训练，保留部件状态。')+'重新选课将从第一步开始。');
     },
   },
   we = rv(Ah),
