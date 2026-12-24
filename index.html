@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="zh-CN" data-revision="v10.56.1">
+<html lang="zh-CN" data-revision="v10.57">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
     <title>RackLab · 超微 AS-4125GS-TNRT 超算硬件实训</title>
     <link rel="icon" type="image/svg+xml" href="assets/images/racklab.bc68ea7c6f83.svg" />
-    <link rel="stylesheet" href="assets/site.76fff9f0b53b.css" />
+    <link rel="stylesheet" href="assets/site.151e4e013a66.css" />
     <script defer src="assets/vendor.837ec66c7add.js"></script>
-    <script defer src="assets/app.7ba0f9321997.js"></script>
+    <script defer src="assets/app.f197c1dc412b.js"></script>
   </head>
   <body>
     <header class="app-header">
@@ -79,14 +79,15 @@
             <div class="separator"></div>
             <button class="square" id="zoom-out" aria-label="缩小" title="缩小"><i data-icon="minus"></i></button>
             <button class="square" id="zoom-in" aria-label="放大" title="放大"><i data-icon="plus"></i></button>
-            <button class="square" id="fit" aria-label="恢复初始视角" title="恢复初始视角 (1)">
+            <button class="square" id="fit" aria-label="恢复立体视角" title="恢复立体视角 (1)">
               <i data-icon="fit"></i>
             </button>
           </div>
           <div class="gestures" aria-hidden="true">
             <span><i data-icon="drag"></i>左键旋转</span>
-            <span><i data-icon="pan"></i>右键或 WASD 平移</span>
+            <span><i data-icon="pan"></i>右键平移</span>
             <span><i data-icon="scroll"></i>滚轮缩放</span>
+            <span><i data-icon="keyboard"></i>W/S 前后 · A/D 左右 · Q 下移 · E 上移 · Shift 慢移</span>
           </div>
         </div>
       </section>
@@ -112,8 +113,17 @@
           <dd>选择维修任务后，可练习拆卸或从已拆出的状态练习安装。点击蓝色定位环或操作按钮完成当前步骤。同组螺钉、卡扣或线缆只需点一次，有顺序要求的动作会依次演示。完成安全准备后退出，工作台保留部件状态。重新选课会从所选阶段的第一步开始。</dd>
           <dt class="keys"><i data-icon="keyboard"></i>快捷键</dt>
           <dd class="keys">
-            <span><kbd>WASD</kbd>按住平移镜头，可斜向移动</span>
-            <span><kbd>1–4</kbd>切换视角</span><span><kbd>X</kbd>分解视图</span>
+            移动方向随镜头转动，组合按键可斜向移动。
+            <span><kbd>W/S</kbd>沿视线前进或后退</span>
+            <span><kbd>A/D</kbd>沿画面向左或向右</span>
+            <span><kbd>Q</kbd>沿画面向下 <kbd>E</kbd>沿画面向上</span>
+            <span><kbd>Shift</kbd>按住慢速微调</span>
+          </dd>
+          <dd class="keys">
+            <span><kbd>1</kbd>恢复立体视角</span><span><kbd>2–4</kbd>正面、背面、俯视</span>
+          </dd>
+          <dd class="keys">
+            <span><kbd>X</kbd>分解视图</span>
             <span><kbd>L</kbd>标注</span><span><kbd>F</kbd>定位</span>
           </dd>
         </dl>

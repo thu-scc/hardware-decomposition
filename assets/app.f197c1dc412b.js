@@ -17262,7 +17262,7 @@ function X_(n, t) {
     (a.zoomSpeed = 1.25),
     (a.zoomToCursor = !0),
     (a.touches.TWO = Ti.DOLLY_PAN),
-    (a.minDistance = 45),
+    (a.minDistance = 10),
     (a.maxDistance = 25e3));
   const l = V_();
   r.add(l.root);
@@ -17353,50 +17353,75 @@ function X_(n, t) {
       d && d.view !== "free" && t.orbit(),
       k());
   });
-  const panKeys = new Set(), panOffset = new I();
-  let pendingPan = false;
-  function stopPan() {
-    panKeys.clear();
-    pendingPan = false;
+  const walkKeys = new Set(), stride = new I(), forward = new I();
+  let pendingWalk = false, slowWalk = false, aimWalk = false;
+  function stopWalk() {
+    walkKeys.clear();
+    pendingWalk = slowWalk = aimWalk = false;
   }
-  function panCamera(seconds) {
-    pendingPan = false;
-    if (!panKeys.size) return false;
-    const x = panKeys.has("d") - panKeys.has("a"),
-      y = panKeys.has("w") - panKeys.has("s");
-    if (!x && !y) return false;
-    // Move both ends of the orbit in the camera plane, at half a viewport
-    // height per second at the target depth, independent of playback speed.
-    const height = 2 * a.getDistance() * Math.tan(on(o.fov) / 2);
-    panOffset.set(x, y, 0).normalize().applyQuaternion(o.quaternion)
-      .multiplyScalar(height * 0.5 * seconds);
-    o.position.add(panOffset);
-    a.target.add(panOffset);
+  function walkCamera(seconds) {
+    pendingWalk = false;
+    if (!walkKeys.size || !_ || !m) return false;
+    // The three camera axes stay independent even when looking straight down.
+    stride.set(walkKeys.has("d") - walkKeys.has("a"),
+      walkKeys.has("e") - walkKeys.has("q"), walkKeys.has("s") - walkKeys.has("w"));
+    if (!stride.lengthSq()) return false;
+    stride.normalize();
+    const z = stride.z;
+    let distance = a.getDistance();
+    if (aimWalk && z < 0) {
+      // Start the approach at the surface in the centre of the view.
+      // One pick per approach keeps both speed and the mouse pivot local.
+      aimWalk = false;
+      p.pick(_ / 2, m / 2, _, m);
+      distance = fi.clamp(p.hitDistance(), a.minDistance, distance);
+    }
+    // Integrate speed proportional to depth. Once we pass the pivot,
+    // carry it along at a steady 30 mm/s (6 mm/s with Shift).
+    const dt = seconds * (slowWalk ? 0.12 : 0.6);
+    let travel = (distance + 40) * (z ? Math.expm1(z * dt) / z : dt);
+    if (z < 0 && distance + z * travel < a.minDistance) {
+      const toLimit = Math.log((a.minDistance + 40) / (distance + 40)) / z;
+      travel = (a.minDistance - distance) / z + (dt - toLimit) * (a.minDistance + 40);
+    }
+    // Reaching the rear limit must not block lateral or vertical movement.
+    const depth = Math.min(z * travel, Math.max(0, a.maxDistance - distance));
+    stride.multiplyScalar(travel);
+    stride.z = depth;
+    if (!stride.lengthSq()) return false;
+    o.getWorldDirection(forward);
+    o.position.add(stride.applyQuaternion(o.quaternion));
+    // Recede or approach without changing the lens or looking back after
+    // passing the old orbit centre. Sideways movement carries the pivot too.
+    a.target.copy(o.position).addScaledVector(forward, Math.max(a.minDistance, distance + depth));
     return true;
   }
   document.addEventListener("keydown", event => {
     if (event.repeat) return;
-    if (shortcutsBlocked(event)) return stopPan();
+    if (shortcutsBlocked(event)) return stopWalk();
+    slowWalk = event.shiftKey;
     const key = event.key.toLowerCase();
-    if (!/^[wasd]$/.test(key)) return;
+    if (!/^[wasdqe]$/.test(key)) return;
     event.preventDefault();
-    panKeys.add(key);
-    pendingPan = true;
+    if (key === "w") aimWalk = true;
+    walkKeys.add(key);
+    pendingWalk = true;
     k();
   });
   document.addEventListener("keyup", event => {
     const key = event.key.toLowerCase();
-    if (!panKeys.has(key)) return;
+    if (key === "shift") slowWalk = false;
+    if (!walkKeys.has(key)) return;
     // A quick tap can begin and end between two animation frames.
-    if (pendingPan && panCamera(1 / 60)) a.update();
-    panKeys.delete(key);
-    if (panKeys.size) k();
+    if (pendingWalk && walkCamera(1 / 60)) a.update();
+    walkKeys.delete(key);
+    if (walkKeys.size) k();
   });
   document.addEventListener("focusin", event => {
-    if (panKeys.size && shortcutsBlocked(event)) stopPan();
+    if (walkKeys.size && shortcutsBlocked(event)) stopWalk();
   });
-  document.addEventListener("visibilitychange", stopPan);
-  window.addEventListener("blur", stopPan);
+  document.addEventListener("visibilitychange", stopWalk);
+  window.addEventListener("blur", stopWalk);
   let toolbarClearance=0,barBounds;
   // The last row of carriers and the rear supplies sit below the frame
   // when separated. Measure the toolbar once per resize, outside the draw loop.
@@ -17461,7 +17486,7 @@ function X_(n, t) {
     // Orbit and WASD are available during a shot. At the next operation
     // resume the guided framing unless the operator is still dragging.
     if(step!==framedStep){
-      if(V.size||panKeys.size)return;
+      if(V.size||walkKeys.size)return;
       framedStep=step;
       P=null;
       w={service:true,follow:true,shot:true,from:W()};
@@ -17515,7 +17540,7 @@ function X_(n, t) {
       (g !== Jt && f && !P && w && !w.service && st(w), (g = Jt), (S = !1), (E = v = A = !0));
     }
     if(j&&d.batchMotion?.step)followService(d.batchMotion);
-    const pt = (panCamera(H) || !P && !w) && a.update(H);
+    const pt = (walkCamera(H) || !P && !w) && a.update(H);
     if (P || (E && w)) {
       // Returning the last part changes the contact shadow and desk bounds.
       // Keep the chosen framing until the viewport or the preset changes.
@@ -17539,10 +17564,11 @@ function X_(n, t) {
     if (
       ((E = !1),
       v &&
-        ((o.near = Math.max(2, a.getDistance() * 0.025)),
+        ((o.near = Math.max(0.3, a.getDistance() * 0.025)),
         (o.far = a.getDistance() + 6e3),
         o.updateProjectionMatrix(),
-        o.updateMatrixWorld(),l.workbench.display(o)),
+        o.updateMatrixWorld(),l.workbench.display(o),
+        n.classList.toggle("inside", !w && !P && a.getDistance() < 700)),
       z && !d.batchMotion && !P && !j && !pt)
     ) {
       const { x: Jt, y: D } = z;
@@ -17890,7 +17916,7 @@ function X_(n, t) {
           k());
       },
       view(ut) {
-        stopPan();
+        stopWalk();
         revealDesk=false;
         st(d?.batchMotion?serviceView(ut):ut);
       },
@@ -17898,14 +17924,14 @@ function X_(n, t) {
       // before ResizeObserver delivers the new size. Project the first ring correctly.
       workState(){return workView?.state},
       resumeWork(){
-        stopPan();
+        stopWalk();
         if(workView)st(null,workView.pose);
         else st(d.table?'top':'iso');
         workView=null;
       },
-      focus(ut) {stopPan();gt();st({ focus: ut })},
+      focus(ut) {stopWalk();gt();st({ focus: ut })},
       zoom(ut) {
-        stopPan();
+        stopWalk();
         revealDesk=false;
         const H = W(),
           j = P?.zoom?.distance ?? H.distance;

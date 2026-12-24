@@ -83,7 +83,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) var(--panel);height:calc(1
 kbd{display:inline-block;min-width:22px;padding:1px 5px;border:1px solid #dbe2eb;border-radius:5px;box-shadow:0 1px #dbe2eb;color:var(--soft);background:#fff;font:650 11px/1.45 Manrope,sans-serif;text-align:center}
 #views kbd{margin-left:auto}
 .gestures,.gestures span{display:flex;align-items:center}
-.gestures{font-size:12px;font-weight:500;color:#6a7b92;gap:23px}
+.gestures{font-size:12px;font-weight:500;color:var(--soft);gap:min(2cqw,16px);white-space:nowrap;padding:4px 10px;margin-block:-4px;border-radius:8px;background:#f5f8fce0}
 .gestures span{gap:5px}
 .gestures .icon{width:15px;height:16px}
 #notice{position:absolute;bottom:calc(100% + 16px);left:50%;transform:translate(-50%,5px);width:max-content;max-width:min(84cqw,450px);padding:10px 16px;color:#fff;background:#1d2b41f2;font-size:13px;line-height:1.6;font-weight:500;text-align:center;box-shadow:var(--elevation);border-radius:9px;opacity:0;transition:opacity .18s,transform .2s}
@@ -374,6 +374,7 @@ main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
 @media (max-width:660px) and (min-height:540px){.part-list{grid-auto-rows:minmax(65px,1fr)}}
 .pathlabel{font-size:13px;margin:0 0 8px;color:#1555b4}
 .model-title{transition:opacity .15s}
+#stage.inside~.model-title{display:none}
 body:has(.detail,.training) .model-title{opacity:0;pointer-events:none}
 button.part-art{position:relative;display:flex;align-items:center;justify-content:center;cursor:zoom-in;width:100%}
 @container inspector (height < 485px) or (width < 255px){
