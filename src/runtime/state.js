@@ -110,6 +110,13 @@ function rn(n, t = !1,reset=false) {
 // Wait for the last rendered joint/part pose before showing the next target.
 // A reset or a mode change cancels the continuation without leaving a timer behind.
 let pending=null,lastPress=-Infinity;
+// Disabling the step button moves focus to the document. Any subsequent
+// focus or pointer choice belongs to the user, even if it ends on the page.
+function cancelStepFocus(){
+ if(pending)pending.restoreFocus=false;
+}
+document.addEventListener('focusin',cancelStepFocus);
+document.addEventListener('pointerdown',cancelStepFocus,true);
 // A single click runs all passes within the current syllabus row. Native
 // operations retain the original camera and cutaway for each connector.
 // Multi-part banks use the workbench timeline for each example and repeat.
@@ -219,7 +226,7 @@ function finishMove(wide=false){
   return;
  }
  if(!pending)return;
- const {next,step,id,pendingEnd}=pending; pending=null;
+ const {next,step,id,pendingEnd,restoreFocus}=pending; pending=null;
  if(step===null){
   if(pendingEnd){
    re={...re,...next};
@@ -229,6 +236,9 @@ function finishMove(wide=false){
  }
  const upcoming=An[step+1];
  rn({...next,busy:false,step:step+1,selected:upcoming?.part??id},!!upcoming);
+ if(restoreFocus&&document.activeElement===document.body){
+  document.querySelector(upcoming?'#toggle:enabled':'.complete button:enabled')?.focus({preventScroll:true});
+ }
  if(!upcoming)we.notify('已完成「'+taskTitle(re)+'」，保持断电。');
 }
 const Ah = {
@@ -314,7 +324,9 @@ const Ah = {
        return movePiece(next,log,returning,{stepOnly:!pendingEnd});
       }
       next.benchChoice=null;
-      pending={next,step:t,id:n,pendingEnd};
+      const restoreFocus=t!==null&&event?.detail===0&&event.currentTarget?.id==='toggle'&&
+        document.activeElement===event.currentTarget;
+      pending={next,step:t,id:n,pendingEnd,restoreFocus};
       if(a.demo){
        if(matchMedia('(prefers-reduced-motion: reduce)').matches||we.stage.dataset.webgl==='unavailable')return finishMove();
        pending.demo=a.demo;pending.pass=0;

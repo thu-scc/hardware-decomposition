@@ -676,6 +676,9 @@ ${sv}`));
     (t("zoom-in").onclick = () => n.zoom(1)),
     (t("fit").onclick = () => p("iso")),
     document.addEventListener("keydown", (_) => {
+      // A held Enter key must not activate the next step or its completion action.
+      if (_.repeat && (_.key === "Enter" || _.key === " ") &&
+          _.target.matches?.("#inspector.training #toggle, #inspector.training .complete button")) _.preventDefault();
       if (_.repeat || shortcutsBlocked(_)) return;
       if (_.key === "Escape") {
         s.hidden
