@@ -443,20 +443,18 @@ button.part-art{position:relative;display:flex;align-items:center;justify-conten
 .work-tools,.detail-batch{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;color:#405676;font-size:12px;min-width:0}
 .work-tools{grid-column:1/-1;position:sticky;top:0;z-index:4;background:#f1f6ff;padding:11px 12px;border-radius:11px;align-content:start}
 .detail-batch{padding:12px 0;border-block:1px solid #e3ebf6;margin-block:12px 16px}
-.batch-range,.speed-row,.batch-actions,.mat-actions,.batch-row,.rate-bar{display:flex;align-items:center;min-width:0;gap:6px}
+.batch-range,.speed-row,.batch-actions,.rate-bar{display:flex;align-items:center;min-width:0;gap:6px}
 .batch-range,.speed-row{justify-content:space-between;line-height:1.45}
 .batch-range strong{color:#233d63;font-size:13px;overflow-wrap:anywhere}
 .batch-range span{white-space:nowrap;font-variant-numeric:tabular-nums;margin-left:auto}
 #desk-all{font-size:12px;color:#215cc0;gap:2px;min-width:44px;flex:none}
 #desk-all svg{width:14px;height:14px}
-.batch-actions{flex:1}
-.batch-actions button,.mat-actions button{padding:5px 6px;min-height:34px;flex:1;gap:5px;justify-content:center;white-space:nowrap;font-weight:600;font-size:13px;background:white;color:#1e56b2;border-radius:7px;border:1px solid #cedcf0}
+.batch-actions button{padding:5px 6px;min-height:34px;flex:1;gap:5px;justify-content:center;white-space:nowrap;font-weight:600;font-size:13px;background:white;color:#1e56b2;border-radius:7px;border:1px solid #cedcf0}
 .batch-actions .icon{width:16px;height:16px;flex:none}
-.batch-actions button:enabled:hover,.mat-actions button:enabled:hover{background:#e1ecff;border-color:#acc6f3}
+.batch-actions button:enabled:hover{background:#e1ecff;border-color:#acc6f3}
 .batch-actions button:first-child:enabled,.batch-actions button:disabled+button:enabled{background:var(--accent);border-color:var(--accent);color:white}
 .batch-actions button:first-child:enabled:hover,.batch-actions button:disabled+button:enabled:hover{background:#174eca}
-.batch-actions button:disabled,.mat-actions button:disabled,.fast-panel button:disabled{background:#e9eff7;border-color:transparent;color:#637795;cursor:default}
-.mat-actions button{font-size:12px;min-width:40px}
+.batch-actions button:disabled,.fast-panel button:disabled{background:#e9eff7;border-color:transparent;color:#637795;cursor:default}
 .work-result,#batch-names{font-size:12px;font-weight:500;line-height:1.45;color:#34597c;overflow-wrap:anywhere}
 #batch-progress{width:100%;height:6px;accent-color:var(--accent)}
 .work-result[hidden]{display:none}
@@ -485,23 +483,20 @@ button.part-art{position:relative;display:flex;align-items:center;justify-conten
 @container inspector (width < 350px){
  .work-tools{padding:8px;gap:6px}
  .batch-actions button{font-size:12px;padding-inline:4px}
- .work-tools:has(.mat-actions) .batch-actions .icon{display:none}
 }
 @container inspector (width < 270px){
- .batch-row{flex-wrap:wrap}
- .batch-actions,.mat-actions{flex-basis:100%}
  .batch-actions .icon{display:none}
  .desk-stops button,.batch-range span,.speed-row,.rate-bar button{font-size:11px}
  .speed-row{flex-wrap:wrap}.rate-bar{flex-basis:135px}
 }
 @container inspector (height < 520px){
  .inventory .work-tools{position:static;gap:5px;padding:6px}
- .batch-actions button,.mat-actions button{min-height:31px}
+ .batch-actions button{min-height:31px}
  .detail .detail-batch{order:-2;margin:0 0 7px;padding:0 0 6px;border-top:0;gap:4px}
 }
 @container inspector (height < 360px) and (width >= 340px){
  .work-tools{grid-template-columns:minmax(0,1fr) auto;align-items:center}
- .work-tools .batch-range,.work-tools .batch-row,.work-tools .speed-row,.work-tools .desk-stops,#batch-progress,#batch-names,.work-result{grid-column:1/-1}
+ .work-tools .batch-range,.work-tools .batch-actions,.work-tools .speed-row,.work-tools .desk-stops,#batch-progress,#batch-names,.work-result{grid-column:1/-1}
  .desk-stops [role=group]{grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin-top:0}
  .desk-stops button{font-size:11px;min-height:32px}
  .desk-stops>div:first-child{display:none}
