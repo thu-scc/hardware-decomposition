@@ -646,7 +646,7 @@ body:has(#labels.corner-mark) .model-title{visibility:hidden}
 .flow-plot button.linked,.flow-plot button:hover{background:#e6efff;border-color:#6c9df1;color:#144eae}
 .flow-plot button.passed{background:#e0f4ee;color:#096b55;border-color:#63b39e}
 .flow-plot button.playing{background:#1b5de5;border-color:#1859e8;color:white}
-.flow-plot button[aria-pressed=true]{outline:2px solid #2159dc;outline-offset:2px}
+.flow-plot button:is([aria-pressed=true],:focus-visible){outline:2px solid #2159dc;outline-offset:-1px}
 @media(max-width:600px){
  #flow-dialog{max-height:96dvh;border-radius:12px}
  .flow-top{padding:12px 10px 6px;gap:6px}

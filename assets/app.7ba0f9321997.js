@@ -18882,10 +18882,7 @@ function openFlow(s){
     occupied.push(i);lanes.set(n,i);count=Math.max(count,Math.ceil(i+1));
    }
   }
-  const width=count*100+38,height=rows.length*64;
-  const pos=new Map();
-  dialog.style.width=Math.max(670,width+48)+'px';
-  plot.style.width=width+'px';plot.style.height=height+'px';
+  const height=rows.length*64,pos=new Map();
   let nodes='';
   rows.forEach((row,i)=>{
    const y=i*64+32;
@@ -18897,7 +18894,10 @@ function openFlow(s){
     nodes+='<button data-node="'+n+'" data-row="'+i+'" style="left:'+x+'px;top:'+y+'px" title="'+label(n)+'">'+txt+'</button>';
    });
   });
-  let paths='';
+  // Each scheduled operation occupies its own row. Keep incoming and
+  // outgoing bends on opposite sides of the gap between adjacent rows.
+  const trunks=[],turns=[],routes=[];
+  const gaps=Array.from({length:count+1},(_,j)=>34+100*j);
   for(const [from,to] of edges){
    const a=pos.get(from),b=pos.get(to),y=a.y+16,z=b.y-19;
    const source=install?to:from,target=install?from:to;
@@ -18908,22 +18908,55 @@ function openFlow(s){
    if(source==='aiom'&&target==='bp'){dx=18;ex=-18}
    if(source==='sata'&&target==='panel'){dx=18;ex=-12}
    const x=a.x+(install?ex:dx),end=b.x+(install?dx:ex);
-   let path;
+   const route={from,to,d:'M'+x+' '+y};
+   routes.push(route);
    if(b.y-a.y<=64){
-    const mid=install?y+13:z-13;
-    path=x===end?'V'+z:'V'+mid+'H'+end+'V'+z;
+    const mid=a.y+32;
+    if(x!==end){
+     turns.push({y:mid,x,end});
+     route.d+='V'+mid+'H'+end;
+    }
    }else{
-    // Route longer paths between the rows and around every intervening
-    // label, including when only a subset of the service graph is moving.
+    const top=a.y+26,bottom=b.y-26;
     const obstacles=[...pos.values()].filter(p=>p.y>a.y&&p.y<b.y);
-    const clear=k=>obstacles.every(p=>Math.abs(p.x-k)>=49);
+    // Only a genuine fork or join may share a vertical run. Reserve the
+    // full interval, including bends near the neighbouring rows.
+    const clear=k=>obstacles.every(p=>Math.abs(p.x-k)>=49)&&trunks.every(t=>
+     Math.abs(k-t.x)>=8||top>t.bottom||bottom<t.top||from===t.from||to===t.to);
     const center=install?end:x;
-    const gaps=Array.from({length:count+1},(_,j)=>34+100*j);
-    const trunk=[center,install?x:end,...gaps.sort((p,q)=>Math.abs(p-center)-Math.abs(q-center))].find(clear)??34;
-    path='V'+(y+13)+'H'+trunk+'V'+(z-13)+'H'+end+'V'+z;
+    const candidates=[center,install?x:end,...gaps.slice().sort((p,q)=>Math.abs(p-center)-Math.abs(q-center))];
+    let trunk=candidates.find(clear);
+    if(trunk===undefined){
+     trunk=gaps.at(-1)+10;gaps.push(trunk);
+    }
+    trunks.push({x:trunk,top,bottom,from,to});
+    turns.push({y:top,x,end:trunk},{y:bottom,x:trunk,end});
+    route.run={x:trunk,top,bottom,offset:top-y+Math.abs(trunk-x)};
+    route.d+='V'+top+'H'+trunk+'V'+bottom+'H'+end;
    }
-   paths+='<path data-from="'+from+'" data-to="'+to+'" d="M'+x+' '+y+path+'"/>';
+   route.d+='V'+z;
   }
+  const width=gaps.at(-1)+4;
+  dialog.style.width=Math.max(670,width+48)+'px';
+  plot.style.width=width+'px';plot.style.height=height+'px';
+  // Break the vertical stroke only at true crossings. A T junction
+  // remains continuous, and edge highlighting cannot erase the gaps.
+  const paths=routes.map(({from,to,d,run})=>{
+   let dash='';
+   if(run){
+    const {x,top,bottom,offset}=run;
+    const cuts=new Set(turns.filter(t=>top<t.y&&t.y<bottom&&
+     Math.min(t.x,t.end)<x&&x<Math.max(t.x,t.end)).map(t=>t.y));
+    if(cuts.size){
+     let prev=top-offset;
+     for(const y of [...cuts].sort((a,b)=>a-b)){
+      dash+=(y-prev-3)+' 6 ';prev=y+3;
+     }
+     dash=' stroke-dasharray="'+dash+(width+height)+' 0"';
+    }
+   }
+   return '<path data-from="'+from+'" data-to="'+to+'" d="'+d+'"'+dash+'/>';
+  }).join('');
   plot.innerHTML='<svg width="'+width+'" height="'+height+'" aria-hidden="true"><defs>'+
    ['#8a9db9','#205aea'].map((color,i)=>'<marker id="flow-tip'+i+'" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 8 4 0 8Z" fill="'+color+'"/></marker>').join('')+
    '</defs>'+paths+'</svg>'+nodes;
@@ -19005,18 +19038,20 @@ function nv(stage,select){
  dots.className='pin-layer';dots.setAttribute('aria-hidden','true');layer.append(dots);
  let anchors=[],state,hot=null,highlight=null;
  const hits=[],safe=[];
- let boundsKey;
+ let boundsKey,mountBottom;
  // These are fixed overlay controls, measured only when layout changes.
  function exclusions(w,h){
-  const key=[w,h,state.rack,!!state.selected,!!state.railLab,stage.className].join('/');
+  const key=[w,h,state.rack,state.railStage,state.extended,!!state.selected,!!state.railLab,stage.className].join('/');
   if(boundsKey===key)return;
-  boundsKey=key;safe.length=0;
+  boundsKey=key;safe.length=0;mountBottom=0;
   for(const item of ['.model-title','.mount-controls','.toolbar','#context-view']){
    const el=document.querySelector(item);
    if(!el.offsetWidth||item==='.model-title'&&state.selected)continue;
    let x=el.offsetLeft,y=el.offsetTop;
    if(item==='.toolbar'){x=(w-el.offsetWidth)/2;y+=el.closest('.dock').offsetTop}
-   safe.push([x-5,y-5,x+el.offsetWidth+5,y+el.offsetHeight+5]);
+   const box=[x-5,y-5,x+el.offsetWidth+5,y+el.offsetHeight+5];
+   if(item==='.mount-controls')mountBottom=box[3];
+   safe.push(box);
   }
  }
  const under=(boxes,x,y,dx,dy)=>boxes.some(b=>x+dx>=b[0]&&x-dx<=b[2]&&y+dy>=b[1]&&y-dy<=b[3]);
@@ -19049,7 +19084,9 @@ function nv(stage,select){
   exclusions(w,h);hits.length=0;
   const boxes=safe.slice();
   const portrait=w<585&&h>w*.76,phone=w<550||h<445;
-  const top=(phone?78:h<510?83:112)+(state.rack&&!portrait?26:0);
+  // Both portrait rows and side columns position labels by their centres.
+  const halfHeight=small?13:15,baseTop=phone?78:h<510?83:112;
+  const top=Math.max(baseTop,mountBottom+halfHeight);
   const bottom=h-(phone?76:h<510?94:126);
   // The safety preamble reuses the lid as a camera anchor only.
   const selected=currentOp(state)?.reminder?null:state.selected;
@@ -19080,7 +19117,9 @@ function nv(stage,select){
   }
   const gap=small?30:35;
   const columns=Math.max(2,Math.floor((w-10)/88));
-  const rows=portrait?Math.max(1,Math.floor((h-top-(h-bottom)-w*.56)/2/gap)):Math.max(0,Math.floor((bottom-top)/gap)+1);
+  // Use the spare gap above the model before dropping a portrait row.
+  const rowTop=Math.max(baseTop,top-gap);
+  const rows=portrait?Math.max(1,Math.floor((bottom-rowTop-w*.56)/2/gap)):Math.max(0,Math.floor((bottom-top)/gap)+1);
   const capacity=rows*(portrait?columns:1);
   // Reserve a text callout for each visible hardware category before
   // filling remaining space with cable functions and individual bay types.
@@ -19100,8 +19139,8 @@ function nv(stage,select){
    const text=role==='sample'?'示范 · '+name+' '+pinIndex(id):
     role==='rest'?name+' ×'+state.batchMotion.activeIds.length:name+(size>1&&!playing?' ×'+size:'');
    c.button.disabled=playing;
-   const width=small?92:128,height=small?13:15;
-   boxes.push([x-(side<0?width:side?0:width/2),y-height,x+(side>0?width:side?0:width/2),y+height]);
+   const width=small?92:128;
+   boxes.push([x-(side<0?width:side?0:width/2),y-halfHeight,x+(side>0?width:side?0:width/2),y+halfHeight]);
    if(c.button.textContent!==text)c.button.textContent=text;
    c.button.dataset.pin=id;c.button.title=title+(size>1?'，同类可见 '+size+' 件':'');
    c.button.setAttribute('aria-label','选择'+title);
@@ -19897,6 +19936,9 @@ ${sv}`));
     (t("zoom-in").onclick = () => n.zoom(1)),
     (t("fit").onclick = () => p("iso")),
     document.addEventListener("keydown", (_) => {
+      // A held Enter key must not activate the next step or its completion action.
+      if (_.repeat && (_.key === "Enter" || _.key === " ") &&
+          _.target.matches?.("#inspector.training #toggle, #inspector.training .complete button")) _.preventDefault();
       if (_.repeat || shortcutsBlocked(_)) return;
       if (_.key === "Escape") {
         s.hidden
@@ -20081,6 +20123,13 @@ function rn(n, t = !1,reset=false) {
 // Wait for the last rendered joint/part pose before showing the next target.
 // A reset or a mode change cancels the continuation without leaving a timer behind.
 let pending=null,lastPress=-Infinity;
+// Disabling the step button moves focus to the document. Any subsequent
+// focus or pointer choice belongs to the user, even if it ends on the page.
+function cancelStepFocus(){
+ if(pending)pending.restoreFocus=false;
+}
+document.addEventListener('focusin',cancelStepFocus);
+document.addEventListener('pointerdown',cancelStepFocus,true);
 // A single click runs all passes within the current syllabus row. Native
 // operations retain the original camera and cutaway for each connector.
 // Multi-part banks use the workbench timeline for each example and repeat.
@@ -20190,7 +20239,7 @@ function finishMove(wide=false){
   return;
  }
  if(!pending)return;
- const {next,step,id,pendingEnd}=pending; pending=null;
+ const {next,step,id,pendingEnd,restoreFocus}=pending; pending=null;
  if(step===null){
   if(pendingEnd){
    re={...re,...next};
@@ -20200,6 +20249,9 @@ function finishMove(wide=false){
  }
  const upcoming=An[step+1];
  rn({...next,busy:false,step:step+1,selected:upcoming?.part??id},!!upcoming);
+ if(restoreFocus&&document.activeElement===document.body){
+  document.querySelector(upcoming?'#toggle:enabled':'.complete button:enabled')?.focus({preventScroll:true});
+ }
  if(!upcoming)we.notify('已完成「'+taskTitle(re)+'」，保持断电。');
 }
 const Ah = {
@@ -20285,7 +20337,9 @@ const Ah = {
        return movePiece(next,log,returning,{stepOnly:!pendingEnd});
       }
       next.benchChoice=null;
-      pending={next,step:t,id:n,pendingEnd};
+      const restoreFocus=t!==null&&event?.detail===0&&event.currentTarget?.id==='toggle'&&
+        document.activeElement===event.currentTarget;
+      pending={next,step:t,id:n,pendingEnd,restoreFocus};
       if(a.demo){
        if(matchMedia('(prefers-reduced-motion: reduce)').matches||we.stage.dataset.webgl==='unavailable')return finishMove();
        pending.demo=a.demo;pending.pass=0;
