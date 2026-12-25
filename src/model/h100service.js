@@ -10,20 +10,27 @@ function h100Lesson(){
   }
   function bank(name,n,label,text){
    const ops=Array.from({length:n},(_,i)=>step(name+(i+1),label,text));
-   const cross=name==='load',caps=name==='cap';
-   const passes=cross?ops.map(a=>[a]):[[ops[0]],ops.slice(1)];
-   const captions=cross?['第一角','对角','第三角','最后一角'].map(s=>s+' · '+(out?'释放压力':'均匀施压')):
-    ['示范 · '+(caps?'A 位保护盖':'第一颗螺钉'),caps?'同理处理 B、C 位':'同理处理其余 '+(n-1)+' 颗'];
+   if(name==='load'){
+    // The four joints follow h100Cross. Keep all screws engaged until
+    // pressure has been relieved at both pairs of opposite corners.
+    const first=ops.map(op=>({...op,flags:{[op.key]:.5}}));
+    const passes=[...first,...ops].map(op=>[op]);
+    const captions=(out?['第一轮松压','第二轮取出']:['第一轮入扣','第二轮锁紧'])
+     .flatMap(round=>ops.map((_,i)=>round+' · '+(i+1)+' / '+n));
+    return sequenceStep(passes,label,text,captions);
+   }
+   const caps=name==='cap',passes=[[ops[0]],ops.slice(1)];
+   const captions=['示范 · '+(caps?'A 位保护盖':'第一颗螺钉'),caps?'同理处理 B、C 位':'同理处理其余 '+(n-1)+' 颗'];
    return sequenceStep(passes,label,text,captions);
   }
-  const info='离机教学示意，非原厂维修规程。';
+  const info='仅作离机结构演示。GPU 封装易因偏压受损，请勿据此拆解实卡。';
   return out?[
    bank('cap',3,'取下 NVLink 保护盖 × 3',info+'卡已断电取出，金色风道朝下。握住护盖沿板边直退，避开触点。'),
    bank('ear',4,'卸下挡板螺钉 × 4','扶稳出风端挡板，卸下窗口四角的螺钉。这一组固定挡板本身，与锁在机箱上的两颗不同。'),
    step('bracket','移开双槽挡板','向出风端平移，待折边脱开后再放到右侧。'),
    bank('rim',10,'卸下背板螺钉 × 10','沿黑色背板两条长边卸下沉头螺钉。将它们放入同一格，和挡板螺钉分开。'),
    step('back','垂直移开背板','托住两端，沿定位孔抬起背板，露出板背的 X 形压架。'),
-   bank('load',4,'对角松开压架螺钉','托住散热器，交叉、分次卸载，避免封装单侧受力。动画按对角线示意四个固定点。'),
+   bank('load',4,'对角松开压架螺钉','封装受力不均可能开裂。托稳散热器，第一轮对角松开四颗螺钉，第二轮按相同顺序取出。'),
    step('spring','取下 X 形压架','均匀抬起压架，避开中间开口内的贴片元件。'),
    step('pcb','分离并翻转 PCB','握住板边，同时托起尾部电源座。短线焊在板上，随板移出。翻面观察 GPU 封装和两侧供电电路。'),
    step('cooler','取出被动散热器','托住散热器底座移出风道。对照 PCB 查看中央接触面和四列导热垫，封装和板上器件保留在原位。')
@@ -31,7 +38,7 @@ function h100Lesson(){
    step('cooler','放回被动散热器',info+'核对接触面和导热材料的位置。模拟已按要求更换导热材料，将鳍片沿气流方向放回金色风道。'),
    step('pcb','对准封装与定位孔','将 PCB 翻至元件面朝下，先理顺供电短线，连同电源座一起落位。四个孔与底座对正后再放平。'),
    step('spring','放正 X 形压架','让中央窗口避开板背元件，将四臂落在绝缘支点上。'),
-   bank('load',4,'对角均匀锁紧压架','先让四角都入扣，再对角、分次均匀施压。动画只示意交叉次序，不给出扭矩。'),
+   bank('load',4,'对角均匀锁紧压架','第一轮按对角顺序让四颗螺钉都入扣，第二轮按相同顺序均匀锁紧，避免封装单侧受力。动画不表示实际扭矩。'),
    step('back','对齐背板开口','将背板的三个缺口对准 NVLink 触点，核对尾部供电座和短线没有受压，再平放背板。'),
    bank('rim',10,'装回背板螺钉 × 10','按原孔位装回两排螺钉，复查背板平整、边沿贴合。'),
    step('bracket','对齐双槽挡板','对准出风口和四个安装孔，将挡板平移就位。'),
@@ -207,12 +214,16 @@ function h100Station(root){
   const row=kind==='rim'?(y>0?-159:-149):side?-189:-115;
   const col=kind==='rim'?4-Math.floor(i/2):i;
   const base=pivot(kind+(i+1),x,y,z,(m,t)=>{
-   const turn=Ze(t,0,.5),travel=Ze(t,.56,.87);
-   m.position.x=fs(x+(side?0:9*turn),kind==='load'?-12.4:-12.22,travel)+31*Math.sin(Math.PI*Ze(t,.49,1));
+   // Halfway through the load joint the screw is still threaded into
+   // its post. Only the outer half of its range includes travel to the mat.
+   const load=kind==='load',u=load?Math.max(0,2*t-1):t,travel=Ze(u,.56,.87);
+   const turn=load?(Ze(t,0,.5)+5*Ze(u,0,.5))/6:Ze(t,0,.5);
+   const lift=load?1.8*turn+7.2*Ze(u,.45,.56):9*turn;
+   m.position.x=fs(x+(side?0:lift),load?-12.4:-12.22,travel)+31*Math.sin(Math.PI*Ze(u,.49,1));
    m.position.y=fs(y,-row,travel);
    m.position.z=fs(z-(side?13*turn:0),-202-10*col,travel);
    m.rotation.set(side?0:6*Math.PI*turn,side?-Math.PI/2*travel:0,side?-6*Math.PI*turn:0,'YXZ');
-  },[0,0,0],kind==='load'?.42:.58);
+  },[0,0,0],kind==='load'?1.6:.58);
   const v=Xe(base,-x,-y,-z),len=kind==='load'?6.1:5.6;
   const shaft=(mat,r,h,u)=>yt(v,mat,x-(side?0:u),y,z+(side?u:0),r,h,side?'z':'x',10);
   shaft(thread,.88,len,len/2);

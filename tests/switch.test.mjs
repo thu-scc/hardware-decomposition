@@ -14,7 +14,9 @@ test('三台交换机各接两路 PDU，U42 朝向冷通道，双股 DAC 绕过�
   const app=join(assets,readdirSync(assets).find(n=>/^app\..+\.js$/.test(n)));
   writeFileSync(app,readFileSync(app,'utf8').replace('  function W() {',`
     window.fixture={I,ln,Ah,links:l.patchwork,camera:o,targets,joints,state:()=>re,pan:()=>P,frame:W};
-    function W() {`));
+    function W() {`).replace(' return {set,table,tray,fast,covers',`
+    window.carts=[stand,sideCart];return {set,table,tray,fast,covers`).replace(' return {pose,inner,outer};',`
+    window.liftTable=support;return {pose,inner,outer};`));
   const browser=await chromium.launch({channel:'chrome'});
   t.after(()=>browser.close());
   const page=await browser.newPage({offline:true,reducedMotion:'reduce'});
@@ -23,6 +25,28 @@ test('三台交换机各接两路 PDU，U42 朝向冷通道，双股 DAC 绕过�
   await page.goto(pathToFileURL(join(dir,'index.html')).href);
   await page.waitForFunction(()=>window.fixture);
   await page.locator('#rack').click();
+  const gaps=await page.evaluate(()=>{
+    const {ln,I,links:{rack}}=fixture,frame=rack.parent;
+    const floor=new ln().setFromObject(frame,true).min.y;
+    const fixtureGaps=[...window.carts,window.liftTable].map(g=>new ln().setFromObject(g,true).min.y-floor);
+    const clip=rack.getObjectByName('IB B / parking clip');
+    // The PDU case ends at x = -243.95 and z = -497. The post
+    // starts at x = -268 and carries only the mounting flange.
+    const p=new I();let pdu=Infinity,post=Infinity;
+    clip.updateWorldMatrix(true,true);
+    clip.traverse(m=>{
+      if(!m.isMesh)return;
+      const points=m.geometry.attributes.position;
+      for(let k=0;k<points.count;k++){
+        p.fromBufferAttribute(points,k).applyMatrix4(m.matrixWorld);
+        pdu=Math.min(pdu,Math.max(p.x+243.95,p.z+497));
+        post=Math.min(post,p.x+268);
+      }
+    });
+    return {fixtureGaps,pdu,post};
+  });
+  assert.ok(gaps.fixtureGaps.every(d=>Math.abs(d)<.001),'支腿和脚轮应落在机柜地平面');
+  assert.ok(gaps.pdu>=2&&gaps.post>=0&&gaps.post<.1,'备用分支支架应避开 PDU，贴合后立柱内侧');
   await page.evaluate(()=>fixture.Ah.patch('ib/far'));
   await page.getByText(/MQM9700-NS2R/).first().waitFor();
   for(const [index,off] of [false,true,false].entries()){
@@ -87,7 +111,11 @@ test('三台交换机各接两路 PDU，U42 朝向冷通道，双股 DAC 绕过�
   }
   // A parked branch can block the pointer even with ample separation
   // between the two cable jackets. Exercise the actual server-end hotspot.
-  await page.evaluate(()=>fixture.Ah.patch('ac1/near'));
+  await page.evaluate(()=>{
+    const {Ah}=fixture;
+    Ah.patch('ac1/far');Ah.togglePart();
+    Ah.patch('ac1/near');
+  });
   const hotspot=page.locator('#hotspot');
   const initial=await page.evaluate(()=>!!fixture.state().flags['ac/1']);
   await hotspot.click();
@@ -124,5 +152,50 @@ test('三台交换机各接两路 PDU，U42 朝向冷通道，双股 DAC 绕过�
     return {yaw,distance};
   });
   assert.ok(crossing.yaw<0&&crossing.distance>3000,'从机架左侧观察跨越前后通道的 IB 线');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const half=await page.evaluate(()=>{
+    const {Ah,state,links:{items}}=fixture;
+    const act=(code,blocked)=>{
+      Ah.patch(code);
+      const button=document.querySelector('#toggle'),before=state().flags;
+      if(button.disabled!==blocked||!!state().blocked!==blocked)throw Error(code+' '+state().blocked);
+      Ah.togglePart();
+      if(blocked&&state().flags!==before)throw Error('已拦截的操作改变了接线 '+code);
+    };
+    for(const {item} of items){
+      const {id,type,nearKey,farKey}=item;
+      if(type==='ac'){
+        // All starting combinations (including the bench's parked PSU
+        // end) must allow orderly isolation, reconnection and removal.
+        if(!state().flags[farKey]){
+          act(id+'/near',true);
+          act(id+'/far',false);
+        }
+        if(state().flags[nearKey])act(id+'/near',false);
+        act(id+'/far',false);
+        Ah.toggleRack();
+        if(state().rack||!state().flags[nearKey])throw Error('工作台未断电');
+        Ah.toggleRack();
+        if(!state().rack||state().flags[nearKey]||state().flags[farKey])throw Error('切换工作台改变机柜供电 '+id);
+        Ah.toggleExtended();
+        if(state().patch!==id+'/far'||state().blocked)throw Error('未先定位 '+item.far);
+        act(id+'/near',true);
+        if(!document.querySelector('.warning').textContent.includes(item.far))throw Error(id);
+        act(id+'/far',false);
+        Ah.toggleExtended();
+        if(state().patch!==id+'/near'||state().blocked)throw Error('未定位 '+item.port);
+        act(id+'/near',false);
+        act(id+'/far',true);
+        Ah.toggleRack();Ah.toggleRack();
+        if(!state().flags[nearKey]||!state().flags[farKey]||!state().flags['isolated/'+item.n])throw Error(id);
+      }else if(!state().flags[nearKey])act(id+'/near',false);
+    }
+    Ah.toggleExtended();
+    act('lan1/near',true);
+    return [state().railStage,state().blocked];
+  });
+  assert.equal(half[0],1);
+  assert.match(half[1],/推至两侧机耳贴合/);
+  assert.doesNotMatch(half[1],/上盖/);
   assert.deepEqual(errors,[]);
 });

@@ -89,7 +89,7 @@ cableLesson();
 addBoardLessons();
 const assembly=['brace-1',...bridgeSet.slice(0,3),'gpu-1','nic-1','ocp-1','dimm-11','sink-1','cpu-1','drive-1','drive-21','psu-1'];
 const lanOps=procedures.get('riser-1').ops;
-lesson('all','整机综合拆装','main-1','机尾网线、风扇架和线座、板卡、U.2 侧扣和 SATA 底部螺钉',
+lesson('all','常用部件综合拆装','gpu-1','机尾网线、风扇架、板卡、内存、CPU、硬盘和电源',
  [...safety,...lanOps.slice(0,4),...splitOps('cover-1'),...fanServiceSteps(),...cycle(assembly),
   ...fanServiceSteps(false),...splitOps('cover-1',false),...lanOps.slice(-2)]);
 for(const item of lessons.values()){

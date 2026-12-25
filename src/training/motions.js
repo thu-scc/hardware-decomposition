@@ -84,7 +84,18 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
  const {abs}=Math;
  if(id==='cover-1'&&item){
   if(key==='lid/release')return action==='lid/release'||action==='lid/release2';
-  if(key==='lid/track')return true;
+  if(key==='lid/track'||key==='lid/slide')return !action||action===key;
+ }
+ if(id.startsWith('psu-')&&item){
+  if(action===key)return true;
+  // The fixed shell is a child of the final 13 mm insertion joint.
+  if(action&&action!==id+'/engage')return false;
+  const q=delta();
+  // A ray through the recessed AC socket hits its back wall 15.25 mm in.
+  if(op==='input')return abs(q.x)<17&&abs(q.y)<14&&abs(q.z)<16;
+  if(op==='pins')return Math.abs(q.z)<12&&Math.abs(q.y)<13;
+  if(op==='rail')return Math.abs(q.y)<7&&Math.abs(q.z)<85;
+  if(op==='engage')return Math.abs(q.z)<15;
  }
  if(blankControls.has(key))return blankSurface(key,action,point,flags,ray);
  if(id===batteryId){
@@ -95,7 +106,16 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
  if(id===raidId){
   if(op==='seat'&&hit==='daughter-1')return abs(delta().x)<4.3&&abs(delta().z)<46;
   if(op==='hole')return action===id+'/bolt'||delta().lengthSq()<36;
-  if(op==='edge')return item&&abs(delta().z)<10&&abs(delta().y)<9;
+  if(op==='edge'){
+   if(item&&abs(delta().z)<10&&abs(delta().y)<9)return true;
+   // The S8 target is in the routed gap. Its PCB uses the chassis
+   // coordinate system, unlike the short adapter in S6.
+   const r=ray.clone().applyMatrix4(new ae().copy(mark.g.matrixWorld).invert());
+   const t=(mark.point.x-r.origin.x)/r.direction.x;
+   if(!(t>0&&t<=local(mark.g).distanceTo(r.origin)+.9))return false;
+   const q=r.at(t,new I());
+   return abs(q.z-mark.point.z)<.95&&q.y>=108+pcieTip+1.15&&q.y<=108-48.15;
+  }
   if(op==='grip'||op==='seat')return item;
  }
  if(raidLeads.includes(id)){

@@ -90,7 +90,7 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
     }
   let y = Math.max((w - v) / (2 * S), (A - T) / (E + bottom));
   g.addScaledVector(u,(v+w)/2).addScaledVector(p,(A+T+(bottom-E)*y)/2);
-  if (!n?.shot&&!(re.rack&&!re.railLab&&n==="iso")&&!re.solo&&l >= 0 && (typeof n == "string" || !("focus" in n)))
+  if (!isH100Lab(re)&&!n?.shot&&!(re.rack&&!re.railLab&&n==="iso")&&!re.solo&&l >= 0 && (typeof n == "string" || !("focus" in n)))
     for (let M = 0; M < 4; M++) {
       P.set(M & 1 ? r.min.x : r.max.x, r.min.y, M & 2 ? r.min.z : r.max.z).sub(
         g,

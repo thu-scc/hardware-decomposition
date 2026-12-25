@@ -63,7 +63,7 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 
       conflicts.push(...overlaps(edges));
 
       for (const [node, prior, following] of [
-        ['gpuBlank', 'H100', 'PCIe 信号线'],
+        ['gpuBlank', 'H100', 'PCIe 信号线、待机供电线'],
         ['gpuBolts', 'H100 供电', install ? 'NVLink 桥' : 'H100'],
         ['bridge', install ? 'H100 挡板螺钉' : '上盖', install ? 'H100' : 'H100 供电'],
         ['nic', 'OSFP 直连线、上盖', '网卡补位挡板'],

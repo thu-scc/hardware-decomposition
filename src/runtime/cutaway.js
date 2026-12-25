@@ -5,10 +5,13 @@ function panelFades(chassis){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const panels=['shell','rearShelf','fanShelf','ears','braceMounts'].map(name=>{
   const metal=cutGroups.get(name);
-  return {metal,shown:true,t:1,layer:null,paints:null};
+  // The shelf travels with the removable frame. Its silhouette must
+  // follow the same transform and visibility all the way to the mat.
+  const parent=name==='fanShelf'?metal.parent:chassis.parent;
+  return {metal,parent,shown:true,t:1,layer:null,paints:null};
  });
  function copy(panel){
-  const {metal}=panel,paints=new Map(),layer=Xe(chassis.parent);
+  const {metal}=panel,paints=new Map(),layer=Xe(panel.parent);
   layer.name='cutaway/'+panels.indexOf(panel);
   function paint(mat){
    if(!paints.has(mat)){
@@ -18,7 +21,7 @@ function panelFades(chassis){
    }
    return paints.get(mat);
   }
-  // These cut groups are static in the local chassis frame. Leave fasteners
+  // These cut groups are static in their parent's frame. Leave fasteners
   // and nested moving controls in the normal depth and hit-test passes.
   for(const mesh of metal.children){
    if(!mesh.isMesh||mesh.userData.joint||!mesh.visible)continue;

@@ -309,7 +309,7 @@ function Q_(n, t) {
     (e.dataset.detailPart=(o===null&&r)||''),
     (e.dataset.lessonId=n.lesson+n.phase),
     (e.dataset.lessonStep=o??''),
-    (e.setAttribute('aria-busy',String(!!n.batchMotion))),
+    (e.setAttribute('aria-busy',String(!!n.busy))),
     e.querySelectorAll("[data-part]").forEach((c) => {
       c.onclick = () => t.select(c.dataset.part, !0);
     }),
@@ -338,7 +338,9 @@ function Q_(n, t) {
   const a = e.querySelector(".current");
   (a && (a.parentElement.scrollTop = a.offsetTop - 44),
     s && r && o === null && (e.querySelector(".panel-scroll").scrollTop = s),
-    i &&
+    // Single-part actions return to their own inventory row on completion.
+    // Focusing the first button here would cancel that pending restoration.
+    i && !(i.id==='single-part'&&(n.busy||!r)) &&
       (
         (i.id
           ? (e.querySelector(`#${i.id}:not(:disabled)`) ??
@@ -699,12 +701,13 @@ ${sv}`));
     document.addEventListener("keydown", (_) => {
       // A held Enter key must not activate the next step or its completion action.
       if (_.repeat && (_.key === "Enter" || _.key === " ") &&
-          _.target.matches?.("#inspector #toggle, #inspector.training .complete button")) _.preventDefault();
+          _.target.matches?.("#hotspot, #single-part, #inspector #toggle, #inspector.training .complete button")) _.preventDefault();
       if (_.repeat || shortcutsBlocked(_)) return;
       if (_.key === "Escape") {
-        s.hidden
-          ? l.selected && !document.fullscreenElement && n.select(null)
-          : (u(!1), r.focus());
+        if(!s.hidden){u(!1);r.focus();return}
+        if(document.fullscreenElement||!l.selected||l.busy||l.step!==null&&!Th())return;
+        if(l.solo)n.inspect();
+        else n.select(l.patch?l.selected:null);
         return;
       }
       const m = _.key.toLowerCase();
@@ -713,6 +716,17 @@ ${sv}`));
         m === "x" && !t("explode").disabled && n.toggleExploded(),
         m === "f" && l.selected && (l.patch?n.patch(l.patch):n.select(l.selected, !0)));
     }));
+  // Demo passes keep the current row and its live caption mounted.
+  // Publish control state without rebuilding the syllabus between passes.
+  function syncBusy(state){
+    const busy=!!state.busy,locked=busy||state.railLab||isH100Lab(state);
+    t('inspector').setAttribute('aria-busy',String(busy));
+    t('bench').disabled=locked;
+    t('rack').disabled=locked||trainingRackBlocked(state);
+    t('explode').disabled=locked||state.step!==null;
+    o.disabled=busy||state.step!==null;
+    t('train').disabled=busy;
+  }
   function d(_) {
     const m = l;
     l = _;
@@ -739,8 +753,7 @@ ${sv}`));
       f("explode", l.exploded),
       f("label-switch", l.labels),
       (o.hidden = !l.rack||l.railLab),
-      (t('bench').disabled=t('rack').disabled=t('explode').disabled=!!(l.railLab||l.batchMotion||isH100Lab(l))),
-      (t('train').disabled=!!l.batchMotion),
+      syncBusy(l),
       l.rack &&
         (!m?.rack || m.extended !== l.extended||m.railStage!==l.railStage) &&
         (o.innerHTML=Te(l.railStage===1||!l.extended?'remove':'install')+['拉出中轨','拉至检修位','按下两侧释放杆','推过止挡','收回中轨'][l.railStage??(l.extended?2:0)]),
@@ -775,5 +788,5 @@ ${sv}`));
       a.classList.add("shown"),
       (h = window.setTimeout(() => a.classList.remove("shown"), 2800)));
   }
-  return { stage: e, render: d, project: c.project, pin:c.pin, hover: c.hover, notify: g };
+  return { stage: e, render: d, syncBusy, project: c.project, pin:c.pin, hover: c.hover, notify: g };
 }

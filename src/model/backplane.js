@@ -15,7 +15,7 @@ function frontBackplaneOps(){
       const key=frontBoltKey(id,i),side=frame&&i<2;
       const site=side?(i?'右侧':'左侧'):frame?'底部左起第 '+(i-1)+' 颗':'左起第 '+(i+1)+' 颗';
       const guide=side?'面向机头辨认左右，从机箱外侧对准支架侧孔。':
-        frame?'面向机头计数，从机箱内侧垂直对准底部折脚。':
+        frame?'面向机头计数。将短柄十字起子从固定顶板后下方伸入，再对正底部折脚的螺钉孔。':
           '在防静电垫上固定支架。硬盘插座朝上，沿背板上缘找到金色焊盘。';
       return act((out?'卸下':'装回')+(frame?'支架':'背板')+site+'螺钉',guide+(out?
         '扶稳'+(frame?'支架':'板边')+'，用十字起子逆时针旋出螺钉，按原孔位收好。':

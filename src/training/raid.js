@@ -12,7 +12,7 @@ if(withRaid)define(raidId,[
 ],[
  act('核对阵列卡金手指','对照 S8 槽键检查 PCIe ×8 金手指缺口。短段靠机尾，手指避开触点。',raidId+'/edge'),
  act('对正 S8 与挡板下舌','对好槽键和后窗下舌，保持板卡竖直，先放至槽口。',raidId+'/seat',presentToSlot(raidId)),
- act('将阵列卡压入 S8','在板边两端均匀施力。×8 卡只占用 ×16 插槽的前段，确认两端等高、挡板齐平。',raidId+'/seat',pressToStop(raidId),-1),
+ act('将阵列卡压入 S8','在板边两端均匀施力。×8 卡占用 ×16 插槽靠机尾挡板的一段，机头一侧留空，确认两端等高、挡板齐平。',raidId+'/seat',pressToStop(raidId),-1),
  act('固定 S8 阵列卡','扶稳折耳，拧紧原螺钉。先接下方 J18，再接上方 J17，核对两路盘组。',raidId+'/hole',{[raidId+'/bolt']:0})
 ]);
 for(const id of raidLeads){

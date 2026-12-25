@@ -1,6 +1,6 @@
 @font-face{font-family:Manrope;src:url(../../assets/fonts/manrope.woff2) format("woff2");font-weight:200 800;font-display:swap}
 @font-face{font-family:Noto SC;src:url(../../assets/fonts/noto-sc.woff2) format("woff2");font-weight:100 900;font-display:swap}
-:root{font-family:Manrope,Noto SC,PingFang SC,Microsoft YaHei,sans-serif;color:#172338;font-size:14px;font-weight:500;font-synthesis:none;--ink: #172338;--soft: #53647a;--muted: #6e7e92;--accent: #185bf1;--active: #eaf1ff;--line: #e3e8ef;--hover: #f2f6fb;--amber: #a85c08;--elevation: 0 12px 32px -10px #19345a20, 0 2px 5px #19345a0b;--header: 70px;--panel: clamp(318px, 25.5vw, 384px);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+:root{font-family:Manrope,Noto SC,PingFang SC,Microsoft YaHei,sans-serif;color:#172338;font-size:14px;font-weight:500;font-synthesis:none;--ink: #172338;--soft: #53647a;--muted: #59687c;--accent: #185bf1;--active: #eaf1ff;--line: #e3e8ef;--hover: #f2f6fb;--amber: #a85c08;--elevation: 0 12px 32px -10px #19345a20, 0 2px 5px #19345a0b;--header: 70px;--panel: clamp(318px, 25.5vw, 384px);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body,h1,h2,h3,p,dl,dd,ol{padding:0;margin:0}
@@ -44,13 +44,14 @@ main{display:grid;grid-template-columns:minmax(0,1fr) var(--panel);height:calc(1
 #stage,#stage canvas,#labels,.marker,.marker>svg{position:absolute;inset:0;display:block;width:100%;height:100%}
 #stage{touch-action:none}
 #stage canvas{outline:none}
+#stage[data-webgl=unavailable] canvas,#stage[data-webgl=unavailable]~:is(#hotspot,#labels,#hover-name){display:none}
 #stage[data-webgl=unavailable]{display:grid;place-items:center;padding:16px;touch-action:auto}
 #stage[data-webgl=unavailable]:after{content:attr(title);padding:16px 20px;border:1px solid #ecd4af;border-radius:12px;background:#fffbf4;color:#75430c;text-align:center;text-wrap:balance;line-height:1.7;box-shadow:var(--elevation)}
 #stage[data-webgl=unavailable]~.mount-controls,#stage[data-webgl=unavailable]~.dock :is(.toolbar,.gestures),.workspace:has(>#stage[data-webgl=unavailable])+#inspector #focus{display:none}
 .model-title{position:absolute;left:clamp(24px,3cqw,44px);top:clamp(22px,3.7cqh,42px);pointer-events:none}
 .model-title h1{font-size:clamp(24px,2.65cqw,32px);line-height:1.26;letter-spacing:-.95px;font-weight:765}
 .model-title h1 span{letter-spacing:-.7px}
-.model-title p{display:flex;align-items:center;margin-top:8px;font-size:13px;font-weight:550;color:#64748a}
+.model-title p{display:flex;align-items:center;margin-top:8px;font-size:13px;font-weight:550;color:#526278}
 .model-title p span{display:flex;align-items:center}
 .model-title p span+span:before{content:"";display:block;width:3px;height:3px;margin:0 11px;border-radius:50%;background:#98a8bd}
 .mount-controls{position:absolute;top:clamp(22px,3.7cqh,42px);right:clamp(22px,2.8cqw,42px);display:flex;align-items:flex-end;flex-direction:column;gap:8px}
@@ -88,6 +89,7 @@ kbd{display:inline-block;min-width:22px;padding:1px 5px;border:1px solid #dbe2eb
 .gestures .icon{width:15px;height:16px}
 #notice{position:absolute;bottom:calc(100% + 16px);left:50%;transform:translate(-50%,5px);width:max-content;max-width:min(84cqw,450px);padding:10px 16px;color:#fff;background:#1d2b41f2;font-size:13px;line-height:1.6;font-weight:500;text-align:center;box-shadow:var(--elevation);border-radius:9px;opacity:0;transition:opacity .18s,transform .2s}
 #notice.shown{opacity:1;transform:translate(-50%)}
+.dock:has(#views:not([hidden])) #notice{bottom:calc(100% + 214px)}
 #inspector{--pad: clamp(20px, 1.8vw, 30px);position:relative;min-height:0;min-width:0;display:flex;flex-direction:column;container:inspector / size;border-left:1px solid #dce3ed;background:#fff;box-shadow:-4px 0 16px #223e6303}
 .panel-head{display:flex;align-items:center;justify-content:space-between;flex:none;height:clamp(57px,8.4cqh,77px);padding:0 var(--pad);border-bottom:1px solid var(--line)}
 h2{font-size:18px;font-weight:680;line-height:1.4;letter-spacing:-.3px}

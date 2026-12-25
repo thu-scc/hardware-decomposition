@@ -40,8 +40,9 @@ function driverMesh(bit){
   yt(root,ring,0,7.28,0,2.22,.28,'y',24);
   Fo(root);
   const casework=Xe(root);casework.name='offset housing';
-  lathe(casework,resin,[[0,7.42],[3.44,7.42],[3.86,7.84],[3.86,13.66],[3.32,14.2],[0,14.2]]);
-  yt(casework,steel,0,14.32,0,2.72,.36,'y',24);
+  // The folded lip is 3.08 mm above the spindle centreline.
+  lathe(casework,resin,[[0,7.42],[2.52,7.42],[2.86,7.84],[2.86,13.66],[2.5,14.2],[0,14.2]]);
+  yt(casework,steel,0,14.32,0,2.24,.36,'y',24);
   C(casework,resin,0,10.82,15.27,6.34,5.88,28.7,1.24);
   C(casework,rubber,0,10.82,32.4,7.8,7.3,21,1.8);
   for(let k=0;k<6;k++)C(casework,resin,0,10.82,25+k*2.9,8,7.52,.81,.35);
@@ -115,7 +116,7 @@ function driverSeat(j,slides){
  }
  if(kind==='h100'&&/^h100\/(ear|rim|load)\d+$/.test(key)){
   const {x,y,z}=g.position;
-  if(key.includes('load'))return make(1,0,0,.59,'PH',-.68);
+  if(key.includes('load'))return {...make(1,0,0,.59,'PH',-.68),twoPass:true};
   const ear=key.includes('ear'),phase=ear?(x*y>0?2:1):(z*y>0?1:3);
   const roll=-(.5+phase)*Math.PI/12;
   return ear?make(0,0,-1,.045,'TX',roll):make(1,0,0,.045,'TX',roll+Math.PI/2);
@@ -139,12 +140,17 @@ function driverSeat(j,slides){
  return make(0,1,0,-.064);
 }
 
+// Each visit to an X-frame screw needs its own approach and withdrawal.
+function driverPassTime(s,t){
+ if(s.twoPass)return t<.5?t*2:t*2-1;
+ return s.rail?1-t:t;
+}
 // The clock still runs from seated to loose, in either playback direction.
 // Hold the screw still during approach and leave time for a magnetic pickup.
 function driverStroke(j,t){
  const s=j.driving;
  if(!s)return Ze(t,0,1);
- const u=s.rail?1-t:t;
+ const u=driverPassTime(s,t);
  const stop=(s.captive||s.card)?.8:.655;
  const v=fi.clamp((u-.155)/(stop-.155),0,1);
  // Ease only the ends of a turn. Double smoothsteps made the middle of
@@ -159,6 +165,7 @@ function driverStroke(j,t){
   return v<.74?.62*ramp(v/.74):.62+.38*Ze(v,.74,1);
  }
  const stroke=ramp(v);
+ if(s.twoPass)return (t<.5?stroke:1+stroke)/2;
  return s.rail?1-stroke:stroke;
 }
 function driverShot(j){
@@ -334,8 +341,9 @@ function makeDrivers(root,desk,slides){
   reset();
   for(const j of active){
    if(!(j.t>0&&j.t<1))continue;
-   const s=j.driver,{node,axis,bit,depth,basis,rail,card,captive}=s;
-   const u=rail?1-j.t:j.t,bin=bins.get(j.key);
+   const s=j.driver,{node,axis,bit,depth,basis,card,captive}=s;
+   const u=driverPassTime(s,j.t),bin=bins.get(j.key);
+   if(s.twoPass&&j.t===.5)continue;
    if(u>.655&&!card&&!captive&&node===j.g&&(!bin||!bin.q.parent.visible))j.apply();
    const foot=bit==='compact',fixed=card||captive;
    const pickup=fixed||foot?0:3*Ze(u,.655,.74);

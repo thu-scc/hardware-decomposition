@@ -44,12 +44,13 @@ function fixtureBoard(root,parts){
   rule(-971,-1242,958,201,withRaid?'26    J17  /  U.2    44':'26    MCIO  /  NVMe 00–01    44');
   rule(2,-1242,957,201,withRaid?'27    J18  /  SAS    45':'27    MCIO  /  NVMe 02–03    45');
   if(withRaid)rule(974,-1242,238,201,'28    S8  /  RAID');
-  rule(-238,-817,476,324,'08    NVLink  /  桥片与护盖');
+  rule(-238,-817,476,206,'08    NVLink  /  桥片、护盖与 GPU 固定横梁');
   rule(-153,497,393,354,'09    FASTENERS  /  分类紧固件');
   rule(260,-817,450,487,'10    MCIO  /  信号排线');
   rule(260,-312,450,475,'11    CPU  /  散热器与处理器');
   rule(260,182,450,633,'12    DDR5  /  内存条');
-  rule(728,-817,484,1048,'13    SSD  /  硬盘与托架');
+  rule(728,-817,484,1048,withRaid?'13    SSD  /  U.2 00–01 · SATA 02–11 · 托架 00–23':
+    '13    SSD  /  U.2 00–03 · SATA 20–21 · 托架 00–23');
   rule(728,248,484,567,'14    MCIO  /  STBY PWR');
   rule(-1218,-1018,1220,183,'15    GPU PWR  /  H100 供电线');
   rule(320,837,892,withRaid?106:183,withRaid?'18    JF1  /  前面板排线':'18    SATA  /  前面板排线');
@@ -161,11 +162,11 @@ function fixtureBoard(root,parts){
  top.traverse(v=>{v.userData.workSurface=true;v.receiveShadow=true});
  // The same numbered organizer rests on a compact stand in front of the
  // extended rack, preserving the BT1 pocket when changing work environments.
- const stand=Xe(tray);
+ const stand=Xe(tray),footTop=rackFloor+15;
  C(stand,al,38,-6,trayZ,378,12,depth+25,3);
  for(const d of xe)for(const z of [556,526+depth]){
-  C(stand,edge,38+d*162,-426,z,24,836,24,2);
-  yt(stand,feet,38+d*162,-851,z,16,15,'y',16);
+  C(stand,edge,38+d*162,(footTop-12)/2,z,24,-12-footTop,24,2);
+  yt(stand,feet,38+d*162,rackFloor+7.5,z,16,15,'y',16);
  }
  C(stand,al,38,-683,trayZ,350,12,depth-2,2);
  // A removed backplane uses the same two resting places in rack service.
@@ -175,8 +176,8 @@ function fixtureBoard(root,parts){
  C(sideCart,0x9bbdbb,0,-1.34,0,994,2.4,350,1.1);
  C(sideCart,edge,-1,-.06,0,1.2,.12,314);
  for(const side of xe)for(const z of [-140,140]){
-  C(sideCart,edge,side*456,-432,z,28,825,28,2);
-  yt(sideCart,feet,side*456,-851,z,19,15,'y',16);
+  C(sideCart,edge,side*456,(footTop-23.5)/2,z,28,-23.5-footTop,28,2);
+  yt(sideCart,feet,side*456,rackFloor+7.5,z,19,15,'y',16);
  }
  C(sideCart,al,0,-685,0,926,12,293,2);
  Fo(sideCart);sideCart.visible=false;
@@ -191,7 +192,7 @@ function fixtureBoard(root,parts){
   const cap=nvCapInfo(key);
   if(cap){
     const q=copy(capSample,loose),i=(cap.i-1)*2+cap.side-1;
-    q.position.set(-209+18*(i%24),.1,-543);covers.push({q,key});continue;
+    q.position.set(117+9.5*(i%12),.1,-753+59*Math.floor(i/12));covers.push({q,key});continue;
   }
   const site=sites.get(key);
   if(!site)continue;
@@ -241,10 +242,34 @@ function fixtureBoard(root,parts){
    for(const [n,y] of r.items)n.position.y=y+height(id);
   }
  }
- let visible=true,cartVisible=false,parkedCell=null;
+ let visible=true;
+ // For underside views keep the supports in the scene, but let the
+ // operator see through the mat to the plug. Never tint shared paint.
+ let below=false;
+ const surfaces=[];
+ for(const group of [top,sideCart,trayBody])group.traverse(mesh=>{
+  if(mesh.isMesh)surfaces.push({mesh,solid:mesh.material,shadow:mesh.castShadow});
+ });
+ function display(camera){
+  const low=camera.position.y<=0;
+  if(below===low)return;
+  below=low;
+  for(const item of surfaces){
+   const {mesh,solid,shadow}=item;
+   if(low&&!item.faded){
+    const mat=item.faded=solid.clone();
+    mat.transparent=true;mat.depthWrite=false;mat.opacity*=.14;mat.forceSinglePass=true;
+   }
+   mesh.material=low?item.faded:solid;
+   mesh.castShadow=!low&&shadow;
+  }
+ }
  const moved=[],drives=[];
  function restore(){
-  for(const p of moved){p.node.userData.parked=false;p.node.rotation.copy(p.onLift)}
+  for(const p of moved){
+   p.node.userData.parked=false;p.node.rotation.copy(p.onLift);
+   if(p.kind==='riser')joints.get(p.id+'/bracket').apply();
+  }
   for(const j of optics){j.g.userData.parked=false;j.apply()}
   optics.length=0;
   for(const j of drives)j.apply();
@@ -268,8 +293,8 @@ function fixtureBoard(root,parts){
    case 'cage':return [-14,1157];
    case 'intake':return [intakeSlot(ix),1157,0,-Math.PI/2];
    case 'trim':return [-1148+ix*85,-1134,0,-Math.PI/2];
-   case 'bridge':return [-181+72*(ix%6),-733+85*Math.floor(ix/6)];
-   case 'brace':return [0,-456];
+   case 'bridge':return [-194+55*(ix%6),-753+59*Math.floor(ix/6)];
+   case 'brace':return [0,-641];
    case 'cpu':return [377+214*ix,83];
    case 'sink':return [377+214*ix,-156];
    case 'dimm':return [297+(ix%8)*53,300+Math.floor(ix/8)*196,Math.PI/2];
@@ -318,6 +343,15 @@ function fixtureBoard(root,parts){
   });
   if(bounds.isEmpty())return;
   const c=bounds.getCenter(new I());
+  if(part.kind==='riser'){
+   // The board remains upright. Once the support has cleared the board,
+   // lower its own bottom edge onto the same mat, without tilting the PCB.
+   const j=joints.get(part.id+'/bracket');
+   if(j.t>.71){
+    const dy=preciseBounds(j.g,new ln()).min.y-bounds.min.y;
+    j.g.position.y-=dy*Ze(j.t,.71,1);
+   }
+  }
   node.position.set(x-c.x,.26-bounds.min.y,z-c.z);
  }
  function parkGpu(part,x,z){
@@ -345,7 +379,7 @@ function fixtureBoard(root,parts){
   const benchFan=(state.rackLooms||state.selected===fanFrameId||fanFrameContents.includes(state.selected))&&
     (state.removed.has(fanFrameId)||all.find(p=>p.id===fanFrameId).t>0);
   sideCart.position.set(benchFan?73:-734,0,benchFan?956:1156);
-  sideCart.visible=cartVisible=state.rack&&!state.solo&&!state.railLab&&!state.exploded&&
+  sideCart.visible=state.rack&&!state.solo&&!state.railLab&&!state.exploded&&
    (rackCards||benchFan||benchGpu||(state.selected===frontFrameId||state.selected===frontBoardId)&&
     (state.removed.has(frontFrameId)||all.find(p=>p.id===frontFrameId).t>0));
   // Use the two free strips beside the cage. Keep the same socket order
@@ -387,12 +421,10 @@ function fixtureBoard(root,parts){
   // Keep the removed cell with the tray when the user inspects a different
   // part. The socket and the two contacts still belong to the motherboard.
   const cell=all.find(p=>p.id===batteryId);
-  parkedCell=null;
   if(cell.t===1&&state.removed.has(batteryId)&&!state.solo&&!state.exploded&&!state.transition){
    const node=cell.node;
    node.visible=visible||!!rackBin;
    if(node.visible){
-    parkedCell=node;
     (cell.onLift??=node.rotation.clone()).copy(node.rotation);
     moved.push(cell);node.userData.parked=true;
    }
@@ -418,9 +450,11 @@ function fixtureBoard(root,parts){
    }else storePart(p,...slot);
   }
   for(const p of all)if(p.kind==='wire'&&p.id.match(/^wire-(37|38)$/)){
-   const device=harness[Number(p.id.slice(5))-1].device,host=parts.get(device);
-   if(host?.userData.parked){
-    const base=all.find(a=>a.id===device);
+   const lead=harness[Number(p.id.slice(5))-1],device=lead.device,host=parts.get(device);
+   const base=all.find(a=>a.id===device);
+   if(!base.movingTail)lead.restCooler(visible&&!layer&&(!state.selected||host.userData.parked)?Ze(base.t,.81,1):0,
+    base.t>0&&base.t<.5?p.node.position.y-p.home.y:0);
+   if(host.userData.parked){
     p.node.position.copy(host.position).sub(base.home).add(p.home);p.node.userData.parked=true;p.node.visible=true;
    }else p.node.userData.parked=false;
   }
@@ -450,9 +484,5 @@ function fixtureBoard(root,parts){
   for(const {key,q} of covers)q.visible=!state.flags[key]&&joints.get(key).t===0;
   lift(state,choice);
  };
- return {set,table,tray,fast,covers,restore,tick,height,clear:()=>raised.clear(),display(camera){
-  table.visible=visible&&camera.position.y>0;
-  sideCart.visible=cartVisible&&camera.position.y>0;
-  if(parkedCell)parkedCell.visible=table.visible||stand.visible;
- }};
+ return {set,table,tray,fast,covers,restore,tick,height,clear:()=>raised.clear(),display};
 }

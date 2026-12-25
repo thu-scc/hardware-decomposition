@@ -432,12 +432,15 @@ function signalRoute(cpu,pair,leg,slot){
   points.push([x,33.9,z],[x,39,z]);
   const outer=left?-1:1,side=outer*(aiom?209:leg?202.6:211.5),up=leg||aiom?59.2:70.4;
   const y=left?37.5:29.8,run=leg?-139.03:aiom?-159.5:-162;
-  // The direct-channel NVMe plug has to travel straight up past S6 A.
-  // Turn the latter towards the DIMM ends before crossing the other port.
-  if(!withRaid&&slot===6&&!leg)points.push([x,60,86.6],[x,up,68],[-163,up,68],[side,up,68]);
-  else points.push([x,up,86.6],[side,up,86.6]);
-  points.push([side,up,52],[side,up,-21],[side,up,-92],
-    [side,up-2,-116]);
+  // Keep S6 A edge-on above the gap between DIMMs 14 and 15. Turn
+  // behind the loose SATA head before entering the GPU side channel.
+  if(!withRaid&&slot===6&&!leg){
+   const gap=-184.87;
+   points.push([x,60,86.6],[x,up,80],[x,up,72],[-163,up,72],[gap,up,72],[gap,up,65],
+    [gap,up,52],[gap,up,-21],[gap,up,-65],[gap,up,-78],[gap,up,-92],[-193,up,-92],
+    [side,up,-92],[side,up,-100]);
+  }else points.push([x,up,86.6],[side,up,86.6],[side,up,52],[side,up,-21],[side,up,-92]);
+  points.push([side,up-2,-116]);
   // Guide the A bundle between the two corner posts, above its B partner.
   if(aiom)points.push([side,44,-120],[199.6,y+5,-136],[199.6,y+5,-160],[167,y,run]);
   else if(leg)points.push([side,y+1,-125],[outer*201,y,run],[outer*185,y,run]);
@@ -617,7 +620,7 @@ function flexTail(){
 function coolerFanRoute(i){
  const d=i?-1:1;
  return [[207*d,24,i?60:74],[201*d,43,68],[177*d,47,67.3],[152*d,47,68.8],
-  [141*d,46,65.7],[138*d,44,58],[136*d,41.9,49],[135.6*d,41.75,42],[135.6*d,41.75,36.9]];
+  [141*d,46,65.7],[138*d,44,58],[136*d,41.72,49],[135.6*d,41.57,42],[135.6*d,41.57,36.9]];
 }
 function coolerFanPlug(g){
  // Match the 1×4 board header (2.5 pitch). The pins enter four open pockets.
@@ -662,7 +665,7 @@ function drawCoolerFan(g,h){
   }
   return pts;
  };
- let length=0,last=-1;
+ let length=0,last=-1,rest=0,tuck=0,bend=0;
  function flex(p,t,yaw=0){
   if(t===last)return;last=t;
   const x=p.x*side,y=p.y,z=p.z,fwd=66.15-z;
@@ -721,14 +724,30 @@ function drawCoolerFan(g,h){
  const plug=joint(g,h.device+'/plug',...start,(node,t)=>{
   // Clear the pins vertically first. Keep the housing inside the BP / SATA leads.
   node.position.y+=2.75*Ze(t,0,.22)+13.25*Ze(t,.29,.74);
+  // The cooler stays upright on the mat. Lower only the free housing
+  // until it rests beside the base, retaining the fixed fan outlet.
+  node.position.y-=13.17*rest*t;
   node.position.x-=side*(4.9*Ze(t,.16,.46)+(side>0?17.1:12.1)*Ze(t,.64,1));
   node.position.z+=(68.75-start[2])*Ze(t,.26,.64);
   // Quarter-turn the free FAN9 plug through the gap behind P1-PCIe5B.
   node.rotation.y=side>0?Math.PI*.5*Ze(t,.68,.94):0;
   if(side>0)node.position.z-=2.05*Ze(t,.91,1);
+  node.position.x+=12*tuck*t;
+  node.position.z-=6*bend*t;
   flex(node.position,t,node.rotation.y);
  });
  coolerFanPlug(harnessFrame(plug,true));flex(plug.position,0);
+ h.restCooler=(value,rise)=>{
+  // On the direct system the S6 A ribbon follows the DIMM gap. Draw the
+  // loose FAN10 housing inward first, then turn it past the DIMM latches.
+  const shift=!withRaid&&side<0?Ze(rise,0,12)*(1-Ze(rise,44,95)):0;
+  const turn=shift*Ze(rise,9,18);
+  if(value===rest&&tuck===shift&&bend===turn)return;
+  tuck=shift;bend=turn;
+  rest=value;last=-1;
+  const link=joints.get(h.device+'/plug');
+  link.apply(link.pose);
+ };
  target(plug,h.id+'/a',0,0,0);target(g,h.id+'/b',...end);
 }
 

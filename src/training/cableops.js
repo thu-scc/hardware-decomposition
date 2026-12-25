@@ -51,25 +51,31 @@ function cableReturnIndex(ends,flags){
  }
  return todo.length?Math.min(...todo):0;
 }
-// A pull strap has no detent. Leaving that plug releases the spring.
-// Returning to the same loom resumes from the actual seated ends.
-function dataLoomNext(id,f){
- const ends=cableByPart.get(id),seated=ends.filter(e=>!f[e.flag]);
- const held=seated.find(e=>f[e.catchKey]);
+// Resume removal at an actual seated socket, in the procedure's order.
+// The first socket in the panel need not be the first one unplugged.
+function cableRemovalIndex(id,f){
+ const ends=cableByPart.get(id),seated=ends.filter(e=>!f[e.flag]).sort((a,b)=>a.pull.index-b.pull.index);
+ const held=seated.find(e=>e.release&&f[e.catchKey]);
  if(held)return held.pull.index;
  if(seated.length===ends.length)return 0;
- // A has been unplugged first. The carry step will request the missing
- // B release via cableOperation. Keep cursor zero for fully seated looms.
- return seated[0]?.release.index||procedures.get(id).split-1;
+ // Zero means fully connected. If the first step is still pending, the
+ // carry step dispatches it through cableOperation before moving anything.
+ const first=seated[0],{split}=procedures.get(id);
+ return (first?.release??first?.pull)?.index||split-1||split;
 }
-function releaseDataGrip(prev,next){
+// Finger pressure ends when leaving a part or its working view. A screw
+// retainer, optic bail or already withdrawn plug keeps its physical state.
+function releaseGrip(prev,next){
  const id=prev.selected;
- if(!isDataLoom(id))return;
+ if(!id)return;
  const lesson=next.step!==null;
  if(lesson&&(prev.step!==next.step||prev.lesson!==next.lesson||prev.phase!==next.phase))return;
- for(const e of cableByPart.get(id)){
-  if(!next.flags[e.catchKey])continue;
-  if(prev.step===next.step&&next.selected===id&&(!next.cableEnd||next.cableEnd===e.flag)&&!next.solo&&!next.exploded)continue;
+ const same=prev.step===next.step&&next.selected===id&&prev.rack===next.rack&&!next.solo&&!next.exploded&&!next.patch;
+ if(same&&prev.cableEnd===next.cableEnd)return;
+ const shared=id.startsWith('gpu-')?cableByCode.get(id+'/plug'):null;
+ for(const e of shared?[shared]:cableByPart.get(id)||[]){
+  if(!e.release||e.lock||!prev.flags[e.catchKey]||!next.flags[e.catchKey])continue;
+  if(same&&next.cableEnd===e.flag)continue;
   // A mis-pick during training also lets go. Return to the immediately
   // preceding release step, without replaying the other end or its cable.
   if(lesson){
@@ -77,20 +83,42 @@ function releaseDataGrip(prev,next){
    next.step--;
   }
   next.flags={...next.flags,[e.catchKey]:0};
-  next.cursor={...next.cursor,[id]:dataLoomNext(id,next.flags)};
+  if(e.id.startsWith('wire-')){
+   next.cursor={...next.cursor,[e.id]:cableRemovalIndex(e.id,next.flags)};
+   // The same 16-pin latch is reachable from the H100 and the Y lead.
+   if(e.catchKey.startsWith('gpu-'))next.cursor[e.catchKey.split('/')[0]]=0;
+  }else if(next.cursor[id]===e.pull.index)next.cursor={...next.cursor,[id]:e.release.index};
  }
+ if(same||lesson)return;
+ // Only these releases require continued pressure. The drive handle
+ // springs open and a partly withdrawn PSU has already cleared its catch.
+ const stem=id==='cover-1'?'lid':id;
+ const clips=id.startsWith('intake-')?['left','right']:
+  /^(lid|fan-\d+|psu-\d+|drive-\d+)$/.test(stem)?['release','release2']:[];
+ const held=clips.map(name=>stem+'/'+name).filter(k=>prev.flags[k]&&next.flags[k]);
+ if(!held.length)return;
+ next.flags={...next.flags};
+ for(const key of held)next.flags[key]=0;
+ if(id.startsWith('drive-')||id.startsWith('psu-')&&next.flags[id+'/engage'])return;
+ const press=procedures.get(id).ops.find(op=>op.flags[held[0]]===1);
+ next.cursor={...next.cursor,[id]:press.index};
+}
+// Independent rack and practice sessions also retain a copy of the bench.
+// Do not restore a held spring when returning to that saved session.
+function parkedSession(s){
+ const next={...s,selected:null};
+ releaseGrip(s,next);
+ return {...next,selected:s.selected};
 }
 function cableProgress(s,op,cursor,flags,removed){
- const id=op.part;
- if(isDataLoom(id)&&s.step===null&&op.remove&&!op.move&&op.index!=null){
-  for(const e of cableByPart.get(id))if(e.catchKey!==op.key&&flags[e.catchKey])flags[e.catchKey]=0;
-  cursor[id]=dataLoomNext(id,flags);
-  return;
- }
- if(!op.cableDirect){
+ const id=op.part,wire=id?.startsWith('wire-');
+ const unplug=wire&&s.step===null&&op.remove&&!op.move&&op.index!=null;
+ // A normally executed COM step must also skip an already loose VGA lead.
+ const shortLead=id==='riser-1'&&op.remove&&op.key===id+'/com'&&flags[id+'/vga'];
+ if(!op.cableDirect&&!unplug&&!shortLead){
   // Returning to the standard procedure after servicing the opposite end
   // can finish the physical installation before its last numbered step.
-  if(s.step!==null||op.remove||op.move||!id?.startsWith('wire-')||op.index==null)return;
+  if(s.step!==null||op.remove||op.move||!wire||op.index==null)return;
   const ends=cableByPart.get(id),p=procedures.get(id);
   if(!ends.some(e=>flags[e.flag]||flags[e.catchKey])&&
      p.ops.slice(op.index+1).some(a=>Object.keys(a.flags).length))cursor[id]=0;
@@ -100,25 +128,14 @@ function cableProgress(s,op,cursor,flags,removed){
  // A finger-operated latch returns when the user changes plugs. The
  // screwed fan retainer stays open until explicitly tightened.
  for(const e of ends)if(e.release&&!e.lock&&op.key!==e.release.key&&flags[e.catchKey])flags[e.catchKey]=0;
- if(id.startsWith('wire-')){
+ if(wire){
   if(removed.has(id)){cursor[id]=p.split;return}
-  const openSeat=ends.find(e=>e.lock&&op.key===e.release.key&&op.remove);
-  const caught=ends.find(e=>e.release&&!e.lock&&flags[e.catchKey]);
-  const all=ends.every(e=>flags[e.flag]);
-  if(openSeat)cursor[id]=openSeat.pull.index;
-  else if(caught)cursor[id]=caught.pull.index;
-  else if(all)cursor[id]=p.split-1||p.split;
-  else if(op.remove&&ends.every(e=>!flags[e.flag]||e.pull.index<=op.index)&&
-    ends.every(e=>e.pull.index>op.index||flags[e.flag])){
-   cursor[id]=op.index+1;
-  }else cursor[id]=cableReturnIndex(ends,flags);
-  // Shared card-end progress must never imply an unseated or unlocked GPU.
-  if(yLeads.includes(id)){
-   const gpu=harness[+id.slice(5)-1].device;
-   if(op.key===gpu+'/plug'&&!flags[op.key])cursor[gpu]=0;
-   if(flags[gpu+'/plug']&&!ends.slice(0,2).some(e=>flags[e.flag]||flags[e.catchKey]))
-    cursor[id]=op.remove?2:10;
-  }
+  // A bracket swap explicitly leaves the board end in place. The next
+  // whole-lead action in that case is to reconnect the backplane plug.
+  const rearOnly=op.bpEndOnly&&flags[bpEnds.get(id).flag]&&!flags[id+'/lift'];
+  cursor[id]=op.remove&&!rearOnly?cableRemovalIndex(id,flags):cableReturnIndex(ends,flags);
+  if(yLeads.includes(id)&&!op.remove&&op.key.endsWith('/plug')&&!flags[op.key])
+   cursor[harness[+id.slice(5)-1].device]=0;
  }else{
   // LAN and optical sockets may be serviced in either order. Start the
   // owner's next normal service step at the first untouched connector.
@@ -128,7 +145,7 @@ function cableProgress(s,op,cursor,flags,removed){
    if(!e||!flags[e.flag]&&!(e.release===a&&flags[e.catchKey]))break;
    i++;
   }
-  cursor[id]=id==='riser-1'&&flags[id+'/vga']&&!flags[id+'/com']?18:i;
+  cursor[id]=!op.remove&&id==='riser-1'&&flags[id+'/vga']&&!flags[id+'/com']?18:i;
  }
 }
 // Batch resolution may start with a non-standard subset already unplugged.

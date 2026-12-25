@@ -1,6 +1,6 @@
 {
   "name": "hardware-decomposition",
-  "version": "10.62.0",
+  "version": "10.63.0",
   "private": true,
   "description": "RackLab · Supermicro AS-4125GS-TNRT 离线拆装实训",
   "type": "module",

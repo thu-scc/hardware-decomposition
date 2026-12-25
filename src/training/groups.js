@@ -11,6 +11,10 @@ function deskGroups(){
 function onMat(s,id){return s.removed.has(id)&&!s.flags[id+'/seat']}
 // A socket may have been changed independently from the card procedure.
 // In particular unplugging port 2 first leaves the sequential cursor at 0.
+function onlyConnectors(s,id){
+ const port=cableByPart.get(id)?.find(e=>e.link);
+ return port&&!s.removed.has(id)&&(plugOnly(s,port.link)||id==='riser-1'&&(s.cursor[id]||0)<=6);
+}
 function loosePort(s,id){
  return cableByPart.get(id)?.some(e=>e.link&&(s.flags[e.flag]||s.flags[e.catchKey]));
 }
@@ -93,11 +97,7 @@ function deskLinks(groups){
   if(kind==='daughter')needs(raidId,'nic-1',...groups.find(g=>g.kind==='gpu').ids,...upperLeads,...lowerLeads);
   if(kind==='battery')needs('daughter-1');
   if(kind==='riser')needs('daughter-1',...aiomLeads);
-  if(upperLeads.includes(id)){
-   const slot=Number(harness[+n-1].to.match(/S(\d+)/)?.[1]);
-   if(slot)needs('gpu-'+(slot>8?slot-4:slot));
-   if(id==='wire-43')needs('nic-1');
-  }
+  if(upperLeads.includes(id))needs(...cardsOverLead(id));
  }
  return links;
 }
@@ -289,6 +289,19 @@ function resolveBatch(q,ids,install,groups,links,keepDisks=false,log){
    }
    const pr=procedures.get(id);if(!pr)continue;
    const j0=q.cursor[id]||0,board=id==='daughter-1';
+   // A first-port release also advances the sequential cursor. Reconnect
+   // only those external sockets while the card is still fully secured.
+   if(install&&onlyConnectors(q,id)){
+    const ends=cableByPart.get(id);
+    // Return the two short jumpers before reconnecting LAN1/2.
+    for(const e of [...ends].sort((a,b)=>a.insert.index-b.insert.index)){
+     if(!q.flags[e.flag]&&!q.flags[e.catchKey])continue;
+     const flags={[e.flag]:0};
+     if(e.catchKey)flags[e.catchKey]=0;
+     applyBatchAction(q,{...e.insert,flags,nextIndex:0},log);
+    }
+    continue;
+   }
    const seatCard=install&&node.name==='gpu',stop=seatCard?pr.ops.findIndex(gpuRefitBolt):0;
    if(seatCard&&(!j0||j0>=stop))continue;
    if(seatCard&&j0<pr.split&&cardSeated(q,id)){
@@ -321,13 +334,14 @@ function resolveBatch(q,ids,install,groups,links,keepDisks=false,log){
     const j=q.cursor[id]||0;
     applyBatchAction(q,cableBatchOp(q,fastBatchOp(q,pr.ops[j]),install),log);
    }
-   if(install&&loosePort(q,id)){
-    for(const e of cableByPart.get(id))if(e.link&&(q.flags[e.flag]||q.flags[e.catchKey])){
-     applyBatchAction(q,{...e.insert,flags:{[e.flag]:0,[e.catchKey]:0},nextIndex:0},log);
-    }
-   }
   }
  }
+}
+// A visual check advances the lesson cursor without moving hardware.
+// Such a part still belongs to the group that actually takes it out.
+function untouchedPart(s,id){
+ const i=s.cursor[id],pr=procedures.get(id);
+ return !i||!!pr&&i<pr.split&&pr.ops.slice(0,i).every(a=>!a.move&&!Object.keys(a.flags??{}).length);
 }
 function deskBatch(mode,kind=re.batchKind){
  if(re.rack||re.busy||re.step!==null)return;
@@ -353,7 +367,8 @@ function deskBatch(mode,kind=re.batchKind){
   for(const id of ids){
    if(id.endsWith('/pull')&&re.flags[id])continue; // Already unplugged by hand.
    if(requested.has(id))autoParts.delete(id);
-   else if(!re.removed.has(id)&&(!re.cursor[id]||
+   else if(!re.removed.has(id)&&(untouchedPart(re,id)||onlyConnectors(re,id)||
+     id.startsWith('gpu-')&&re.cursor[id]<=2&&cardReady(re,id)||
      re.tailsOut&&id.startsWith('sink-')&&re.cursor[id]===1||
      yLeads.includes(id)&&[2,10].includes(re.cursor[id])&&autoParts.has(harness[+id.slice(5)-1].device)))autoParts.add(id);
   }
@@ -363,7 +378,7 @@ function deskBatch(mode,kind=re.batchKind){
   const waiting=all.filter(id=>{
    if(ids.has(id)||autoParts.has(id))return false;
    if(re.removed.has(id))return true;
-   if(!re.cursor[id])return false;
+   if(untouchedPart(re,id))return false;
    if(fanOnFrame(re,id)&&fanLoomIds.includes(id)&&!re.flags[id+'/pull']&&!re.flags[id+'/lock/b'])return false;
    if(bpEnds.has(id)&&autoParts.has(bpEnds.get(id).flag)&&!re.flags[id+'/lift']&&!re.flags[id+'/clipA'])return false;
    if(kind==='wire'&&id.startsWith('sink-')&&re.cursor[id]===1)return false;
@@ -425,7 +440,7 @@ const deskStops=[
 ];
 let stopsCache;
 function deskSignature(s){
- const active=o=>Object.keys(o).filter(k=>o[k]&&!k.startsWith('patch/')).sort().map(k=>k+'='+o[k]).join(',');
+ const active=o=>Object.keys(o).filter(k=>o[k]&&!/^(patch|isolated)\//.test(k)).sort().map(k=>k+'='+o[k]).join(',');
  return [[...s.removed].sort().join(','),active(s.flags),active(s.cursor)].join('|');
 }
 function stopStates(){

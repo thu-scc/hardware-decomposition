@@ -13,7 +13,7 @@ test('旋具贴合实际螺槽，短程退刀后仅螺钉入盘，复位及换�
   const assets=join(dir,'assets');
   const app=join(assets,readdirSync(assets).find(n=>/^app\..+\.js$/.test(n)));
   writeFileSync(app,readFileSync(app,'utf8').replace('  function W() {',`
-    window.rig={scene:l,joints,I,Ah,tools:()=>l.drivers.stage.children.filter(m=>m.visible),
+    window.rig={scene:l,joints,I,ln,Ah,tools:()=>l.drivers.stage.children.filter(m=>m.visible),
       checkSide(tip,normal){
         followService(re.batchMotion);
         Z(w.pose);o.updateMatrixWorld();o.updateProjectionMatrix();
@@ -34,7 +34,7 @@ test('旋具贴合实际螺槽，短程退刀后仅螺钉入盘，复位及换�
   for(const install of [false,true]){
     await page.locator(install?'#desk-back':'#desk-out').dispatchEvent('click');
     const report=await page.evaluate(install=>{
-      const {I,tools,joints}=rig;
+      const {I,ln,tools,joints}=rig;
       const {steps,duration,seek,desk}=run;
       const out=[];
       function verify(j,head){
@@ -55,6 +55,7 @@ test('旋具贴合实际螺槽，短程退刀后仅螺钉入盘，复位及换�
       }
       const board=steps.find(s=>s.stage==='main');
       assertTurns(board,10);
+      const sockets=new Set();
       for(const step of steps){
         if(!step.turns)continue;
         for(const {begin,end,j} of step.turns){
@@ -65,6 +66,16 @@ test('旋具贴合实际螺槽，短程退刀后仅螺钉入盘，复位及换�
             seek(install?duration-time:time);
             const tool=tools().find(m=>m.userData.fastener===j.key);
             if(!tool)throw Error('缺失旋具 '+j.key);
+            if(j.driver.bit==='offset'){
+              const lip=rig.scene.parts.get('fanframe-1').localToWorld(new I(0,63.46,0)).y;
+              for(const driver of tools()){
+                const housing=driver.getObjectByName('offset housing');
+                if(!housing)continue;
+                sockets.add(driver.userData.fastener);
+                housing.updateWorldMatrix(true,true);
+                if(new ln().setFromObject(housing,true).max.y>=lip)throw Error('直角起子越过风扇架底沿 '+driver.userData.fastener);
+              }
+            }
             const tip=tool.localToWorld(new I());
             const seat=node.localToWorld(axis.clone().multiplyScalar(depth));
             const alpha=tool.getObjectByProperty('isMesh',true).material.opacity;
@@ -78,6 +89,7 @@ test('旋具贴合实际螺槽，短程退刀后仅螺钉入盘，复位及换�
           }
         }
       }
+      if(sockets.size!==8)throw Error('未检查八组线座起子');
       for(const step of steps){
         if(!step.screw)continue;
         const {begin,end,j}=step.screw;

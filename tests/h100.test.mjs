@@ -39,6 +39,7 @@ test('H100 独立拆装、三组螺钉、翻板与退出复位', async t => {
   assert.equal(await page.evaluate(()=>benchTest.joints.has('h100/pcb')),false);
   await click('#h100-lab');
   await settle();
+  assert.match(await page.locator('.course-step p').innerText(), /封装.*勿据此拆解实卡/);
   const pose=()=>page.evaluate(()=>benchTest.camera.position.toArray().map(x=>Math.round(x)));
   const start=await pose();
   await page.keyboard.press('4');
@@ -50,11 +51,51 @@ test('H100 独立拆装、三组螺钉、翻板与退出复位', async t => {
   await page.keyboard.press('x');
   assert.equal(await page.evaluate(()=>benchTest.state.exploded),false);
   const out=['cap1','ear1','bracket','rim1','back','load1','spring','pcb','cooler'];
+  // Sample the same joint and tool paths as the normal-speed player. Each
+  // diagonal pair must finish its partial turn before any screw comes out.
+  async function checkClamp() {
+    await page.evaluate(() => {
+      const {op,joints,scene:{drivers},I}=benchTest, {passes,captions}=op.demo;
+      const tools=()=>drivers.stage.children.filter(m=>m.visible);
+      if (passes.length!==8 || captions.length!==8) throw Error('压架需演示两轮对角操作');
+      const screws=[1,2,3,4].map(i=>joints.get('h100/load'+i));
+      const initial=screws.map(j=>j.t);
+      for (const [i,pass] of passes.entries()) {
+        const [a]=pass, j=screws[i%4], {node,axis,depth,origin}=j.driver;
+        const from=j.t, to=a.flags[j.key];
+        if (pass.length!==1 || a.key!==j.key || to!==(i<4?.5:+op.remove))
+          throw Error('分次顺序错误 '+i);
+        if (i%2) {
+          const prev=screws[i%4-1].driver.origin;
+          if (Math.abs(prev.y-origin.y)<60 || Math.abs(prev.z-origin.z)<55) throw Error('未走对角线');
+        }
+        drivers.clear(); drivers.begin([j]);
+        const start=node.rotation.x;
+        for (const fraction of [.25,.5,.75,1]) {
+          j.t=from+(to-from)*fraction;
+          j.apply(); drivers.draw();
+          if (fraction===1) {
+            if (tools().length) throw Error('一轮结束后仍有旋具');
+          } else {
+            const tip=tools()[0]?.localToWorld(new I());
+            const contact=node.localToWorld(axis.clone().multiplyScalar(depth));
+            if (tools().length!==1 || tip.distanceTo(contact)>1e-6) throw Error('旋具未贴合 '+i);
+          }
+        }
+        if ((node.rotation.x-start)*(op.remove?1:-1)<=0) throw Error('拧动方向错误 '+i);
+        if (i<4 && !(node.position.x>origin.x && node.position.distanceTo(origin)<1))
+          throw Error('第一轮后螺钉未留在压架孔内');
+      }
+      drivers.clear();
+      screws.forEach((j,i)=>{j.t=initial[i];j.apply()});
+    });
+  }
   async function advance(name){
     await settle();
     const status=await page.evaluate(()=>[benchTest.op.key,benchTest.state.blocked,
       document.querySelector('#toggle').disabled,document.querySelector('#hotspot').hidden]);
     assert.deepEqual(status,['h100/'+name,null,false,false]);
+    if (name==='load1') await checkClamp();
     await click('#toggle');
   }
   for(const name of out)await advance(name);
@@ -89,6 +130,7 @@ test('H100 独立拆装、三组螺钉、翻板与退出复位', async t => {
   await click('#train');
   await click('[data-task="h100"][data-phase="back"]');
   await settle();
+  assert.match(await page.locator('.course-step p').innerText(), /封装.*勿据此拆解实卡/);
   assert.equal(await count(),26);
   await advance('cooler');
   await click('#exit');

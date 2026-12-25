@@ -97,11 +97,11 @@ function railCourse(install){
   limit();release();
   add('沿中轨滑入内轨','均匀推入机箱，让内轨沿伸出的中轨滑行。确认两侧顺畅，再让中轨随箱体一起回收。',0,'nest',pull(.5),42);
   add('中轨随箱体收回外轨','继续水平推入，左右中轨同步缩回外轨。手指避开轨道及前立柱，直至机耳贴合、锁扣卡入。',0,'push',{...pull(1),...both('extend',0)},55);
-  add('确认机耳贴合与双侧锁定','检查两侧机耳和前柱贴合，锁止机构已啮合。本例演示挂钩固定的外轨，若配有附加紧固件，按所用套件说明固定。',0,'flush');
+  add('确认机耳贴合与双侧锁定','确认机耳贴合、双侧锁扣啮合。若套件带机耳螺钉，按说明锁紧。实机再按线签复接数据线、管理线和外设，最后恢复供电。本课停在断电状态。',0,'flush');
  }else{
   for(const d of xe)for(const k of ['align','slide','bolt1','bolt2','stow','front','reach','rear'])Object.assign(intact,slideFlags(d,k));
   Object.assign(intact,pull(1),feed(1));
-  add('水平拉出，带动两侧中轨','确认所有外接线和机耳紧固件已解除。握前把手水平拉出，观察左右中轨从外轨同步伸出，切勿用把手提起机箱。',0,'push',{...pull(.5),...both('extend',1)},55);
+  add('水平拉出，带动两侧中轨','确认电源和数据线已拔，检查独立 IPMI 管理口、USB 口及其他外接线，解除机耳紧固件。握前把手水平拉出，观察左右中轨从外轨同步伸出，切勿用把手提起机箱。',0,'push',{...pull(.5),...both('extend',1)},55);
   add('沿中轨拉到检修止挡','继续水平拉出，内轨沿中轨滑行。左右锁舌卡入中轨前口后停手，切勿强拉。',0,'nest',pull(0),42);
   limit();
   add('升降台承托机箱','移动并调平升降台，让台面贴住机箱底部。确认支承可靠，再释放左右内轨。',0,'support',{'rail/support':1},44);
@@ -133,15 +133,17 @@ function mountingKit(root,chassis,frame,shell){
   C(support,0x344956,0,-48,d*244,366,8,56,1.2);
  }
  // Scissor table and caster frame at the service height.
- const deck=-860;
+ const deck=rackFloor+34-16;
+ const rise=(-47-(deck+56))/4; // two pairs of arms, from the upper pad to the caster frame
  C(support,step,0,-20,0,390,12,652,2.5);
  C(support,step,0,deck+42,0,382,24,728,2);
  for(const d of xe){
    for(const dir of xe){
     for(const layer of [0,1]){
-     const arm=C(support,dir<0?0x9a7324:0xce9224,d*(155+13*dir),-236-378*layer,0,16,35,694,3);
-     arm.rotation.x=dir*.577;
-     yt(support,Gn,178*d,-236-378*layer,0,15,37,'x',16);
+     const y=-47-rise*(1+2*layer);
+     const arm=C(support,dir<0?0x9a7324:0xce9224,d*(155+13*dir),y,0,16,35,2*Math.hypot(rise,291),3);
+     arm.rotation.x=dir*Math.atan2(rise,291);
+     yt(support,Gn,178*d,y,0,15,37,'x',16);
     }
     yt(support,Gn,d*154,deck+16,dir*319,34,28,'x',20);
     yt(support,zo,d*154,deck+16,dir*319,18,34,'x',14);

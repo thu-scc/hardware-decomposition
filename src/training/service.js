@@ -39,8 +39,15 @@ for(const id of [...upperLeads,...lowerLeads,...aiomLeads]){
 }
 // WEEE §8. The S6 pair and S8 lead move with the tray.
 // The AIOM lead stays on the motherboard until the tray is away.
+// The standby lead runs below S4 as well as the S6 adapter. Use the
+// same access rule in both directions and in the batch dependency graph.
+function cardsOverLead(id){
+ if(id==='wire-43')return ['nic-1','gpu-4'];
+ const slot=Number(harness[+id.slice(5)-1].to.match(/S(\d+)/)?.[1]);
+ return slot?['gpu-'+(slot>8?slot-4:slot)]:[];
+}
 function addBoardLessons(){
- const cards=Array.from({length:8},(_,i)=>'gpu-'+(i+1)),escalation=['cover-1',...raidService,...arrayCards,'brace-1',...bridgeSet,...cards,'nic-1',...upperLeads];
+ const cards=Array.from({length:8},(_,i)=>'gpu-'+(i+1)),escalation=['cover-1',...(withRaid?raidService:[]),...arrayCards,'brace-1',...bridgeSet,...cards,'nic-1',...upperLeads];
  const out=ids=>ids.flatMap(id=>splitOps(id)),back=ids=>ids.slice().reverse().flatMap(id=>splitOps(id,false));
  const board=procedures.get('daughter-1').ops;
  const off=[...out(escalation),...board.slice(0,6),...out(lowerLeads),board[6]];
@@ -97,8 +104,7 @@ function serviceBlock(state,id){
  }
  if(/^(gpu|nic)-/.test(id)&&(off('daughter-1')||state.cursor['daughter-1']))return '先将扩展子板装回并锁定。';
  if(/^(gpu|nic)-/.test(id)&&off(id)){
-   const slot=+id.slice(4)+(id.startsWith('gpu')&&+id.slice(4)>4?4:0);
-   const needed=id==='nic-1'?['wire-43']:cardLeads.filter(w=>harness[+w.slice(5)-1].to.includes('S'+slot+' ·'));
+   const needed=upperLeads.filter(w=>cardsOverLead(w).includes(id));
    const loose=needed.find(w=>off(w)||state.cursor[w]||state.flags[w+'/lift']||state.flags[w+'/pull']);
    if(loose)return '先接好 '+loose.slice(5).padStart(2,'0')+' 号线束的两端，装卡后会挡住插座。';
  }
@@ -121,9 +127,8 @@ function serviceBlock(state,id){
  }
  if(upperLeads.includes(id)&&!currentOp(state)?.inspection){
    if(off('daughter-1')||state.cursor['daughter-1']||state.flags['daughter-1/prelift'])return '请先放平并锁定扩展子板。';
-   const h=harness[Number(id.slice(5))-1],slot=Number(h.to.match(/S(\d+)/)?.[1]);
-   if(slot&&!onMat(state,'gpu-'+(slot>8?slot-4:slot)))return '请先移除上方挡住插头的 H100 '+(slot>8?slot-4:slot)+'。';
-   if(id==='wire-43'&&!onMat(state,'nic-1'))return '请先移走 S6 网卡，留出待机电源插头的操作空间。';
+   for(const card of cardsOverLead(id))if(!onMat(state,card))
+    return card==='nic-1'?'请先移走 S6 网卡，留出待机电源插头的操作空间。':'请先移除上方挡住插头的 H100 '+card.slice(4)+'。';
  }
  return null;
 }

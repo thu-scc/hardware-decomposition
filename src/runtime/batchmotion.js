@@ -112,7 +112,10 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  }
  for(const t of tracks){
   t.on=capture(t);
-  if(t.kind==='sink')t.tail=parts.find(p=>p.id==='wire-'+(36+Number(t.id.slice(5)))).node;
+  if(t.kind==='sink'){
+   t.cooler=harness.find(h=>h.device===t.id);
+   t.tail=parts.find(p=>p.id===t.cooler.id).node;
+  }
  }
  // Cartridges leave from their chassis slots. Only the socket keepers
  // and looms need a second capture at the parked, empty cage.
@@ -230,13 +233,18 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   const drive=kind==='drive',rear=kind==='psu'||kind==='ocp',slide=rear||drive||kind==='trim'||kind==='cage'||kind==='intake';
   // Pull bays along their rails before turning them. A card first clears
   // its socket vertically. Side travel is deliberately shared across a row.
-  const clearVertical=board||['dimm','gpu','fan','cpu','sink','riser','nic','raid'].includes(kind);
+  const sata=t.id==='wire-41';
+  const clearVertical=board||sata||['dimm','gpu','fan','cpu','sink','riser','nic','raid'].includes(kind);
   const run=smooth(u,low?.42:feed||aiom?.38:clearVertical?.406:slide?.35:.295,low?.9:.86);
-  const lift=smooth(u,slide?.26:.015,slide?.51:.405);
-  const land=smooth(u,.76,1),turn=smooth(u,low?.42:.4,.78);
+  const lift=smooth(u,slide?.26:sata?.09:.015,slide?.51:.405);
+  // Let adjacent GPUs spread before rolling onto their backs. The two
+  // banks cross on their way to different rows of the mat, but the rack
+  // cart has a single row with the same ordering as the slots.
+  const land=smooth(u,.76,1),turn=kind==='gpu'?smooth(u,.55,.87):smooth(u,low?.42:.4,.78);
   const index=Number(t.id.split('-')[1])-1;
+  const gpuHeight=!state.rack&&index>=4?472:300;
   const height=({cover:394,brace:388,bridge:330,main:252,daughter:298,drive:225,
-    fanframe:349,psu:308,dimm:232,sink:332,gpu:300,wire:259}[kind]??275)+(index%4)*12;
+    fanframe:349,psu:308,dimm:232,sink:332,gpu:gpuHeight,wire:259}[kind]??275)+(index%4)*12;
   const at=tmp.copy(on.c);
   if(board){
    at.copy(on.offset).add(part.home);
@@ -278,7 +286,9 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   // The braid solver threads the loose S6 / S8 heads back past the PCB.
   const raised=low?initialY+lowerCarryRise(part.wireCarry):feed||aiom?initialY:fs(initialY,height,lift);
   at.y=fs(raised,off.c.y,land);
-  const clear=kind==='trim'?53:kind==='cage'?158:kind==='intake'?71:rear?(kind==='psu'?-258:-183):0;
+  // The PSU clears the rear lip at 210 mm. The next strip of the mat
+  // belongs to the brace and NVLink links, so lift before crossing it.
+  const clear=kind==='trim'?53:kind==='cage'?158:kind==='intake'?71:rear?(kind==='psu'?-210:-183):0;
   at.z+=clear*smooth(u,.012,.27)*(1-run);
   const original=delta.copy(node.position);
   // Rotations are around the piece itself, not the origin of the chassis.
@@ -290,7 +300,11 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    const pivot=on.offset.clone().lerp(off.offset,kind==='wire'?part.wireBlend:turn);
    node.position.copy(at).sub(pivot.applyQuaternion(node.quaternion));
   }
-  if(t.tail)t.tail.position.add(delta.sub(node.position).negate());
+  if(t.tail){
+   t.tail.position.add(delta.sub(node.position).negate());
+   // Batch transfers have a different lift curve than the guided steps.
+   if(part.movingTail)t.cooler.restCooler(0,t.tail.position.y);
+  }
  }
  let opened;
  function tick(){
@@ -314,6 +328,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    const [from,to]=batchPrograms[deskNode(row.id)].travel;
    const u=row.travel=fi.clamp((clock.u-from)/(to-from),0,1);
    part.t=fs(on.t,off.t,u);
+   if(row.tail)part.movingTail=off.t===1&&u>0&&u<.5;
    if(row.kind==='wire'){
     const low=lowerLeads.includes(row.id);
     if(low||aiomLeads.includes(row.id)||yLeads.includes(row.id))part.wireCarry=smooth(u,0,low?.42:.38);
@@ -364,6 +379,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   }
   for(const row of tracks){
    transfer(row);
+   if(row.tail)delete row.part.movingTail;
    refreshTabs(row.kind,row.id);
    if(row.kind==='wire'){delete row.part.wireBlend;delete row.part.wireCarry}
   }

@@ -24,7 +24,9 @@ function mainFixings(g,pan){
  target(g,mainId+'/carry',185,15.1,106.35);
 }
 function mainPose(w,t,preview){
- if(preview&&!re.removed.has(mainId))return;
+ // Keep the exploded stack referenced to the pan even when the live
+ // procedure has already parked the motherboard on the mat.
+ if(preview)return;
  const open=joints.get(mainId+'/clear').t;
  // Clear the locating shoulders before easing the four PSU receptacles
  // from beneath the projecting shelf. Then lift the assembly evenly.
@@ -60,7 +62,7 @@ function mainBlock(s,id){
   const required=mainDependencies().find(k=>!onMat(s,k));
   if(required)return '请先移开'+Dn(required)+'。主板需在上层组件、接线和插接件全部脱开后才能取出。';
 
- }else if((s.removed.has(mainId)||s.cursor[mainId])&&!bayAccess.has(id)&&!/^(drive|blank|cover|trim)-/.test(id)){
+ }else if((s.removed.has(mainId)||s.cursor[mainId])&&!bayAccess.has(id)&&!/^(drive|blank|cover|trim|intake)-/.test(id)){
   return '先把 CPU 主板放回底盘，装齐十颗固定螺钉。';
  }
 }

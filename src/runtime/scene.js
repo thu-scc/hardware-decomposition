@@ -2,6 +2,7 @@ const Fs = 42,
   Mh = 44.45,
   si = Fs * Mh,
   Tn = 89 - si / 2,
+  rackFloor = Tn - 54 - 2.5,
   Yr = Tn + si,
   Rs = kt(3159613, 0.55, 0.42),
   yi = kt(4541524, 0.55, 0.36),
@@ -75,7 +76,7 @@ function k_() {
    yt(n,zo,foot,Tn-38,face,7,22,'y',16);
    yt(n,Gn,foot,Tn-33,face,13,7,'y',6);
    yt(n,Rs,foot,Tn-49,face,24,6,'y',20);
-   yt(n,Gn,foot,Tn-54,face,24.5,5,'y',20);
+   yt(n,Gn,foot,rackFloor+2.5,face,24.5,5,'y',20);
   }
   for(const y of [Tn-16,Yr+16]){
    C(n,Rs,side*278,y,-35,44,32,1000,2);
@@ -200,7 +201,7 @@ function V_() {
     const k=op?.key??'',isWire=layer==='wire';
     const showModule=layer==='memory'&&/\/(key|slot)$/.test(k);
     e.visible=!solo&&layer!=='underside'&&!(layer==='riser'&&!/\/(com|vga)$/.test(k)&&!(k==='riser-1/seat'&&state.flags[k]))&&layer!=='bridgeSeat'&&layer!=='pins'&&layer!=='edge'&&!showModule;
-    rackVisual.visible=e.visible&&layer!=='fanFrameGuide'&&!isWire&&layer!=='riser'&&!['supplyAccess','cpuPlug','powerPlug','cardSeat'].includes(layer);
+    rackVisual.visible=e.visible&&layer!=='fanFrameGuide'&&!isWire&&layer!=='riser'&&!['supplyAccess','cpuPlug','powerPlug','cardSeat','fanSeat'].includes(layer);
     ptgVisibility(state,k);
     const shownWire=isWire?harness[+state.selected.split('-')[1]-1]:null;
     // A and B are separate x8 looms. Leave the paired loom in place
@@ -360,7 +361,9 @@ function V_() {
     // Keep both the carriers and the grille ahead of the moving guide rails,
     // including on the return stroke when the smaller parts finish first.
     const guideShift=172*Ze(cage.t,0,1),followGuide=guideShift*Ze(prep.t,0,1);
-    const trayLift=inspectState.removed.has('daughter-1')?0:58*Ze(daughterPart.t,0,1)*Ze(prep.t,0,.1);
+    // A detached tray still belongs above the riser in the exploded
+    // stack. Its loose support and the open CPU frames need extra height.
+    const trayLift=(inspectState.removed.has('daughter-1')?112:58)*Ze(daughterPart.t,0,1)*Ze(prep.t,0,.1);
     flexStandby(Math.max(Ze(prep.t,.18,1),joints.get('wire-43/pull').t),
       u?Ze(prep.t,0,.18)*(1-Ze(prep.t,.48,.68)):0);
     for (const { kind: E, node: v, t: T, home: A, leads, wireCarry, wireBlend } of s) {
@@ -462,15 +465,16 @@ function V_() {
           const rise=Math.max(cards[first].t,cards[first+1].t);
           const lift=Ze(rise,0,1);
           w.y+=62*Math.max(P,lift)+141*lift*(1-f)+304*f;
-          w.x*=1+.56*f;w.z-=63*f;break;
+          w.x*=1+(o.visible?.13:.56)*f;w.z-=63*f;break;
         }
         case "gpu": {
           const y = (Math.abs(A.x) - 68) / 42;
-          ((w.y += 141 * P),w.z+=6*Ze(T,.49,.66),
-            S
-              ? (w.x += Math.sign(A.x) * (9 * y - 20) * f)
-              : ((w.y += (46 + 12 * y) * f), (w.x *= 1 + 0.66 * f)),
-            c.t === 0 && (w.z -= (36 + 14 * y) * f));
+          // Preserve the centre aisle for S6 and S8. In the rack the
+          // outside brackets must also stay inside both pairs of posts.
+          w.y+=141*P+(S?0:46+12*y)*f;
+          w.x*=1+(o.visible?.072:.66)*f;
+          w.z+=6*Ze(T,.49,.66);
+          if(c.t===0)w.z-=(36+14*y)*f;
           break;
         }
         case "bpframe":case "backplane":
@@ -786,8 +790,36 @@ function X_(n, t) {
     U = null,
     z = null;
   const V = new Set();
+  let contextLost=false;
+  const stageLabel=n.getAttribute('aria-label');
+  e.addEventListener('webglcontextlost',event=>{
+    event.preventDefault();
+    contextLost=true;
+    stopWalk();
+    if(M)cancelAnimationFrame(M);
+    M=L=0;
+    n.dataset.webgl='unavailable';
+    n.title='三维画面暂时中断，正在等待浏览器恢复。可用右侧操作区继续，当前进度会保留。';
+    n.setAttribute('aria-label',n.title);
+    t.project([]);
+    document.getElementById('hotspot').hidden=true;
+    // Commit the already accepted action once, like reduced motion.
+    // This leaves the text controls usable even if the GPU never returns.
+    if(d?.busy)t.interrupted();
+  });
+  e.addEventListener('webglcontextrestored',()=>{
+    // Three recreates its internal GL state first. The lighting map was
+    // rendered on the previous context and cannot be uploaded from disk.
+    if(r.environment){r.environment.dispose();r.environment=G_(s)}
+    s.shadowMap.needsUpdate=true;
+    contextLost=false;delete n.dataset.webgl;
+    n.removeAttribute('title');n.setAttribute('aria-label',stageLabel);
+    S=E=v=T=A=true;L=0;
+    gt();
+    k();
+  });
   function k() {
-    M || (M = requestAnimationFrame(St));
+    if(!contextLost&&!M)M=requestAnimationFrame(St);
   }
   function W() {
     return {
@@ -891,7 +923,7 @@ function X_(n, t) {
   }
   document.addEventListener("keydown", event => {
     if (event.repeat) return;
-    if (shortcutsBlocked(event)) return stopWalk();
+    if (d?.busy||shortcutsBlocked(event)) return stopWalk();
     slowWalk = event.shiftKey;
     const key = event.key.toLowerCase();
     if (!/^[wasdqe]$/.test(key)) return;
@@ -915,6 +947,7 @@ function X_(n, t) {
   });
   document.addEventListener("visibilitychange", stopWalk);
   window.addEventListener("blur", stopWalk);
+  window.addEventListener('contextmenu',stopWalk,true);
   let toolbarClearance=0,barBounds;
   // The last row of carriers and the rear supplies sit below the frame
   // when separated. Measure the toolbar once per resize, outside the draw loop.
@@ -1274,11 +1307,11 @@ function X_(n, t) {
         /^(nic|raid|ocp)-/.test(d.selected)&&hit?.startsWith('blank-')){
       ev.stopImmediatePropagation();return;
     }
-    if(surface!==key&&(frame||screw&&hit&&hit!==d.selected&&!slot)){
-      const box=ring.getBoundingClientRect();
-      if(Math.hypot(source.clientX-box.x-box.width/2,source.clientY-box.y-box.height/2)>4){
-        ev.stopImmediatePropagation();return;
-      }
+    // A hole can expose the PSU underneath. Parts of the same SP5
+    // assembly also project inside a single ring. Only reject a different
+    // socket here. Adjacent fasteners are checked separately below.
+    if(frame&&/^cpu-[12]\//.test(surface)&&!surface.startsWith(d.selected+'/')){
+      ev.stopImmediatePropagation();return;
     }
     // On a zoomed-out six-point heatsink the next screw fits inside
     // the same touch target. Keep empty refit holes tappable.
@@ -1289,7 +1322,7 @@ function X_(n, t) {
        cap&&(nvCapInfo(surface)&&surface!==key||hit?.startsWith('gpu-')&&hit!==cap.id)){
       ev.stopImmediatePropagation();return;
     }
-    if(d.selected.startsWith('dimm-')&&key?.endsWith('/slot')&&hit==='main-1'&&
+    if(d.selected.startsWith('dimm-')&&key?.endsWith('/slot')&&surface&&hit==='main-1'&&
        !fittingSurface(d.selected,key,hit,p.surfaceKey(),p.hitPoint(),l.parts,d.flags,p.hitRay())){
       ev.stopImmediatePropagation();return;
     }
@@ -1379,7 +1412,8 @@ function X_(n, t) {
       const physical=fastPhysical(p.surfaceKey());
       if(physical&&(physical!==fastPhysical(key)||!d.labels||d.table)&&fastSelect(physical)){$t=null;return}
       if(cableHit(d,p.surfaceKey(),pt)){$t=null;return}
-      if(key&&!browsingMat(d)&&!d.solo&&!d.busy&&!d.blocked&&!d.exploded&&d.labels){
+      const feature=key==='raid-1/edge'||key==='lid/slide'||/^psu-\d+\/(input|rail|pins|engage)$/.test(key);
+      if(key&&!browsingMat(d)&&!d.solo&&!d.busy&&!d.blocked&&!d.exploded&&(d.labels||feature)){
        if(op.patch){$t=null;return}
        if(op.rails){
         const q=targets.get(key);
@@ -1449,9 +1483,10 @@ function X_(n, t) {
       render(ut,reset) {
         const H = d;
         d=ut;
+        if(reset||d.busy||H?.rack!==d.rack||H?.step!==d.step||H?.exploded!==d.exploded)stopWalk();
         nextPan=H&&!reset&&!d.solo&&!d.blocked&&changingEnds(currentOp(H),currentOp(d));
         if(!H?.selected&&d.selected&&d.step===null&&!d.rack&&!d.exploded&&!d.fastRails)
-          workView={pose:W(),state:{view:H?.view??'iso',table:!!H?.table,nearWork:!!H?.nearWork,autoOverhead:!!H?.autoOverhead}};
+          workView={pose:W(),width:_,height:m,state:{view:H?.view??'iso',table:!!H?.table,nearWork:!!H?.nearWork,autoOverhead:!!H?.autoOverhead}};
         else if(d.rack||d.step!==null||d.exploded||reset&&!H?.selected&&!d.selected)workView=null;
         if(browsingMat(d)&&(!browsingMat(H)||H.selected!==d.selected))P=w=null;
         const j =
@@ -1548,8 +1583,15 @@ function X_(n, t) {
       workState(){return workView?.state},
       resumeWork(){
         stopWalk();
-        if(workView)st(null,workView.pose);
-        else st(d.table?'top':'iso');
+        if(workView){
+          gt();
+          const {pose,state,width,height}=workView,resize=width!==_||height!==m;
+          if(state.view!=='free')st(state.view,resize?undefined:pose);
+          else{
+            if(resize&&width&&height)pose.distance*=Math.min(1,width/height)/Math.min(1,o.aspect);
+            st(null,pose);
+          }
+        }else st(d.table?'top':'iso');
         workView=null;
       },
       focus(ut) {

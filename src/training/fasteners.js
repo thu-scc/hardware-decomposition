@@ -91,8 +91,15 @@ function fastStep(s,base){
  if(s.fastKey){
   const row=fastHardware.controls.get(s.fastKey),chosen=fastCandidate(s,row,base);
   if(chosen){
-   const group=fastHardware.parts.get(row.id).runs.get(chosen.index);
-   return fastAdvance(s,group,chosen)||base;
+   const {runs}=fastHardware.parts.get(row.id),group=runs.get(chosen.index);
+   const turn=fastAdvance(s,group,chosen);
+   if(chosen.remove===base.remove)return turn;
+   // Undo just this turn in the active run. The opposite action supplies
+   // the physical motion and instructions, never the procedure position.
+   const pair=group.spare?row.spare:row.turn;
+   const active=runs.get(pair.find(op=>op.remove===base.remove).index);
+   const done=active.steps.filter(a=>(chosen.flags[a.flag]??s.flags[a.flag]??0)===a.value);
+   return {...turn,undoTurn:true,nextIndex:active.start+done.length};
   }
  }
  return fastBatchOp(s,base);
@@ -195,7 +202,7 @@ function fastRailStart(){
   if(fastRailKeys.includes(step.key))break;
   Object.assign(flags,step.flags);
  }
- const key=fastRailKeys[0],source=re;
+ const key=fastRailKeys[0],source=parkedSession(re);
  we.notify('');
  rn({...Na(),...task.initial,flags,removed:new Set(),cursor:{},selected:'cover-1',lesson:task.id,
   step:null,railStage:null,labels:source.labels,fastRails:{source,key},fastKey:key},true,true);

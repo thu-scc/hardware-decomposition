@@ -63,7 +63,7 @@ function gpuOps(i){
  const id='gpu-'+i,clip=id+'/clip',plug=id+'/plug',slot=i<5?i:i+4;
  const fastener=(d,open)=>act((open?'卸下':'装回')+'挡板螺钉 '+(d<0?'A':'B'),'本例双宽挡板有两个固定点。'+(open?'托住板卡，使用匹配的十字起子逆时针旋出，按孔位收纳。':'确认三片 NVLink 桥已装齐，挡板贴合且孔位对正，再顺时针固定，避免过紧。'),id+'/bolt'+d,{[id+'/bolt'+d]:+open});
  define(id,[
-  act('按下 16 针插头锁舌','确认三片桥均已移除。记录 GPU '+i+' 供电走向，握住插头外壳，压下侧面锁舌。',clip,{[clip]:1}),
+  act('按下 16 针插头锁舌','核实交流供电已断开。记录 GPU '+i+' 供电走向，握住插头外壳，压下侧面锁舌。',clip,{[clip]:1}),
   act('拔出 H100 供电线','沿短边接口轴线朝机头退出插头，握壳不拽线。插头离座后让线束避开拔卡路径。',plug,{[plug]:1,[clip]:0}),
   fastener(-1,true),fastener(1,true),
   act('托住两端取出 H100','握两端金属外壳，垂直拔离 S'+slot+'，金手指完全出槽后再避让机尾横梁。将板卡平放在防静电垫上。',id+'/body',{},1),
@@ -83,7 +83,7 @@ opening();
 for(let i=1;i<=8;i++){gpuOps(i);fanOps(i)}
 for(let i=1;i<=12;i++)bridgeOps(i);
 const safety=[
- act('确认系统完全关机','先按正常流程关闭操作系统，等待停机，核对设备编号并记录端口。待机电源仍可能存在。'),
+ act('确认系统完全关机','本课按断电维护流程演示。先正常关闭操作系统，等待停机，核对设备编号并记录端口。待机电源仍可能存在。'),
  powerDemo(),
  act('检查断电与防静电','逐一确认四个交流入口均为空，风扇已停，等待部件冷却。戴好接地防静电腕带，准备防静电垫。')
 ].map((a,i)=>({...a,part:'cover-1',remove:true,safety:true,

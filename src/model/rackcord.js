@@ -33,8 +33,15 @@ function plugOnly(s,item){
 function rackBlock(s){
  const v=rackItem(s);if(!v)return null;
  const {item,near,off}=v;
- if(!near)return null;
- if(s.extended||s.railStage)return '先盖好上盖，沿导轨将机箱推至两侧机耳贴合，再操作服务器端。';
+ if(!near){
+  if(item.type==='ac'&&off&&s.flags[item.nearKey])return '先接回 '+item.port+'，最后接回 PDU 端。';
+  return null;
+ }
+ if(s.extended||s.railStage){
+  const loose=s.removed.has('cover-1')||s.cursor['cover-1'];
+  return '请先'+(loose?'盖好并锁紧上盖，':'')+'沿导轨将机箱推至两侧机耳贴合，再操作服务器端。';
+ }
+ if(item.type==='ac'&&!s.flags[item.farKey])return '请先断开 '+item.far+'，再操作 '+item.port+'。';
  if(s.removed.has(item.owner))return '请先装回'+Dn(item.owner)+'。';
  if(item.type==='lc'&&s.flags['ocp-1/optic'+item.n])return '请先将 P'+item.n+' 的光模块插入笼中。';
  if(off&&s.cursor[item.owner]&&!plugOnly(s,item))
@@ -91,10 +98,10 @@ function rackLinkCamera(s,box){
 function rackLinksPanel(s){
  const {item,near,off}=rackItem(s),a=rackAct(s),where=near?'服务器端':item.type==='ac'?'PDU 端':'交换机端';
  const a11y=(side,flag)=>`<small>${side} · ${flag?'已拔':'已接'}</small>`;
- const note=item.type==='ac'?'本例上游已隔离。握住绝缘壳体，沿轴线操作。PDU 侧是 C14 公头，电源模块侧是 C13 母头。':
+ const note=item.type==='ac'?(s.flags[item.farKey]?'本路 PDU 端已断开。接线时先接电源模块，最后接 PDU。':'本路 PDU 端仍接入。关机并隔离上游供电后，先拔 PDU 端。')+'握住绝缘壳体，沿轴线操作。PDU 侧是 C14 公头，电源模块侧是 C13 母头。':
   item.type==='lan'?'握住水晶头护套。拔线时先压下弹片，插入时沿导向平推至弹片回弹。':
   item.type==='lc'?'双芯 LC 的两个插芯同时进退。压住双联弹片拔出，接回前确认极性和端面清洁。勿直视光口。':
-  'U42 的 MQM9700-NS2R 从前侧端口进冷风，后侧电源排热风。交换机端为带散热鳍片的双口 OSFP。双股线从柜顶绕到机尾，平顶分支接单口 CX-7，另一股带防尘保护。先拉解锁带，再沿轴线拔出。';
+  'U42 的 MQM9700-NS2R 从前侧端口进冷风，后侧电源排热风。交换机端为带散热鳍片的双口 OSFP。双股线从柜顶绕到机尾，平顶分支接单口 CX-7，另一股带防尘保护。先拉解锁环，再握住插壳沿轴线拔出。遇阻停手，勿硬拉线身。';
  const focus=off?'已断开':'已接入';
  return `<div class="panel-head"><button id="back">${Te('back')}部件清单</button><span class="status ${off?'out':''}">${focus}</span></div>
  <div class="panel-scroll patch-scroll">
@@ -285,9 +292,12 @@ function cableHarness(frame,host,ports){
    C(capped,0x90a4b2,0,0,27,12.34,24.84,5,.63);
    // Clip the protected unused branch to the side rail, clear of the PDU.
    const support=Xe(spare,0,0,27),rubber=kt(0x2e363b,.12,.68);
-   C(support,Rs,-23.7,-10,4,74.2,3.1,21,1);
-   C(support,Rs,-51,-10,34,18,3.1,46,1);
-   C(support,Rs,-51,2,56,17.7,25.4,2.1,.6);
+   // Turn inside the PDU (x >= -241) before reaching across to the
+   // inner face of the rear post at x = -268, z = -476.
+   C(support,Rs,-8.3,-10,4,43.4,3.1,21,1);
+   C(support,Rs,-24,-10,19,12,3.1,28,1);
+   C(support,Rs,-36.5,-10,25,37,3.1,16,1);
+   C(support,Rs,-55.93,1,25,2.1,25.1,17.7,.6);
    for(const side of xe){
     C(support,rubber,side*14.6,.1,0,3.45,17.3,11,.85);
     C(support,rubber,side*12.7,8.5,0,7.2,3.1,11,.68);

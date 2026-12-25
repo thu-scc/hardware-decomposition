@@ -35,14 +35,16 @@ function flowData(motion,install,includeBlanks=false){
  return {rows:install?levels.slice().reverse():levels,edges};
 }
 function openFlow(s){
- const motion=s.batchMotion,op=currentOp(s);
+ let motion=s.batchMotion;
+ const op=currentOp(s);
  const fixing=s.selected?.startsWith('gpu-')&&op?.key?.startsWith(s.selected+'/bolt');
  let install=motion?.install??(fixing?!op.remove:s.selected?onMat(s,s.selected):s.removed.size>0);
  let focus=motion?null:fixing?'gpuBolts':s.selected?deskNode(s.selected):s.batchKind!=='all'&&s.batchKind!=='wire'?s.batchKind:null;
  const dialog=document.createElement('dialog');
  dialog.id='flow-dialog';dialog.setAttribute('aria-labelledby','flow-title');
  dialog.innerHTML='<div class="flow-top"><h2 id="flow-title">拆装依赖图 <small>DAG</small></h2>'+
-  (motion?'<strong id="flow-phase" role="status"></strong>':'<div class="flow-toggle" role="group" aria-label="查看顺序"><button>拆下</button><button>装回</button></div>')+
+  (motion?'<strong id="flow-phase" role="status"></strong>':'')+
+  '<div class="flow-toggle" role="group" aria-label="查看顺序"'+(motion?' hidden':'')+'><button>拆下</button><button>装回</button></div>'+
   '<button class="square" aria-label="关闭依赖图" autofocus>'+Te('close')+'</button></div>'+
   '<div class="flow-help">箭头指向后续操作，同类部件同步操作。点选节点查看关联。<span class="flow-pan" hidden>可左右滚动查看其他分支</span>'+
   (motion?'<span><i></i>已完成<i></i>进行中</span>':'')+'</div>'+
@@ -177,15 +179,25 @@ function openFlow(s){
   mark(focus);
   dialog.updateFlow=(phase,finished=false)=>{
    if(!motion)return;
-   if(!focus&&!finished){
+   if(finished){
+    motion=null;
+    dialog.querySelector('#flow-phase').remove();
+    dialog.querySelector('.flow-toggle').hidden=false;
+    dialog.querySelector('.flow-help i')?.parentNode.remove();
+    draw();
+    return;
+   }
+   if(!focus){
     const y=phase*64;
     if(y<scroll.scrollTop||y+64>scroll.scrollTop+scroll.clientHeight)scroll.scrollTop=y+32-scroll.clientHeight/2;
    }
    const name=install?'装回':'拆下';
-   dialog.querySelector('#flow-phase').textContent=finished?name+'已完成':name+' · 第 '+(phase+1)+' / '+rows.length+' 批';
+   dialog.querySelector('#flow-phase').textContent=name+' · 第 '+(phase+1)+' / '+rows.length+' 批';
    for(const b of buttons){
-    b.classList.toggle('passed',finished||+b.dataset.row<phase);
-    b.classList.toggle('playing',!finished&&+b.dataset.row===phase);
+    b.classList.toggle('passed',+b.dataset.row<phase);
+    const active=+b.dataset.row===phase;
+    b.classList.toggle('playing',active);
+    if(active)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');
    }
   };
   dialog.updateFlow(motion?.phase??0);

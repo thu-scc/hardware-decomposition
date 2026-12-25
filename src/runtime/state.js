@@ -67,8 +67,13 @@ function ov(state=re) {
   if(off)return Dn(off)+' 的插头已断开。请先将部件装好并接回原线，再复查线缆。';
   const o = Number(n.split("-")[1]);
   if(r==='brace'&&t.has(n)&&Array.from(procedures.keys()).some(id=>id.startsWith('gpu-')&&state.cursor[id]))return '请先将 GPU 与辅助供电恢复到位。';
-  if(r==='gpu'&&!t.has('brace-1'))return '请先拆下 GPU 固定横梁，留出向上取卡的空间。';
-  if(r==="gpu"&&!t.has(n)&&op?.remove!==false){
+  // The 12+4 plug withdraws towards the fans, clear of the crossbar.
+  // Both panels may disconnect it. Lifting the card still needs clearance.
+  const gpuPlug=r==='gpu'&&(key===n+'/clip'||key===n+'/plug');
+  if(r==='gpu'&&!gpuPlug&&!t.has('brace-1'))return '请先拆下 GPU 固定横梁，留出向上取卡的空间。';
+  // Backing off a just-tightened screw during refit leaves the seated
+  // pair in place. Lifting the card still requires all bridges to be off.
+  if(r==="gpu"&&!gpuPlug&&!t.has(n)&&op?.remove!==false&&!op?.undoTurn){
     const bridge=gpuBridges(o).find(id=>!t.has(id)||state.cursor[id]!==procedures.get(id).split);
     if(bridge)return '请先取下 '+Dn(bridge)+'，勿碰触点。离机后在工作台盖回保护盖。';
   }
@@ -106,9 +111,9 @@ function rn(n, t = !1,reset=false) {
   }
   const before=re;
   if(n.benchChoice===undefined&&(n.selected!==undefined&&n.selected!==re.selected||
-     n.rack||n.exploded||n.busy||n.fastKey||n.cableEnd||n.step!=null))n={...n,benchChoice:null};
+     n.table===false||n.rack||n.exploded||n.busy||n.fastKey||n.cableEnd||n.step!=null))n={...n,benchChoice:null};
   ((re = { ...re, ...n }),
-    releaseDataGrip(before,re),
+    releaseGrip(before,re),
     (re.blocked = ov()),
     t && re.selected && (re.view = !browsingMat(re)&&re.blocked&&!re.solo&&!re.exploded&&!re.removed.has('cover-1')&&re.step===null&&!re.patch&&!re.railLab?'iso':'free'),
     rs.render(re,reset),
@@ -125,7 +130,7 @@ function cancelStepFocus(){
  if(re.batchMotion?.single&&re.batchMotion.finish)re.batchMotion.finish.restoreFocus=false;
 }
 function restoreStepFocus(requested,complete=false){
- if(requested&&document.activeElement===document.body)
+ if(requested&&(document.activeElement===document.body||document.activeElement.id==='hotspot'))
   document.querySelector(complete?'.complete button:enabled':'#toggle:enabled')?.focus({preventScroll:true});
 }
 document.addEventListener('focusin',cancelStepFocus);
@@ -133,6 +138,9 @@ document.addEventListener('pointerdown',cancelStepFocus,true);
 // A single click runs all passes within the current syllabus row. Native
 // operations retain the original camera and cutaway for each connector.
 // Multi-part banks use the workbench timeline for each example and repeat.
+function trainingRackBlocked(s){
+ return s.step!==null&&!s.rack&&!s.removed.has('cover-1')&&!s.cursor['cover-1'];
+}
 function playExample(){
  const {demo}=pending,pass=pending.pass++;
  const ops=demo.passes[pass],native=demo.kind==='sequence',log=native?null:new Map();
@@ -148,6 +156,7 @@ function playExample(){
  }else if(demo.kind!=='ac')q.batchMotion={example:demo.kind,lessonRole:pass?'rest':'sample',bankPass:demo.bankPasses?.[pass],
   before:{...re,batchMotion:null,selected:null},install:!ops[0].remove,log};
  re={...q,busy:true,exploded:false};
+ we.syncBusy(re);
  rs.render(re);
 }
 // Selecting a stored part is a presentation change only. The procedure
@@ -234,6 +243,10 @@ function settlePiece(id,install,{stepOnly,message,restoreFocus}={}){
  const result=message||Dn(id)+(install?' 已装回原位':' 已放到桌面');
  rn({...rs.workState?.(),selected:null,busy:false,batchMotion:null,fastKey:null,cableEnd:null,benchChoice:null,batchKind:'all'},false,true);
  rs.resumeWork?.();
+ if(restoreFocus&&document.activeElement===document.body){
+  const kind=es(id).kind;
+  document.querySelector('.part-row[data-part^="'+kind+'-"]')?.focus({preventScroll:true});
+ }
  we.notify(result);
 }
 function movePiece(next,log,install,finish){
@@ -273,7 +286,7 @@ function finishMove(wide=false){
  if(step===null){
   if(pendingEnd){
    re={...re,...next};
-   settlePiece(id,pendingEnd==='back',finish);return;
+   settlePiece(id,pendingEnd==='back',{...finish,restoreFocus});return;
   }
   rn({...next,busy:false},true);
   restoreStepFocus(restoreFocus&&re.selected===id);
@@ -332,19 +345,20 @@ const Ah = {
       (rn({ patch:null,benchChoice:null,fastKey:n===re.selected&&t?re.fastKey:null,cableEnd:n===re.selected?re.cableEnd:null,table:false,selected: n ?? Th()?.part ?? null }, t),
         re.blocked && we.notify(re.blocked));
     },
-    singlePart(){
+    singlePart(event){
       if(re.busy)return;
       const plan=piecePlan(re);
       if(!plan)return;
       if(plan.reason)return we.notify(plan.reason);
-      movePiece(plan.next,plan.log,plan.install,plan.finish);
+      const restoreFocus=event?.detail===0&&event.currentTarget===document.activeElement;
+      movePiece(plan.next,plan.log,plan.install,{...plan.finish,restoreFocus});
     },
     togglePart(event) {
       if(re.busy)return;
       if(re.exploded)return we.notify("请先合并视图，待部件复位后再操作。");
       // Repeated keydown events are already filtered on the step button.
       // A fresh keypress can follow an instant inspection immediately.
-      if(event?.isTrusted&&!(event.detail===0&&event.currentTarget?.id==='toggle')){
+      if(event?.isTrusted&&!(event.detail===0&&['toggle','hotspot'].includes(event.currentTarget?.id))){
        const now=performance.now();
        if(now-lastPress<290)return;
        lastPress=now;
@@ -373,7 +387,7 @@ const Ah = {
       // At the first manual cap, leave the mat overview and frame the
       // actual board before its first cover starts to move.
       const capOnDesk=browsingMat(re)&&nvCapInfo(a.key);
-      const restoreFocus=event?.detail===0&&event.currentTarget?.id==='toggle'&&
+      const restoreFocus=event?.detail===0&&['toggle','hotspot'].includes(event.currentTarget?.id)&&
         document.activeElement===event.currentTarget;
       if((pendingEnd==='out'&&a.move===1)||returning||capOnDesk){
        const log=new Map();
@@ -403,16 +417,20 @@ const Ah = {
       const labEntry=document.getElementById('h100-lab');
       if(labEntry)labEntry.disabled=true;
       document.getElementById('hotspot').hidden=true;
+      we.syncBusy(re);
       rs.render(re);
     },
     toggleRack() {
-      if(re.busy||re.railLab||isH100Lab(re))return;
+      if(re.busy||re.railLab||isH100Lab(re)||trainingRackBlocked(re))return;
       const looseLid=re.removed.has('cover-1')||!!re.cursor['cover-1'];
       if(re.step===null){
        const stripped=re.removed.has(mainId)||re.removed.has('daughter-1')||re.table&&re.removed.size>1;
        const attached=!re.rack&&looseLid?rackLinks.filter(d=>!re.flags[d.nearKey]):[];
-       if(!re.rack&&(stripped||attached.length)){
-        benchSession=re;
+       const hasAC=s=>s&&rackLinks.some(item=>item.type==='ac'&&!s.flags[item.nearKey]);
+       // Once the two copies diverge, their patch panels stay independent,
+       // even after the last supply has been disconnected.
+       if(!re.rack&&(stripped||attached.length||rackSession)){
+        benchSession=parkedSession(re);
         // Start the example at the same lid position if the chassis can
         // still be serviced. Only this copy parks the heads for extension.
         const target=rackSession??(stripped
@@ -424,21 +442,24 @@ const Ah = {
           '上盖未固定，查看已拉出的独立机架样机。样机已拔 '+attached.map(d=>d.name).join('、')+'，工作台接线不变。');
         return;
        }
+       if(re.rack&&!benchSession&&hasAC(re)){
+        // Switching views cannot unplug a live C13. Preserve both ends
+        // on the rack and use a separate, unpowered bench copy.
+        const parked=parkedSession(re);
+        benchSession={...parked,flags:{...parked.flags,...disconnected},
+         selected:null,patch:null,rack:false,extended:true,railStage:null,view:'iso',solo:false,exploded:false};
+       }
        if(re.rack&&benchSession){
         const previous=benchSession;benchSession=null;
-        rackSession={...re,patch:null,selected:null,fastKey:null,cableEnd:null,view:'iso',solo:false,exploded:false};
+        rackSession={...parkedSession(re),patch:null,selected:null,fastKey:null,cableEnd:null,view:'iso',solo:false,exploded:false};
         rn({...previous,labels:re.labels},!!previous.selected,true);
         if(!previous.selected)rs.view(previous.view==='free'?'iso':previous.view);
-        we.notify('已回到工作台，保留原拆装进度。');return;
+        we.notify(hasAC(rackSession)?'已切换到断电工作台。机架样机的供电接线已保留。':'已回到工作台，保留原拆装进度。');return;
        }
       }
       const n = !re.rack, t = !n || looseLid;
-      const flags={...re.flags};
-      if(re.step===null){
-       for(const item of rackLinks)if(!n&&item.type==='ac')flags[item.nearKey]=1;
-      }
       // Enter the rack with a chassis view when leaving the parts mat.
-      (rn({ flags,patch:null,view:re.table?'iso':re.view,selected:re.patch?null:re.selected,solo:false,table:false,rack:n,railStage:t?2:0,extended:t,exploded:!1 },!!re.selected&&!re.patch),
+      (rn({ patch:null,view:re.table?'iso':re.view,selected:re.patch?null:re.selected,solo:false,table:false,rack:n,railStage:t?2:0,extended:t,exploded:!1 },!!re.selected&&!re.patch),
         we.notify(
           n
             ? t
@@ -448,11 +469,13 @@ const Ah = {
         ));
     },
     toggleExtended() {
-      if(re.busy||re.railLab||isH100Lab(re))return;
+      if(re.busy||re.railLab||re.step!==null)return;
       if (!re.rack) return we.notify("请先切换到机架模式。");
-      if (!re.extended && Object.keys(disconnected).some(k=>re.flags[k]!==1)){
-        if(re.step===null)Ah.patch(rackLinks.find(x=>x.type==='ac'&&!re.flags[x.nearKey]).id+'/near');
-        return we.notify('请先在机尾断开四路交流线，再按滑轨说明拉出机箱。');
+      const power=!re.extended&&rackLinks.find(x=>x.type==='ac'&&!re.flags[x.nearKey]);
+      if(power){
+        const isolated=!!re.flags[power.farKey];
+        Ah.patch(power.id+(isolated?'/near':'/far'));
+        return we.notify('请先断开 '+(isolated?power.port:power.far)+'。四路交流线均拔离机箱后再拉出。');
       }
       if(!re.extended&&re.step===null&&(re.railStage??0)===0){
        const live=rackLinks.find(x=>!re.flags[x.nearKey]);
@@ -467,7 +490,7 @@ const Ah = {
       we.notify(['已推入机架','中轨伸出，继续拉出内轨。','已到检修止挡。','两侧释放杆已下压，保持托稳。','已越过止挡，继续向内推。'][stage]);
     },
     toggleExploded() {
-      if(re.busy||re.railLab||isH100Lab(re))return;
+      if(re.busy||re.railLab||re.step!==null)return;
       const animate=!matchMedia('(prefers-reduced-motion: reduce)').matches&&we.stage.dataset.webgl!=='unavailable';
       const expand=!re.exploded,selected=re.patch?null:re.selected;
       // The toolbar and the camera share the same preset when leaving the mat.
@@ -500,7 +523,7 @@ const Ah = {
       const task=lessons.get(id);
       if(n&&(!task||id==='h100'&&re.busy))return;
       if(n&&id!=='h100')benchSession=rackSession=null;
-      if(n&&id==='h100'&&!isH100Lab(re))beforeCardLab=re.step===null?re:Na();
+      if(n&&id==='h100'&&!isH100Lab(re))beforeCardLab=re.step===null?parkedSession(re):Na();
       if(!n&&isH100Lab(re)){
        pending=null;lastPress=-Infinity;
        const previous=beforeCardLab??Na();beforeCardLab=null;
@@ -540,6 +563,10 @@ const Ah = {
     patch: Ah.patch, select: Ah.select,
     perform: Ah.togglePart,
     settled: finishMove,
+    interrupted(){
+      if(pending?.demo)pending.pass=pending.demo.passes.length;
+      finishMove();
+    },
     project: (n) => we.project(n),
     hover: (n) => we.hover(n),
     pin:(x,y)=>we.pin(x,y),

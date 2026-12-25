@@ -161,7 +161,7 @@ function blankOps(){
   if(!rows.has(b.id))rows.set(b.id,[]);
   const {slot,tag,plate,insert,fasten,bolt,resident}=b;
   const label='S'+slot+(tag?' 后窗 '+tag:'');
-  const fit=act('装入 '+label+' 空槽挡板','从台面取一块全高挡板。让折耳朝向机尾，将下端定位舌对准 '+label+' 下方导槽，竖直放入，直到折耳与螺孔对齐。',insert,{[plate]:resident?0:1},resident?-1:0);
+  const fit=act('装入 '+label+' 空槽挡板',(resident?'':'本步演示留空槽时如何补位，断电原位换卡可直接更换。')+'从台面取一块全高挡板。让折耳朝向机尾，将下端定位舌对准 '+label+' 下方导槽，竖直放入，直到折耳与螺孔对齐。',insert,{[plate]:resident?0:1},resident?-1:0);
   const secure=act('锁紧 '+label+' 挡板螺钉','扶住挡板，确认定位舌已入槽、折耳平贴。将该孔位的原螺钉顺时针拧紧，轻推挡板确认不松动。',fasten,{[bolt]:0});
   const release=act('卸下 '+label+' 挡板螺钉','一手扶稳空槽挡板，用十字起子逆时针旋出折耳上的固定螺钉，按原孔位收好。',fasten,{[bolt]:1});
   const lift=act('取下 '+label+' 空槽挡板','捏住挡板上沿，沿机尾导槽竖直上提。等下舌完全退出后，将挡板平放在台面上。',plate,{[plate]:resident?1:0},resident?1:0);

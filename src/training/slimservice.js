@@ -81,13 +81,13 @@ function slimMovingEnds(g,h,label,sections,rings,arc,sides){
    flat[j*3]=s-L/2;
    flat[j*3+1]=-2.73*(1-.24*blend)*Math.cos(v)-.15*Ze(d,12,40);
    flat[j*3+2]=2.73*(1+.98*blend)*Math.sin(v);
-   weight[j]=[1-Ze(s,7,32),1-Ze(L-s,14,52),Ze(p.x,-100,-48)*(1-Ze(p.x,59,134))];
+   weight[j]=[1-Ze(s,7,32),1-Ze(L-s,14,52),Ze(p.x,-100,-48)*(1-Ze(p.x,59,134)),fs(16,-40,Ze(p.z,-74,175))];
   }
   const point=new I();
   return (laid,lift,pull,gather)=>{
    pos.array.set(laid===1?flat:home);
    if(laid!==1)for(let j=0;j<pos.count;j++){
-    const [a,b,c]=weight[j];pos.array[3*j+1]+=a*lift+c*gather;pos.array[3*j+2]-=b*pull;
+    const [a,b,c,d]=weight[j];pos.array[3*j+1]+=a*lift+c*gather;pos.array[3*j+2]+=d*clear-b*pull;
     if(laid){
      point.fromBufferAttribute(pos,j);
      if(a)A.tip.follow(point,a);else if(b)B.tip.follow(point,b);
@@ -98,22 +98,26 @@ function slimMovingEnds(g,h,label,sections,rings,arc,sides){
    geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
   };
  });
- let gather=0,detached=false,prior='';
+ let gather=0,clear=0,detached=false,prior='';
  h.moveSlim=(w,t,preview)=>{
   // Do not sweep the left run through the fixed fan rails. Lift the exposed
   // span, then show the detached pose above the chassis as a separate view.
   gather=preview?0:10*Ze(t,0,1);
+  // Tuck the free ends inboard of GPU 1 and the fixed front apron.
+  // Restore the full run above the chassis before unfolding it on the mat.
+  clear=preview?0:Ze(t,0,.09)*(1-Ze(t,.33,.38));
   detached=t===1;
   if(!preview&&t===1)w.y+=183;
  };
  h.poseSlim=flat=>{
   const lift=A.head.position.y-h.points[0][1],pull=h.points.at(-1)[2]-B.head.position.z;
   const slack=detached&&!flat?0:gather;
-  const state=[flat,lift,pull,slack].join();
+  const state=[flat,lift,pull,slack,clear].join();
   if(prior===state)return;prior=state;
   A.align(flat);B.align(flat);
-  label.position.set(fs(tag.x,tagX,flat),fs(tag.y,-.15,flat),fs(tag.z,0,flat));
-  grip.position.set(-68*(1-flat),fs(49.6+slack,-.15,flat),211*(1-flat));
+  A.head.parent.position.z+=16*clear;B.head.parent.position.z-=40*clear;
+  label.position.set(fs(tag.x,tagX,flat),fs(tag.y,-.15,flat),fs(tag.z,0,flat)-40*clear);
+  grip.position.set(-68*(1-flat),fs(49.6+slack,-.15,flat),211*(1-flat)-40*clear);
   for(const bend of channels)bend(flat,lift,pull,slack);
  };
 }

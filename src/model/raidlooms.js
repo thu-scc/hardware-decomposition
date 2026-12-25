@@ -398,7 +398,9 @@ function raidHarness(g,h){
    previousPrep=prep;
   }
   const carry=prep?0:t,flat=prep?0:blend??Ze(carry,.43,1);
-  w.y+=196*Ze(carry,0,.43);
+  // The exploded view retains the routed shape between the bare fan
+  // shelf and the removed fans. Lift only after the plugs have cleared.
+  w.y+=prep?150*Ze(t,0,1):196*Ze(carry,0,.43);
   const state=[flat,Math.min(carry,.205),A.stroke(),B.stroke(),branch?.stroke()].join();
   if(prev===state)return;prev=state;
   const end=main(flat,carry);

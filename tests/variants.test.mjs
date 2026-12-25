@@ -13,9 +13,11 @@ test('两种机型的盘位、线束、拉带和螺钉各自匹配，全拆后�
   const assets=join(dir,'assets');
   const app=join(assets,readdirSync(assets).find(n=>/^app\..+\.js$/.test(n)));
   writeFileSync(app,readFileSync(app,'utf8').replace('  function W() {', `
-    window.lab={Ah,scene:l,cutGroups,procedures,deskGroups,deskBatch,occupiedBays,isNvmeBay,
+    window.lab={Ah,ln,scene:l,cutGroups,procedures,deskGroups,deskBatch,occupiedBays,isNvmeBay,
       activeHarness,lessons,currentOp,deskSignature,read:()=>re};
-    function W() {`));
+    function W() {`).replace(' return {tick,restore};',`
+    window.transfer={steps,tracks,seek(ms){elapsed=ms;last=undefined;return tick()}};
+    return {tick,restore};`));
   const browser=await chromium.launch({channel:'chrome'});
   t.after(()=>browser.close());
   const page=await browser.newPage({offline:true,reducedMotion:'reduce'});
@@ -50,6 +52,17 @@ test('两种机型的盘位、线束、拉带和螺钉各自匹配，全拆后�
     assert.equal(unit.lesson,raid);
     assert.deepEqual(unit.leads,raid?[10,20,44,45]:[41,44,45]);
 
+    await page.evaluate(()=>{
+      const {scene,read,ln}=lab;
+      const box=id=>new ln().setFromObject(scene.parts.get(id),true);
+      scene.update({...read(),exploded:true},true);
+      const top=Math.max(...['fanframe-1','daughter-1','wire-35'].map(id=>box(id).max.y));
+      for(const id of ['wire-44','wire-45']){
+        if(box(id).min.y<=top)throw Error('分解视图线束未越过风扇架和扩展子板 '+id);
+      }
+      scene.update(read(),true);
+    });
+
     await click('[data-stop="1"]');
     await click('.part-row[data-part="fanframe-1"]');
     await click('#desk-out[data-scope="fanframe"]');
@@ -62,6 +75,31 @@ test('两种机型的盘位、线束、拉带和螺钉各自匹配，全拆后�
     await page.evaluate(()=>{lab.Ah.select('wire-42');lab.Ah.select('wire-44')});
     assert.match(await page.locator('#end-wire-44-'+end).innerText(),/拉带解锁/);
     assert.equal(await page.evaluate(()=>lab.read().cursor['wire-44']),0);
+    if(!raid){
+      await page.evaluate(()=>{
+        for(const id of ['wire-44','wire-45']){lab.Ah.select(id);lab.Ah.singlePart()}
+        lab.Ah.select('wire-41');
+      });
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await click('#single-part');
+      await page.evaluate(()=>{
+        const {ln,scene}=lab,{steps,tracks,seek}=transfer;
+        const step=steps.find(s=>s.stage==='sata'),wire=tracks.find(t=>t.id==='wire-41');
+        const body=id=>new ln().setFromObject(scene.parts.get(id),true);
+        const rail=body('bpframe-1'),gpu=body('gpu-1');
+        let raised=false;
+        for(let i=0;i<100;i++){
+          seek(step.begin+(step.finish-step.begin)*i/100);
+          const box=body(wire.id);
+          if(!wire.travel||wire.travel>=.4||box.max.y<85.43||box.min.y>177.25)continue;
+          raised=true;
+          if(box.max.z>=204||box.min.z<=gpu.max.z||box.intersectsBox(rail))
+            throw Error('SATA 插头提起时未避开背板、固定顶板或 GPU '+i);
+        }
+        if(!raised)throw Error('未检查 SATA 抬升路径');
+      });
+      await page.emulateMedia({reducedMotion:'reduce'});
+    }
     await page.evaluate(()=>lab.Ah.reset());
     await click('#desk-out');
     const tray=page.locator('.tray-count span');
