@@ -95,7 +95,7 @@ function k_() {
 }
 const { smoothstep: Ze } = fi,
   wc = {
-    trim:.45,cage:.98,intake:.62,backplane:.94,bpframe:1.39,battery:1.36,fanframe:.84,blank:.82,riser:.86,brace:.48,wire:.5,dimm:.56, main: .94,daughter: .55,cover: 0.62,
+    inlet:.58,trim:.45,cage:.98,intake:.62,backplane:.94,bpframe:1.39,battery:1.36,fanframe:.84,blank:.82,riser:.86,brace:.48,wire:.5,dimm:.56, main: .94,daughter: .55,cover: 0.62,
     drive: 0.4,
     psu: 0.52,
     fan: 0.55,
@@ -190,8 +190,8 @@ function V_() {
     // Free the fan headers before lifting the tray. FAN8 tucks inward
     // under the NVMe lead. Put the tray back before spreading the stack.
     present(trayReleases,Ze(prep.t,0,.23)*(1-Ze(prep.t,.88,1)));
-    const inlet=joints.get(inletKey),wind=Math.max(inlet.t,Ze(prep.t,0,1));
-    if(inlet.pose!==wind)inlet.apply(wind);
+    present([joints.get(inletKey)],Ze(prep.t,0,.28));
+    present([joints.get(inletRouteKey)],Ze(prep.t,.28,1));
     present(clips,u?Ze(prep.t,0,.18)*(1-Ze(prep.t,.66,.87)):0);
     for(const h of flatLeads){
       if(h.long)continue;
@@ -207,10 +207,10 @@ function V_() {
   function occlusion(state=inspectState){
     const op=currentOp(state);
     if(op?.fanPlugs&&!state.blocked&&!state.solo){
-      state={...state,selected:fanLoomIds[0],busy:true,playing:op};
+      state={...state,selected:op.key.split('/')[0],busy:true,playing:op};
     }
     const solo=state.solo,layer=cutaway(state);
-    inletRef.visible=solo&&state.selected===frontFrameId&&!state.flags[inletKey];
+    inletRef.visible=solo&&state.selected===inletId&&!state.flags[inletRouteKey];
     const k=op?.key??'',isWire=layer==='wire';
     const showModule=layer==='memory'&&/\/(key|slot)$/.test(k);
     e.visible=!solo&&layer!=='underside'&&!(layer==='riser'&&!/\/(com|vga)$/.test(k)&&!(k==='riser-1/seat'&&state.flags[k]))&&layer!=='bridgeSeat'&&layer!=='pins'&&layer!=='edge'&&!showModule;
@@ -251,7 +251,7 @@ function V_() {
     // Show the loose cell only while aiming it at the socket.
     cutGroups.get('daughterScrews').visible=!solo&&i.get('daughter-1').position.y===0;
     const dac=joints.get('nic-1/plug');
-    dac.g.visible=dac.t<1||(!state.exploded&&k==='nic-1/port');
+    dac.g.visible=dac.t<1||looseCordVisible(state)||(!state.exploded&&k==='nic-1/port');
     for(const part of s){
      const {id,node,kind}=part;
      if(solo){
@@ -274,7 +274,7 @@ function V_() {
        (id===fanFrameId||onTray)&&(state.rackLooms||state.selected===fanFrameId||fanFrameContents.includes(state.selected));
      const carried=id===frontBoardId&&state.removed.has(frontFrameId)&&!state.removed.has(frontBoardId);
      const setAside=onTray?fanTray.t===1:carried?frontPair.t===1:state.removed.has(id)&&(part.t===1||otherGuide);
-     if(!benchPair&&!state.exploded&&setAside&&id!==state.selected&&(state.rack||state.selected)){node.visible=false;continue}
+     if(!benchPair&&!state.exploded&&setAside&&id!==state.selected&&(state.rack&&!rackWorkbench(state)||state.selected)){node.visible=false;continue}
      if(!layer)continue;
      if(kind==='wire'){
        if(!exposeCable(id))cutWires.add(id);
@@ -329,7 +329,7 @@ function V_() {
        if(['gpu','bridge','nic','raid','brace'].includes(kind))node.visible=false;
      }
     }
-    if(!i.get('nic-1').visible||k.startsWith('ocp-1/')&&!state.exploded)joints.get('nic-1/plug').g.visible=false;
+    if(!(dac.t===1&&looseCordVisible(state))&&(!i.get('nic-1').visible||k.startsWith('ocp-1/')&&!state.exploded))dac.g.visible=false;
     blankVisibility(state,layer);
     sfpVisibility(state,k,i.get('ocp-1').visible);
     // In an individual CPU view expose the etched lid without changing the paste state.
@@ -371,6 +371,12 @@ function V_() {
       S = o.visible && c.t === 0;
     previewRelease();
     fanFramePose(trayOffset,fanTray.t,prep.t,inspectState.removed.has(fanFrameId));
+    const adjacent=rackWorkbench(inspectState);
+    if(adjacent){
+      const u=Ze(fanTray.t,.32,.84);
+      trayOffset.x+=serviceDeskX*u;
+      trayOffset.z+=(serviceDeskZ-t.position.z)*u;
+    }
     // Spread the tray on its guides before the probe crosses the return.
     // The real service sequence has already removed the whole fan tray.
     if(prep.t&&!inspectState.removed.has(fanFrameId))
@@ -395,16 +401,15 @@ function V_() {
           const carry=wireCarry??(prep.t?0:P);
           if(lead.long&&lead.follow)lead.follow(carry);
           if(lead.follow&&!lead.long){
-            // Nested A/B turns cannot lift through each other. Show the
-            // free grip first, then cut to the separate, cleared pose.
-            lead.follow(prep.t?0:4*P*(1-P));
-            w.y+=!prep.t&&T>=.5?183:trayLift;
+            lead.follow(prep.t?0:carry);
+            if(prep.t)w.y+=trayLift;
+            else moveFoldedLead(lead.id,w,carry);
             break;
           }
           if(lead.trayPose){w.add(trayOffset);lead.trayPose(w,T,prep.t);break}
           if(lead.poseRaid){lead.poseRaid(w,T,prep.t,wireBlend);break}
           if(lead.moveSlim){lead.moveSlim(w,T,prep.t);break}
-          if(lead.posePanel){lead.posePanel(w,prep.t?0:P);break}
+          if(lead.posePanel){lead.posePanel(w,prep.t?0:T);break}
           if(lead.poseBP){lead.poseBP(w,prep.t?0:P,prep.t?0:Ze(frontPair.t,0,1));break}
           if(lead.poseY&&!prep.t&&T>0){moveYLead(lead,w,P);break}
           if((lead.follow||lead.type==='standby')&&!prep.t&&T>0){
@@ -498,7 +503,12 @@ function V_() {
           break;
         }
         case "bpframe":case "backplane":
-          carrierPose(v,P,frontT,E==='backplane',f,Ze(prep.t,0,1),clearance);break;
+          carrierPose(v,P,frontT,E==='backplane',f,Ze(prep.t,0,1),clearance);
+          if(adjacent){
+           const u=Ze(frontT,.42,.89);
+           w.x+=serviceDeskX*u;w.z+=(serviceDeskZ-t.position.z)*u;
+          }
+          break;
         case "trim":w.z+=44*P+124*f;w.x+=Math.sign(A.x)*118*f;break;
         case "intake":
           w.z+=102*P+followGuide+343*f;w.y+=116*f;
@@ -535,6 +545,17 @@ function V_() {
       }
     }else occlusion();
     workbench.set(inspectState,cutaway(inspectState),s,choice);patchwork.set(inspectState,cutaway(inspectState));
+    // A separate pick root keeps probe, cable and white housing out of
+    // the bracket's bounds. They share the same mounting datum.
+    const sensor=i.get(inletId),rail=i.get(frontFrameId);
+    if(inspectState.solo){
+      sensor.position.set(0,0,0);sensor.quaternion.identity();
+      sensor.visible=[frontFrameId,inletId].includes(inspectState.selected);
+    }else{
+      sensor.position.copy(rail.position);sensor.quaternion.copy(rail.quaternion);
+      sensor.visible=rail.visible||inspectState.selected===inletId;
+    }
+    sensor.userData.parked=rail.userData.parked;
     if(batch?.stage==='power'||batch?.stage==='signal'||batch?.stage==='bp'){
       for(const peer of batch.peers)cutWires.delete(peer.id);
     }else if(batch?.section&&batch.stage!=='gpuFeed'){
@@ -566,7 +587,11 @@ function V_() {
     if(reset)workbench.clear();
     // A finished removal stays flat on the mat. Only free exploration
     // raises a selected part above its pocket.
-    const stored=browsingMat(f);
+    const guided=f.step!==null&&!f.rack&&!f.solo&&!f.exploded&&f.selected&&onMat(f,f.selected)&&
+      (f.selected.startsWith('drive-')?f.flags[f.selected+'/bench']:
+        (!cutaway(f)||f.selected.startsWith('wire-')||f.selected.startsWith('psu-')||
+         currentOp(f)?.demo?.kind==='fan'));
+    const stored=guided||browsingMat(f);
     choice=stored&&f.step===null?f.selected:null;
     inspectState=stored?{...f,selected:null}:f;
     setJoints(f,!p);drivers.start(f);
@@ -786,8 +811,10 @@ function X_(n, t) {
     maxPixels = (compactGPU ? 12 : 24) * 1024 ** 2,
     maxBufferSize = Math.min(i.getParameter(i.MAX_TEXTURE_SIZE),
       i.getParameter(i.MAX_RENDERBUFFER_SIZE), ...i.getParameter(i.MAX_VIEWPORT_DIMS));
+  const outlines=new Map(l.parts);
+  for(const lead of deskCords.values())outlines.set(lead.id,joints.get(lead.flag).g);
   const h = W_(r, s),
-    u = jg(s, r, o, l.parts, maxPixels),
+    u = jg(s, r, o, outlines, maxPixels),
     p = n_(l.root, l.parts, o, s);
   // Keep the light set stable across the unlit selection mask and the
   // main pass, so Three.js can reuse the main materials' light uniforms.
@@ -1070,8 +1097,12 @@ function X_(n, t) {
     const bounds=plates.map(b=>new ln().setFromObject(b.g));
     const shot={shot:true,yaw:on(166),tilt:on(49)};
     const follow=Qg(shot,o,_,m,bounds,g,p.partBounds,toolbarClearance);
-    follow.distance=Math.max(510,follow.distance*1.22);
-    return t_(start,follow,Ze(loose,0,.26));
+    const travel=start.center.distanceTo(follow.center);
+    // Show the strip crossing the rear lip in context. The old tight
+    // crop followed a metre of side travel through a 220 mm viewport.
+    const sweep=fi.smoothstep(loose,.20,.53)*(1-fi.smoothstep(loose,.83,1));
+    follow.distance=Math.max(545,follow.distance*1.2,travel*.80)+sweep*1630;
+    return t_(start,follow,loose/.29);
   }
   function followInlet(){
     const box=new ln(),frame=inletCamera(box);
@@ -1107,11 +1138,7 @@ function X_(n, t) {
       if(time<end&&frames[q].route){
         dest=cablePan(batch.activeIds,previous,next,mix);break;
       }
-      // Other mechanisms may have disconnected faces, e.g. opposite
-      // ends of a frame. Keep the close lens out of intervening walls.
-      const cut=frames[q].cut||!step.clock&&(step.stage==='loom'&&end-start<.05||previous.center.distanceTo(next.center)>325||
-        Math.cos(next.yaw-previous.yaw)<-.45);
-      dest=time>=end?next:cut?(mix<.5?previous:next):t_(previous,next,mix);
+      dest=time>=end?next:frameGlide(previous,next,mix);
       if(time<end)break;
     }
     // Stay on the connector until the transfer starts. Refit the actual
@@ -1119,22 +1146,53 @@ function X_(n, t) {
     // and the cables whose shape changes during the lift. The same clock
     // brings the camera back to the guide on insertion.
     if(step.stage==='inlet')dest=followInlet();
-    const lift=step.spans.find(s=>!s.key);
-    if(lift&&time>lift.at&&time<=lift.until){
-      const u=(time-lift.at)/(lift.until-lift.at);
-      const bounds=batch.activeIds.map(id=>p.visibleBounds(id)).filter(b=>b&&!b.isEmpty());
-      if(bounds.length){
-        const frame={shot:true,yaw:dest.yaw,tilt:on(56)};
-        const carry=Qg(frame,o,_,m,bounds,g,p.partBounds,toolbarClearance);
-        const range=({battery:245,bridge:415,trim:475,dimm:640}[step.name]??785);
-        carry.distance=Math.max(carry.distance*1.12,range/Math.min(1,o.aspect));
-        dest=t_(dest,carry,Ze(u,0,step.stage==='sata'||step.stage==='bp'||step.stage==='panel'?.14:.32));
+    if(step.stage==='disk'&&time>diskClear&&step.spans.some(s=>s.key==='ssd')){
+      const u=fi.clamp((time-diskClear)/(1-diskClear),0,1);
+      const boxes=step.peers.map(({id})=>joints.get(id+'/ssd'))
+        .filter(Boolean).map(j=>new ln().setFromObject(j.g,true));
+      if(boxes.length){
+        const carry=Qg({shot:true,yaw:dest.yaw,tilt:on(57)},o,_,m,boxes,g,p.partBounds,toolbarClearance);
+        // Keep the camera near the drive on long rows, widening briefly
+        // as the label passes the other trays. Do not follow the empty bay.
+        carry.distance=Math.max(carry.distance,350+470*Math.sin(Math.PI*u)**2);
+        dest=t_(dest,carry,u/(step.role==='rest'?.34:.21));
       }
     }
-    const plate=step.spans.find(s=>/^blank[AB]?$/.test(s.key)&&s.at<=time&&time<=s.until);
+    const lift=step.spans.find(s=>!s.key);
+    if(lift&&time>lift.at&&(time<=lift.until||step.stage==='sink'||!step.spans.some(s=>s.key&&s.at>=lift.until))){
+      const u=Math.min(1,(time-lift.at)/(lift.until-lift.at));
+      const bounds=batch.activeIds.map(id=>p.visibleBounds(id)).filter(b=>b&&!b.isEmpty());
+      if(bounds.length){
+        // See the travelling part against a stable stretch of worktop.
+        // Ease the camera between the two solved ends instead of chasing
+        // its pivot through the quick part of the lift and turn.
+        const frame={shot:true,yaw:dest.yaw,tilt:on(53)};
+        const carry=Qg(frame,o,_,m,bounds,g,p.partBounds,toolbarClearance);
+        const paths=step.peers.map(p=>p.path).filter(Boolean);
+        const length=Math.max(0,...paths.map(path=>path.length));
+        const range=({battery:245,bridge:415,trim:475,dimm:640}[step.name]??785);
+        const size=Math.max(range,length*(.72+1.32*Math.sin(Math.PI*u)**2));
+        carry.distance=Math.max(carry.distance*1.12,size/Math.min(1,o.aspect));
+        if(paths.length){
+         const target=new I(),offset=new I();
+         for(const path of paths)target.add(offset.lerpVectors(path.start,path.end,fi.smoothstep(u,.16,.97)));
+         target.multiplyScalar(1/paths.length);
+         target.y=carry.center.y;
+         const shift=target.sub(carry.center).multiplyScalar(.73);
+         const slack=Math.max(0,(carry.distance-range)*.106);
+         carry.center.add(shift.clampLength(0,slack));
+        }
+        const near=['sata','bp','panel'].includes(step.stage)?.16:step.stage==='battery'?.36:.30;
+        dest=t_(dest,carry,u/near);
+      }
+    }
+    const plate=step.spans.find(s=>/^blank[AB]?$/.test(s.key)&&(s.panFrom??s.at)<=time&&time<=s.until);
     if(plate){
       const plates=step.peers.map(({id})=>blankControls.get(id+'/'+plate.key)).filter(Boolean);
-      if(plates.length)dest=followBlanks(dest,plates);
+      if(plates.length){
+       const guide=followBlanks(dest,plates);
+       dest=time<plate.at?frameGlide(dest,guide,(time-plate.panFrom)/(plate.at-plate.panFrom)):guide;
+      }
     }
     const now=fi.clamp(batch.playhead,step.begin,step.finish);
     const screw=step.turns?.find(t=>t.close&&now>=t.lead&&now<=t.tail);
@@ -1166,16 +1224,13 @@ function X_(n, t) {
       }
     }
     if(entry<1&&w.from){
-      const origin=w.from,travel=origin.center.distanceTo(dest.center);
-      // A cut between distant work areas avoids looking through the
-      // chassis. For a short pan, clear the intervening components.
+      const origin=w.from;
+      // Travel over the intervening hardware even when the next operation
+      // is on a distant mat. Never cut on the first frame of a new group.
       const acrossTray=origin.tilt*dest.tilt<0&&(lowerLeads.includes(step.peers[0].id)||step.stage==='support'||step.stage==='daughter');
       if(step.route||acrossTray){
         dest=cablePan(step.route??batch.activeIds,origin,dest,entry);
-      }else if(travel<610||step.clock||step.turns){
-        dest=t_(origin,dest,entry);
-        dest.distance+=Math.max(0,travel-56)*.82*Math.sin(Math.PI*entry)**2;
-      }
+      }else dest=frameGlide(origin,dest,entry);
     }
     w.pose=dest;E=true;
   }
@@ -1203,16 +1258,15 @@ function X_(n, t) {
       const Jt = P?.zoom ?? (w?.service
         ? (w.pose ??= Qg(w, o, _, m, w.bounds??serviceBounds, g, p.partBounds, toolbarClearance))
         : Qg(w, o, _, m, p.bodies, g, p.partBounds, toolbarClearance));
-      const inspecting=P&&!P.zoom&&w?.focus?.startsWith('wire-')&&!d.solo;
+      if(P&&!P.route&&!P.measured){
+       P.measured=true;
+       P.duration=Math.max(P.duration,glideTime(P.from,Jt));
+      }
       if(P&&ut<P.start+P.duration){
        const progress=fi.clamp((ut-P.start)/P.duration,0,1);
-       const pose=P.route?cablePan([P.route],P.from,Jt,progress):t_(P.from,Jt,progress);
-       if((inspecting||P.driver)&&!P.route){
-        const travel=P.from.center.distanceTo(Jt.center);
-        pose.distance+=Math.min(310,Math.max(0,travel-42)*1.65)*Math.sin(Math.PI*progress)**2;
-       }
+       const pose=P.route?cablePan([P.route],P.from,Jt,progress):frameGlide(P.from,Jt,progress);
        Z(pose);
-      }else{if(P?.hold)w=null;P=null;Z(Jt)}
+      }else{if(P?.hold&&!P.retain)w=null;P=null;Z(Jt)}
     }
     if (
       ((E = !1),
@@ -1226,7 +1280,7 @@ function X_(n, t) {
     ) {
       const { x: Jt, y: D } = z;
       z = null;
-      const et = t.pin(Jt,D)??cableOwner(p.pick(Jt, D, _, m));
+      const et = t.pin(Jt,D)??surfaceOwner(p.pick(Jt, D, _, m));
       (et !== U && (T = !0),
         (U = et),
         (e.style.cursor = et ? "pointer" : "grab"),
@@ -1264,7 +1318,38 @@ function X_(n, t) {
   }
   // The detachable cable shells are chassis children. Resolve their owning
   // cards for browsing only, after physical service hits have been evaluated.
-  function cableOwner(id){
+  // The fixed socket is still motherboard geometry. While the board
+  // is installed its outer white housing also addresses the sensor lead.
+  function inletSocket(id){
+    return id===mainId&&p.surfaceKey()==='JIPMB1'&&d.step===null&&!d.railLab&&
+      !d.solo&&!d.exploded&&!d.patch&&!d.removed.has(mainId);
+  }
+  // The socket mouldings, latches and SP5 guides are physically part
+  // of the motherboard. Address the corresponding FRU when servicing it.
+  function socketOwner(id){
+    if(id!==mainId||d.step!==null||d.railLab||d.solo||d.exploded||d.patch||d.removed.has(mainId))return;
+    const key=p.surfaceKey();
+    if(/^(?:dimm-\d+\/(?:rear|front|slot)|cpu-[12]\/(?:force|rail|socket|bolt))$/.test(key))
+      return key.split('/')[0];
+    // A ray down the middle can hit the PCB between the spring beams.
+    // Only accept the physical throat of an empty socket from above.
+    if(!key&&p.hitRay().direction.y<-.25){
+      const q=l.parts.get(mainId).worldToLocal(p.hitPoint());
+      if(q.y<mainY-.2||q.y>mainY+5.5)return;
+      for(const part of d.removed){
+        if(!part.startsWith('dimm-'))continue;
+        const slot=targets.get(part+'/slot').point;
+        if(Math.abs(q.x-slot.x-Math.sign(slot.x)*rdimmWall)<1.1&&
+           Math.abs(q.z-slot.z+rdimmKey+rdimmMark)<64.25)return part;
+      }
+    }
+  }
+  function surfaceOwner(id){
+    if(inletSocket(id))return inletId;
+    const socket=socketOwner(id);
+    if(socket)return socket;
+    const lead=d.step===null&&!d.exploded&&!d.rack&&!d.solo&&(lineSurface(p.surfaceKey())??openOutlet(d,p));
+    if(lead)return lead.id;
     const cap=nvCapInfo(p.surfaceKey());
     if(d.step===null&&!d.solo&&cap)return cap.id;
     if(id||d.step!==null)return id;
@@ -1281,7 +1366,7 @@ function X_(n, t) {
   // A finger can hit a neighbouring handle inside the projected ring.
   // Check the physical point, including the original touch before click snapping.
   const ring=document.getElementById('hotspot');
-  let pressed=null;
+  let pressed=null,matContact=null;
   ring.addEventListener('pointerdown',ev=>{pressed=ev});
   ring.addEventListener('pointercancel',()=>{pressed=null});
   ring.addEventListener('click',ev=>{
@@ -1297,15 +1382,35 @@ function X_(n, t) {
       return;
     }
     if(!ev.detail||!d?.selected)return;
-    const key=currentOp(d)?.key,slot=blankControls.get(key);
+    const op=currentOp(d),key=op?.key,slot=blankControls.get(key);
+    const fanPort=fanFramePort(d,op);
+    if(fanPort){
+      const q=Ot(source);p.pick(q.x,q.y,_,m);
+      const port=cableBySurface.get(p.surfaceKey());
+      if(port&&port.flag!==fanPort&&fanLoomIds.includes(port.id)){
+        ev.stopImmediatePropagation();cablePick(port.flag,true);
+      }
+      return;
+    }
     const screw=/\/bolt/.test(key);
     const frame=/^cpu-[12]\/(rail|force)$/.test(key);
     const lead=d.selected.startsWith('wire-')?d.selected:null;
     const ac=key?.startsWith('ac/')?key.at(-1):null;
-    if(!slot&&!screw&&!frame&&!lead&&!ac&&!/^(?:intake|battery|drive|fan|dimm|bridge|psu|gpu|nic|raid|ocp|sink)-/.test(d.selected))return;
+    if(!slot&&!screw&&!frame&&!lead&&!ac&&!/^(?:intake|battery|drive|fan|dimm|bridge|psu|gpu|nic|raid|ocp|sink|riser)-/.test(d.selected))return;
     const q=Ot(source),hit=p.pick(q.x,q.y,_,m);
     // At low zoom the ring can cover a different rear screw, link or cap.
     const surface=p.surfaceKey(),other=blankControls.get(surface),cap=nvCapInfo(key);
+    // Two sockets can fit in a single ring. The frontmost plug (or the
+    // mouth of an open jack) determines which port the user actually hit.
+    const selectedEnd=cableBySurface.get(key);
+    if(selectedEnd?.lead){
+      const otherEnd=lineSurface(surface)??openOutlet(d,p);
+      if(otherEnd&&otherEnd.flag!==selectedEnd.flag){
+        ev.stopImmediatePropagation();
+        if(d.step===null)cablePick(otherEnd.flag,true);
+        return;
+      }
+    }
     if(intakeIds.includes(d.selected)){
       if(hit?.startsWith('intake-')&&hit!==d.selected||
          /\/(left|right)$/.test(surface)&&surface!==key)ev.stopImmediatePropagation();
@@ -1406,42 +1511,114 @@ function X_(n, t) {
       // Resolve taps only after orbit/pan has rejected a drag.
       const pin=t.pin(H.x,H.y);
       if(pin&&!d.busy&&d.step===null&&!d.railLab&&!d.fastRails){
-        const owner=deskOwner(d,pin);$t=null;t.select(owner,!onMat(d,owner));return;
+        const owner=deskOwner(d,pin);$t=null;t.hitPiece(owner,!onMat(d,owner),pin);return;
       }
       const pt = p.pick(H.x, H.y, _, m),
         Et = ut.timeStamp;
       // Use the first visible surface. A plug belongs to its cable in the
       // model, but operating it must keep the device selected for this step.
       const op=currentOp(d),key=op?.key;
+      // An empty threaded seat has no triangles. Intersect its mounting
+      // plane before dispatching a click to a lead or mat visible behind
+      // the bore. Each seat also checks the first actual surface depth.
+      if(key&&d.flags[key]&&!op.remove&&!d.busy&&!d.solo&&!d.exploded&&!d.blocked&&!browsingMat(d)&&
+         fastHardware.controls.get(key)?.id===d.selected&&
+         ['riser-1',frontFrameId,frontBoardId,cageId,fanFrameId,mainId,'daughter-1','cover-1','brace-1'].includes(d.selected)&&
+         fittingSurface(d.selected,key,pt,p.surfaceKey(),p.hitPoint(),l.parts,d.flags,p.hitRay())){
+        $t=null;t.perform(ut);return;
+      }
       if(d.rack&&d.step===null&&!d.busy&&!d.exploded&&!d.solo&&p.surfaceKey().startsWith('patch/')){
        const jack=p.surfaceKey().slice(6);
        const link=rackLinkById(jack.split('/')[0]);
-       if(!d.patch&&d.labels&&!d.blocked&&link?.owner===d.selected&&jack.endsWith('/near')&&
+       if(!d.patch&&!d.blocked&&link?.owner===d.selected&&jack.endsWith('/near')&&
           /\/(tab|plug|jack)[12]$/.test(key)){
          const target=key.replace(/\/(tab|jack)/,'/plug');
          const surface=p.panelKey();
          if(link.nearKey===target&&(surface===key||key.includes('/jack')&&surface===target))t.perform(ut);
          $t=null;return;
        }
-       if(d.patch===jack&&d.labels&&!d.blocked&&p.hitPoint().distanceTo(targets.get('patch/'+jack).g.localToWorld(targets.get('patch/'+jack).point.clone()))<29)t.perform(ut);
+       if(d.patch===jack&&!d.blocked&&p.hitPoint().distanceTo(targets.get('patch/'+jack).g.localToWorld(targets.get('patch/'+jack).point.clone()))<29)t.perform(ut);
        else t.patch(jack);
        $t=null;return;
       }
       // When the mat is visible, picking a loose piece must not activate
       // the next chassis-side socket, fastener or switch under the cursor.
-      if(!d.busy&&d.step===null&&!d.exploded&&!d.rack&&!d.solo&&!d.fastRails){
+      if(!d.busy&&d.step===null&&!d.exploded&&(!d.rack||rackWorkbench(d))&&!d.solo&&!d.fastRails){
        const item=deskOwner(d,pt);
        const capStep=item===d.selected&&nvCapInfo(key)&&!browsingMat(d);
-       if(item&&!capStep&&onMat(d,item)&&(l.parts.get(item)?.userData.parked||item.startsWith('blank-'))){
-        $t=null;t.select(item);return;
+       const surface=p.surfaceKey(),bolt=fastPhysical(surface),end=cableBySurface.get(surface);
+       // A thin lead rises clear of the pointer on selection. Accept its
+       // exact original footprint only on the bare mat, in the same view.
+       if(matContact&&!pt&&!surface&&d.selected===matContact.id&&browsingMat(d)){
+        const q=matContact.point.clone().project(o);
+        if(Math.abs(q.z)<1&&Math.hypot(H.x-(1+q.x)*_*.5,H.y-(1-q.y)*m*.5)<3){
+         $t=null;t.hitPiece(matContact.id);return;
+        }
+       }
+       // A mounted screw or captive plug on a parked assembly still has
+       // its own operation. A detached cable is picked up by either end.
+       const attachedEnd=end&&item!==end.id;
+       if(item&&!capStep&&!bolt&&!attachedEnd&&onMat(d,item)&&(l.parts.get(item)?.userData.parked||
+           item.startsWith('blank-')||item!==pt)){
+        const point=p.hitPoint();
+        const member=p.isDisk()&&d.flags[pt+'/ssd']?pt+'/ssd':pt;
+        $t=null;t.hitPiece(item,false,member);
+        if(browsingMat(d)&&d.selected===item)matContact={id:item,point};
+        return;
        }
       }
+      if(!d.busy&&inletSocket(pt)){
+        $t=null;
+        const end=d.flags[inletRouteKey]?inletRouteKey:inletKey;
+        if(d.selected===inletId&&!d.blocked&&key===end&&end===inletKey)t.perform(ut);
+        else cablePick(end);
+        return;
+      }
       const physical=fastPhysical(p.surfaceKey());
-      if(physical&&(physical!==fastPhysical(key)||!d.labels||d.table)&&fastSelect(physical)){$t=null;return}
+      if(physical&&(physical!==fastPhysical(key)||d.step!==null&&!d.labels||browsingMat(d)||d.table&&d.fastKey!==physical)&&fastSelect(physical,p.binScrew())){$t=null;return}
+      const socket=!d.busy&&socketOwner(pt);
+      if(socket&&(socket!==d.selected||browsingMat(d))){
+        $t=null;t.hitPiece(socket,false,socket);return;
+      }
+      const mouth=openOutlet(d,p);
+      if(mouth){
+       $t=null;
+       if(!d.blocked&&d.selected===mouth.host&&key===mouth.end.insert.key)t.perform(ut);
+       else cablePick(mouth.flag,true);
+       return;
+      }
       if(cableHit(d,p.surfaceKey(),pt)){$t=null;return}
-      const feature=key==='raid-1/edge'||key==='lid/slide'||/^psu-\d+\/(input|rail|pins|engage)$/.test(key);
-      if(key&&!browsingMat(d)&&!d.solo&&!d.busy&&!d.blocked&&!d.exploded&&(d.labels||feature)){
-       if(op.patch){$t=null;return}
+      if(d.step===null&&!d.solo&&!d.rack&&!d.exploded&&!d.busy&&(!p.surfaceKey()||/\/(carry|grip)$/.test(p.surfaceKey()))){
+       if(fanLoomIds.includes(pt)&&!d.removed.has(pt)&&!onMat(d,fanFrameId)){
+        // The four cores overlap the narrow white plug from above.
+        // Hitting the insulation at its exit should open that same end.
+        const head=targets.get(pt+'/a');
+        if(p.hitPoint().distanceTo(head.g.localToWorld(head.point.clone()))<18){
+          $t=null;
+          if(d.selected===pt&&!d.blocked&&key===pt+'/a')t.perform(ut);
+          else cablePick(pt+'/lift');
+          return;
+        }
+       }
+       if(pt===inletId&&d.flags[inletKey]){
+        $t=null;
+        if(key===inletRouteKey)t.perform(ut);
+        else cablePick(inletRouteKey);
+        return;
+       }
+       if(pt===d.selected&&op?.park&&p.surfaceKey()===pt+'/carry'){$t=null;t.perform(ut);return}
+       if(pt===d.selected&&d.cableEnd&&pt?.startsWith('wire-')&&!d.removed.has(pt)){
+        $t=null;cablePick('');return;
+       }
+      }
+      // The label toggle controls the overlay only. A real click on the
+      // visible hardware must pass the same geometric checks either way.
+      if(key&&!browsingMat(d)&&!d.solo&&!d.busy&&!d.blocked&&!d.exploded){
+       if(op.patch){
+        const q=targets.get(key);
+        if(q&&p.surfaceKey()===key&&q.g.localToWorld(q.point.clone()).distanceTo(p.hitPoint())<29)t.perform(ut);
+        $t=null;return;
+       }
        if(op.rails){
         const q=targets.get(key);
         if(q&&q.g.localToWorld(q.point.clone()).distanceTo(p.hitPoint())<(op.radius||10))t.perform(ut);
@@ -1452,7 +1629,7 @@ function X_(n, t) {
        if(d.selected?.startsWith('dimm-')&&/^dimm-\d+\/(front|rear)$/.test(actionKey)&&actionKey!==key){$t=null;return}
        if(key.startsWith('wire-')&&actionKey.startsWith('wire-')){
         if(actionKey===d.selected+'/keeper'){$t=null;return}
-        if(key===actionKey){$t=null;t.perform(ut);return}
+        if(key===actionKey||op.park&&actionKey===op.part+'/a'){$t=null;t.perform(ut);return}
         if(isDataLoom(d.selected)&&pt===d.selected){$t=null;return}
         if(d.step!==null){$t=null;return}
        }
@@ -1497,7 +1674,24 @@ function X_(n, t) {
        const idx=Number(d.selected.slice(5))-1;
        if(idx>=0&&idx<20&&harness[idx^1].id===pt){$t=null;return}
       }
-      const selected=p.surfaceKey()===batteryKey+'clip'?batteryId:cableOwner(pt);
+      // A part poised over its slot is no longer resting on the worktop.
+      // A hit on the shell may advance a free alignment step, but never
+      // send it back to the mat or bypass a screw, latch or cable end.
+      if(d.step===null&&!d.solo&&!d.rack&&!d.exploded&&!d.busy&&pt&&pt===d.selected&&
+         onMat(d,pt)&&!browsingMat(d)&&!l.parts.get(pt)?.userData.parked){
+       $t=null;
+       if(d.blocked)we.notify(d.blocked);
+       else if(op&&!op.remove&&/\/(seat|bay|key|edge|handle|home|grip)$/.test(key))t.perform(ut);
+       return;
+      }
+      const selected=p.surfaceKey()===batteryKey+'clip'?batteryId:surfaceOwner(pt);
+      // A lead still clipped to the parked carrier is not a loose mat
+      // item. Aim below the carrier at the retainer on the first hit.
+      if(d.step===null&&!d.rack&&!d.solo&&!d.exploded&&fanLoomIds.includes(selected)&&
+         fanOnFrame(d,selected)&&onMat(d,fanLoomFan(selected))&&d.selected!==selected){
+        $t=null;t.select(selected,true);return;
+      }
+      if(deskCords.has(selected)){$t=null;cablePick(deskCords.get(selected).flag,true);return}
       $t && $t.id === selected && Et - $t.at < 380 && H.distanceTo($t.pos) < 7
         ? (($t = null), t.select(selected, !0))
         : (($t = selected && { at: Et, pos: H, id: selected }), t.select(selected));
@@ -1510,11 +1704,12 @@ function X_(n, t) {
       render(ut,reset) {
         const H = d;
         d=ut;
+        if(reset||!browsingMat(d)||d.selected!==matContact?.id)matContact=null;
         if(reset||d.busy||H?.rack!==d.rack||H?.step!==d.step||H?.exploded!==d.exploded)stopWalk();
         nextPan=H&&!reset&&!d.solo&&!d.blocked&&changingEnds(currentOp(H),currentOp(d));
-        if(!H?.selected&&d.selected&&d.step===null&&!d.rack&&!d.exploded&&!d.fastRails)
+        if(!H?.selected&&d.selected&&d.step===null&&(!d.rack||rackWorkbench(d))&&!d.exploded&&!d.fastRails)
           workView={pose:W(),width:_,height:m,state:{view:H?.view??'iso',table:!!H?.table,nearWork:!!H?.nearWork,autoOverhead:!!H?.autoOverhead}};
-        else if(d.rack||d.step!==null||d.exploded||reset&&!H?.selected&&!d.selected)workView=null;
+        else if(d.rack&&!rackWorkbench(d)||d.step!==null||d.exploded||reset&&!H?.selected&&!d.selected)workView=null;
         if(browsingMat(d)&&(!browsingMat(H)||H.selected!==d.selected))P=w=null;
         const j =
             !H ||
@@ -1543,7 +1738,7 @@ function X_(n, t) {
             st(serviceView('iso',true));
           }
         }
-        else if(H?.batchMotion&&H.removed===d.removed){
+        else if(H?.batchMotion&&!d.busy&&H.removed===d.removed){
           // Completing a batch swaps the final mechanical pose only. Offer
           // one wider end view for an uninterrupted default teardown.
           if(revealDesk||w?.follow)st(d.view);
@@ -1582,14 +1777,27 @@ function X_(n, t) {
               P.hold=P.driver=true;
               P.duration=fi.clamp(320+span*1.36,335,980);
             }
-          }else if(d.step!==null&&d.playing&&d.playing!==H?.playing)
-            Z(Qg({focus:d.playing.part},o,_,m,p.bodies,g,p.partBounds,toolbarClearance));
-          else if(P&&!P.zoom&&w?.focus==='cover-1'&&(currentOp(d)?.key?.startsWith('lid/')||currentOp(d)?.demo?.kind==='ac'))
-            Z(Qg(w,o,_,m,p.bodies,g,p.partBounds,toolbarClearance));
-          if(!P?.driver)P=w=null;
+          }else if(d.step!==null&&d.playing&&d.playing!==H?.playing){
+            // In a combined step the new latch can be at the other
+            // end of a DIMM. Move first, then start the second joint.
+            const dest=Qg({focus:d.playing.part},o,_,m,p.bodies,g,p.partBounds,toolbarClearance);
+            const start=W();
+            if(glideSpan(start,dest)>.06||Math.cos(start.yaw-dest.yaw)<.998||Math.abs(start.tilt-dest.tilt)>.05){
+             st(null,dest);
+             if(P)P.hold=true;
+            }
+          }else if(P&&!P.zoom&&w?.focus===d.selected&&d.step!==null)P.hold=true;
+          if(!P?.hold)P=w=null;
           const op=currentOp(d),plate=blankControls.get(op?.key);
-          if(op?.key===inletKey)w={service:true,inlet:true};
-          if(plate&&op.flags?.[plate.plate]!==undefined)w={service:true,plate,from:W()};
+          if(op?.part===inletId)w={service:true,inlet:true};
+          if(plate&&op.flags?.[plate.plate]!==undefined){
+           const start=W(),dest=followBlanks(start,[plate]);
+           if(glideSpan(start,dest)>.1&&!c.matches){
+            st(null,dest);
+            if(P){P.hold=true;P.retain=true}
+           }
+           w={service:true,plate,from:start};
+          }
         }
         else if (j || (pt && (!w || (Et && Et !== d.selected)))) {
           const { yaw: Tt, tilt: Wt } = W();

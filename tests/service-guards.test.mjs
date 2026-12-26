@@ -24,8 +24,8 @@ before(async()=>{
       }
     },
     ray(x,y){const q=Ot({clientX:x,clientY:y});return [p.pick(q.x,q.y,_,m),p.surfaceKey()]},
-    point(){
-      const target=targets.get(currentOp(re).key);
+    point(key=currentOp(re).key){
+      const target=targets.get(key);
       const v=target.g.localToWorld(target.point.clone()).project(o);
       const box=e.getBoundingClientRect();
       return [box.x+(1+v.x)*_/2,box.y+(1-v.y)*m/2];
@@ -52,7 +52,12 @@ for(const storage of ['direct','raid'])test(storage+' 前舱、待机线和主�
     const {Ah,state,jumpToStop,deskBatch,cablePick,deskLinks,deskGroups}=lab;
     const check=(ok,msg)=>{if(!ok)throw Error(msg+' / '+state().blocked)};
     const links=deskLinks(deskGroups());
-    for(const id of ['gpu-4','nic-1'])check(links.some(([a,b])=>a==='wire-43'&&b===id),id);
+    for(const lesson of ['wiring','battery','riser']){
+      const lift=lab.lessons.get(lesson).steps.find(op=>op.key==='daughter-1/lift');
+      const leads=raid?'20、09、10':'09';
+      check(lift?.text.includes('底面的 '+leads+' 号线已移开'),lesson+' 子板底面配线说明错误');
+    }
+    check(links.filter(([a,b])=>a==='wire-43'&&/^(nic|gpu)-/.test(b)).map(([,b])=>b).join()==='gpu-4','43 号线仅经过 S4 下方');
     deskBatch('out','main');
     Ah.select('cage-1');
     check(state().blocked?.includes('网罩'),'硬盘笼仍需移开网罩');
@@ -63,20 +68,21 @@ for(const storage of ['direct','raid'])test(storage+' 前舱、待机线和主�
       Ah.select(id);Ah.singlePart();check(!state().removed.has(id),'无主板应能装回 '+id);
     }
     jumpToStop(1);
-    deskBatch('out','nic');
-    Ah.select('wire-43');
-    check(state().blocked?.includes('H100 4'),'S4 挡住待机线');
+    cablePick('wire-43/pull');check(!state().blocked,'子板 STBY PWR 不在板卡下方');
+    cablePick('wire-43/lift');check(state().blocked?.includes('H100 4'),'S4 挡住待机线主板端');
     for(const lesson of ['battery','riser']){
       for(const phase of ['out','back']){
         Ah.training(true,lesson,phase);
         const ids=lab.An.flatMap(op=>op.demo?op.demo.passes.flat().map(a=>a.part):[op.part]);
-        for(const id of ['fan-1','fanframe-1','wire-44','wire-45','raid-1'])
+        check(!ids.includes('fan-1'),lesson+' 无需从架中抽出单个风扇');
+        for(const id of ['wire-44','wire-45','raid-1'])
           check(ids.includes(id)===raid,lesson+' '+phase+' 课程依赖不符 '+id);
         Ah.training(false);
       }
       Ah.reset();deskBatch('out',lesson);
-      for(const id of ['fan-1','fanframe-1','wire-44','wire-45','raid-1'])
-        check(state().removed.has(id)===raid,lesson+' 关联拆卸不符 '+id);
+      check(!state().removed.has('fan-1'),lesson+' 无需从架中抽出单个风扇');
+      check(state().removed.has('raid-1')===raid,lesson+' 阵列卡关联拆卸不符');
+      for(const id of ['wire-44','wire-45'])check(!!state().flags[id+'/lift']===raid,lesson+' 阵列卡端未脱开');
       deskBatch('back',lesson);
       check(state().removed.size===0,lesson+' 复位遗留 '+[...state().removed]);
     }
@@ -127,17 +133,157 @@ async function frame(page){
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
 }
 
+// Project the real mesh, then find a foreground fragment near its anchor.
+// This uses mouse events so a misplaced overlay can fail the check.
+async function hitSurface(page,key,surfaces=[key],ring=false){
+  await frame(page);
+  const xy=await page.evaluate(([key,keys,ring])=>{
+    const [u,v]=lab.point(key);
+    for(let r=0;r<=10;r+=.25)for(let i=0;i<24;i++){
+      const x=u+r*Math.cos(i*Math.PI/12),y=v+r*Math.sin(i*Math.PI/12);
+      if(!keys.includes(lab.ray(x,y)[1]))continue;
+      const top=document.elementFromPoint(x,y);
+      if(ring?top?.closest('#hotspot'):top?.matches('canvas'))return [x,y];
+    }
+  },[key,surfaces,ring]);
+  assert.ok(xy,'未找到对应实物 '+key);
+  await page.mouse.click(...xy);
+  await frame(page);
+}
+
+test('从桌面点托架和背板螺钉仅操作原孔，换点同盘位的另一件不会装回整托',async t=>{
+  const page=await open(t,'direct');
+  for(const key of ['drive-21/bolt4','backplane-1/bolt4']){
+    const count=await page.evaluate(key=>{
+      const {Ah,jumpToStop,deskBatch,state}=lab;
+      if(key.startsWith('drive-')){
+        Ah.select('drive-21');
+        for(let i=0;i<5;i++)Ah.togglePart();
+      }else{
+        jumpToStop(1);deskBatch('out','bpframe');
+      }
+      Ah.tableView(true);
+      if(state().labels)Ah.toggleLabels();
+      return state().removed.size;
+    },key);
+    await hitSurface(page,key);
+    assert.deepEqual(await page.evaluate(()=>[lab.state().fastKey,lab.op().key]),[key,key]);
+    // Keep consecutive physical turns outside the double-click guard.
+    await page.waitForTimeout(310);
+    await hitSurface(page,key);
+    assert.deepEqual(await page.evaluate(key=>[lab.state().flags[key],lab.state().removed.size],key),[1,count]);
+  }
+  for(const id of ['drive-1','drive-21']){
+    await page.evaluate(id=>{
+      const {Ah,state}=lab;
+      Ah.reset();Ah.select(id);Ah.singlePart();Ah.tableView(true);
+      if(state().labels)Ah.toggleLabels();
+    },id);
+    await hitSurface(page,id+'/face',[id+'/face',id+'/handle']);
+    await hitSurface(page,id+'/ssd');
+    assert.ok(await page.evaluate(id=>lab.state().removed.has(id)&&lab.state().flags[id+'/ssd'],id));
+    await hitSurface(page,id+'/ssd');
+    assert.ok(await page.evaluate(id=>!lab.state().removed.size&&!lab.state().cursor[id],id));
+  }
+});
+
+test('换选后从压框、导轨、内存卡扣和空槽回到对应部件',async t=>{
+  const page=await open(t);
+  for(const [part,key] of [['cpu-1','force'],['cpu-1','rail'],['dimm-11','rear'],['dimm-11','slot']]){
+    const target=part+'/'+key;
+    await page.evaluate(([part,key])=>{
+      const {Ah,state,jumpToStop}=lab;
+      jumpToStop(1);
+      if(part.startsWith('cpu-')){
+        Ah.select('sink-1');Ah.singlePart();Ah.select(part);Ah.togglePart();
+        if(key==='rail')Ah.togglePart();
+      }else if(key==='slot'){
+        Ah.select(part);Ah.singlePart();
+      }
+      Ah.select('main-1');Ah.view('top');
+      if(state().labels)Ah.toggleLabels();
+    },[part,key]);
+    const joints=await page.evaluate(()=>lab.state().flags);
+    await hitSurface(page,target);
+    assert.equal(await page.evaluate(()=>lab.state().selected),part,target);
+    assert.deepEqual(await page.evaluate(()=>lab.state().flags),joints);
+  }
+});
+
+test('散热器成组操作的六个工具孔在宽屏下均能看见螺钉',async t=>{
+  const page=await open(t);
+  await page.setViewportSize({width:1920,height:1080});
+  for(const phase of ['out','back']){
+    await page.evaluate(phase=>{
+      lab.Ah.training(false);lab.Ah.reset();
+      lab.go('paste',phase,'sink-1/bolt'+(phase==='out'?6:1));
+    },phase);
+    await frame(page);
+    for(let i=1;i<=6;i++){
+      const key='sink-1/bolt'+i;
+      assert.equal(await page.evaluate(k=>lab.ray(...lab.point(k))[1],key),key);
+    }
+  }
+});
+
+test('机尾缩远后，在 LAN1 的操作环内点击 LAN2 不会拔错或接错线',async t=>{
+  const page=await open(t);
+  for(const loose of [false,true]){
+    await page.evaluate(loose=>{
+      const {Ah,cablePick,state}=lab;
+      Ah.reset();
+      if(!state().labels)Ah.toggleLabels();
+      if(loose)for(const n of [1,2]){
+        cablePick('riser-1/plug'+n,true);Ah.togglePart();Ah.togglePart();
+      }
+      cablePick('riser-1/plug1',true);Ah.view('rear');
+    },loose);
+    await frame(page);
+    for(let i=0;i<5;i++){
+      await page.evaluate(()=>lab.Ah.zoom(-1));
+      await frame(page);
+    }
+    const key=loose?'riser-1/jack2':'riser-1/tab2';
+    await hitSurface(page,key,[key],true);
+    assert.deepEqual(await page.evaluate(()=>{
+      const s=lab.state();
+      return [s.cableEnd,...['tab1','tab2','plug1','plug2'].map(k=>s.flags['riser-1/'+k]||0)];
+    }),['riser-1/plug2',0,0,+loose,+loose]);
+  }
+});
+
 test('隐藏标注后可直接点击 S8 缺口、电源插座与导轨和上盖',async t=>{
   const page=await open(t);
   for(const [lesson,phase,key] of [
     ['raid','back','raid-1/edge'],['lid','out','lid/slide'],['psu','out','psu-1/input'],
-    ...['pins','rail','engage'].map(op=>['psu','back','psu-1/'+op])
+    ...['pins','bay','rail','engage'].map(op=>['psu','back','psu-1/'+op]),
+    ['lid','back','lid/home'],['lid','back','lid/bolt1'],['lid','back','lid/track'],
+    ['wiring','back','fan-5/seat'],
+    ['u2','out','drive-1/number'],['u2','back','drive-1/bay'],
+    ['sata','out','drive-21/number'],['sata','back','drive-21/bay'],
+    ['sata','back','drive-21/inspect'],['u2','back','drive-1/inspect']
   ]){
     const step=await page.evaluate(([id,phase,k])=>{
       lab.go(id,phase,k);
       if(lab.state().labels)lab.Ah.toggleLabels();
       return lab.state().step;
     },[lesson,phase,key]);
+    await frame(page);
+    await page.mouse.click(...await page.evaluate(()=>lab.point()));
+    assert.equal(await page.evaluate(()=>lab.state().step),step+1,key);
+  }
+});
+
+test('机架布线时能在伸出的机箱内点中 J17、J18 和风扇盲插座',async t=>{
+  const page=await open(t);
+  for(const [lesson,key] of [['battery','wire-45/park'],['battery','wire-44/park'],['wiring','fan-5/seat']]){
+    const step=await page.evaluate(([lesson,key])=>{
+      lab.go(lesson,'back',key);
+      if(!lab.state().rack)lab.Ah.toggleRack();
+      if(lab.state().labels)lab.Ah.toggleLabels();
+      if(!lab.state().rack||!lab.state().extended)throw Error('未拉出机箱');
+      return lab.state().step;
+    },[lesson,key]);
     await frame(page);
     await page.mouse.click(...await page.evaluate(()=>lab.point()));
     assert.equal(await page.evaluate(()=>lab.state().step),step+1,key);
@@ -252,19 +398,18 @@ test('键盘单件操作后保留焦点，单卡预设视角按 H100 自身取�
   }
 });
 
-test('背板支架引线可单独拔插，换板和线缆训练各只操作一次',async t=>{
+test('开盖即可拔插进风测温线，无需拆风扇、硬盘或支架，收放另计',async t=>{
   for(const storage of ['direct','raid']){
     const page=await open(t,storage);
     await page.evaluate(()=>{
-      const {Ah,state,deskBatch,cablePick,op}=lab,key='bpframe-1/inlet';
+      const {Ah,state,deskBatch,cablePick,op}=lab,key='inlet-1/plug',route='inlet-1/route';
       function check(ok,message){if(!ok)throw Error(message+' / '+state().blocked)}
-      deskBatch('out','fanframe');
-      const direct=lab.deskGroups()[0].ids.includes('wire-41');
-      for(const n of direct?[44,45,41]:[44,45]){
-        Ah.select('wire-'+n);Ah.singlePart();
-      }
-      cablePick(key);Ah.togglePart();
-      check(state().flags[key]&&!state().removed.has('bpframe-1'),'插头应先脱开');
+      deskBatch('out','cover');
+      cablePick(key);
+      check(state().selected==='inlet-1'&&!state().blocked,'插头归属错误或被不相关的部件拦截');
+      Ah.togglePart();
+      check(state().flags[key]&&!state().flags[route]&&state().removed.size===1&&
+        !state().cursor['bpframe-1'],'拔插头不应收线或启动支架拆解');
       cablePick(key);Ah.togglePart();
       check(!state().flags[key]&&!state().cursor['bpframe-1'],'单独复插后未恢复');
       Ah.reset();deskBatch('out','main');deskBatch('back','bpframe');
@@ -274,7 +419,8 @@ test('背板支架引线可单独拔插，换板和线缆训练各只操作一�
       check(!state().flags[key]&&!state().cursor['bpframe-1'],'主板复位后漏接');
       for(const id of ['backplane','wiring'])for(const phase of ['out','back']){
         Ah.training(true,id,phase);
-        check(lab.An.filter(a=>a.key===key).length===1,'测温线步骤缺失或重复');
+        const actions=lab.An.filter(a=>a.part==='inlet-1').map(a=>a.key);
+        check(actions.join() === (phase==='out'?[key,route]:[route,key]).join(),'测温线步骤缺失或顺序错误');
         while(op()?.key!==key){
           check(op()&&!state().blocked,'无法操作 '+id+' '+phase);Ah.togglePart();
         }
@@ -285,4 +431,126 @@ test('背板支架引线可单独拔插，换板和线缆训练各只操作一�
       }
     });
   }
+});
+
+test('收放测温线时点白色插壳只操作沿壁线束，再点才复插 JIPMB1',async t=>{
+  for(const storage of ['direct','raid']){
+    const page=await open(t,storage);
+    await page.evaluate(()=>{
+      const {Ah,state,deskBatch}=lab;
+      deskBatch('out','bpframe');Ah.select('bpframe-1');Ah.singlePart();
+      Ah.select('inlet-1',true);
+      if(state().labels)Ah.toggleLabels();
+    });
+    const check=async(plug,route)=>{
+      assert.deepEqual(await page.evaluate(()=>{
+        const {flags,selected,blocked}=lab.state();
+        return [selected,!!flags['inlet-1/plug'],!!flags['inlet-1/route'],!!blocked];
+      }),['inlet-1',plug,route,false],storage);
+    };
+    const shell=async()=>{
+      // Distinct presses, beyond the accidental double-click guard.
+      await page.waitForTimeout(310);
+      await hitSurface(page,'inlet-1/plug');
+    };
+    await check(true,true);
+    await shell();await check(true,false);
+    await shell();await check(false,false);
+    await shell();await check(true,false);
+    await page.evaluate(()=>lab.cablePick('inlet-1/route'));
+    await shell();await check(true,true);
+  }
+});
+
+test('空侧孔命中安装面，微抬标记落在随风扇架移动的导槽',async t=>{
+  const page=await open(t);
+  for(const [id,key] of [['bpframe-1','bolt1'],['fanframe-1','guide']]){
+    const target=id+'/'+key;
+    await page.evaluate(([id,target])=>{
+      const {Ah,state,deskBatch,op}=lab;
+      Ah.reset();deskBatch('out',id==='bpframe-1'?'bpframe':'cover');Ah.select(id,true);
+      if(state().labels)Ah.toggleLabels();
+      for(let i=0;op()?.key!==target;i++){
+        if(i===10||state().blocked)throw Error(state().blocked||op()?.key);
+        Ah.togglePart();
+      }
+    },[id,target]);
+    await frame(page);
+    await page.mouse.click(...await page.evaluate(()=>lab.point()));
+    await frame(page);
+    // The sixth and final screw closes the workbench selection.
+    assert.deepEqual(await page.evaluate(key=>[lab.state().selected,!!lab.state().flags[key]],target),
+      key==='guide'?[id,true]:[null,false]);
+  }
+});
+
+test('分组先拆桥再拆卡，回装补齐桥片后只合上自动打开且已无阻挡的上盖',async t=>{
+  const page=await open(t);
+  await page.evaluate(()=>{
+    const {Ah,state,jumpToStop}=lab;
+    function batch(mode,kind){
+      Ah.select(kind+'-1');
+      const button=document.querySelector('[data-desk="'+mode+'"][data-scope="'+kind+'"]:enabled');
+      if(!button)throw Error('无法操作 '+kind+' '+mode);
+      button.click();
+    }
+    for(const [start,other,expected] of [[0,false,[]],[1,false,['cover-1']],[0,true,['cover-1','fan-1']]]){
+      jumpToStop(start);
+      batch('out','bridge');
+      if(other){Ah.select('fan-1');Ah.singlePart()}
+      batch('out','gpu');
+      batch('back','gpu');
+      const s=state();
+      if([...s.removed].sort().join()!==expected.join()||s.autoParts.has('cover-1')!==other)
+        throw Error('错误的上盖状态 '+[...s.removed]+' / '+[...s.autoParts]);
+      if(!expected.length&&(s.cursor['cover-1']||s.flags['lid/slide']||s.flags['lid/bolt1']||s.flags['lid/bolt-1']))
+        throw Error('盖板没有完全锁紧');
+    }
+    // Borrowing cards to reach the board only returns them to their
+    // slots. A manually removed card and the separate bridge job stay out.
+    jumpToStop(0);
+    batch('out','bridge');
+    for(const id of ['brace-1','gpu-1']){Ah.select(id);Ah.singlePart()}
+    batch('out','daughter');
+    batch('back','daughter');
+    const waiting=state();
+    const bridges=Array.from({length:12},(_,i)=>'bridge-'+(i+1));
+    for(const id of ['cover-1','brace-1','gpu-1',...bridges])
+      if(!waiting.removed.has(id))throw Error('提前回装 '+id);
+    for(let i=2;i<=8;i++){
+      const id='gpu-'+i;
+      if(waiting.removed.has(id)||waiting.flags[id+'/seat']||
+         !['bolt-1','bolt1','plug'].every(k=>waiting.flags[id+'/'+k]))
+        throw Error('借用的显卡应入槽，等装齐三片桥后再锁紧和接电 '+id);
+    }
+    batch('back','gpu');
+    if([...state().removed].sort().join()!=='brace-1,cover-1')throw Error('显卡整组回装不应代装手动取下的横梁');
+    batch('back','brace');
+    if(state().removed.size||state().autoParts.size)throw Error('横梁锁紧后应合上自动打开的上盖');
+  });
+});
+
+test('风扇架仍在桌上时，线缆组回装说明待接插头，重复操作保留选择',async t=>{
+  const page=await open(t);
+  await page.evaluate(()=>{
+    const {Ah,state,jumpToStop,deskBatch}=lab;
+    const loose=()=>Array.from({length:8},(_,i)=>state().flags['wire-'+(29+i)+'/lift']).filter(Boolean).length;
+    const notice=()=>document.querySelector('#desk-result:not([hidden]),#notice.shown')?.textContent;
+    function back(){
+      Ah.select('wire-29');
+      document.querySelector('[data-desk="back"][data-scope="wire"]:enabled').click();
+      const message=notice();
+      if(!message?.includes('风扇架')||!message.includes('8 个风扇主板端')||loose()!==8)throw Error('未说明风扇引线待接 '+message);
+    }
+    deskBatch('out','fanframe');
+    deskBatch('out','wire');
+    back();
+    back();
+    if(state().selected!=='wire-29')throw Error('没有可执行的操作时丢失所选线缆');
+    deskBatch('back','fanframe');
+    if(loose()||state().removed.size)throw Error('风扇架回装遗漏插头或随件');
+    jumpToStop(5);
+    back();
+    if(!notice()?.includes('H100'))throw Error('同时缺少卡和风扇架时未提示卡端');
+  });
 });

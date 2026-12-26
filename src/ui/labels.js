@@ -9,7 +9,7 @@ function pinFamily(id){
 const pinTitles={u2Disk:'U.2 SSD',u2Tray:'U.2 空托架',sataDisk:'SATA SSD',sataTray:'SATA 空托架',
  raid:'S8 阵列卡',nic:'CX-7 网卡',ocp:'OCP 光纤网卡',riser:'后置转接板',blank:'PCIe 挡板',brace:'GPU 横梁',
  'lead-under':'子板底面线','lead-cooling':'散热器引线'};
-const smallTitles={backplane:'背板',bpframe:'背板架',intake:'网罩',cage:'盘笼',battery:'纽扣电池',main:'主板',daughter:'子板',cover:'上盖',fanframe:'风扇架',gpu:'H100',bridge:'NVLink',
+const smallTitles={inlet:'进风测温线',backplane:'背板',bpframe:'背板架',intake:'网罩',cage:'盘笼',battery:'纽扣电池',main:'主板',daughter:'子板',cover:'上盖',fanframe:'风扇架',gpu:'H100',bridge:'NVLink',
  dimm:'DDR5',sink:'散热器',raid:'阵列卡',nic:'CX-7',ocp:'OCP',riser:'转接板',blank:'挡板',brace:'横梁',
  fan:'风扇',psu:'电源',u2Tray:'U.2 空架',sataTray:'SATA 空架','lead-under':'底面线','lead-signal':'PCIe 线','lead-cooling':'散热器线'};
 function pinTitle(family,id,compact){
@@ -36,10 +36,10 @@ function nv(stage,select){
  let boundsKey,mountBottom;
  // These are fixed overlay controls, measured only when layout changes.
  function exclusions(w,h){
-  const key=[w,h,state.rack,state.railStage,state.extended,!!state.selected,!!state.railLab,stage.className].join('/');
+  const key=[w,h,state.rack,state.railStage,state.extended,state.selected,state.blocked,currentOp(state)?.key,state.busy,!!state.railLab,stage.className].join('/');
   if(boundsKey===key)return;
   boundsKey=key;safe.length=0;mountBottom=0;
-  for(const item of ['.model-title','.mount-controls','.toolbar','#context-view']){
+  for(const item of ['.model-title','.mount-controls','.toolbar','#context-view','#work-action']){
    const el=document.querySelector(item);
    if(!el.offsetWidth||item==='.model-title'&&state.selected)continue;
    let x=el.offsetLeft,y=el.offsetTop;
@@ -69,7 +69,7 @@ function nv(stage,select){
   button.onblur=()=>light(null);
   button.onclick=()=>{
    const id=deskOwner(state,button.dataset.pin);
-   select(id,!onMat(state,id));
+   select(id,!onMat(state,id),button.dataset.pin);
   };
   layer.insertBefore(root,dots);c={root,button,path};calls.set(family,c);
   return c;
@@ -90,7 +90,8 @@ function nv(stage,select){
   const visible=state.labels&&!state.solo&&(playing||browsingMat(state)||!(currentOp(state)?.key&&!state.blocked&&!state.exploded));
   const points=visible?anchors.filter(p=>p.x>=3&&p.x<=w-3&&p.y>=3&&p.y<=h-3&&!under(safe,p.x,p.y,2,2)):[];
   const families=new Map(),live=new Set(),leaders=new Set();
-  dots.classList.toggle('dense',small||points.length>80);
+  const dense=small||points.length>80;
+  dots.classList.toggle('dense',dense);
   for(const p of points){
    const family=familyOf(p.id);
    if(!families.has(family))families.set(family,[]);
@@ -220,7 +221,10 @@ function nv(stage,select){
    const half=badge.length*3.3+4.5;
    if(badge&&(w<700&&points.length>32||p.area<90||x<half||x>w-half||y<9||y>h-9||under(boxes,x,y,half+3,10)||points.some(a=>a!==p&&Math.abs(a.y-y)<18&&Math.abs(a.x-x)<half*2+1)))badge='';
    if(v.textContent!==badge)v.textContent=badge;
-   if(!playing)hits.push({x,y,id,rx:badge?half:4,ry:badge?8:4});
+   // Dense unnumbered dots are only 4.5 px across. Their old 8 px
+   // squares intercepted the neighbouring socket through empty corners.
+   const radius=leaders.has(id)?dense?3.5:4.5:dense?2.25:3;
+   if(!playing)hits.push({x,y,id,rx:badge?half:radius,ry:badge?7.5:radius,round:!badge});
    v.className='part-pin'+(badge?' indexed':leaders.has(id)?' pin-head':'')+
       (id===hot||id===selected?' active':'')+(family===highlight?' lit':'');
    v.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-50%)';
@@ -235,7 +239,9 @@ function nv(stage,select){
    let d=Infinity,id=null;
    for(const q of hits){
     const dx=Math.abs(x-q.x),dy=Math.abs(y-q.y);
-    if(dx<=q.rx&&dy<=q.ry&&dx*dx+dy*dy<d){d=dx*dx+dy*dy;id=q.id}
+    if(dx>q.rx||dy>q.ry)continue;
+    const r2=dx*dx+dy*dy;
+    if(r2<d&&(!q.round||r2<=q.rx*q.rx)){d=r2;id=q.id}
    }
    return id;
   },

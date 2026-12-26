@@ -36,6 +36,7 @@ function bpMovingEnds(g,h,lanes,label){
  // On the lower run, the exposed portion behind the label rises first.
  // Leave the front return under the fixed fan shelf until the off-case view.
  const slack=z=>lower?1-Ze(z,-48,59):1-Ze(z,28,134);
+ const retreat=z=>lower?Ze(z,-43,193):Ze(z,31,197);
  // Both mating shoulders use local +Z toward the outgoing wires, +Y toward the latch.
  function plug(second){
   const key=id+(second?'/b':'/a'),lever=id+(second?'/clipB':'/clipA'),axis=id+(second?'/pull':'/lift');
@@ -95,17 +96,40 @@ function bpMovingEnds(g,h,lanes,label){
   const point=new I(),tmp=new I();
   const source=samples.map(p=>1-Ze(p.z,-74,-17));
   const dest=samples.map(p=>!lower?Ze(p.z,200,211)*Ze(p.x,77,116):Ze(p.z,193,211));
-  const slackRun=samples.map(p=>Ze(p.z,70,185));
+  // During a bracket swap the two transverse U bends open towards
+  // the vacant fan bay. Keep the layers apart as the lower one passes
+  // the edge of the motherboard and its right-hand locating stud.
+  const slackRun=samples.map(p=>retreat(p.z));
+  const rise=samples.map(p=>10.6*Ze(p.z,lower?102:27,lower?150:98)*Ze(p.x,160,205));
+  const fold=samples.map(p=>p.z<188?0:p.z<(lower?205:210)?
+    1-Ze(p.x,lower?-8:54,160):
+    1-Ze(p.x,lower?-14:53,lower?-9:59));
+  // Measure the length freed along the side of this conductor. Moving
+  // its hairpin by half that amount pays it into the two straight legs.
+  function takeUp(aside,raised){
+   let excess=0;
+   for(let k=1;k<=last;k++){
+    if(slackRun[k]===slackRun[k-1]&&rise[k]===rise[k-1])continue;
+    const from=samples[k-1],to=samples[k],dx=to.x-from.x,
+      dy=to.y-from.y+raised*(rise[k]-rise[k-1]),
+      dz=to.z-from.z-aside*(slackRun[k]-slackRun[k-1]);
+    excess+=length[k]-length[k-1]-Math.sqrt(dx*dx+dy*dy+dz*dz);
+   }
+   return excess*.5;
+  }
   return (flat,lift,pull,carry,aside)=>{
    if(flat===1){
     mat??=jacket(laid).attributes;
     pos.array.set(mat.position.array);normal.array.set(mat.normal.array);
    }else{
     if(flat)mat??=jacket(laid).attributes;
+    const raised=Ze(aside,0,58),loop=aside?takeUp(aside,raised):0;
     pos.array.set(installed);normal.array.set(normals);
     for(let k=0;k<=last;k++){
-     const y=source[k]*lift+slack(samples[k].z)*carry,z=-dest[k]*pull-aside*slackRun[k];
+     const x=-fold[k]*loop,y=source[k]*lift+slack(samples[k].z)*carry+rise[k]*raised,
+       z=-dest[k]*pull-aside*slackRun[k];
      for(let i=k*8;i<k*8+8;i++){
+      if(x)pos.setX(i,pos.getX(i)+x);
       pos.setY(i,pos.getY(i)+y);
       pos.setZ(i,pos.getZ(i)+z);
       if(flat){
@@ -144,7 +168,7 @@ function bpMovingEnds(g,h,lanes,label){
   if(flat===flatBefore&&lift===lastA&&pull===lastB&&carry===lastGather&&aside===lastAside)return;
   a.align(flat,carry);b.align(flat,carry);
   label.quaternion.copy(mark).slerp(rest,flat);
-  label.position.set(fs(base.x,lower?-87:-189,flat),fs(base.y+carry*slack(base.z),1.125,flat),(base.z-aside*Ze(base.z,70,185))*(1-flat));
+  label.position.set(fs(base.x,lower?-87:-189,flat),fs(base.y+carry*slack(base.z),1.125,flat),(base.z-aside*retreat(base.z))*(1-flat));
   for(const wire of wires)wire(flat,lift,pull,carry,aside);
   flatBefore=flat;lastA=lift;lastB=pull;lastGather=carry;lastAside=aside;
  };

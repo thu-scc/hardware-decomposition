@@ -52,7 +52,7 @@ test('按端示范、同端同步、整组换镜，机内布线课和工作台�
         });
       }};
     function W() {`).replace('return {tick,restore};', `
-    window.bankMotion={steps,tracks,joints,install,duration,
+    window.bankMotion={steps,tracks,joints,install,duration,sampleClock,
       seek(at){elapsed=install?duration-at:at;last=undefined;tick()},
       finish(){elapsed=duration+1;last=undefined}};
     return {tick,restore};`));
@@ -194,9 +194,21 @@ function checkBanks(storage) {
     const heads=install?[second,first]:[first,second];
     const order=heads.flatMap(end=>[end,end]);
     const carries=Array(stage==='under'?3:1).fill('carry');
-    check(rows.map(s=>s.bankEnd).join()===(install?[...carries,...order]:[...order,...carries]).join(),stage+' 跨端操作');
+    const expected=install?[...carries,...order]:[...order,...carries];
+    if(stage==='signal'){
+      expected.length=0;
+      if(!install)expected.push('b','b');
+      for(let rank=0;rank<8;rank++){
+        if(install)expected.push('carry');
+        expected.push('a');
+        if(!rank)expected.push('a');
+        if(!install)expected.push('carry');
+      }
+      if(install)expected.push('b','b');
+    }
+    check(rows.map(s=>s.bankEnd).join()===expected.join(),stage+' 跨端操作');
     check(rows.filter(s=>s.route).length===1&&rows.find(s=>s.route).bankEnd===heads[1]&&
-      rows.every(s=>!s.clock),stage+' 应整组只换一次镜头');
+      rows.every(s=>!s.frames?.some(f=>f.route)),stage+' 应整组只换一次镜头');
     const state=new Map(ids.map(id=>[id,{[first]:+install,[second]:+install,carry:+install}]));
     for(const [i,s] of rows.entries()){
       const end=s.bankEnd,carry=end==='carry';
@@ -205,7 +217,21 @@ function checkBanks(storage) {
       check([...new Set(ops.map(op=>op.part))].join()===active.join()&&
         ops.every(op=>carry?!!op.move:!op.move&&[end,end==='a'?'clipA':'clipB'].includes(op.key.split('/')[1])),
         stage+' 课程和工作台顺序不符');
-      if(!carry){
+      if(stage==='signal'&&end!=='b'){
+        const rank=Number(active[0].slice(5))%10;
+        const firstLayer=rank===(install?1:8);
+        if(!carry){
+          const role=firstLayer?(rows.find(r=>r.bankEnd===end)===s?'sample':'rest'):'pair';
+          check(s.role===role&&active.length===(firstLayer?1:2),'折返线须按层示范和分批');
+        }else check(active.length===2,'应仅同步移动左右相同层的两根排线');
+        for(const id of active){
+          const index=Number(id.slice(5));
+          check(index%10===rank,'不同层的折返段不能同时通过');
+          if(firstLayer)continue;
+          const prior=state.get('wire-'+(index+(install?-1:1)));
+          check(prior.carry===+!install&&prior.a===+!install,'相邻折返段未让出主板端 '+id);
+        }
+      }else if(!carry){
         const sample=rows.find(r=>r.bankEnd===end)===s;
         check(s.role===(sample?'sample':'rest')&&active.length===(sample?1:count-1),stage+' 缺少该端示范');
       }
@@ -218,7 +244,7 @@ function checkBanks(storage) {
       }
       const stroke=s.spans.find(x=>x.key===flag[end]);
       const u=(stroke.at+stroke.until)/2;
-      seek(s.begin+(s.finish-s.begin)*(u-s.from)/(s.to-s.from));
+      seek(s.clock?bankMotion.sampleClock(s.clock,u,0):s.begin+(s.finish-s.begin)*(u-s.from)/(s.to-s.from));
       for(const id of ids)for(const key of [first,second,'carry']){
         const actual=key==='carry'?tracks.find(t=>t.id===id).part.t:joints.get(id+'/'+flag[key]).t;
         const expected=end===key&&active.includes(id)?.5:state.get(id)[key];

@@ -14,6 +14,7 @@ before(async () => {
   const file = join(assets, readdirSync(assets).find(name => /^app\..+\.js$/.test(name)));
   // Read the actual part and joint positions only in this temporary build.
   writeFileSync(file, readFileSync(file, 'utf8').replace('  function W() {', `
+    window.trayTest={Ah,piecePlan,state:()=>re};
     window.piecePose = (id,keys) => {
       const controls=keys.map(key=>joints.get(id+'/'+key));
       if(controls.every(j=>j.t===j.target))return [re.removed.has(id), ...controls.map(j=>j.t)];
@@ -56,6 +57,29 @@ async function pose(page,id,...keys) {
   const settled = await page.waitForFunction(([id,keys]) => piecePose(id,keys), [id,keys]);
   return settled.jsonValue();
 }
+
+for(const storage of ['raid','direct'])test(storage+' · 取出的整托可原样装回，也可继续单步拆盘',async t=>{
+  const p=await open(t,storage);
+  await p.evaluate(()=>{
+    const {Ah,piecePlan,state}=trayTest;
+    const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+    for(const [id,steps] of [['drive-1',4],['drive-21',4],['drive-24',4],['drive-1',5],['drive-1',6],['drive-21',5]]){
+      Ah.select(id);
+      for(let i=0;i<steps;i++)Ah.togglePart();
+      check(state().removed.has(id),'托架未抽出 '+id);
+      Ah.select(null);Ah.tableView(true);Ah.hitPiece(id);
+      const plan=piecePlan(state());
+      check(plan?.install&&!plan.reason,'整托无法直接回装 '+id+' '+plan?.reason);
+      check(![...plan.log.keys()].some(k=>/\/(ssd|retainer|bolt)/.test(k)),'擅自拆盘 '+id);
+      Ah.hitPiece(id);
+      check(!state().removed.has(id)&&!state().cursor[id]&&
+        !Object.keys(state().flags).some(k=>k.startsWith(id+'/')&&state().flags[k]),'未恢复原装状态 '+id);
+    }
+    Ah.select('drive-1');
+    for(let i=0;i<7;i++)Ah.togglePart();
+    check(state().flags['drive-1/retainer1']&&!piecePlan(state()).install,'已松一侧卡扣时不能直接推入');
+  });
+});
 
 test('背板支架未固定时，整件复位不受端点选择影响，仍可单步整理空托架', async t => {
   const p = await open(t,'direct');
@@ -100,7 +124,7 @@ test('背板支架未固定时，整件复位不受端点选择影响，仍可�
   // A blocked manual choice must not block the normal reachable part of
   // a fan loom's procedure. It stops before disturbing the installed frame.
   await p.locator('[data-stop="1"]').click();
-  await select(p,'fan-4');
+  await select(p,'fan-8');
   await whole.click();
   await select(p,'wire-29');
   await p.locator('#end-wire-29-lock-b').click();
@@ -114,7 +138,7 @@ test('阵列卡和散热器取出后，整件按钮、动画与完成反馈只�
   const whole = p.locator('#single-part'), status = p.locator('.status');
   const progress = p.locator('.detail-batch .batch-range span');
   for (const [lesson,id,step,total,label,pending,done,keys,from,to] of [
-    ['raid','raid-1',16,1,'装入并固定 S8 空槽挡板','待装补位挡板','已固定补位挡板',['blank','bolt'],[0,1],[1,0]],
+    ['raid','raid-1',11,1,'装入并固定 S8 空槽挡板','待装补位挡板','已固定补位挡板',['blank','bolt'],[0,1],[1,0]],
     ['paste','sink-1',10,2,'清除旧导热材料','待清理','已清除旧导热材料',['tim'],[0],[1]],
   ]) {
     await exitAt(p,lesson,'out',step,label);
@@ -159,7 +183,7 @@ test('阵列卡和散热器取出后，整件按钮、动画与完成反馈只�
     if (lesson==='raid') assert.match(await p.locator('#fast-pick-1').innerText(),/锁在挡板/);
   }
 
-  await exitAt(p,'raid','out',16,'装入并固定 S8 空槽挡板');
+  await exitAt(p,'raid','out',11,'装入并固定 S8 空槽挡板');
   await p.locator('#toggle').click();
   assert.equal(await status.innerText(),'已取出，待固定补位挡板');
   assert.equal(await whole.innerText(),'锁紧 S8 挡板螺钉');

@@ -9,7 +9,7 @@ const demoNames={
  gpu:['H100 加速卡','张','卸下两颗固定螺钉，垂直拔卡，再用原螺钉固定补位挡板。','先卸补位挡板，再对准槽键压到底。检查插卡深度，暂不锁紧挡板螺钉。'],
  gpuBolts:['H100 挡板螺钉','张卡','','确认每对卡的三片 NVLink 桥已全部就位，再锁紧每张卡的两颗 PCIe 挡板螺钉。'],
  power:['GPU 主板端供电','组','按线签先拔完每组第一支 8 针插头，再拔第二支。按住锁舌，握壳垂直拔出，最后移开 Y 线。','按原路径放回 Y 线，先接好每组第二支 8 针插头，再接第一支，确认锁舌回弹。'],
- signal:['PCIe 信号线','根','先拔完子板端，再拔主板端。各端拉紧拉带，握壳直退，两端全部离座后移开排线。','按线号理顺折返段。先接好全部主板端，再插子板端。拉带保持松弛，确认锁齿自动扣紧。'],
+ signal:['PCIe 信号线','根','先拔完子板端，再从 08、18 号起，按层拔下主板端并移开排线。两侧可同步操作。','从 01、11 号起，每层先放回排线并接好主板端，再叠放上一层。最后接回子板端，确认锁齿扣紧。'],
  drive:['硬盘托架','个','按释放钮，打开把手，沿导轨抽出。盘体和占位件留在架内。','对准原盘位推入，压合把手，检查面板齐平。'],
  u2Disk:['U.2 SSD','块','翻至标签朝上，依次掰开左轨两枚蓝色卡扣。抬起左侧，向左移出右侧定位柱。','先将右侧孔套上定位柱，放平左侧，再依次扣回两枚蓝色卡扣。'],
  sataDisk:['SATA SSD','块','托稳盘体，卸下底部四颗螺钉。翻至标签朝上，垂直提起盘体。','对准底部四个孔位放平盘体，托稳后翻至底面，装回四颗螺钉。'],
@@ -28,9 +28,54 @@ function bankHead(kind,key){
  if(['clipA','a','lift'].includes(key))return 'a';
  return kind==='power'?'branch':'b';
 }
+// Each CPU has its own row of folded returns. Removing the two plugs
+// leaves the fold over the next header. Lift that layer away before
+// touching the next one. Return a lower lead and seat its board end
+// before introducing the higher fold.
+function signalLayers(rows,install){
+ const layers=Array.from({length:8},()=>[]);
+ for(const row of rows){
+  const id=typeof row==='string'?row:row.id;
+  layers[Number(id.slice(5))%10-1].push(row);
+ }
+ return (install?layers:layers.reverse()).filter(layer=>layer.length);
+}
+function signalPasses(rows,install,has){
+ const passes=[],sampled=new Set();
+ const ordered=rows.slice().sort((a,b)=>Number(a.id.slice(5))-Number(b.id.slice(5)));
+ function sockets(bankEnd,bank){
+  const peers=bank.filter(row=>has(row,bankEnd));
+  if(!peers.length)return;
+  if(sampled.has(bankEnd)||peers.length===1){
+   passes.push({bankEnd,peers,role:peers.length>1?'pair':undefined});
+  }else{
+   passes.push({bankEnd,peers:[peers[0]],role:'sample'});
+   passes.push({bankEnd,peers:peers.slice(1),role:'rest'});
+  }
+  sampled.add(bankEnd);
+ }
+ function transfer(layer){
+  const peers=layer.filter(row=>has(row,'carry'));
+  if(peers.length)passes.push({bankEnd:'carry',peers});
+ }
+ if(!install)sockets('b',ordered);
+ for(const layer of signalLayers(ordered,install)){
+  if(install)transfer(layer);
+  sockets('a',layer);
+  if(!install)transfer(layer);
+ }
+ if(install)sockets('b',ordered);
+ const route=ordered.filter(row=>has(row,'a')&&has(row,'b')).map(row=>row.id);
+ if(route.length)passes.find(row=>row.bankEnd===(install?'b':'a')).route=route;
+ return passes;
+}
+function signalLabel(ids){
+ return ids.map(id=>id.slice(5).padStart(2,'0')).join('、')+' 号线';
+}
 // Lessons and the workbench use the same playback order. Each end has its
 // own sample, so a hand-serviced socket can drop out of just that pass.
 function cableBankPasses(kind,rows,install,has){
+ if(kind==='signal')return signalPasses(rows,install,has);
  const passes=[],ends=[...Object.keys(cableBanks[kind]),'carry'];
  const rank=row=>kind==='under'?lowerLeads.indexOf(row.id):Number(row.id.slice(5));
  const ordered=rows.slice().sort((a,b)=>rank(a)-rank(b));
@@ -63,10 +108,15 @@ function cableBankDemo(kind,items,label,text){
  const passes=plan.map(({peers,bankEnd})=>peers.flatMap(row=>row.ops.filter(op=>head(op)===bankEnd)));
  const captions=plan.map(({bankEnd,peers,role})=>{
   const id=peers[0].id.slice(5).padStart(2,'0')+' 号线';
+  if(kind==='signal'&&bankEnd!=='b'){
+   const pair=signalLabel(peers.map(row=>row.id));
+   if(bankEnd==='carry')return (out?'移开':'放回')+pair;
+   return (role==='sample'?'示范 · ':'')+pair+' · '+(out?'断开':'接回')+'主板端';
+  }
   if(bankEnd==='carry')return (out?'移出':'放回')+(kind==='under'?id:'整组线束');
   return (role==='sample'?'示范 · '+id:'其余 '+peers.length+' 路')+' · '+(out?'断开':'接回')+cableBanks[kind][bankEnd];
  });
- return {...passes[0][0],move:0,flags:{},label,title:label,button:label,text:text+'每端先示范一个插头，再同步操作其余插头。',
+ return {...passes[0][0],move:0,flags:{},label,title:label,button:label,text:kind==='signal'?text:text+'每端先示范一个插头，再同步操作其余插头。',
   demo:{kind,passes,captions,bankPasses:plan.map(({bankEnd,role,route})=>({bankEnd,role,route}))}};
 }
 // Refit is asymmetric. Seat the cards, use the bridges for alignment,

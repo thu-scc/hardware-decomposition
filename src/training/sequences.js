@@ -102,6 +102,10 @@ function cableRun(a){
 }
 function cableSequence(run,ops){
  const out=ops[0].remove,verb=out?'断开':'接回';
+ if(ops.every(op=>op.portOnly)){
+  const header=ops.at(-1).label.replace(/^(\d+ · )?拔下 /,'');
+  return orderedSequence(ops,verb+' '+header,ops.map(op=>op.text).join(''));
+ }
  if(!withRaid&&raidLeads.includes(run)){
   const h=harness[+run.slice(5)-1];
   return orderedSequence(ops,verb+' '+run.slice(5)+' 号 NVMe 直连线',
@@ -112,7 +116,7 @@ function cableSequence(run,ops){
    '请同伴始终水平托稳子板。09 对应 P2-PCIe5A_VPP 与 S6 A，10 对应 P2-PCIe5B 与 S6 B，20 对应 P1-PCIe5B 与 S8 A。'+
    (out?'先拔完三只子板底面插头，再拔三只主板插头。各端拉紧拉带，握壳直退。全部脱开后按 20、09、10 依次理出。':'按 10、09、20 依次布线。先接好三只主板插头，再从板底垂直插紧三只子板插头。拉带留在外侧，全部锁定后再落板。')],
   aiom:['AIOM 信号线 19',
-   '移走 PCIe 子板后才能操作下方的排线。19 对应 P1-PCIe5A_VPP 与 JMCIO-RA1。'+
+   '19 号线连接 P1-PCIe5A_VPP 与 JMCIO-RA1。移走 PCIe 子板，露出 JMCIO-RA1 和理线通道。'+
    (out?'各端先拉紧拉带，再握壳拔出。先拔 RA 端，再拔 P1 端。':'理顺排线，依次接回 P1 端和 RA 端，确认卡齿扣住。')],
   tails:['FAN9 和 FAN10 引线',out?'确认风扇停转，分别握住插壳垂直拔出。引线另一端留在散热器上。':'核对 FAN10、FAN9 的导向筋，分别垂直压入，检查线缆避开叶轮。'],
   'wire-41':['41 号 SATA 线',out?'从背板端开始，再到主板端。每端按住锁片、握壳拔出，最后移走线束。':'按原路径放回线束。先插主板端，再插背板端，两端都要确认锁片回弹。'],

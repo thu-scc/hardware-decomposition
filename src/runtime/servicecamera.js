@@ -27,6 +27,9 @@ function cableTiming(step){
  const ports=new Set(spans.filter(s=>s.key).map(s=>portAt(s.at)));
  const lift=spans.find(s=>!s.key);
  const frames=step.frames.filter(f=>ports.has(portAt(f.time))||lift&&f.time>=lift.at);
+ // A pass may begin at the second head. Its approach belongs to the
+ // preceding pass, so there is no in-pass pan before the first frame.
+ if(frames[0]?.route)delete frames[0].route;
  step.frames=frames.length?frames:null;
  const unit=(finish-begin)/(to-from);
  const clock=[[from,begin]];
@@ -41,6 +44,48 @@ function cableTiming(step){
  }
  if(clock.length>1){clock.push([to,step.finish]);step.clock=clock}
 }
+// A short release and a metre of travel need different timing. Stretch
+// only the transfer interval, preserving pauses between sockets, thread
+// pitch and the order of all joint events on the surrounding clock.
+function transferTiming(step){
+ // Keep existing knots when a pivot, carry and change of view overlap.
+ function stretch(at,until,minimum){
+  if(at<step.from||until>step.to||until<=at)return;
+  const clock=step.clock??[[step.from,step.begin],[step.to,step.finish]];
+  const start=sampleClock(clock,at,0),finish=sampleClock(clock,until,0);
+  const add=minimum-(finish-start);
+  if(add<=0)return;
+  if(!step.clock&&at===step.from&&until===step.to){
+   step.end+=add;step.finish+=add;return;
+  }
+  const out=clock.filter(([t])=>t<at);
+  out.push([at,start]);
+  for(const [t,ms] of clock)if(t>at&&t<until)out.push([t,ms+add*(ms-start)/(finish-start)]);
+  out.push([until,finish+add]);
+  for(const [t,ms] of clock)if(t>until)out.push([t,ms+add]);
+  step.clock=out;step.end+=add;step.finish+=add;
+ }
+ const lift=step.spans.find(s=>!s.key);
+ if(step.stage==='disk'&&step.spans.some(s=>s.key==='ssd')){
+  stretch(.805,diskClear,480);
+  stretch(diskClear,1,step.role==='rest'?825:990);
+ }
+ if(lift)stretch(lift.at,lift.until,step.stage==='panel'?1710:step.role==='rest'?820:1030);
+ for(const s of step.spans)if(/^blank[AB]?$/.test(s.key)){
+  stretch(s.at,s.until,step.role==='rest'?720:880);
+  if(s.key==='blankB'&&s.at>step.from){
+   s.panFrom=Math.max(step.from,...step.spans.filter(p=>p.until<=s.at).map(p=>p.until));
+   stretch(s.panFrom,s.at,610);
+  }
+ }
+ const frames=step.frames??[];
+ for(let i=1;i<frames.length;i++){
+  const a=frames[i-1],b=frames[i];
+  if(b.route)continue;
+  const yaw=Math.acos(fi.clamp(Math.cos(b.yaw-a.yaw),-1,1)),tilt=Math.abs(b.tilt-a.tilt);
+  if(Math.max(yaw,tilt)>.36)stretch(a.time,b.time,Math.max(160,yaw*228,tilt*275));
+ }
+}
 // Knots are [mechanical fraction, playback milliseconds].
 function sampleClock(clock,value,index){
  for(let i=1;i<clock.length;i++){
@@ -52,8 +97,8 @@ function sampleClock(clock,value,index){
 function serviceFrames(step){
  const {stage,peers,role}=step;
  if(step.bankEnd==='carry')return;
- if(role==='rest'&&!step.bankEnd&&!['fan','fanPlug','loom','aiom','signal','power','bp','gpuCaps'].includes(stage)&&!patchHosts[stage])return;
- const id=patchHosts[stage]?patchHosts[stage]+'-1':peers[0].id.replace(/^cooling-/,'sink-').replace(/^support-/,'daughter-').replace(/^fanPlug-/,'wire-');
+ if(role==='rest'&&!step.bankEnd&&!['fan','fanPlug','loom','aiom','signal','power','bp','gpuCaps','disk'].includes(stage)&&!patchHosts[stage])return;
+ const id=patchHosts[stage]?patchHosts[stage]+'-1':peers[0].id.replace(/^cooling-/,'sink-').replace(/^support-/,'daughter-').replace(/^fanPlug-/,'wire-').replace(/^fanFramePrep-/,'fanframe-');
  const frames=[];
  function at(time,key,size,yaw,tilt,dx=0,dy=0,dz=0){
   const mark=typeof key==='string'&&targets.get((id==='cover-1'?'lid':id)+'/'+key);
@@ -63,7 +108,7 @@ function serviceFrames(step){
   if(!mark&&!local&&!key?.isVector3)return;
   const center=mark?mark.g.localToWorld(mark.point.clone()):local?new I(...key):key.clone();
   const box=new ln().setFromCenterAndSize(center.add(new I(dx,dy,dz)),new I(...size));
-  if(peers.length>1&&mark&&id.startsWith('wire-')){
+  if(peers.length>1&&mark&&(id.startsWith('wire-')||stage==='disk')){
    for(const peer of peers){
     const other=targets.get(peer.id+'/'+key);
     if(other)box.union(new ln().setFromCenterAndSize(other.g.localToWorld(other.point.clone()),new I(...size)));
@@ -72,6 +117,7 @@ function serviceFrames(step){
   frames.push({time,yaw:on(yaw),tilt:on(tilt),bounds:[box],shot:true,local});
  }
  switch(stage){
+  case 'stow':case 'unstow':case 'prepark':at(.5,[0,176,-12],[165,312,475],-70,29);break;
   case 'cover':
    at(.12,'bolt-1',[94,64,95],-70,24);
    at(.26,'track',[475,68,106],-7,53,-167);
@@ -83,6 +129,10 @@ function serviceFrames(step){
    at(.09,'bay',[75,104,55],10,12,0,0,13);
    at(.26,'bay',[108,122,242],36,23,0,6,69);break;
   case 'disk':
+   if(role==='rest'){
+    // The SATA and U.2 banks occupy different rows of the desk.
+    at(.55,'face',[124,117,171],10,66,0,12);break;
+   }
    if(pinFamily(id)==='u2Disk'){
     // Look along the left rail so both blue latches and the angled lift show.
     at(.56,'face',[110,67,147],-53,59,0,11,4);
@@ -103,7 +153,7 @@ function serviceFrames(step){
    at(.48,'grip',[167,265,155],28,43,0,58);break;
   case 'fanPlug':
    if(role==='rest')at(0,[0,38,103],[446,77,90],6,65);
-   else at(0,'a',[44,36,38],151,34,0,4,1.7);
+   else at(0,'a',[44,57,38],151,34,0,16.6,1.7);
    break;
   case 'loom':{
    const tray=targets.get(fanFrameId+'/grip').g.localToWorld(new I(0,57,148));
@@ -119,10 +169,12 @@ function serviceFrames(step){
   }
   case 'bpframe':
    at(.105,'bolt1',[105,99,133],-73,20);
-   at(.171,'bolt3',[423,85,108],179,59,184,13);
-   at(.455,'bolt3',[423,85,108],179,59,184,13);
+   at(.171,'bolt3',[423,85,108],179,78,184,13);
+   at(.455,'bolt3',[423,85,108],179,78,184,13);
    at(.61,'grip',[482,251,219],168,49);break;
-  case 'brace':case 'fanframe':case 'cage':{
+  case 'fanframe':
+   at(0,'grip',[475,260,197],-24,52,0,-12);break;
+  case 'brace':case 'fanFramePrep':case 'cage':{
    const brace=stage==='brace',cage=stage==='cage';
    at(.16,brace?'bolt-1-front':'bolt1',brace?[56,40,53]:[105,99,147],-73,20,0,brace?0:14,cage?28:0);
    at(.37,'grip',[475,brace?107:204,brace?127:197],-24,52,0,brace?24:-19,cage?-49:0);break;
@@ -149,20 +201,21 @@ function serviceFrames(step){
    at(0,stage==='gpuBlank'?'blankBoltA':'blankBolt',[109,178,99],154,35,0,-42,0);break;
   case 'lan':case 'fiber':{
    const n=peers[0].id.at(-1),lan=stage==='lan';
-   at(0,'jack'+n,lan?[52,37,69]:[63,40,77],lan?(n==='1'?142:218):190,lan?27:14,0,1,-21);
+   at(0,'jack'+n,lan?[58,65,100]:[58,54,110],lan?(n==='1'?153:207):190,lan?36:39,0,lan?-18:-10,lan?-35:-40);
    break;
   }
-  case 'dac':at(0,'plug',[109,77,183],201,16,0,5,-44);break;
+  case 'dac':at(0,'port',[105,155,205],212,27,-18,-44,-81);break;
   case 'raid':
    at(.18,'bolt',[88,67,69],165,39,0,-8);
    at(.37,'grip',[142,213,210],-116,48,0,51);break;
   case 'nvme':case 'sas':{
    const sas=withRaid&&stage==='sas';
-   if(!withRaid)at(.23,'a',[48,65,54],42,52);
+   const slim=!withRaid&&id==='wire-45';
+   if(!withRaid)at(.23,'a',[48,65,54],slim?30:42,slim?31:52);
    else at(sas?.19:.23,'a',[55,57,69],-59,27,0,0,5);
-   at(sas?.25:.305,'b',[49,48,61],134,26,0,0,-5);
+   at(sas?.25:.305,'b',[49,48,61],slim?119:134,slim?36:26,0,0,-5);
    frames.at(-1).route=true;
-   at(sas?.45:.56,'b',[49,48,61],134,26,0,0,-5);
+   at(sas?.45:.56,'b',[49,48,61],slim?119:134,slim?36:26,0,0,-5);
    if(sas){
     at(.49,'branch',[49,48,61],134,26,0,0,-5);
     frames.at(-1).route=true;
@@ -253,7 +306,7 @@ function serviceFrames(step){
   case 'riser':
    at(.207,'com',[54,36,52],-52,32,2,1,-3.7);
    at(.212,'vga',[54,36,52],-54,29,2,1,-3.7);
-   frames.at(-1).cut=true;
+   frames.at(-1).route=true;
    at(.30,'vga',[54,36,52],-54,29,2,1,-3.7);
    at(.42,'grip',[144,220,292],-54,46,0,53);break;
   case 'ioPlate':at(0,'bolt2',[129,111,307],22,62,0,14);break;
@@ -277,7 +330,7 @@ function serviceFrames(step){
 // The inlet plug moves from the outer motherboard header to the bracket.
 // Follow the actual housing on the same side of the case in both directions.
 function inletCamera(box){
- const j=joints.get(inletKey),t=j.pose??j.t,u=Ze(t,.24,.53),v=Ze(t,.52,.85);
+ const j=joints.get(inletKey),t=j.path,u=Ze(t,.24,.53),v=Ze(t,.52,.85);
  const center=j.g.localToWorld(new I(0,2.6,0));
  box.setFromCenterAndSize(center,new I(44+86*u-20*v,38+85*u-28*v,48+127*u-87*v));
  return {yaw:on(-67-70*Ze(t,.39,.81)),tilt:on(36+23*u-28*v)};

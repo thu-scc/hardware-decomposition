@@ -73,8 +73,8 @@ for (const [device, width, height, mobile] of [
       ['optics', 'ocp'],
       ['cover', 'nic', 'nicBlank'],
       ['intake', 'cage'],
-      ['fan','fanPlug','fanframe','loom'], ['fanframe', 'nvme', 'sas'], ['bp', 'bpframe', 'cage'],
-      ['sas', 'raid', 'raidBlank', 'support'], ['dac', 'nic'], ['fiber', 'optics'], ['lan', 'riser'],
+      ['fanFramePrep','fanPlug','fanframe','loom'], ['fan','loom'], ['fanframe', 'nvme', 'sas'], ['bp', 'bpframe', 'cage'],
+      ['sas', 'raid', 'raidBlank', 'stow', 'support'], ['dac', 'nic'], ['fiber', 'optics'], ['lan', 'riser'],
     ];
     for (const chain of chains) {
       for (const [i, from] of chain.slice(0, -1).entries()) {

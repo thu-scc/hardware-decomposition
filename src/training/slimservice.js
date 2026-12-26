@@ -6,7 +6,7 @@ if(!withRaid){
   act('41 · 拔下背板端插头','保持按压，握住黑色插壳，沿插座轴线向机尾水平退出。插片完全离座后再松开锁片。',b,{[back]:1,[cb]:0}),
   act('41 · 按住主板端锁片','沿编织护套找到主板 SATA0–1。两路 SATA 共用这一只直头。按住金属弹片，让两只卡齿脱离挡边。',ca,{[ca]:1}),
   act('41 · 拔下主板端插头','捏住插壳两侧，沿主板插座轴线垂直向上提起。待金手指完全露出再松手，不要拉扯护套。',a,{[up]:1,[ca]:0}),
-  act('41 · 取出 SATA 线','两端都已脱开。托住线身，沿左侧理出风扇架旁的线段。将整条线平放在防静电垫上。画面分段展示理线和取出后的姿态。',hold,{},1)
+  act('41 · 取出 SATA 线','两端都已脱开。托住线身，沿左侧理出风扇架旁的线段。将整条线平放在防静电垫上。线身越过前部压边后，再顺势放平。',hold,{},1)
  ],[
   act('41 · 取回 SATA 线','核对白签 CBL-SAST-1272-100。托住两只直头，沿原路布线。保持护套平顺，避开风扇架的折边和叶轮。',hold,{},-1),
   act('41 · 插回主板端','按原线签对准 SATA0–1 的键位。握住插壳垂直压入，勿碰触金手指。',a,{[up]:0}),
@@ -60,69 +60,100 @@ function slimMovingEnds(g,h,label,sections,rings,arc,sides){
   carrier.rotation.set(0,second?-Math.PI/2:Math.PI/2,0);
   const turn=carrier.quaternion.clone().multiply(frame.quaternion.clone().invert());
   carrier.quaternion.identity();
-  const tip=wireTipFrame(carrier,turn),rest=new I((second?1:-1)*(L/2+9.5),0,0);
-  return {head,tip,align(t){tip.align(t,head.position,rest)}};
+  const exit=second?new I(0,0,-9.5):new I(0,9.5,0);
+  return {head,align(t,shoulder){
+   // Seat the last ring in the boot after turning the plug. Interpolating
+   // the two plug centres would swallow 2.8 mm of boot at half travel.
+   carrier.quaternion.identity().slerp(turn,t);
+   carrier.position.copy(shoulder).sub(temp.copy(head.position).add(exit).applyQuaternion(carrier.quaternion));
+  }};
  }
  const A=plug(false),B=plug(true),tag=label.position.clone();
  label.userData.joint=true;label.userData.control=id+'/branch';
  target(label,id+'/branch',12.75,2.873,-3.62);
  const grip=Xe(g,-68,49.6,211);grip.userData.joint=true;
  target(grip,id+'/carry',0,2.7,0);
- // Keep distances in the installed sleeve's own coordinates. The same UVs,
- // three material spans and common end rings are reused on the bench.
- const tagSection=rings.findIndex(p=>p.x>=tag.x),tagX=arc[tagSection]+tag.x-rings[tagSection].x-L/2;
+ // The plug stroke, lift and desk transfer share one centreline. Keep
+ // arc length in the exposed cross-run while both heads clear the lips.
+ const last=rings.length-1,line=rings.map(p=>p.clone()),cross=new I(1,0,0);
+ const weights=rings.map((p,r)=>{
+  const s=arc[r],x=p.x,z=p.z;
+  // Two shallow bends take up the first slack below the apron. A
+  // single high bow would sweep across its edge before the heads clear.
+  const bow=Ze(x,-116,-66)*(1-Ze(x,-66,-14))+.74*Ze(x,-14,34)*(1-Ze(x,34,92));
+  return [1-Ze(s,7,32),1-Ze(L-s,14,52),bow,
+   16*(1-Ze(z,-74,30))-40*Ze(z,146,209),6*Ze(z,60,125)*(1-Ze(x,-195,-145))];
+ });
+ const along=i=>new I().subVectors(rings[Math.min(i+1,last)],rings[Math.max(0,i-1)]).normalize();
+ const fixed=rings.map((p,i)=>along(i));
+ const direction=new I(),turn=A.head.quaternion.clone(),temp=new I();
  const channels=sections.map(([mesh,start])=>{
   mesh.userData.joint=true;mesh.userData.control=id+'/carry';
-  const geo=mesh.geometry,pos=geo.attributes.position,home=pos.array.slice();
-  const flat=home.slice(),weight=[];
-  for(let j=0;j<pos.count;j++){
-   const r=start+Math.floor(j/(sides+1)),s=arc[r],p=rings[r],v=2*Math.PI*(j%(sides+1))/sides;
-   const d=Math.min(s,L-s),blend=1-Ze(d,0,11);
-   flat[j*3]=s-L/2;
-   flat[j*3+1]=-2.73*(1-.24*blend)*Math.cos(v)-.15*Ze(d,12,40);
-   flat[j*3+2]=2.73*(1+.98*blend)*Math.sin(v);
-   // Lift inboard of the inlet lead. Leave the TB826 crossing at its
-   // original Z until both loose ends can clear the fixed front apron.
-   const inward=6*Ze(p.z,60,125)*(1-Ze(p.x,-195,-145));
-   weight[j]=[1-Ze(s,7,32),1-Ze(L-s,14,52),Ze(p.x,-100,-48)*(1-Ze(p.x,59,134)),
-     16*(1-Ze(p.z,-74,30))-40*Ze(p.z,146,209),inward];
-  }
-  const point=new I();
-  return (laid,lift,pull,gather)=>{
-   pos.array.set(laid===1?flat:home);
-   if(laid!==1)for(let j=0;j<pos.count;j++){
-    const [a,b,c,d,inward]=weight[j];
-    pos.array[3*j]+=inward*clear;pos.array[3*j+1]+=a*lift+c*gather;pos.array[3*j+2]+=d*clear-b*pull;
+  const pos=mesh.geometry.attributes.position,home=pos.array.slice();
+  return laid=>{
+   for(let j=0;j<pos.count;j+=sides+1){
+    const r=start+j/(sides+1),p=line[r],base=rings[r];
+    direction.subVectors(line[Math.min(r+1,last)],line[Math.max(0,r-1)]).normalize();
+    turn.setFromUnitVectors(fixed[r],direction);
+    // The flattened boot turns as a unit with the housing. Blend into
+    // the round braid only beyond the shoulder, not through the crimp.
     if(laid){
-     point.fromBufferAttribute(pos,j);
-     if(a)A.tip.follow(point,a);else if(b)B.tip.follow(point,b);
-     pos.setXYZ(j,fs(point.x,flat[3*j],laid),fs(point.y,flat[3*j+1],laid),fs(point.z,flat[3*j+2],laid));
+     const mix=1-Ze(Math.min(arc[r],L-arc[r]),9,36);
+     if(mix)turn.slerp((r>last/2?B:A).head.parent.quaternion,mix);
+    }
+    for(let k=j;k<=j+sides;k++){
+     temp.fromArray(home,k*3).sub(base).applyQuaternion(turn).add(p);
+     pos.setXYZ(k,temp.x,temp.y,temp.z);
     }
    }
-   mesh.userData.pickRanges=null;pos.needsUpdate=true;
-   geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
+   finishWireShape(mesh);
   };
  });
- let gather=0,clear=0,detached=false,prior='';
+ const xAt=x=>{
+  const i=rings.findIndex(p=>p.x>=x);
+  const t=(x-rings[i-1].x)/(rings[i].x-rings[i-1].x);
+  return node=>{
+   const a=line[i-1],b=line[i];
+   node.position.lerpVectors(a,b,t);
+   node.quaternion.setFromUnitVectors(cross,direction.subVectors(b,a).normalize());
+  };
+ };
+ const placeTag=xAt(tag.x),placeGrip=xAt(-68);
+ const from=new I(-L/2,0,0),to=new I(L/2,0,0),da=new I(),db=new I();
+ let gather=0,clear=0,prior='';
  h.moveSlim=(w,t,preview)=>{
-  // Do not sweep the left run through the fixed fan rails. Lift the exposed
-  // span, then show the detached pose above the chassis as a separate view.
-  gather=preview?0:10*Ze(t,0,1);
+  gather=preview?0:Ze(t,0,.09);
   // Tuck the free ends inboard of GPU 1 and the fixed front apron.
-  // Restore the full run above the chassis before unfolding it on the mat.
-  clear=preview?0:Ze(t,0,.09)*(1-Ze(t,.33,.38));
-  detached=t===1;
+  clear=gather*(1-Ze(t,.33,.38));
   if(!preview&&t===1)w.y+=183;
  };
  h.poseSlim=flat=>{
   const lift=A.head.position.y-h.points[0][1],pull=h.points.at(-1)[2]-B.head.position.z;
-  const slack=detached&&!flat?0:gather;
-  const state=[flat,lift,pull,slack,clear].join();
+  const state=[flat,lift,pull,gather,clear].join();
   if(prior===state)return;prior=state;
-  A.align(flat);B.align(flat);
-  A.head.parent.position.z+=16*clear;B.head.parent.position.z-=40*clear;
-  label.position.set(fs(tag.x,tagX,flat),fs(tag.y,-.15,flat),fs(tag.z,0,flat)-40*clear);
-  grip.position.set(-68*(1-flat),fs(49.6+slack,-.15,flat),211*(1-flat)-40*clear);
-  for(const bend of channels)bend(flat,lift,pull,slack);
+  function dress(height){
+   let span=0;
+   for(let i=0;i<=last;i++){
+    const [a,b,c,d,inward]=weights[i],point=line[i].copy(rings[i]);
+    point.x+=inward*clear;
+    point.y+=a*lift+c*height;
+    point.z+=d*clear-b*pull;
+    if(i)span+=point.distanceTo(line[i-1]);
+   }
+   return span;
+  }
+  if(dress(0)<L-.006){
+   let lo=0,hi=110;
+   for(let i=0;i<14;i++){
+    const height=(lo+hi)/2;
+    if(dress(height)<L)lo=height;else hi=height;
+   }
+  }
+  if(flat){
+   unfoldSleeve(line,flat,from,to,da,db);
+  }
+  A.align(flat,line[0]);B.align(flat,line[last]);
+  placeTag(label);placeGrip(grip);
+  for(const bend of channels)bend(flat);
  };
 }

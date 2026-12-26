@@ -90,7 +90,7 @@ function j_(n) {
     </button>`;
   }).join("");
   return `<div class="panel-head">
-      <h2>部件清单</h2><div class="table-head"><button id="table-view" ${n.rack?'hidden':''} aria-pressed="${!!overview}">${overview?'机箱近景':'桌面总览'}</button><span class="summary" title="含两条随散热器移动的固定引线">${Nr.length} 类 · ${Z_} 件</span></div>
+      <h2>部件清单</h2><div class="table-head"><button id="table-view" ${n.rack&&!rackWorkbench(n)?'hidden':''} aria-pressed="${!!overview}">${overview?'机箱近景':'桌面总览'}</button><span class="summary" title="含两条随散热器移动的固定引线">${Nr.length} 类 · ${Z_} 件</span></div>
     </div>
     <div class="part-list">${n.rack&&!n.exploded?'<button class="rack-patch" data-plug="lan1/far">'+Te('layers')+'机柜线缆<span>9 路 · 两端插拔</span>'+Te('right')+'</button>':''}${n.rack?fastRailEntry(n):batchBar(n)}${t}</div>
     <div class="lesson-invite">
@@ -164,7 +164,7 @@ function pendingMount(n,id){
  if(id.startsWith('gpu-')&&n.cursor[id]>=procedures.get(id).split&&
     (f[id+'/bolt-1']||f[id+'/bolt1'])&&missingGpuBridge(n,+id.slice(4)))return '待装桥';
  if(n.cursor[id]&&Object.keys(n.flags).some(k=>n.flags[k]&&k.startsWith(id+'/bolt')))return '待固定';
- if(id===frontFrameId&&f[inletKey])return '待接线';
+ if(id===inletId&&f[inletKey])return f[inletRouteKey]?'已收线':'主板端已拔';
  if(id.startsWith('wire-')){
   if(isDataLoom(id)&&(f[id+'/clipA']||f[id+'/clipB']||f[id+'/clipC']))return '已解锁';
   const host=harness[+id.slice(5)-1].device;
@@ -193,6 +193,8 @@ function K_(n, t) {
   if(n.batchMotion?.single)n={...n.batchMotion.before,batchMotion:n.batchMotion,busy:true};
   if(n.fastRails)return fastRailPanel(n);
   if(rackItem(n))return rackLinksPanel(n);
+  const cord=activeCord(n);
+  if(cord)return cordPanel(n,cord);
   const e = es(t),
     unplugged=disconnectedDevice(n,t),op=currentOp(n),status=partStatus(n,t),
     i = n.removed.has(t),
@@ -307,7 +309,7 @@ function Q_(n, t) {
     { selected: r, step: o } = n;
   ((e.className = o !== null ? "training" : r ? "detail" : "inventory"),
     (o===null||e.dataset.lessonId!==n.lesson+n.phase||!patchLesson(e,n,o)) && (e.innerHTML = o !== null ? J_(n, o) : r ? K_(n, r) : j_(n)),
-    (e.dataset.detailPart=(o===null&&r)||''),
+    (e.dataset.detailPart=activeCord(n)?.id||(o===null&&r)||''),
     (e.dataset.lessonId=n.lesson+n.phase),
     (e.dataset.lessonStep=o??''),
     (e.setAttribute('aria-busy',String(!!n.busy))),
@@ -613,6 +615,31 @@ function shortcutsBlocked(event) {
     event.target?.isContentEditable || event.target?.matches?.("input, textarea, select, #speed-menu button") ||
     document.querySelector("dialog[open]");
 }
+// The viewport must remain usable when the inspector is off screen.
+// Read the same safe full-piece plan and individual stroke as the inspector.
+function workCommands(s){
+ const box=document.getElementById('work-action'),step=document.getElementById('work-step'),piece=document.getElementById('work-piece');
+ box.hidden=!s.selected||s.busy||s.solo||s.rack&&(!rackWorkbench(s)||s.patch)||s.exploded||s.step!==null||!!s.fastRails;
+ if(box.hidden)return;
+ const op=currentOp(s),plan=s.fastKey||s.cableEnd?null:piecePlan(s);
+ const whole=plan&&!plan.reason;
+ piece.hidden=!whole;
+ if(whole)piece.innerHTML=Te(plan.finish?.icon??(plan.install?'install':'remove'))+
+  (plan.finish?.label??(plan.install?'装回原位':'拆下此件'));
+ step.hidden=!op||!!s.blocked||whole&&op.label===piece.textContent;
+ if(!step.hidden)step.textContent=op.button??op.label;
+ const member=document.getElementById('work-member');
+ const wire=!!s.cableEnd&&s.selected.startsWith('wire-')&&!captiveFanIds.includes(s.selected);
+ const inlet=s.selected===inletId&&s.flags[inletKey]&&!s.flags[inletRouteKey];
+ const stow=parkingChoice(s);
+ member.hidden=!stow&&!inlet&&!wire&&(!browsingMat(s)||!s.benchMember||deskOwner(s,s.benchMember)!==s.selected);
+ if(!member.hidden)member.textContent=stow?(s.flags[stow.flag]?'取回 ':'理开 ')+stow.port+' 插头':inlet?(op.key===inletRouteKey?'切到主板插头':'切到沿侧壁收线'):wire?'整线操作':'单独操作'+Dn(s.benchMember);
+ const warning=!whole&&step.hidden&&member.hidden&&(s.blocked||plan?.reason);
+ box.toggleAttribute('data-blocked',!!warning);
+ box.firstElementChild.textContent=warning||s.blocked||activeCord(s)?.name||Dn(s.selected);
+ box.hidden=piece.hidden&&step.hidden&&member.hidden&&!warning;
+ if(whole)piece.title=browsingMat(s)?'再次点击桌面上的'+Dn(s.selected)+'也可执行此操作':'按顺序完成本件操作';
+}
 function rv(n) {
   const t = (_) => document.getElementById(_),
     e = t("stage"),
@@ -621,7 +648,7 @@ function rv(n) {
     r = t("view"),
     o = t("slide"),
     a = t("notice"),
-    c = nv(e, n.select);
+    c = nv(e, n.hitPiece);
   let l, h;
   bindSpeedMenu();
   (document.querySelectorAll("[data-icon]").forEach((_) => {
@@ -641,6 +668,10 @@ ${sv}`));
   function p(_) {
     (u(!1), n.view(_));
   }
+  const overview=document.createElement('button');
+  overview.type='button';overview.id='scene-overview';
+  overview.innerHTML=Te('fit')+'桌面总览';
+  overview.onclick=()=>{u(false);n.tableView();r.focus()};
   if (
     (Bo.forEach((_, m) => {
       const f = document.createElement("button"),
@@ -651,6 +682,7 @@ ${sv}`));
         }),
         s.append(f));
     }),
+    s.append(overview),
     (r.onclick = () => u(s.hidden)),
     document.addEventListener("pointerdown", (_) => {
       !s.hidden && !r.parentElement.contains(_.target) && u(!1);
@@ -742,6 +774,9 @@ ${sv}`));
     e.classList.toggle('close-table',!!l.batchMotion||!l.rack&&l.removed.size>1&&(!l.table||l.nearWork||l.view==='free'));
     document.querySelector(".mount-options").hidden=isH100Lab(l);
     const cue=t("context-view"), section=cutaway(l);
+    overview.hidden=l.rack&&!rackWorkbench(l)||l.step!==null||!!l.fastRails;
+    overview.innerHTML=Te('fit')+(l.table&&!l.nearWork?'机箱近景':'桌面总览');
+    workCommands(l);
     cue.hidden=!l.solo&&!section;
     cue.disabled=!!section&&!l.solo;
     cue.innerHTML=l.solo?Te("back")+"返回整机":section==="underside"?"托稳子板 · 外壳已淡化":section==="wire"?"走线剖视 · 外壳已淡化":section?"局部剖视 · 隐去遮挡件":"";
@@ -768,14 +803,33 @@ ${sv}`));
         ));
     }
     ((!m ||
-      m.batchMotion!==l.batchMotion||m.fastKey!==l.fastKey||m.cableEnd!==l.cableEnd||m.patch!==l.patch||m.flags!==l.flags||m.table!==l.table||m.nearWork!==l.nearWork||m.batchKind!==l.batchKind||m.rack!==l.rack||m.step !== l.step || m.lesson!==l.lesson || m.phase!==l.phase || m.transition!==l.transition ||
+      m.batchMotion!==l.batchMotion||m.fastKey!==l.fastKey||m.leadFocus!==l.leadFocus||m.cableEnd!==l.cableEnd||m.patch!==l.patch||m.flags!==l.flags||m.table!==l.table||m.nearWork!==l.nearWork||m.batchKind!==l.batchKind||m.rack!==l.rack||m.step !== l.step || m.lesson!==l.lesson || m.phase!==l.phase || m.transition!==l.transition ||
       m.selected !== l.selected ||
       m.removed !== l.removed || m.cursor!==l.cursor ||
       m.solo!==l.solo || m.exploded !== l.exploded || m.blocked !== l.blocked) &&
       Q_(l, n),
       c.render(l));
   }
+  // The next projected target can arrive after the notice, or move while
+  // the camera settles. Keep both hands of a paired action clear.
+  const hotspot=t('hotspot'),followTarget=new MutationObserver(placeNotice);
+  function placeNotice(){
+    if(hotspot.hidden)return;
+    const rings=[hotspot,...hotspot.querySelectorAll('.lid-pair:not([hidden])')].map(el=>el.getBoundingClientRect());
+    const stage=e.getBoundingClientRect(),w=a.offsetWidth,h=a.offsetHeight;
+    const x=stage.left+(stage.width-w)/2,y=a.parentElement.getBoundingClientRect().top+a.offsetTop;
+    const clear=dx=>rings.every(b=>x+dx+w+24<b.left||x+dx>b.right+24||y+h+24<b.top||y>b.bottom+24);
+    // The control dock can move sideways to avoid the selected part.
+    // Translate from its real centre, keeping both edges inside the canvas.
+    const dock=a.parentElement.getBoundingClientRect();
+    const origin=stage.left+stage.width/2-(dock.left+a.offsetLeft);
+    const side=Math.max(0,(stage.width-w)/2-16);
+    const dx=[0,side,-side].find(clear);
+    const top=Math.max(stage.top+8,Math.min(...rings.map(b=>b.top))-h-32);
+    a.style.translate=dx===undefined?origin+'px '+(top-y)+'px':(origin+dx)+'px 0';
+  }
   function g(_) {
+    followTarget.disconnect();
     // Keep feedback with its controls. A toast over the mat obscures
     // loose screws and the two longest harnesses on compact displays.
     const feedback=l?.table&&t('desk-result');
@@ -784,10 +838,14 @@ ${sv}`));
      feedback.textContent=_||'';feedback.hidden=!_;return;
     }
     if(!_){clearTimeout(h);a.classList.remove("shown");return}
-    (clearTimeout(h),
-      (a.textContent = _),
-      a.classList.add("shown"),
-      (h = window.setTimeout(() => a.classList.remove("shown"), 2800)));
+    clearTimeout(h);
+    a.textContent=_;
+    a.style.translate='';
+    a.classList.add("shown");
+    followTarget.observe(hotspot,{subtree:true,attributeFilter:['hidden','style']});
+    followTarget.observe(s,{attributeFilter:['hidden']});
+    placeNotice();
+    h=window.setTimeout(()=>{followTarget.disconnect();a.classList.remove("shown")},2800);
   }
   return { stage: e, render: d, syncBusy, project: c.project, pin:c.pin, hover: c.hover, notify: g };
 }

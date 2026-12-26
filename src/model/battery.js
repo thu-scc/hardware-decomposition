@@ -231,8 +231,9 @@ function batteryPose(node,t,state,preview){
   const cross=Ze(t,.63,.90);
   // On the way out of rack mode the chassis is still sliding, but the
   // organizer has already returned to the stationary work surface.
-  const deskZ=cellTray[2]-(state.rack?0:node.parent.position.z);
-  w.x=fs(w.x,x,cross);w.z=fs(w.z,deskZ,cross);
+  const adjacent=rackWorkbench(state);
+  const deskZ=cellTray[2]+(adjacent?serviceDeskZ-node.parent.position.z:state.rack?0:-node.parent.position.z);
+  w.x=fs(w.x,x+(adjacent?serviceDeskX:0),cross);w.z=fs(w.z,deskZ,cross);
   w.y=fs(fs(w.y,235,Ze(t,.5,.63)),cellTray[1],Ze(t,.90,1));
  }
 }
@@ -259,6 +260,7 @@ function batteryOps(){
 batteryOps();
 function daughterOps(){
  const id='daughter-1',k=op=>daughterKey+op;
+ const underside=withRaid?'20、09、10':'09';
  const fastener=(n,open)=>{
   const where=['机尾左侧','机尾右侧','板中左侧','板中右侧'][n-1];
   return act((open?'卸下':'装回')+where+'螺钉',open?
@@ -268,13 +270,13 @@ function daughterOps(){
  const out=[
   ...[1,2,3,4].map(i=>fastener(i,true)),
   act('扳起机尾中央锁柄','扶稳子板，勾住机尾中央黑色锁柄的活动端，绕转轴向上扳开，确认锁钩已脱离固定座。',k('lock'),{[k('lock')]:1}),
-  act('保持水平，垂直提起整块子板','双手托住两侧板边，前后同时向上提，让套筒沿前缘四根定位销垂直退出。保持子板水平悬空，请同伴理顺底面的 '+(withRaid?'20、09、10':'09')+' 号线。遇阻即停，不可掀起一边或拉扯线身。',k('prelift'),{[k('prelift')]:1}),
-  act('移走扩展子板','确认底面三根线均已移开。握住两侧板边，连同支架一起向上提离机箱，平放到防静电垫上。',k('lift'),{},1)
+  act('保持水平，垂直提起整块子板','双手托住两侧板边，前后同时向上提，让套筒沿前缘四根定位销垂直退出。保持子板水平悬空，请同伴理顺底面的 '+underside+' 号线。遇阻即停，不可掀起一边或拉扯线身。',k('prelift'),{[k('prelift')]:1}),
+  act('移走扩展子板','确认底面的 '+underside+' 号线已移开。握住两侧板边，连同支架一起向上提离机箱，平放到防静电垫上。',k('lift'),{},1)
  ];
  const back=[
   act('核对四根直柱','对照两侧 GND 和 12V 丝印，检查主板四根直柱和子板套筒。确认没有偏斜、变形或异物。',k('align')),
   act('水平托稳子板，露出底面','双手托住两侧板边，将整块子板水平悬在安装位正上方。请同伴'+(withRaid?'先将 10、09 号线接回 S6，再将 20 号线接回 S8 A':'将 09 号线接回 S6 A')+'，确认锁紧后再落板。',k('seat'),{},-1),
-  act('沿四根直柱垂直落板','确认 '+(withRaid?'20、09、10':'09')+' 号插头均已扣牢。一人理顺线束，另一人将前缘四个套筒对准直柱，保持整板水平，前后同步垂直落下，避免夹线。',k('prelift'),{[k('prelift')]:0}),
+  act('沿四根直柱垂直落板','确认 '+underside+' 号线的两端已扣牢。一人理顺线束，另一人将前缘四个套筒对准直柱，保持整板水平，前后同步垂直落下，避免夹线。',k('prelift'),{[k('prelift')]:0}),
   act('扳回机尾中央锁柄','确认支架已坐平。握住黑色锁柄的活动端，绕轴向下扳平，确认锁钩扣牢，子板无翘起。',k('lock'),{[k('lock')]:0}),
   ...[4,3,2,1].map(i=>fastener(i,false))
  ];

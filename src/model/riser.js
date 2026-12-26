@@ -77,7 +77,7 @@ function ptgPose(w,t,f){
 function ptgVisibility(state,key){
  for(const i of [1,2]){
   const p=joints.get('riser-1/plug'+i);
-  p.g.visible=p.pose<.999||(!state.exploded&&key==='riser-1/jack'+i);
+  p.g.visible=p.pose<.999||looseCordVisible(state)||(!state.exploded&&key==='riser-1/jack'+i);
  }
 }
 function ptgPreview(t){
@@ -127,10 +127,10 @@ function ptgCamera(key,c,b){
  };
  if(/^(tab|plug|jack)/.test(op)){
   const line=+op.at(-1),port=targets.get('riser-1/jack'+line);
-  c.copy(port.g.localToWorld(port.point.clone()));c.z-=op.startsWith('jack')?14:12;
-  c.x+=line===1?-2:2;
-  if(op.startsWith('jack'))return focus(line===1?156:224,24,52,36,60);
-  return focus(line===1?133:227,29,45,30,42);
+  c.copy(port.g.localToWorld(port.point.clone()));
+  if(op.startsWith('tab')){c.z-=12;return focus(line===1?133:227,29,45,30,42)}
+  c.x+=line===1?2:-2;c.y-=18;c.z-=35;
+  return focus(line===1?153:207,36,58,65,100);
  }
  if(op==='com'||op==='vga'){
   c.x+=re.flags[key]?5:-1;c.y+=.8;c.z-=3.7;
@@ -276,8 +276,9 @@ function ptgLanLead(frame,j,bank){
  const [x,y,z]=ptgLan[j],id='riser-1/',line=j+1,side=j?-1:1;
  let held=0;
  const p=joint(frame,id+'plug'+line,x,y,z,(g,t)=>{
-  const dz=-26.5*Ze(t,0,.58),dx=side*6*Ze(t,.58,1);
-  g.position.z+=dz;g.position.x+=dx;
+  const dz=-26.5*Ze(t,0,.51),drift=Ze(t,.51,1);
+  g.position.z+=dz;
+  restCord(g,drift,j?30:56,-5.68,-413);
   const leaving=joints.get(id+'plug'+line).target===1;
   bank.rotation.x=-ptgRJDeflection(-dz);
   held=leaving?1-Ze(-dz,12,17.5):ptgRJLatch(-dz);
@@ -288,11 +289,12 @@ function ptgLanLead(frame,j,bank){
    const [u,v,w,len,weight]=segments[k-1],z=w-dz*weight,scale=len/Math.hypot(u,v,z);
    ox+=u*(scale-1);oy+=v*(scale-1);oz+=z*scale-w;
    for(let l=k*19;l<(k+1)*19;l++){
-    const q=3*l;attr.setXYZ(l,rest[q]+ox,rest[q+1]+oy,rest[q+2]+oz);
+    const q=3*l;attr.setXYZ(l,rest[q]+ox-side*1.02*drift*Ze(k,16,32),rest[q+1]+oy,rest[q+2]+oz);
    }
   }
   attr.needsUpdate=true;lead.computeBoundingSphere();lead.computeBoundingBox();
  },[0,2.94,-16.52]);
+ joints.get(id+'plug'+line).duration=.86;
  p.rotation.z=-side*Math.PI/2;
  const boot=kt(j?0x188b90:0x246eb6,.045,.49),jacket=kt(j?0x1c8d93:0x266db1,.035,.43);
  const rim=kt(0xbdd6dc,.065,.24),edge=kt(0xe0eef0,.065,.24);
@@ -373,6 +375,7 @@ function ptgLanLead(frame,j,bank){
   const a=curve.getPointAt((i-1)/94),b=curve.getPointAt(i/94);
   segments.push([b.x-a.x,b.y-a.y,b.z-a.z,a.distanceTo(b),Ze(side*b.y,9,151)-Ze(side*a.y,9,151)]);
  }
+ p.userData.stopAt=172;
  externalLead(p,lead,jacket,.7);
 }
 

@@ -1,0 +1,829 @@
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const dir=mkdtempSync(join(tmpdir(),'racklab-lead-access-'));
+let browser;
+before(async()=>{
+  cpSync(new URL('../dist/',import.meta.url),dir,{recursive:true});
+  const assets=join(dir,'assets');
+  const file=join(assets,readdirSync(assets).find(name=>/^app\..+\.js$/.test(name)));
+  const source=readFileSync(file,'utf8');
+  writeFileSync(file,source.replace('function applyBatchAction(q,op,log){',
+    'function applyBatchAction(q,op,log){window.batchStroke?.(q,op);').replace('  for(const setBand of wraps)setBand();',
+    '  h.paths=lanes.map(l=>l.path);for(const setBand of wraps)setBand();').replace('  function W() {',`
+    window.access={Ah,deskBatch,operationGraph,deskSignature,jumpToStop,cablePick,leadAccess,yAccess,procedures,withRaid,fastSelect,gpuBridges,
+      checkStroke:(q,op)=>ov({...q,selected:op.part,step:null,busy:true,playing:op,patch:null,
+        cableEnd:op.park?op.key:op.cableDirect?cableBySurface.get(op.key)?.flag:null,fastKey:null}),
+      harness,parts:l.parts,prepare:s=>l.update(s,true),
+      carry:(id,t)=>{
+        const h=harness[Number(id.slice(5))-1],p=l.parts.get(id);
+        p.position.set(0,0,0);h.follow(t);moveFoldedLead(id,p.position,t);
+        flexTail();l.root.updateMatrixWorld(true);
+      },
+      state:()=>re,op:()=>currentOp(re),settle:()=>{l.update({...re,table:false},true);p.update()},
+      target:key=>{const {g,point}=targets.get(key);return g.localToWorld(point.clone())},
+      surface:(x,z)=>p.hitLine(x,z,'wire-43')};
+    function W() {`).replace('visibleBounds: id => s.get(id)',`
+    hitLine:(x,z,id)=>{
+      p.set(new I(x,250,z),new I(0,-1,0));p.near=0;p.far=500;
+      surface=null;face=-1;
+      for(let j=0;j<used;j++){
+        const b=blocks[j];
+        for(let k=b.start;k<b.end;k++){
+          const part=c[k];
+          if(part.id!==id)continue;
+          _.length=0;hitMesh(part.mesh);
+          for(const hit of _)if(hit.distance<p.far){p.far=hit.distance;surface=part.mesh;face=hit.faceIndex}
+        }
+      }
+      return surfaceKey();
+    },
+    visibleBounds: id => s.get(id)`));
+  browser=await chromium.launch({channel:'chrome'});
+});
+after(async()=>{await browser?.close();rmSync(dir,{recursive:true,force:true})});
+
+async function open(t,storage){
+  const page=await browser.newPage({offline:true,reducedMotion:'reduce'});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  t.after(async()=>{await page.close();assert.deepEqual(errors,[])});
+  await page.goto(pathToFileURL(join(dir,'index.html')).href+'?storage='+storage);
+  await page.waitForFunction(()=>window.access);
+  return page;
+}
+
+for(const storage of ['direct','raid'])test(storage+' 开盖后分别操作 MCIO 主板端和待机线子板端，不联动另一端',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,cablePick,op,state,withRaid,settle,surface,target}=access;
+    const check=(v,msg)=>{if(!v)throw Error(msg+' '+(state().blocked||''))};
+    function press(key){
+      check(op()?.key===key&&!state().blocked,'插头未就绪 '+key);
+      Ah.togglePart();
+    }
+    jumpToStop(1);Ah.select(null);settle();
+    for(const [x,z,mark] of [[1.54,-140.26,'grip'],[0,-147.5,'clipB'],[3.85,-147.5,'b'],[-57.7,-120.6,'a'],[-57.5,-114,'clipA']]){
+      check(surface(x,z)==='wire-43/'+mark,'43 号线表面归属 '+mark+' / '+surface(x,z));
+    }
+    for(const n of [8,18,9,19,...(withRaid?[10,20]:[]),43]){
+      const id='wire-'+n,standby=n===43,flag=id+(standby?'/pull':'/lift'),other=id+(standby?'/lift':'/pull');
+      const shell=id+(standby?'/b':'/a'),clip=id+(standby?'/clipB':'/clipA');
+      cablePick(flag);settle();
+      const fixed=target(id+(standby?'/a':'/b'));
+      press(clip);press(shell);settle();
+      check(state().flags[flag]&&!state().flags[other]&&!state().flags[clip]&&state().removed.size===1,'误动另一端 '+id);
+      check(target(id+(standby?'/a':'/b')).distanceTo(fixed)<.001,'另一端随插头移动 '+id);
+      press(shell);
+      check(!state().flags[flag]&&!state().cursor[id],'接回后残留 '+id);
+      cablePick(other);check(state().blocked,'未保护卡下或子板端 '+id);
+    }
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 仅同侧上一层折返段移开后才能操作下一层，装回复核下层主板端',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,cablePick,leadAccess,state}=access;
+    const check=(v,msg)=>{if(!v)throw Error(msg+' '+(state().blocked||''))};
+    jumpToStop(2);
+    const baseline=state().removed.size;
+    cablePick('wire-8/lift');Ah.togglePart();Ah.togglePart();
+    cablePick('wire-8/pull');Ah.togglePart();Ah.togglePart();
+    cablePick('wire-7/lift');check(state().blocked?.includes('08'),'仅断开 08 两端不等于移走 08');
+    cablePick('wire-7/pull');check(!state().blocked,'子板端未被折返段遮挡');
+    for(const start of [0,10]){
+      for(let rank=8;rank>0;rank--){
+        const n=start+rank,id='wire-'+n;
+        if(rank<8)check(leadAccess(id,id+'/lift').above.join()==='wire-'+(n+1),'上层关联错误 '+id);
+        Ah.select(id);Ah.singlePart();
+        check(state().removed.has(id)&&state().removed.size===baseline+9-rank,'单根拆线影响其他层 '+id);
+      }
+      Ah.select('wire-'+(start+8));check(state().blocked,'不能先盖回最上层');
+      for(let rank=1;rank<=8;rank++){
+        const n=start+rank,id='wire-'+n;
+        Ah.select(id);Ah.singlePart();
+        check(!state().removed.has(id)&&!state().cursor[id]&&state().removed.size===baseline+8-rank,'单根回装未完成 '+id);
+        if(rank!==1)continue;
+        cablePick(id+'/lift');Ah.togglePart();Ah.togglePart();
+        Ah.select('wire-'+(n+1));check(state().blocked?.includes('主板端'),'下层仍松开就允许叠放 '+id);
+        cablePick(id+'/lift');Ah.togglePart();
+      }
+    }
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' Y 线只动所选 8 针分支，回装板卡前只接回即将被遮挡的插头',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,cablePick,deskBatch,op,state,yAccess}=access;
+    const check=(v,msg)=>{if(!v)throw Error(msg+' '+(state().blocked||''))};
+    const unplug=flag=>{
+      cablePick(flag);check(!state().blocked&&op()?.flags[flag.endsWith('B')?flag.replace('liftB','clipB'):flag.replace('lift','clipA')],'未选中分支 '+flag);
+      Ah.togglePart();check(!state().blocked,'解锁后被阻挡 '+flag);
+      Ah.togglePart();check(state().flags[flag],'未拔出 '+flag);
+    };
+    jumpToStop(1);
+    cablePick('wire-27/liftB');check(state().blocked?.includes('H100'),'在位卡仍挡住供电插头');
+    jumpToStop(2);
+    const baseline=state().removed.size;
+    for(let n=21;n<=28;n++){
+      const id='wire-'+n,{card}=yAccess(id,id+'/lift');
+      for(const suffix of ['liftB','lift']){
+        const flag=id+'/'+suffix,other=id+(suffix==='lift'?'/liftB':'/lift');
+        unplug(flag);
+        check(!state().flags[other]&&state().flags[card+'/plug']&&state().removed.size===baseline,'误动另一支或卡端 '+flag);
+        Ah.togglePart();check(!state().flags[flag]&&!state().removed.has('daughter-1'),'主板端未能独立接回 '+flag);
+      }
+    }
+    unplug('wire-27/lift');unplug('wire-27/liftB');cablePick(null);
+    check(op()?.move===1&&state().blocked?.includes('子板'),'整线仍须越过子板前缘');
+    jumpToStop(2);unplug('wire-27/liftB');
+    Ah.select('gpu-7');Ah.singlePart();
+    check(!state().removed.has('gpu-7')&&state().flags['wire-27/liftB'],'另一条通路仍可接线');
+    Ah.select('gpu-6');Ah.singlePart();
+    check(state().removed.has('gpu-6')&&state().flags['wire-27/liftB'],'未保护最后一条插头通路');
+    jumpToStop(2);unplug('wire-27/liftB');unplug('wire-25/lift');
+    deskBatch('back','gpu');
+    check(!state().flags['wire-27/liftB']&&!state().cursor['wire-27'],'装卡后遗留卡下插头');
+    check(state().flags['wire-25/lift']&&state().cursor['wire-25'],'装卡误接了仍可触及的手动插头');
+    cablePick('wire-25/lift');check(!state().blocked,'卡间通路被错误封锁');Ah.togglePart();
+    check(!state().cursor['wire-25'],'手动接回游标残留');
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 子板螺钉按对应卡位独立拆回，锁柄与整板另受保护',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,gpuBridges,fastSelect,state,op,deskBatch}=access;
+    const board='daughter-1',key=n=>board+'/bolt'+n,check=(ok,msg)=>{if(!ok)throw Error(msg+' '+(state().blocked||''))};
+    const pick=n=>document.querySelector('#fast-pick-'+n);
+    function open(slot){
+      for(const id of ['brace-1',...gpuBridges(slot),'gpu-'+slot]){
+        Ah.select(id);Ah.singlePart();
+        check(state().removed.has(id),'未移开 '+id);
+      }
+    }
+    for(const [i,slot] of [4,6,1,8].entries()){
+      const n=i+1,gpu='gpu-'+slot;
+      jumpToStop(1);fastSelect(key(n));
+      check(state().blocked?.includes('H100 '+slot)&&pick(n).disabled,'在位卡未遮挡 '+n);
+      open(slot);
+      Ah.select(board);
+      check(!state().blocked&&op().key===key(n),'未选择可达螺钉 '+n);
+      for(let j=1;j<=4;j++)check(pick(j).disabled===(n!==j),'错误关联其他卡位 '+j);
+      pick(n).click();document.querySelector('#fast-turn').click();
+      check(state().flags[key(n)]&&state().cursor[board]===1&&!state().flags[board+'/lock'],'未单独卸下 '+n);
+      check(!pick(n).disabled,'下颗受阻时无法回到刚卸下的螺钉 '+n);
+      Ah.select(gpu);Ah.singlePart();
+      check(state().removed.has(gpu),'未装回螺钉就封住孔位 '+n);
+      Ah.select('gpu-2');check(!state().blocked,'中央锁仍固定时不应锁住其他卡的操作');
+      Ah.select(board);pick(n).click();document.querySelector('#fast-turn').click();
+      check(!state().cursor[board]&&!state().flags[key(n)],'锁回后子板仍处于松动状态 '+n);
+      Ah.select(gpu);Ah.singlePart();
+      check(!state().removed.has(gpu),'锁回螺钉后仍无法插入 '+gpu);
+    }
+    jumpToStop(2);
+    for(const n of [3,4,2,1]){fastSelect(key(n));Ah.togglePart()}
+    check(op().key===board+'/lock'&&state().blocked&&!state().flags[board+'/prelift'],'线束未断就可以移板');
+    deskBatch('back','gpu');
+    check(!state().cursor[board]&&[1,2,3,4].every(n=>!state().flags[key(n)]),'装卡时遗漏部分螺钉');
+    jumpToStop(1);open(8);fastSelect(key(4));Ah.togglePart();
+    deskBatch('back','daughter');
+    check(!state().cursor[board]&&!state().flags[key(4)]&&state().removed.has('gpu-8'),'反向操作扩大为整组回装');
+  });
+});
+
+test('单独取回 25 号线后指定合盖，应接好仍可从卡间触及的 8 针分支',async t=>{
+  const page=await open(t,'direct');
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,cablePick,state,deskBatch}=access;
+    jumpToStop(4);cablePick('gpu-5/plug');Ah.togglePart();
+    if(!state().flags['wire-25/lift']||state().removed.has('wire-25'))throw Error('未进入单线复位中间状态');
+    deskBatch('back','cover');
+    if(state().removed.has('cover-1')||state().flags['wire-25/lift']||state().flags['wire-25/liftB']||state().cursor['wire-25'])
+      throw Error('上盖复位后仍有松动的 Y 线分支');
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 19 号整线等后置转接板入座，COM 和 VGA 无需先接回',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,op,state,leadAccess}=access,id='wire-19',riser='riser-1';
+    const check=(ok,msg)=>{if(!ok)throw Error(msg+' '+op()?.key+' '+(state().blocked||''))};
+    Ah.training(true,'riser','back');Ah.training(false);
+    const inspect=()=>{
+      Ah.select(id);
+      check(state().blocked?.includes('JSLOT1')&&leadAccess(id,op()).crossing===riser,'未入座就允许布线');
+      Ah.singlePart();check(state().removed.has(id),'整件按钮把 19 号线放到了空插槽上');
+    };
+    inspect();
+    Ah.select(riser);
+    for(let n=0;n<9&&!state().flags[riser+'/seat'];n++)Ah.togglePart();
+    check(state().removed.has(riser)&&state().flags[riser+'/seat'],'未到对准槽口的临时状态');
+    inspect();
+    Ah.select(riser);Ah.togglePart();
+    check(!state().removed.has(riser)&&state().flags[riser+'/com']&&state().flags[riser+'/vga'],'转接板未实际入座');
+    Ah.select(id);
+    check(!state().blocked,'已入座仍需先处理无关短线');
+    Ah.singlePart();
+    check(!state().removed.has(id)&&!state().cursor[id]&&state().flags[riser+'/com']&&state().flags[riser+'/vga'],'布线时联动了其他插头');
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 桌面 H100 保护盖独立于主板、子板、横梁和 01 号线',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,op,state,deskBatch}=access;
+    const check=(ok,msg)=>{if(!ok)throw Error(msg+' '+op()?.key+' '+(state().blocked||''))};
+    for(const [task,steps,gpu] of [['battery',0,1],['battery',10,1],['wiring',0,4]]){
+      Ah.reset();Ah.training(true,task,'back');
+      for(let i=0;i<steps;i++)Ah.togglePart();
+      Ah.training(false);Ah.select('gpu-'+gpu);
+      const removed=[...state().removed].sort().join(),flags={...state().flags};
+      for(let i=0;i<3;i++){
+        const key=op().key;
+        check(!state().blocked&&/\/cap[12]$/.test(key)&&state().flags[key],'之前置条件拦截了桌面盖片');
+        Ah.togglePart();check(!state().flags[key],'没有取下选中的盖片');
+        flags[key]=0;
+      }
+      check([...state().removed].sort().join()===removed&&Object.keys(flags).every(k=>state().flags[k]===flags[k]),'盖片操作改变了机箱内的其他状态');
+      for(const suffix of ['blankBoltB','blankB','blankBoltA','blankA','fingers']){
+        check(op().key==='gpu-'+gpu+'/'+suffix&&!state().blocked,'提前拦住空挡板或桌面金手指');
+        Ah.togglePart();
+      }
+      check(op().key==='gpu-'+gpu+'/seat'&&state().blocked,'直接越过缺失卡座或未接的卡下线束');
+      Ah.togglePart();check(!state().flags[op().key]&&state().removed.has('gpu-'+gpu),'受阻仍可把卡放入空机箱');
+      Ah.reset();Ah.training(true,task,'back');
+      for(let i=0;i<steps;i++)Ah.togglePart();
+      Ah.training(false);Ah.select('gpu-'+gpu);Ah.singlePart();Ah.select('gpu-'+gpu);
+      check(op().key==='gpu-'+gpu+'/seat'&&state().blocked&&!state().flags[op().key],'整件操作未停在入槽之前');
+    }
+    Ah.reset();deskBatch('out','all');Ah.select('gpu-1');
+    check(!state().blocked&&state().removed.has('main-1'),'主板在桌面时仍不能取盖');
+    Ah.singlePart();
+    check([1,2,3].every(n=>!state().flags['bridge-'+n+'/cap1'])&&state().removed.has('gpu-1')&&state().removed.has('main-1'),'整件操作未在桌面拆盖后安全停住');
+    Ah.select('gpu-1');
+    check(op().key==='gpu-1/seat'&&state().blocked&&!state().flags['gpu-1/blankA']&&!state().flags['gpu-1/blankB'],
+      '后窗挡板被缺席的主板拦截或放行了无插槽的 H100');
+    deskBatch('out','gpu');
+    check(state().flags['gpu-1/blankA']&&state().flags['gpu-1/blankB']&&state().removed.has('main-1'),
+      '没有独立撤销后窗挡板操作');
+  });
+});
+
+test('折返排线先让出叠层再升高，留位卡、两只 8 针插头和余线均有保护',async t=>{
+  const page=await open(t,'raid');
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,carry,harness,parts,state,prepare,target,cablePick,gpuBridges}=access;
+    const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+    jumpToStop(2);Ah.select(null);
+    const flags={...state().flags},removed=new Set(state().removed);
+    const length=paths=>paths.reduce((sum,path)=>sum+path.reduce((v,p,k)=>v+(k?p.distanceTo(path[k-1]):0),0),0);
+    for(const n of [18,17,16,15,8,7,6,5,4]){
+      const id='wire-'+n;
+      flags[id+'/lift']=flags[id+'/pull']=1;
+      prepare({...state(),removed,flags,table:false});
+      const y=harness.slice(20,28).map(h=>({h,length:length(h.paths),sockets:h.paths.map(line=>line[0].clone())}));
+      const m=parts.get(id),near=target(id+'/a'),far=target(id+'/b');
+      carry(id,.31);
+      if(n%2===0){
+        const a=target(id+'/a'),b=target(id+'/b');
+        check(Math.abs(a.x-near.x)<10&&b.x-far.x>20,'两端刚性平移越过主板插座 '+id);
+        check(Math.abs(m.position.y)<.01,'未腾出上层就开始提线 '+id);
+      }
+      for(const {h,length:home,sockets} of y){
+        check(h.paths.every((line,k)=>line[0].distanceTo(sockets[k])<.001),h.id+' 主板端随排线移动');
+        check(Math.abs(length(h.paths)/home-1)<.002,h.id+' 让位时拉长线身');
+      }
+      if(n===15||n===17){
+        // With the preceding card still in its slot the left lip of the
+        // return must clear its forward corner throughout the vertical lift.
+        const limit=n===15?114.8:155.2;
+        for(const t of [.4,.43,.46,.49,.52,.56,.6,.65,.7]){
+          carry(id,t);
+          const q=near.clone();
+          m.traverseVisible(mesh=>{
+            const p=mesh.geometry?.attributes.position;
+            if(!p)return;
+            for(let i=0;i<p.count;i+=4){
+              q.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);
+              if(q.z< -111||q.z> -96||q.y<65.6||q.y>154)continue;
+              check(q.x>limit,id+' 进入相邻卡位 '+q.toArray());
+            }
+          });
+        }
+      }
+      carry(id,1);check(Math.abs(m.position.y-183)<.01,'未移到机箱上方');
+      carry(id,0);
+      check(target(id+'/a').distanceTo(near)<.001&&target(id+'/b').distanceTo(far)<.001,'反向运动后两端未回到原位 '+id);
+      for(const {h,length:home} of y)check(Math.abs(length(h.paths)-home)<.001,'撤销后未恢复余线 '+h.id);
+      removed.add(id);
+    }
+    // One slot clear is sufficient for 18. The adjacent 27 harness still
+    // has all three ends connected, so it can yield only along its slack.
+    jumpToStop(1);
+    for(const id of ['brace-1',...gpuBridges(8),'gpu-8']){Ah.select(id);Ah.singlePart()}
+    for(const end of ['lift','pull']){cablePick('wire-18/'+end);Ah.togglePart();Ah.togglePart()}
+    check(state().flags['wire-18/lift']&&state().flags['wire-18/pull']&&!state().flags['gpu-7/plug'],'未保留相邻显卡');
+    prepare({...state(),table:false});
+    const y7=harness[26],home=length(y7.paths),end=target('gpu-7/plug');
+    carry('wire-18',.31);
+    check(Math.abs(length(y7.paths)/home-1)<.002,'18 号线拉长了相邻的 27 号供电线');
+    check(target('gpu-7/plug').distanceTo(end)<.001,'18 号线牵动了相邻显卡插头');
+    carry('wire-18',0);
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 横梁只需板卡入座且挡板锁紧，独立断开的卡端供电留待原任务',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,deskBatch,jumpToStop,state,op,fastSelect}=access;
+    const check=(ok,msg)=>{if(!ok)throw Error(msg+' '+op()?.key+' '+(state().blocked||''))};
+    const cards=Array.from({length:8},(_,i)=>'gpu-'+(i+1));
+    const unplug=()=>{
+      for(const card of cards){
+        Ah.select(card);
+        for(const key of ['clip','plug']){
+          check(!state().blocked&&op()?.key===card+'/'+key,'未露出供电端 '+card);
+          Ah.togglePart();
+        }
+      }
+    };
+    const returned=()=>check([...state().removed].join()==='cover-1'&&cards.every(id=>state().flags[id+'/plug']),'误动卡端或自动合盖');
+    jumpToStop(1);unplug();Ah.select('brace-1');Ah.singlePart();Ah.select('brace-1');
+    check(state().removed.has('brace-1')&&!state().blocked,'放回横梁要求先接辅助供电');
+    Ah.singlePart();returned();
+    for(const kind of ['bridge','brace','main','daughter']){
+      deskBatch('out',kind);check(state().removed.has(kind+'-1'),'未移开 '+kind);
+      deskBatch('back',kind);returned();
+    }
+    deskBatch('out','brace');deskBatch('out','bridge');
+    Ah.select('gpu-1');fastSelect('gpu-1/bolt1');Ah.togglePart();
+    check(state().flags['gpu-1/bolt1'],'未松开挡板');
+    Ah.select('brace-1');check(state().blocked?.includes('挡板'),'挡板未锁即放回横梁');
+
+    jumpToStop(0);deskBatch('out','brace');unplug();deskBatch('back','brace');returned();
+    deskBatch('back','cover');
+    check(!state().removed.size&&!state().autoParts.size&&cards.every(id=>!state().flags[id+'/plug']),'明确请求合盖后仍有松动插头');
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 多条独立松开的插头在相关分组往返后保留，主板复位不遗留借用件',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,deskBatch,jumpToStop,cablePick,state,op}=access;
+    const check=(ok,msg)=>{if(!ok)throw Error(msg+' '+op()?.key+' '+(state().blocked||''))};
+    const flags=()=>Object.keys(state().flags).filter(key=>state().flags[key]).sort().join(',');
+    const loose=['wire-8/lift','wire-18/lift','wire-43/pull','wire-9/lift','wire-25/lift',
+      'wire-39/lift','wire-40/pull','sink-1/plug','riser-1/plug1','nic-1/plug','ocp-1/plug2','inlet-1/plug'];
+    jumpToStop(1);
+    for(const flag of loose){
+      cablePick(flag);
+      for(let i=0;i<3&&!state().flags[flag];i++){
+        check(!state().blocked,'无法断开 '+flag);
+        Ah.togglePart();
+      }
+      check(state().flags[flag],'未断开 '+flag);
+    }
+    Ah.select(null);
+    const before=flags();
+    for(const kind of ['main','bpframe','daughter','battery','fanframe','brace']){
+      deskBatch('out',kind);check(state().removed.has(kind+'-1'),'未拆下 '+kind);
+      deskBatch('back',kind);
+      check([...state().removed].join()==='cover-1',kind+' 遗留 '+[...state().removed]);
+      check(flags()===before,kind+' 插头状态改变 '+flags());
+      check(!state().autoParts.size&&!state().openPorts.size,kind+' 残留自动装回任务');
+    }
+    for(const flag of loose){
+      cablePick(flag);check(!state().blocked,'不能原路复位 '+flag);
+      Ah.togglePart();check(!state().flags[flag],'接回失败 '+flag);
+    }
+    deskBatch('back','all');check(!state().removed.size&&!state().autoParts.size,'未全部还原');
+  });
+});
+
+test('S8 留在桌面时，支架和横梁往返只恢复 44、45 号背板端',async t=>{
+  const page=await open(t,'raid');
+  await page.evaluate(()=>{
+    const {deskBatch,jumpToStop,state}=access;
+    for(const stop of [1,3]){
+      jumpToStop(stop);
+      if(stop===1)deskBatch('out','raid');else deskBatch('back','gpu');
+      deskBatch('out','bpframe');
+      if(stop===1)deskBatch('back','bpframe');
+      else {deskBatch('back','fanframe');deskBatch('back','brace')}
+      const s=state();
+      if(!s.removed.has('raid-1')||s.removed.has('fanframe-1'))throw Error('误装 S8 或未复位风扇架');
+      for(const id of ['wire-44','wire-45'])if(s.removed.has(id)||!s.flags[id+'/lift']||s.flags[id+'/pull']||s.flags[id+'/liftB'])
+        throw Error('将 '+id+' 接到缺席的卡上或未接回背板端');
+      deskBatch('back','all');
+      if(state().removed.size||state().autoParts.size||state().openPorts.size)throw Error('未能完全恢复');
+    }
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 已移走板卡或子板时，其他分组往返保留卡端、底面线和原停放位置',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,deskSignature,deskBatch,cablePick,withRaid,state}=access;
+    function roundtrip(kind){
+      const before=deskSignature(state());
+      deskBatch('out',kind);
+      if(!state().removed.has(kind+'-1'))throw Error('未拆下 '+kind);
+      deskBatch('back',kind);
+      if(before!==deskSignature(state())||state().autoParts.size||state().openPorts.size)
+        throw Error(kind+' 错误恢复了先前停放或拔下的接头，或遗留借用件');
+    }
+    jumpToStop(2);
+    for(const k of ['main','battery','riser'])roundtrip(k);
+    jumpToStop(3);
+    for(const k of ['main','fanframe','bpframe'])roundtrip(k);
+    if(withRaid){
+      cablePick('wire-45/park');Ah.togglePart();Ah.select(null);
+      if(!state().flags['wire-44/park']||state().flags['wire-45/park'])throw Error('未单独取回 J18');
+      roundtrip('fanframe');
+    }
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 桌面取回单根线束后点右侧端口，只接回指定分支',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {jumpToStop,deskBatch}=access;
+    jumpToStop(1);deskBatch('out','wire');
+  });
+  for(const [id,end] of [['wire-25','liftB'],['wire-27','lift'],['wire-39','pull'],['wire-40','lift']]){
+    const before=await page.evaluate(id=>{
+      const {state,Ah,op}=access;
+      const s=state();
+      if(!s.removed.has(id))throw Error('不在工作台上 '+id);
+      Ah.hitPiece(id);
+      if(state().blocked||op()?.move!==-1)throw Error(state().blocked||'没有取回动作 '+id);
+      Ah.togglePart();
+      if(state().removed.has(id)||s.removed.size!==state().removed.size+1)throw Error('取回件数不对 '+id);
+      return {flags:s.flags,cursor:s.cursor,removed:[...s.removed].filter(x=>x!==id).sort()};
+    },id);
+    await page.locator('#end-'+id+'-'+end).click({timeout:3000});
+    await page.locator('#toggle').press('Enter',{timeout:3000});
+    const after=await page.evaluate(()=>{
+      const s=access.state();
+      return {flags:s.flags,cursor:s.cursor,removed:[...s.removed].sort()};
+    });
+    const key=id+'/'+end;
+    assert.equal(before.flags[key],1,key);
+    assert.equal(after.flags[key],0,key);
+    before.flags[key]=0;
+    assert.deepEqual(after.flags,before.flags,key);
+    assert.deepEqual(after.removed,before.removed,key);
+    delete before.cursor[id];delete after.cursor[id];
+    assert.deepEqual(after.cursor,before.cursor,key);
+  }
+});
+
+for(const storage of ['direct','raid'])test(storage+' 批量任务先松开手按锁片，借用线束不会变成手动留桌件',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,deskBatch,cablePick,state,deskSignature}=access;
+    for(const flag of ['wire-8/lift','wire-25/lift','wire-39/lift','gpu-1/plug','wire-43/pull']){
+      jumpToStop(1);
+      const before=deskSignature(state());
+      cablePick(flag);
+      if(state().blocked)throw Error(state().blocked);
+      const key=access.op().key;
+      Ah.togglePart();
+      if(!state().flags[key]||state().flags[flag])throw Error('未停在锁片 '+flag);
+      deskBatch('out','main');deskBatch('back','main');
+      if(before!==deskSignature(state())||state().autoParts.size||state().openPorts.size)
+        throw Error('未松手或遗漏了借用件 '+flag+' / '+[...state().removed]);
+    }
+  });
+});
+
+test('预备回装的 GPU 和转接板留在垫上，其他组的拆卸不碰保护盖和支架',async t=>{
+  const page=await open(t,'raid');
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,deskBatch,state,deskSignature}=access;
+    for(const [stop,id,kind,steps] of [[3,'gpu-1','battery',3],[4,'riser-1','main',2],[4,'drive-21','main',3]]){
+      jumpToStop(stop);Ah.select(id);
+      for(let i=0;i<steps;i++){
+        if(state().blocked)throw Error(state().blocked);
+        Ah.togglePart();
+      }
+      Ah.select(null);
+      const before=deskSignature(state());
+      const cursor=state().cursor[id];
+      deskBatch('out',kind);
+      if(!state().removed.has(kind+'-1')||state().cursor[id]!==cursor)throw Error('预备件被动过 '+id);
+      deskBatch('back',kind);
+      if(before!==deskSignature(state()))throw Error('预备动作未保留 '+id);
+    }
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 批量换向不重复拆装未动件，各中间步骤遵守单件手位',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,deskBatch,jumpToStop,state,checkStroke}=access;
+    const strokes=[];
+    function batch(mode,kind){
+      strokes.length=0;
+      window.batchStroke=(q,op)=>{
+        if(!op.move&&!Object.keys(op.flags).some(k=>(q.flags[k]||0)!==op.flags[k]))return;
+        strokes.push(op.key);
+        const issue=checkStroke(q,op);
+        if(issue)throw Error(mode+' '+kind+' '+op.key+' '+issue);
+      };
+      try{deskBatch(mode,kind)}finally{delete window.batchStroke}
+    }
+    jumpToStop(1);
+    for(const id of ['bridge-9','fan-2']){
+      Ah.select(id);Ah.togglePart();
+      if(state().cursor[id]!==1)throw Error('未停在握持步骤 '+id);
+    }
+    Ah.select('cover-1');Ah.singlePart();
+    if(state().removed.size)throw Error('机械状态正常却不能合盖');
+    batch('back','all');
+    if(strokes.length||state().cursor['bridge-9']||state().cursor['fan-2'])throw Error('合盖后重复拆装 '+strokes);
+    batch('out','wire');
+    if(!strokes.includes('sink-1/plug'))throw Error('散热器主板端未释放');
+    batch('back','wire');
+    jumpToStop(2);
+    batch('out','main');batch('back','main');
+    Ah.select('gpu-7');Ah.singlePart();
+    if(state().removed.has('gpu-7')||!state().flags['gpu-7/bolt1'])throw Error('未停在等待另一张卡和桥片');
+    batch('out','wire');
+    if(!strokes.includes('gpu-7/body'))throw Error('未取回已入槽的 GPU');
+    batch('back','all');
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 交叉分组只转交暂时无插座的线端，归还后保留原先的手动方向',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,deskBatch,deskSignature,jumpToStop,withRaid,state,cablePick}=access;
+    const run=(first,second,loose=[],pending=[])=>{
+      jumpToStop(1);
+      for(const flag of loose){
+        cablePick(flag);
+        for(let n=0;n<2&&!state().flags[flag];n++){
+          if(state().blocked)throw Error(state().blocked);
+          Ah.togglePart();
+        }
+        if(!state().flags[flag])throw Error('未拔出 '+flag);
+      }
+      Ah.select(null);
+      const original=deskSignature(state());
+      deskBatch('out',first);deskBatch('out',second);
+      deskBatch('back',first);
+      for(const flag of pending){
+        const id=flag.split('/')[0],s=state();
+        if(s.removed.has(id)||!s.flags[flag]||!s.autoParts.has(flag))
+          throw Error('未留下待接端口 '+flag);
+      }
+      deskBatch('back',second);
+      if(deskSignature(state())!==original||state().autoParts.size||state().openPorts.size)
+        throw Error(first+' → '+second+' 往返后位置或操作方向有变化 '+loose);
+    };
+    run('main','cage',[],['wire-39/pull','wire-40/pull']);
+    run('main','cage',['wire-40/pull'],['wire-39/pull']);
+    run('battery','cage',['wire-39/lift']);
+    run('daughter','battery',['wire-25/lift']);
+    run('brace','bridge',['gpu-1/plug']);
+    run('brace','gpu',['wire-25/lift']);
+    if(withRaid)run('cage','raid',[],['wire-44/lift','wire-45/lift']);
+  });
+});
+
+test('卡已入槽但 S8 螺钉松开时只回背板端，锁紧时不拔卡、不重接背板',async t=>{
+  const page=await open(t,'raid');
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,deskBatch,state,checkStroke}=access;
+    jumpToStop(1);deskBatch('out','cage');Ah.select('raid-1');Ah.togglePart();
+    if(!state().flags['raid-1/bolt'])throw Error('未松开 S8 螺钉');
+    const work=[];
+    window.batchStroke=(q,op)=>{
+      if(!op.move&&!Object.keys(op.flags).some(k=>(q.flags[k]||0)!==op.flags[k]))return;
+      const issue=checkStroke(q,op);
+      if(issue)throw Error(op.key+' '+issue);
+      if(/^(raid-1|wire-44|wire-45)$/.test(op.part))work.push(op.key);
+    };
+    deskBatch('back','cage');
+    for(const id of ['wire-44','wire-45']){
+      const s=state();
+      if(s.removed.has(id)||!s.flags[id+'/lift']||s.flags[id+'/pull']||s.flags[id+'/liftB'])throw Error('接错端 '+id);
+    }
+    work.length=0;
+    deskBatch('back','raid');
+    if(work[0]!=='raid-1/hole'||work.length!==3||!work.includes('wire-44/a')||!work.includes('wire-45/a'))
+      throw Error('锁紧时多动或少动了部件 '+work);
+    if(state().flags['raid-1/bolt']||state().flags['wire-44/lift']||state().flags['wire-45/lift'])throw Error('卡未锁紧或插头仍然松开');
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 先接 Y 线的第一分支，再按整件装回，仅在挡板锁紧后接卡端',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,deskBatch,cablePick,state,checkStroke}=access;
+    jumpToStop(5);deskBatch('back','main');
+    Ah.select('wire-25');Ah.togglePart();cablePick('wire-25/lift');Ah.togglePart();
+    if(state().flags['wire-25/lift']||!state().flags['wire-25/liftB'])throw Error('未单接第一分支');
+    Ah.select('wire-25');Ah.singlePart();
+    if(state().flags['wire-25/liftB']||!state().flags['gpu-5/plug'])throw Error('第二分支或供电端错误');
+    let count=0;
+    window.batchStroke=(q,op)=>{
+      if(!op.move&&!Object.keys(op.flags).some(k=>(q.flags[k]||0)!==op.flags[k]))return;
+      if(op.key==='gpu-5/plug')count++;
+      const issue=checkStroke(q,op);
+      if(issue)throw Error(op.key+' '+issue);
+    };
+    deskBatch('back','all');
+    if(count!==1||state().removed.size||state().flags['gpu-5/plug'])throw Error('未完成唯一一次接回');
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 反向复位未离座件，只收紧松动处，不编排先拆出再装回',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,deskBatch,deskSignature,state,checkStroke}=access;
+    for(const [stop,id,n] of [[0,'cover-1',1],[1,'brace-1',2],[1,'sink-1',2],[1,'dimm-1',2],
+      [1,'drive-1',2],[1,'psu-1',2],[3,'battery-1',1]]){
+      jumpToStop(stop);
+      const before=deskSignature(state());
+      Ah.select(id);
+      for(let i=0;i<n;i++){
+        if(state().blocked)throw Error(id+' '+state().blocked);
+        Ah.togglePart();
+      }
+      if(!state().cursor[id]||state().removed.has(id))throw Error('未能停在离座前 '+id);
+      window.batchStroke=(q,op)=>{
+        if(op.move)throw Error('不应转移 '+id+' / '+op.key);
+        const issue=checkStroke(q,op);
+        if(issue)throw Error('步骤不允许 '+op.key+' '+issue);
+      };
+      try{deskBatch('back',id.split('-')[0])}finally{delete window.batchStroke}
+      if(deskSignature(state())!==before)throw Error('复位后状态不符 '+id);
+    }
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 侧孔在位维修不扣留整套前舱，只有六孔全空时才补一个抗推固定点',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,deskBatch,deskSignature,jumpToStop,fastSelect,state,checkStroke}=access;
+    const frame='bpframe-1',fan='fanframe-1',key=i=>frame+'/bolt'+i;
+    const check=(ok,label)=>{if(!ok)throw Error(label+' '+(state().blocked??''))};
+    const turn=i=>{
+      fastSelect(key(i));Ah.togglePart();
+      check(state().flags[key(i)],'无法松开背板支架螺钉 '+i);
+    };
+    window.batchStroke=(q,op)=>{
+      if(op.move||Object.keys(op.flags).some(k=>(q.flags[k]||0)!==op.flags[k]))
+        check(!checkStroke(q,op),'越过手动依赖 '+op.key+' '+checkStroke(q,op));
+    };
+    jumpToStop(1);turn(1);
+    const start=deskSignature(state());
+    deskBatch('out','main');deskBatch('back','main');
+    check(start===deskSignature(state()),'松一颗侧孔螺钉导致风扇架或数据线未归位');
+    jumpToStop(3);
+    for(const n of [5,7]){
+      const k='main-1/bolt'+n;
+      fastSelect(k);Ah.togglePart();check(state().flags[k],'无法松开主板孔 '+n);
+    }
+    const board=deskSignature(state());
+    deskBatch('out','backplane');deskBatch('back','backplane');
+    check(board===deskSignature(state()),'松开的主板内孔不应扣留前舱线缆或风扇架');
+    for(const kind of ['drive','main']){
+      jumpToStop(1);Ah.select(fan);Ah.singlePart();
+      for(const i of [1,3,6,5,4,2])turn(i);
+      deskBatch('out',kind);deskBatch('back',kind);
+      check(state().removed.size===2&&state().removed.has(fan)&&state().removed.has('cover-1'),'误留或擅自归还其他件');
+      check(state().cursor[frame]===5&&[1,2,3,4,5,6].filter(i=>state().flags[key(i)]).length===5,'推盘或插头前应只补一颗固定螺钉');
+    }
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 42 号前面板线独立插拔，整束取放才用风扇架通道',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,deskBatch,jumpToStop,cablePick,state,op,withRaid,operationGraph}=access;
+    const id='wire-42',fan='fanframe-1',a=id+'/lift',b=id+'/pull';
+    const check=(ok,label)=>{if(!ok)throw Error(label+' '+op()?.key+' '+(state().blocked??''))};
+    for(const install of [false,true]){
+      const graph=operationGraph(install);
+      const [start,end]=(install?[id,fan]:[fan,id]).map(k=>graph.owners.get(k).find(n=>n.op.move));
+      const seen=new Set([start]);for(const n of seen)for(const m of n.next)seen.add(m);
+      check(seen.has(end),'操作图缺少取线通道');
+      if(withRaid){
+        const data=graph.owners.get('wire-44').find(n=>n.op.move);
+        check(install?start.next.has(data):data.next.has(end),'操作图缺少 44 号整线转向通道');
+        for(const n of graph.owners.get(id).filter(n=>!n.op.move)){
+          const deps=install?n.next:n.prev;
+          check(!deps.has(install?end:start)&&!deps.has(data),'把取线通道附加到了插头上');
+        }
+      }
+    }
+    jumpToStop(1);cablePick(b);Ah.togglePart();
+    check(state().flags[b]&&!state().flags[a],'JP1 必须能独立断开');
+    cablePick(a);
+    if(!withRaid){
+      check(state().blocked?.includes('41 号'),'直连版 JF1 丢失了上方 SATA 遮挡');return;
+    }
+    Ah.togglePart();Ah.select(null);Ah.select(id);
+    check(state().flags[a]&&state().flags[b]&&!state().removed.has(id),'两端应可单拔');
+    check(op().move===1&&state().blocked?.includes('风扇架'),'整线不能穿过风扇架');
+    Ah.togglePart();check(!state().removed.has(id),'受阻仍搬走排线');
+    Ah.select(fan);Ah.singlePart();Ah.select(id);
+    check(state().blocked?.includes('44 号'),'JP1 插壳不能穿过上方的 44 号线');
+    Ah.select('wire-44');Ah.singlePart();Ah.select(id);Ah.togglePart();
+    check(state().removed.has(id)&&state().removed.has('wire-44'),'通道腾空后仍无法移走排线');
+    Ah.select('wire-44');check(state().blocked?.includes('42 号'),'先铺 44 会盖住 42 号通道');
+    Ah.select(fan);check(state().blocked?.includes('42 号'),'允许在空通道上压回风扇架');
+    deskBatch('back','fanframe');
+    check(!state().removed.has(id)&&!state().removed.has('wire-44')&&!state().removed.has(fan),'未按顺序送回排线和风扇架');
+    check(state().flags['wire-44/lift']&&!state().flags['wire-44/pull'],'只回风扇架却误插卡端或漏装背板端');
+    check(state().flags[a]&&state().flags[b],'只复位风扇架时误插两端');
+    for(const key of [b,a]){cablePick(key);Ah.togglePart();check(!state().flags[key],'单端无法接回 '+key)}
+  });
+});
+
+test('RAID 托板时不提前送入整束，风扇架侧钉与抓握通道分开判断',async t=>{
+  const page=await open(t,'raid');
+  await page.evaluate(()=>{
+    const {Ah,state,jumpToStop,deskBatch,deskSignature,checkStroke,operationGraph,op}=access;
+    const frame='fanframe-1',board='daughter-1',keys=['wire-44/park','wire-45/park'];
+    const actions=[];
+    window.batchStroke=(q,step)=>{
+      if(!step.move&&!Object.entries(step.flags??{}).some(([k,v])=>(q.flags[k]||0)!==v))return;
+      const denied=checkStroke(q,step);
+      if(denied)throw Error(step.key+' '+denied);
+      actions.push(step.key);
+    };
+    for(const install of [false,true]){
+      const nodes=operationGraph(install).owners.get(frame),guide=nodes.find(n=>n.op.key===frame+'/guide');
+      const bolts=nodes.filter(n=>n.op.key.startsWith(frame+'/bolt'));
+      if(bolts.length!==4||bolts.some(b=>!(install?guide.next:guide.prev).has(b)))throw Error('侧钉应与微抬行程直接相连');
+    }
+    jumpToStop(0);const full=deskSignature(state());
+    for(const manual of [false,true]){
+      jumpToStop(1);
+      if(manual){
+        deskBatch('out','fanframe');
+        for(const id of ['wire-44','wire-45']){Ah.select(id);Ah.singlePart()}
+      }else deskBatch('out','bpframe');
+      deskBatch('out','daughter');
+      Ah.select(board);Ah.togglePart();Ah.togglePart();
+      if(!state().flags[board+'/prelift']||state().removed.has(board))throw Error('子板未到托稳位置');
+      const held=deskSignature(state());
+      for(const lead of ['wire-45','wire-44']){
+        Ah.select(lead);
+        if(!state().blocked||manual&&!state().blocked.includes('子板'))throw Error('托板时可手动放下整束 '+lead);
+      }
+      actions.length=0;deskBatch('back','fanframe');
+      if(actions.length||deskSignature(state())!==held)throw Error('托板时提前接线 '+actions);
+      deskBatch('back','cover');
+      if(deskSignature(state())!==full||actions.indexOf(board+'/lock')>=actions.indexOf('wire-45/carry'))
+        throw Error('未先落板锁定再布线');
+    }
+    jumpToStop(3);Ah.select(frame);
+    for(let i=1;i<=4;i++){
+      if(state().blocked||op().key!==frame+'/bolt'+i)throw Error('停放插头不遮挡外侧第 '+i+' 颗螺钉');
+      Ah.togglePart();
+    }
+    if(!state().blocked?.includes('J18')||op().key!==frame+'/guide')throw Error('未保护微抬前的通道');
+    actions.length=0;deskBatch('back','fanframe');
+    if(actions.length!==4||!actions.every(k=>k.startsWith(frame+'/bolt'))||!keys.every(k=>state().flags[k]))
+      throw Error('仅收紧四颗外侧螺钉不应取回插头 '+actions);
+    jumpToStop(1);Ah.select(frame);
+    for(let i=0;i<5;i++)Ah.togglePart();
+    deskBatch('out','daughter');
+    if(!state().flags[frame+'/guide']||!keys.every(k=>state().flags[k]))throw Error('架体未抬起或未停放接头');
+    actions.length=0;deskBatch('back','fanframe');
+    if(actions.slice(0,3).join()!==[keys[1],keys[0],frame+'/guide'].join()||state().cursor[frame])
+      throw Error('落架前应先取回两个停放插头 '+actions);
+    deskBatch('back','cover');
+    if(deskSignature(state())!==full)throw Error('中断后未完成整机回装');
+    for(const oneOnMat of [false,true]){
+      jumpToStop(1);deskBatch('out','fanframe');
+      if(oneOnMat){Ah.select('wire-44');Ah.singlePart()}
+      deskBatch('out','daughter');
+      const onMat=deskSignature(state());
+      deskBatch('out','bpframe');deskBatch('back','bpframe');
+      if(deskSignature(state())!==onMat||state().openPorts.size)throw Error('整架已离机时借用的线没有回到原停放位置');
+      Ah.select(board);Ah.togglePart();Ah.togglePart();
+      if(!state().flags[keys[1]]||!state().flags[board+'/prelift'])throw Error('未形成无架托板位置');
+      const held=deskSignature(state());
+      for(const kind of ['fanframe','bpframe','cage']){
+        actions.length=0;deskBatch('out',kind);
+        if(actions.length||deskSignature(state())!==held)throw Error('整架已离机时不应提前取回停放插头 '+kind);
+      }
+      deskBatch('back','all');
+      if(deskSignature(state())!==full)throw Error('无法在无架托板后恢复整机');
+    }
+  });
+});

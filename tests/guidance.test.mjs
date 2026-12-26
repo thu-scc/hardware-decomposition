@@ -150,3 +150,28 @@ test('上盖双钮步骤在标注开关前后提示可用入口，切换和定�
     assert.equal(await control.innerText(),'按住双钮，向机尾滑开');
   }
 });
+
+test('安装提示在挡板导槽和风扇盲插座附近避开实际定位环',async t=>{
+  const page=await open(t);
+  const click=id=>page.locator(id).dispatchEvent('click');
+  for(const [width,height] of [[1366,768],[938,768],[390,932]]){
+    await page.setViewportSize({width,height});
+    for(const task of ['blank','fan']){
+      await click('#train');
+      await click('[data-task="'+task+'"][data-phase="back"]');
+      if(task==='fan')await click('#toggle');
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const result=await page.evaluate(()=>{
+        const box=id=>document.querySelector(id)?.getBoundingClientRect();
+        const ring=box('#hotspot:not([hidden])'),note=box('#notice.shown'),stage=box('#stage');
+        if(!ring||!note)return {ring:!!ring,note:!!note,stageHeight:stage.height};
+        const clear=ring.right+10<=note.left||ring.left-10>=note.right||
+          ring.bottom+10<=note.top||ring.top-10>=note.bottom;
+        const inside=note.left>=stage.left&&note.right<=stage.right&&note.top>=stage.top&&note.bottom<=stage.bottom;
+        return clear&&inside?true:{ring:ring.toJSON(),note:note.toJSON(),stage:stage.toJSON()};
+      });
+      assert.equal(result,true,width+' '+task+' '+JSON.stringify(result));
+      await click('#exit');
+    }
+  }
+});

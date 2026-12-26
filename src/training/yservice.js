@@ -23,6 +23,13 @@ for(const id of yLeads){
 function syncYProgress(op,cursor,flags){
  const isCard=op.part.startsWith('gpu-'),id=isCard?'wire-'+(20+Number(op.part.slice(4))):op.part;
  const card=harness[+id.slice(5)-1].device,other=isCard?id:card,stage=cursor[other]||0;
+ // Servicing the shared card plug cannot clear an independent loose
+ // motherboard branch, even when its cursor happens to be 2 as well.
+ if(isCard&&(flags[id+'/lift']||flags[id+'/liftB'])){
+  if(stage!==procedures.get(id).split&&(op.key===card+'/clip'||op.key===card+'/plug'))
+   cursor[id]=op.remove?cableRemovalIndex(id,flags):cableReturnIndex(cableByPart.get(id),flags);
+  return;
+ }
  // If only the card end was unplugged, tightening the last ear screw
  // makes that same loose end ready for insertion from either panel.
  if(isCard&&stage===2&&cursor[card]===procedures.get(card).ops.length-2&&flags[card+'/plug'])
@@ -41,20 +48,67 @@ function cardReady(s,gpu){
    !s.flags[gpu+'/bolt-1']&&!s.flags[gpu+'/bolt1']&&
    ((s.cursor[gpu]||0)<=2||s.cursor[gpu]>=procedures.get(gpu).ops.length-2);
 }
-function yServiceBlock(s,id,i){
- if(currentOp(s)?.inspection)return;
+// Slots bounding each approach to the latch. An aperture can be shared
+// by both branches even when the other end belongs to a different H100.
+// Empty routes are open through the gap at the middle of the bank.
+const yOpenings={
+ 21:{lift:[[1,2]],liftB:[[2]]},
+ 22:{lift:[[3]],liftB:[[2],[3]]},
+ 23:{lift:[[3,4]],liftB:[[3,4]]},
+ 24:{lift:[[3]],liftB:[[3]]},
+ 25:{lift:[[]],liftB:[[5],[6]]},
+ 26:{lift:[[6]],liftB:[[5,6]]},
+ 27:{lift:[[6],[7]],liftB:[[6],[7]]},
+ 28:{lift:[[7,8]],liftB:[[7,8],[5,6,7]]}
+};
+function yAccess(id,op,s){
+ const n=Number(id.slice(5)),card=harness[n-1].device;
+ const key=(typeof op==='string'?op:op?.key)?.split('/').at(-1);
+ const end=op?.move?'':['a','clipA','lift'].includes(key)?'lift':
+   ['branch','clipB','liftB'].includes(key)?'liftB':['b','clip','plug'].includes(key)?'plug':'';
+ const routes=(yOpenings[n][end]??[[]]).map(path=>path.map(k=>'gpu-'+k));
+ const remaining=route=>route.filter(k=>!s||!onMat(s,k)).length;
+ const cards=routes.reduce((best,path)=>remaining(path)<remaining(best)?path:best);
+ // Both 7 mm plug strokes stay in front of the tray. The loose Y
+ // harness, on the other hand, swings back 23 mm across its edge.
+ return {end,board:end?'':'away',cards,above:[],below:[],card,routes};
+}
+// Close only sockets for which this refit would seal the last hand path.
+// A detached 16-pin plug and the opposite 8-pin branch remain independent.
+function yBranchesUnder(s,refit){
+ const blocked=[];
+ for(const id of yLeads){
+  if(s.removed.has(id))continue;
+  for(const key of ['lift','liftB']){
+   const flag=id+'/'+key;
+   if(!s.flags[flag])continue;
+   const {routes}=yAccess(id,flag,s);
+   const clear=routes.filter(route=>route.every(k=>onMat(s,k)));
+   if(clear.length&&clear.every(route=>route.some(k=>refit.has(k))))blocked.push(flag);
+  }
+ }
+ return blocked;
+}
+function yServiceBlock(s,id){
+ const op=currentOp(s);
+ if(op?.inspection)return;
  const off=k=>s.removed.has(k);
  if(yLeads.includes(id)){
-  const gpu=harness[+id.slice(5)-1].device;
-  if(i>=2&&i<10){
-   if(!off('daughter-1'))return '请先移开 PCIe 扩展子板，再操作下方的两只 8 针插头。';
-  }else if(!cardReady(s,gpu))
-   return '先将 '+Dn(gpu)+' 插到底并固定挡板，再连接卡端供电。';
+  const {end,card,cards,board}=yAccess(id,op,s);
+  if(board==='away'&&!off('daughter-1'))return '整条 Y 线移出时要越过子板前缘。请先移开 PCIe 扩展子板。';
+  if(end==='plug'&&!cardReady(s,card))return '先将 '+Dn(card)+' 插到底并固定挡板，再连接卡端供电。';
+  const over=cards.filter(k=>!onMat(s,k));
+  if(over.length)return '先移开 H100 '+over.map(k=>k.slice(4)).join('、')+'，留出操作 '+cableByCode.get(id+'/'+end).name+' 锁舌的空间。';
  }
- if(id.startsWith('gpu-')&&currentOp(s)?.move===1&&!s.flags[id+'/plug'])return '请先拔下这张卡的 12+4 针插头。';
- const missing=w=>off(w)||(s.cursor[w]||0)>2&&s.cursor[w]<10;
+ if(id.startsWith('gpu-')){
+  if(op?.move===1&&!s.flags[id+'/plug'])return '请先拔下这张卡的 12+4 针插头。';
+  if(onMat(s,id)&&op?.key===id+'/seat'){
+   const loose=yBranchesUnder(s,new Set([id]))[0];
+   if(loose)return '先接回 '+cableByCode.get(loose).name+' 的 8 针插头，这张卡会挡住插座。';
+  }
+ }
  if(id==='daughter-1'&&off(id)){
-  const loose=yLeads.find(missing);
-  if(loose)return '先复位 '+loose.slice(5)+' 号供电线的两支 8 针插头，子板会挡住插座。';
+  const loose=yLeads.find(off);
+  if(loose)return '先放回 '+loose.slice(5)+' 号 Y 形供电线，子板会挡住整线的布线路径。';
  }
 }

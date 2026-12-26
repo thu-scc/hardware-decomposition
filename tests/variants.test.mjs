@@ -13,10 +13,10 @@ test('两种机型的盘位、线束、拉带和螺钉各自匹配，全拆后�
   const assets=join(dir,'assets');
   const app=join(assets,readdirSync(assets).find(n=>/^app\..+\.js$/.test(n)));
   writeFileSync(app,readFileSync(app,'utf8').replace('  function W() {', `
-    window.lab={Ah,ln,scene:l,cutGroups,procedures,deskGroups,deskBatch,occupiedBays,isNvmeBay,
+    window.lab={Ah,ln,I,joints,scene:l,cutGroups,procedures,deskGroups,deskBatch,occupiedBays,isNvmeBay,
       activeHarness,lessons,currentOp,deskSignature,read:()=>re};
     function W() {`).replace(' return {tick,restore};',`
-    window.transfer={steps,tracks,seek(ms){elapsed=ms;last=undefined;return tick()}};
+    window.transfer={steps,tracks,sampleClock,seek(ms){elapsed=ms;last=undefined;return tick()}};
     return {tick,restore};`));
   const browser=await chromium.launch({channel:'chrome'});
   t.after(()=>browser.close());
@@ -103,9 +103,89 @@ test('两种机型的盘位、线束、拉带和螺钉各自匹配，全拆后�
             throw Error('SATA 插头提起时未避开背板、固定顶板或 GPU '+i);
         }
         if(!raised)throw Error('未检查 SATA 抬升路径');
+        verifySleeve(41);
+        function verifySleeve(n){
+          const id='wire-'+n,{I,joints}=lab;
+          let sleeve;
+          scene.parts.get(id).traverse(m=>{
+            const count=m.geometry?.attributes.position?.count;
+            if(count>1700&&count%17===0&&(!sleeve||sleeve.geometry.attributes.position.count<count))sleeve=m;
+          });
+          const start=joints.get(id+'/liftA').g,end=joints.get(id+'/liftB').g;
+          let length;
+          const s=step.spans.find(s=>!s.key);
+          for(let k=0;k<=40;k++){
+            const u=s.at+(s.until-s.at)*k/40;
+            seek(step.clock?transfer.sampleClock(step.clock,u,0):step.begin+(step.finish-step.begin)*(u-step.from)/(step.to-step.from));
+            const pos=sleeve.geometry.attributes.position;
+            sleeve.updateWorldMatrix(true,false);
+            const at=i=>new I().fromBufferAttribute(pos,i).applyMatrix4(sleeve.matrixWorld);
+            let first,last,mm=0;
+            for(let i=0;i<pos.count;i+=17){
+              const center=at(i).lerp(at(i+8),.5);
+              if(last)mm+=center.distanceTo(last);else first=center;
+              last=center;
+              if(i>17*14&&i<pos.count-17*14&&Math.abs(at(i).distanceTo(center)-2.73)>.01)
+                throw Error('SATA 护套压扁 '+k);
+            }
+            length??=mm;
+            if(Math.abs(mm-length)>.04)throw Error('SATA 护套随行程伸缩 '+k);
+            for(const [joint,center] of [[start,first],[end,last]])
+              if(Math.abs(joint.getWorldPosition(new I()).distanceTo(center)-9.5)>.015)
+                throw Error('SATA 护套脱离插头 '+k);
+          }
+        }
       });
       await page.emulateMedia({reducedMotion:'reduce'});
     }
+    await page.evaluate(raid=>{
+      const {Ah}=lab;
+      Ah.reset();
+      for(const id of raid?['cover-1','fanframe-1','wire-44']:['cover-1','fanframe-1','wire-44','wire-45','wire-41']){
+        Ah.select(id);Ah.singlePart();
+      }
+      Ah.select('wire-42');Ah.togglePart();Ah.togglePart();
+      if(lab.currentOp(lab.read()).key!=='wire-42/carry'||lab.read().blocked)throw Error('42 号取线通道未清空');
+    },raid);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(()=>{
+      const {Ah,scene,I}=lab;
+      Ah.singlePart();
+      const {steps,seek,sampleClock}=transfer,step=steps.find(s=>s.stage==='panel');
+      const span=step.spans.find(s=>!s.key),ribbons=[];
+      let sleeve;
+      scene.parts.get('wire-42').traverse(m=>{
+        if(!m.isMesh||m.userData.control!=='wire-42/carry')return;
+        if(m.geometry.parameters?.tubularSegments===192)sleeve=m;
+        else if(!m.geometry.parameters)ribbons.push(m);
+      });
+      if(ribbons.length!==2||!sleeve)throw Error('缺少排线或编织套');
+      const initial=new Map();
+      for(let j=0;j<=80;j++){
+        const u=span.at+(span.until-span.at)*j/80;
+        seek(step.clock?sampleClock(step.clock,u,0):step.begin+(step.finish-step.begin)*(u-step.from)/(step.to-step.from));
+        for(const mesh of [sleeve,...ribbons]){
+          const p=mesh.geometry.attributes.position,tube=mesh===sleeve;
+          const at=i=>new I().fromBufferAttribute(p,i),count=p.count/(tube?17:16);
+          let last,length=0;
+          for(let k=0;k<count;k++){
+            const center=new I();
+            if(tube)center.copy(at(k*17)).lerp(at(k*17+8),.5);
+            else{
+              for(let core=0;core<16;core++)center.add(at(k+core*count));
+              center.divideScalar(16);
+              if(!k&&Math.abs(at(0).distanceTo(at(15*count))-19.05)>.01)throw Error('IDC 压线宽度改变');
+            }
+            if(last)length+=last.distanceTo(center);
+            last=center;
+          }
+          if(!j)initial.set(mesh,tube?647:length);
+          if(!Number.isFinite(length)||Math.abs(length-initial.get(mesh))>.05)
+            throw Error('42 号排线随行程伸缩 '+j+' '+length);
+        }
+      }
+    });
+    await page.emulateMedia({reducedMotion:'reduce'});
     await page.evaluate(()=>lab.Ah.reset());
     await click('#desk-out');
     const tray=page.locator('.tray-count span');

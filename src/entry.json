@@ -41,6 +41,7 @@
   "model/front.js",
   "training/raid.js",
   "training/front.js",
+  "training/operationgraph.js",
   "training/sequences.js",
   "training/course.js",
   "model/inner.js",

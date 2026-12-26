@@ -138,6 +138,16 @@ test('三台交换机各接两路 PDU，U42 朝向冷通道，双股 DAC 绕过�
     return hits;
   });
   assert.deepEqual(sweep,[],'机柜接头不得碰到备用 DAC 及其支架');
+  // The return leg runs between the viewer and the NIC. A projected
+  // point alone would pass even if the pull tab were completely hidden.
+  await page.evaluate(()=>fixture.Ah.patch('ib/near'));
+  for(const off of [true,false]){
+    // Reduced motion settles before the 290 ms double-click guard.
+    await page.waitForTimeout(310);
+    await hotspot.click({timeout:5000});
+    await page.waitForFunction(off=>!fixture.state().busy&&!!fixture.state().flags['nic-1/plug']===off&&
+      !document.querySelector('#hotspot').hidden,off,{timeout:5000});
+  }
   await page.emulateMedia({reducedMotion:'no-preference'});
   const crossing=await page.evaluate(async()=>{
     const {Ah,pan,frame}=fixture;

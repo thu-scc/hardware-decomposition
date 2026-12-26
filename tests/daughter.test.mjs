@@ -40,14 +40,20 @@ test('子板托起、移走与复装期间的线缆权限，背板只断开供�
   await blocked(/20 号线/);
   await wire(10);
   await blocked(/20 号线/);
-  for (const end of ['pull', 'lift']) {
-    await click('#end-wire-10-' + end);
-    await blocked(/20 号线/);
-  }
-  for (const n of [19, 21, 28]) {
+  await click('#end-wire-10-pull');
+  await blocked(/20 号线/);
+  // The lower braid and its tray socket stay screened. The vertical
+  // motherboard plugs are outside the moving tray's projection.
+  for (const n of [10, 19, 21, 28]) {
     await wire(n);
-    await click('#end-wire-' + n + '-lift');
-    await blocked(/移开.*子板|移走.*子板/);
+    const end = '#end-wire-' + n + '-lift';
+    await click(end);
+    assert.ok(await page.locator('#toggle').isEnabled(), n + ' 号线的主板头可单独拔插');
+    await click('#toggle');
+    await click('#toggle');
+    assert.match(await page.locator(end).innerText(), /已拔/);
+    await click('#toggle');
+    assert.match(await page.locator(end).innerText(), /已接/);
   }
   // Leaving the lesson preserves a supported board. The three underside
   // plugs can all be pulled before any motherboard head or braid moves.

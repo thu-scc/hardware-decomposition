@@ -23,6 +23,7 @@ function mainFixings(g,pan){
  target(g,mainId+'/clear',-187,15.1,106.35);
  target(g,mainId+'/carry',185,15.1,106.35);
 }
+const mainClearance=17;
 function mainPose(w,t,preview){
  // Keep the exploded stack referenced to the pan even when the live
  // procedure has already parked the motherboard on the mat.
@@ -31,7 +32,9 @@ function mainPose(w,t,preview){
  // Clear the locating shoulders before easing the four PSU receptacles
  // from beneath the projecting shelf. Then lift the assembly evenly.
  w.y+=5.2*Ze(open,0,.32)+204*Ze(t,0,1);
- w.z+=26*Ze(open,.30,1);
+ // In this chassis the rear shelf clears at 16 mm and the forward
+ // edge reaches the TB826 housing at 18 mm. Lift in the gap between.
+ w.z+=mainClearance*Ze(open,.30,1);
 }
 function mainScrew(i,out){
  const key=mainKey(i),text=(i+1)+' · '+mainSites[i];
@@ -56,14 +59,37 @@ function mainDependencies(){
  return [fanFrameId,batteryId,'riser-1','daughter-1','ocp-1',...['psu','sink','cpu','dimm'].flatMap(k=>Eh(Nr.find(v=>v.kind===k))),
   ...activeHarness.filter(h=>!h.device?.startsWith('sink-')&&!fanLoomIds.includes(h.id)).map(h=>h.id)];
 }
+// A vertical driver needs only the path over the particular mounting
+// hole. The loose head and the shaft fit inside a 4 mm radius. Leads on
+// the underside leave with the tray service, before its holes are exposed.
+const mainObstructions=new Map([
+ [fanFrameId,'wire-44',...sataLeads,'wire-42'],[fanFrameId],[fanFrameId],[fanFrameId,'wire-45'],
+ ['daughter-1'],['daughter-1','wire-19'],['daughter-1'],['daughter-1','riser-1'],
+ ['wire-7','wire-8','wire-24'],['wire-11','wire-12','wire-25']
+].map((ids,i)=>[mainKey(i),ids]));
+function mainBoltOwners(op){return mainObstructions.get(op?.key)??null}
+function mainSeated(s){return !s.removed.has(mainId)&&!s.flags[mainId+'/clear']}
 function mainBlock(s,id){
+ if(gpuFillerStep(s,id))return;
  if(s.removed.has(fanFrameId)&&fanFrameContents.includes(id))return;
  if(id===mainId){
+  if(!s.removed.has('cover-1'))return '请先拆下机箱上盖。';
+  const op=currentOp(s),over=mainBoltOwners(op);
+  if(over){
+   const part=over.find(k=>!onMat(s,k));
+   if(part)return '先移开'+(part.startsWith('wire-')?' '+part.slice(5)+' 号线':Dn(part))+'，露出主板 '+op.key.split('bolt')[1]+' 号螺钉的起子通道。';
+   return;
+  }
   const required=mainDependencies().find(k=>!onMat(s,k));
   if(required)return '请先移开'+Dn(required)+'。主板需在上层组件、接线和插接件全部脱开后才能取出。';
   if(!s.flags[inletKey])return '请先从主板 JIPMB1 拔下进风传感器引线，背板支架可留在原位。';
- }else if((s.removed.has(mainId)||s.cursor[mainId])&&!bayAccess.has(id)&&!/^(drive|blank|cover|trim|intake)-/.test(id)){
-  return '先把 CPU 主板放回底盘，装齐十颗固定螺钉。';
+  if(!s.flags[inletRouteKey])return '请先沿侧壁收回进风测温线，避免主板向机头移动时碰到插壳。';
+ }else if(!mainSeated(s)&&!bayAccess.has(id)&&!/^(drive|blank|cover|trim|intake)-/.test(id)){
+  return '先把 CPU 主板放回底盘，对准十个安装孔。';
+ }else if(s.cursor[mainId]&&s.removed.has(id)){
+  const op=currentOp(s);
+  if(op?.move===-1||op?.key===id+'/seat')for(const [key,over] of mainObstructions)
+   if(s.flags[key]&&over.includes(id))return '先装回主板 '+key.split('bolt')[1]+' 号螺钉，放回'+Dn(id)+'会挡住螺孔。';
  }
 }
 function mainCamera(key,c,box){

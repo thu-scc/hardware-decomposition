@@ -1,7 +1,7 @@
 // BPN-NVME5-HS219N-S24, AS-4125GS-TNRT disassembly pp.13–14,
 // and board drawings in MNL-2598 figs. 3-18/19. SFF-8639 receptacles accept either drive type.
 const frontFrameId='bpframe-1',frontBoardId='backplane-1';
-const inletKey=frontFrameId+'/inlet';
+const inletId='inlet-1',inletKey=inletId+'/plug',inletRouteKey=inletId+'/route';
 const frontFeet=[-185,-78,50,159],frontBoardHoles=[-195.2,-70.2,70.2,191.8];
 // Seat coordinates are in the chassis frame. Both roots start at the origin.
 const frontMounts={
@@ -10,6 +10,15 @@ const frontMounts={
 };
 const frontBoltKey=(id,i)=>id+'/bolt'+(i+1);
 function frontBackplaneOps(){
+  // The probe stays on the bracket. Unplugging the board end leaves
+  // the dressed lead in the chassis until a separate routing operation.
+  define(inletId,[
+    act('拔下 JIPMB1 进风测温线','找到主板外侧白座 JIPMB1。握住插壳垂直拔出，避开旁边的 JIPMB2。引线可先留在原位。',inletKey,{[inletKey]:1}),
+    act('沿侧壁收回进风测温线','握住已脱开的插壳，沿机箱左壁将引线理回背板支架。不要拉扯芯线。',inletRouteKey,{[inletRouteKey]:1})
+  ],[
+    act('沿侧壁布放进风测温线','从支架的 FPB-TMP-004 沿左壁布线，避开风扇导向件，将白色插壳送到主板外侧 JIPMB1 上方。',inletRouteKey,{[inletRouteKey]:0}),
+    act('接回 JIPMB1 进风测温线','核对外侧 JIPMB1 的防呆槽，握住插壳垂直压入到底。检查线束没有夹在机箱侧壁和风扇架之间。',inletKey,{[inletKey]:0})
+  ]);
   for(const id of [frontFrameId,frontBoardId]){
     const frame=id===frontFrameId,grip=id+'/grip';
     function turn(i,out){
@@ -24,21 +33,18 @@ function frontBackplaneOps(){
     }
     const order=frontMounts[id].map((_,i)=>i);
     define(id,[
-      ...(frame?[act('拔下 JIPMB1 进风测温线','沿机箱左壁找到 SATA 口旁靠板边的白座 JIPMB1。握住白色插壳垂直拔出，避开邻座 JIPMB2。沿侧壁理出四芯线，随支架收好。',inletKey,{[inletKey]:1})]:[]),
       ...order.map(i=>turn(i,true)),
       frame?act('将支架连同背板提离机箱','确认背板线缆已断开，机箱两侧和底部共六颗螺钉已取下。双手托住支架两端，向机尾稍移，避开上方折边后竖直提起。将组件放在防静电垫上。',grip,{},1):
         act('从支架上取下背板','确认四颗板上螺钉都已取下。握住板边，沿垂直于板面的方向平稳提起，让背面的插座穿过支架开口。避免触碰插针。',grip,{},1)
     ],[
       frame?act('放回背板和支架','确认背板已固定，硬盘插座朝向机头。握住支架两端，避开上沿放入机箱，向机头推至底部四孔和两侧螺孔全部对齐。',grip,{},-1):
         act('将背板放回支架','让硬盘插座朝上，背面的信号和供电插座穿过支架下部开口。托住板边平放，对齐上缘四个安装孔。',grip,{},-1),
-      ...order.reverse().map(i=>turn(i,false)),
-      ...(frame?[act('接回 JIPMB1 进风测温线','从支架左上角的 FPB-TMP-004 沿机箱左壁布线，避开风扇和导轨。对准主板外侧 JIPMB1 的防呆槽，握住插壳垂直压到位。',inletKey,{[inletKey]:0})]:[])
+      ...order.reverse().map(i=>turn(i,false))
     ]);
   }
 }
 function frontBackplaneSurface(key,hit,action,point,mark,flags,ray){
   const [id,op]=key.split('/');
-  if(key===inletKey)return action===key;
   if(op==='grip')return hit===id;
   if(!flags[key])return action===key;
   // An empty through hole may expose the chassis or mat. Test the ray against
@@ -53,6 +59,7 @@ function frontBackplaneSurface(key,hit,action,point,mark,flags,ray){
 function driveBackplane(parts){
   const n=makePart(parts,frontBoardId),frame=makePart(parts,frontFrameId);
   frontCarrier(frame);
+  frontCarrierLead(makePart(parts,inletId));
   frontFasteners(parts);
   // Use the exposed edge of the same folded rail in each orientation.
   targets.set(frontFrameId+'/grip',{g:frame,get point(){
@@ -258,7 +265,6 @@ function frontCarrier(g){
     C(g,metal,x,4.05,239.15,9.1,1.7,4.54,.36);
     C(g,lip,x,5.14,239.64,6.7,.58,3.57,.25);
   }
-  frontCarrierLead(g);
 }
 // WEEE §6.1 shows the carrier after the inlet probe was unplugged. In the
 // assembled AS-4125GS-TNRT the twisted lead follows the wall to the outboard
@@ -281,7 +287,15 @@ function frontCarrierLead(g){
     mesh.userData.joint=true;return mesh;
   });
   const start=new I(x,y+shoulder+tail,z),up=new I(0,1,0),side=new I(1,0,0);
-  const plug=joint(g,inletKey,x,y+shoulder,z,draw,[0,2.8,0]);
+  // Both joints drive one housing. A lone plug stroke clears the shroud.
+  const plug=joint(g,inletKey,x,y+shoulder,z,update,[0,2.8,0]);
+  joint(g,inletRouteKey,0,0,0,update);
+  targets.set(inletRouteKey,targets.get(inletKey));
+  const head=joints.get(inletKey),route=joints.get(inletRouteKey);
+  function update(){
+    head.path=.28*(head.pose??head.t)+.72*(route.pose??route.t);
+    draw(plug,head.path);
+  }
   const resin=0xf1ecdd,slot=[3.75,1.25,-1.25,-3.75];
   // Shoulder rests on the rim. Each pin enters a separate open contact pocket.
   netSheet(plug,resin,0,-3.1,0,[[-1.95,-5.45],[1.95,-5.45],[1.95,5.45],[-1.95,5.45]],
@@ -293,7 +307,8 @@ function frontCarrierLead(g){
     C(plug,0x423e35,0,tail,v,1.6,.08,1.54);
   }
   C(plug,0xddd7c9,-2.83,3.99,0,.59,1.31,9.61,.1);
-  joints.get(inletKey).duration=1.82;
+  head.duration=.54;
+  route.duration=1.34;
   let last;
   function draw(node,t){
     if(last===t){node.position.copy(at);return}

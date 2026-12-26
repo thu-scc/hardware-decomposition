@@ -1,16 +1,25 @@
 // FAN1…8 are chassis looms. FAN9/10 remain captive on the processor coolers.
 const fanLoomIds=harness.filter(h=>h.type==='fan'&&!h.device).map(h=>h.id);
 function fanLoomFan(id){return 'fan-'+harness[+id.slice(5)-1].to.split(' ').at(-1)}
+// Both motherboard sockets in each column are below the rear opening.
+// The blind sockets at the opposite ends still serve different cartridges.
+function fanAccessFan(id){return 'fan-'+(8-Math.floor(fanLoomIds.indexOf(id)/2))}
+// The blind socket is the mating surface during cartridge insertion.
+// Its separate retainer screw and its motherboard plug are not handles.
+function fanSeatSurface(id,key,hit,surface){
+ return key===id+'/seat'&&fanLoomIds.includes(hit)&&fanLoomFan(hit)===id&&
+   (surface===hit+'/b'||surface===hit+'/pull');
+}
 function fanLoomBlock(state,id){
  if(currentOp(state)?.inspection)return null;
  if(fanLoomIds.includes(id)){
   if(currentOp(state)?.key===id+'/a'){
-   if(state.removed.has(fanFrameId))return '先把风扇架装回机箱并固定，再接回主板端。';
-   const fan=fanLoomFan(id);
-   if(!onMat(state,fan))return '先取出系统风扇 '+fan.slice(4)+'，露出下方的 '+id.slice(5)+' 号主板端插头。';
+   if(state.removed.has(fanFrameId))return '先把风扇架托回机箱上方，保持微抬，再接回主板端。';
+   const fan=fanAccessFan(id);
+   if(!state.flags[fanGuide]&&!onMat(state,fan))return '先微抬整架，或取出系统风扇 '+fan.slice(4)+'，露出下方的 '+id.slice(5)+' 号主板端插头。';
    return null;
   }
-  if(!state.removed.has(fanFrameId))return '先取出全部系统风扇，拔下 FAN1–8 主板端，将风扇架连同延长线放到工作台，再拆线座。';
+  if(!state.removed.has(fanFrameId))return '先将风扇架放稳在工作台上，取出对应风扇，再拆线座。';
   const fan=fanLoomFan(id),n=+fan.slice(4);
   if(!state.removed.has(fan)||state.flags[fan+'/seat'])return '先提离系统风扇 '+n+'，让模块底部完全脱开盲插座。';
  }
@@ -18,15 +27,17 @@ function fanLoomBlock(state,id){
   const wire=fanLoomIds.find(w=>fanLoomFan(w)===id);
   if(wire&&(state.removed.has(wire)||state.flags[wire+'/pull']||state.flags[wire+'/lock/b']))
    return '先在工作台装回 '+wire.slice(5)+' 号延长线，锁好风扇架内的盲插座。';
-  if(state.removed.has(fanFrameId))return '先固定风扇架，接好主板端插头，再装回系统风扇。';
-  if(state.flags[wire+'/lift'])return '先接回 '+wire.slice(5)+' 号线的主板端插头，再装回系统风扇 '+id.slice(4)+'。';
+  if(!state.removed.has(fanFrameId)){
+   const loose=fanLoomIds.find(w=>fanAccessFan(w)===id&&state.flags[w+'/lift']);
+   if(loose)return '先接回 '+loose.slice(5)+' 号线的主板端插头，再装回系统风扇 '+id.slice(4)+'。';
+  }
  }
  return null;
 }
 for(const id of fanLoomIds){
  const h=harness[+id.slice(5)-1],n=id.slice(5)+' · ',a=id+'/a',b=id+'/b',grip=id+'/grip';
  const lift=id+'/lift',pull=id+'/pull',lock=id+'/lock/b';
- h.desc='四芯风扇延长线。先取出对应风扇，露出主板端插头。移走全部风扇、拔完主板端后，盲插座和余线随架移出。在工作台放稳整架，再松开压片分离线座。座号、压片和余线路径为教学示意。';
+ h.desc='四芯风扇延长线。微抬整架或取出后排系统风扇 '+fanAccessFan(id).slice(4)+'，即可拔插主板端。盲插座和余线随架移出。单拆线座时，在工作台放稳整架，取出系统风扇 '+fanLoomFan(id).slice(4)+'，再松开压片。座号、压片和余线路径为教学示意。';
  define(id,[
   act(n+'拔下 '+h.from,'核对 '+h.to+' 的线签。捏住主板端灰色插壳，沿四根针脚垂直提起。不要拉导线或撬动板上的针座。',a,{[lift]:1}),
   act(n+'松开线座压片','在工作台放稳风扇架，托住'+h.to+'。用十字起子逆时针松开侧面的压片螺钉，螺钉留在压片上。',lock,{[lock]:1}),
@@ -36,7 +47,7 @@ for(const id of fanLoomIds){
   act(n+'取回风扇延长线','核对 '+h.from+' 和'+h.to+'。沿原路穿回小插头，余线贴在风扇架下方，避开叶轮和导向槽。',grip,{},-1),
   act(n+'装回'+h.to,'让四根插针对准上方开口，托住灰色座体向上推入导槽。确认座肩平贴、出线位置居中，继续托稳座体。',b,{[pull]:0}),
   act(n+'固定线座压片','复位金属压片，确认没有压住导线。对正原孔，顺时针拧紧侧面的十字螺钉，轻拉插壳确认不松脱。',lock,{[lock]:0}),
-  act(n+'接回 '+h.from,'确认风扇架已固定。将偏置导向筋对准主板针座，确认四个孔都与针脚对齐。垂直按下插壳，检查底边贴平。',a,{[lift]:0})
+  act(n+'接回 '+h.from,'托稳风扇架。将偏置导向筋对准主板针座，确认四个孔都与针脚对齐。垂直按下插壳，检查底边贴平。',a,{[lift]:0})
  ]);
 }
 function fanLoomCamera(id,action,center,box){
@@ -57,9 +68,10 @@ function fanLoomCamera(id,action,center,box){
  }
  const near=k.endsWith('/a');
  if(near){
-  center.y+=re.flags[id+'/lift']?-4.1:4.1;
+  const half=re.flags[fanGuide]?16.6:5.6;
+  center.y+=re.flags[id+'/lift']?-half:half;
   center.z+=1.7;
-  box.setFromCenterAndSize(center,new I(40,34,34));
+  box.setFromCenterAndSize(center,new I(40,2*half+25,34));
   return {yaw:on(151),tilt:on(31)};
  }
  center.x+=1.48;
@@ -163,26 +175,32 @@ function fanLoomFlex(g,h,board,socket,tag){
  }
  // At rest the common fan plug key faces upwards on the mat. The taller
  // blind housing rests on its broad side, with its pins still in the shroud.
- let lastA,lastB,lastT;
+ let lastA,lastB,lastT,lastHold;
  return function pose(w,t,dirty){
   // A temporary release in the exploded view shares the service bend
   // without changing which plugs the trainee has actually disconnected.
   const inlet=joints.get(h.id+'/lift'),lift=inlet.pose??inlet.t,pull=joints.get(h.id+'/pull').t;
+  // The upper socket follows the tray. Until the header releases, feed
+  // the service loop downwards to keep the plug fixed on the board.
+  const guide=fanFrameStroke*Ze(joints.get(fanGuide)?.t??0,0,1),hold=guide*(1-Ze(lift,0,1));
   const carrying=lift===1&&pull===1?t:0,flat=Ze(carrying,.56,.88);
   w.y+=216*Ze(carrying,.41,.57);
-  if(!dirty&&lastA===lift&&lastB===pull&&lastT===carrying)return;
-  lastA=lift;lastB=pull;lastT=carrying;
+  if(!dirty&&lastA===lift&&lastB===pull&&lastT===carrying&&lastHold===hold)return;
+  lastA=lift;lastB=pull;lastT=carrying;lastHold=hold;
   const a=11.2*Ze(lift,0,1),b=-19.2*Ze(pull,0,1);
-  // After clearing the pins, gather the outboard FAN8 housing inward
-  // before raising the cage past the left-hand NVMe run.
-  const gather=h.from==='FAN8'?Ze(a,7.5,11.2):0;
+  // Use the housing's actual rise. When the cage is supported the
+  // working loop rises as well. Clear both outboard NVMe runs just
+  // after the pins release, before reaching the data cables.
+  const left=h.from==='FAN8',right=!withRaid&&h.from==='FAN1';
+  const gather=left||right?Ze(a+guide-hold,7.5,11.2):0;
   board.quaternion.identity();socket.quaternion.identity();
   for(let k=0;k<=n;k++){
    const d=arc[k],e=L-d,p=line[k].copy(base[k]);
-   p.y+=a*(1-Ze(d,5,40))+b*(1-Ze(e,7,46));
+   p.y+=(a-hold)*(1-Ze(d,5,40))+b*(1-Ze(e,7,46));
    if(gather){
     const slide=gather*(1-Ze(d,6,31));
-    p.x+=11*slide;p.z+=5*slide;
+    p.x+=(left?11:-3)*slide;
+    if(left)p.z+=5*slide;
    }
   }
   // Retain a short straight section inside the insulation supports.
@@ -192,7 +210,7 @@ function fanLoomFlex(g,h,board,socket,tag){
    if(e<9)line[k].lerp(T.copy(line[n]).addScaledVector(Y,-e),1-Ze(e,2,9));
    if(relief)line[k].y-=a*relief[k];
   }
-  if(a||b)for(let pass=0;pass<3;pass++){
+  if(a||b||hold)for(let pass=0;pass<3;pass++){
    let span=0,slope=0;
    for(let k=1;k<=n;k++){
     const len=T.subVectors(line[k],line[k-1]).length();

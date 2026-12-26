@@ -1980,7 +1980,10 @@ function ptgAssembly(parent){
 function ptgLeads(frame,riser){
  const face=ptgEdge.x-.8,group=tag=>{const g=Xe(frame);g.name='PTG/'+tag;g.userData.joint=true;return g};
  const black=kt(0x202227,.054,.58),light=kt(0xb8bab6,.07,.62);
- const com=group('com'),vga=group('vga'),ends=group('ends');
+ const com=group('com'),vga=group('vga');
+ const ends=group('ends'),videoEnd=group('videoEnd');
+ com.userData.control=ends.userData.control='lead/riser-1/com';
+ vga.userData.control=videoEnd.userData.control='lead/riser-1/vga';
  const cY=25.5,cZ=-303.8,vY=14.8,vZ=-291.5;
  function header(n,p,y,z,plugX,key,loom){
   const ends=Xe(riser);
@@ -2011,9 +2014,9 @@ function ptgLeads(frame,riser){
  C(ends,black,cx,cy,cz+2.72,14.58,5.81,5.44,.52);
  for(let j=0;j<4;j++)C(ends,0x3f4347,cx,cy+2.92,cz+.91+j*1.17,9.76,.21,.52,.09);
  C(ends,black,cx,cy,cz+5.84,13.8,2.93,.8,.21);
- C(ends,black,vx,vy,vz+2.96,11.82,5.88,5.92,.61);
- yt(ends,black,vx,vy,vz+8.46,2.72,5.08,'z');
- for(let j=0;j<5;j++)yt(ends,0x313338,vx,vy,vz+6.47+.95*j,2.85,.5,'z');
+ C(videoEnd,black,vx,vy,vz+2.96,11.82,5.88,5.92,.61);
+ yt(videoEnd,black,vx,vy,vz+8.46,2.72,5.08,'z');
+ for(let j=0;j<5;j++)yt(videoEnd,0x313338,vx,vy,vz+6.47+.95*j,2.85,.5,'z');
  const strain=joints.get('riser-1/vga').g;
  C(strain,black,41.04,vY,vZ,2.28,4.84,12.84,.58);
  C(strain,black,38.99,vY,vZ,1.82,4.7,8.17,.73);
@@ -2058,6 +2061,7 @@ function ptgLeads(frame,riser){
  jacket.clearGroups();jacket.addGroup(0,i0,0);jacket.addGroup(i0,i1-i0,1);jacket.addGroup(i1,jacket.index.count-i1,0);
  sl(vga,jacket,[black,Gr],0,0,0);
  const flag=group('tag'),mid=shield.points.findIndex(p=>p.z>-332.45),p=shield.points[mid],t=shield.points[mid+1].clone().sub(shield.points[mid-1]).normalize();
+ flag.userData.control='lead/riser-1/vga';
  flag.position.copy(p);flag.rotation.x=Math.atan2(-t.y,t.z);
  const print=hi(14,11,12,c=>{
   c.fillStyle='#edeae1';c.fillRect(0,0,14,11);c.fillStyle='#42423b';

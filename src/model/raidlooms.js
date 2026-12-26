@@ -207,7 +207,7 @@ function raidRun(g,h,route,leg,start,end,braid){
  if(last<N)geo.addGroup(last*n,(N-last)*n,1);
  const mesh=sl(g,geo,[braid,kt(0x1e232a,.07,.65)],0,0,0);
  mesh.userData.joint=true;mesh.userData.control=h.id+'/carry';
- const tag=raidBand(g,h,leg),at=Math.round((leg?L*(leg===1?.41:.25):h.direct?L*(h.id==='wire-44'?.57:.61):201)/step);
+ const tag=raidBand(g,h,leg),at=Math.round((leg?L*(leg===1?.41:.25):h.direct?L*(h.id==='wire-44'?.57:.61):64)/step);
  if(!leg)target(tag,h.id+'/carry',0,4.24,0);
  const delta=new I(),wide=new I(),thin=new I(),axis=new I(),basis=new ae();
  const half=Math.PI/2,turns=[],slack=[],fold=[];
@@ -276,7 +276,23 @@ function raidRun(g,h,route,leg,start,end,braid){
    for(const p of line)p.add(centre);
   }
  }
- function pose(flat,carry,anchor){
+ // A card swap only needs the 8 mm withdrawal. For tray service, turn
+ // the loose end back over the front support, keeping the connector
+ // square to its ferrule and every segment at its current arc length.
+ const turnEnd=Math.round((h.branch?246:237)/step);
+ function foldForward(u){
+  const side=h.branch?1:-1,radius=h.branch?47:40.35;
+  for(let k=turnEnd-1;k>=0;k--){
+   const v=turns[k].subVectors(line[k],line[k+1]),len=v.length();
+   const arc=(turnEnd-k-.5)*step;
+   const x=fi.lerp(v.x/len,side*.156*Math.sin(Math.PI*Math.min(1,arc/174)),u);
+   const angle=fi.lerp(Math.atan2(v.y,-v.z),Math.min(Math.PI,arc/radius),u);
+   const rest=len*Math.sqrt(Math.max(0,1-x*x));
+   v.set(len*x,rest*Math.sin(angle),-rest*Math.cos(angle));
+  }
+  for(let k=turnEnd-1;k>=0;k--)line[k].copy(line[k+1]).add(turns[k]);
+ }
+ function pose(flat,carry,anchor,park=0){
   relax(start?.stroke()||0,end?.stroke()||0);
   // Feed the loose card end forward from under the crossbar. Keep the
   // original side turn in place until the near end is past the apron.
@@ -307,13 +323,15 @@ function raidRun(g,h,route,leg,start,end,braid){
    delta.copy(line[at]).addScaledVector(axis,along);
    line[k].lerp(delta,1-Ze(Math.abs(k-at),land,land+7));
   }
+  if(park)foldForward(park);
   for(let k=0;k<=N;k++){
    const p=line[k],t=tan[k].subVectors(line[Math.min(N,k+1)],line[Math.max(0,k-1)]).normalize();
    // Force the first and last ring square to the ferrules. The two branch
    // roots share the centreline of the rigid splitter, even in transit.
    if(k===0||k===N){
     const yaw=(!k&&!start||k===N&&!end)?-half+Math.PI*flat:half*flat;
-    if(h.direct&&!k)t.set(Math.sin(half*flat),Math.cos(half*flat),0);
+    if(park&&!k)t.set(0,-Math.sin(park*Math.PI),Math.cos(park*Math.PI));
+    else if(h.direct&&!k)t.set(Math.sin(half*flat),Math.cos(half*flat),0);
     else t.set(Math.sin(yaw),0,Math.cos(yaw));
    }
    if(h.direct&&k*step<28){
@@ -323,6 +341,8 @@ function raidRun(g,h,route,leg,start,end,braid){
     wide.set((1-f)*f, f,1-f);
     wide.addScaledVector(t,-wide.dot(t)).normalize();
     wide.applyAxisAngle(t,-half*flat*f);
+   }else if(park&&k<turnEnd){
+    wide.set(0,t.z,-t.y).normalize();
    }else{
     wide.set(0,1,0).addScaledVector(t,-t.y).normalize();
     wide.applyAxisAngle(t,half*flat*(2*Ze(k/N,.08,.92)-1));
@@ -337,7 +357,10 @@ function raidRun(g,h,route,leg,start,end,braid){
     pos.setXYZ(k*(sides+1)+j,delta.x,delta.y,delta.z);
    }
   }
-  const t=tan[at];wide.set(0,1,0).addScaledVector(t,-t.y).normalize();thin.crossVectors(t,wide);
+  const t=tan[at];
+  if(park)wide.set(0,t.z,-t.y).normalize();
+  else wide.set(0,1,0).addScaledVector(t,-t.y).normalize();
+  thin.crossVectors(t,wide);
   tag.position.copy(line[at]);tag.quaternion.setFromRotationMatrix(basis.makeBasis(t,wide,thin));
   finishWireShape(mesh);
   return line[N];
@@ -388,6 +411,12 @@ function raidHarness(g,h){
  }
  let prev,previousPrep=0,opening=false;
  const plugs=branch?[A,B,branch]:[A,B];
+ const key=h.id+'/park';
+ if(!h.direct){
+  joint(g,key,0,0,0,()=>{});
+  joints.get(key).duration=1.48;
+  targets.set(key,targets.get(h.id+'/a'));
+ }
  h.poseRaid=(w,t,prep,blend)=>{
   // The exploded view disconnects both ends before either board moves.
   // Preview poses must never advance the service flags or joint clocks.
@@ -401,9 +430,10 @@ function raidHarness(g,h){
   // The exploded view retains the routed shape between the bare fan
   // shelf and the removed fans. Lift only after the plugs have cleared.
   w.y+=prep?150*Ze(t,0,1):196*Ze(carry,0,.43);
-  const state=[flat,Math.min(carry,.205),A.stroke(),B.stroke(),branch?.stroke()].join();
+  const park=h.direct?0:(joints.get(key).pose||0)*(1-Ze(prep,0,.18))*(1-Ze(carry,0,.15));
+  const state=[flat,Math.min(carry,.205),A.stroke(),B.stroke(),branch?.stroke(),park].join();
   if(prev===state)return;prev=state;
-  const end=main(flat,carry);
+  const end=main(flat,carry,null,park);
   if(sas){
    const yaw=Math.PI*(flat-.5),z=new I(Math.sin(yaw),0,Math.cos(yaw));
    const x=new I(0,1,0).applyAxisAngle(z,-flat*Math.PI/2);

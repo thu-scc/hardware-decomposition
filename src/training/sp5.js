@@ -348,6 +348,7 @@ function buildSP5(main,parts,fanTemplate){
  for(const [index,x] of [104,-104].entries()){
   const i=index+1,cpu='cpu-'+i,sink='sink-'+i;
   const socket=Xe(main,x,mainY,-4),chip=makePart(parts,cpu,x,mainY+6.25,-4);
+  socket.userData.terminal=cpu+'/socket';
   C(socket,Ce,0,.85,0,90.2,1.7,116.8,1.14);
   C(socket,an,0,1.82,0,89.1,.55,115.6);
   pinBed(socket);

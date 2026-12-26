@@ -40,7 +40,7 @@ test('线束特写和批量拆装保留周边线影，淡入淡出不遮挡插�
   await page.waitForFunction(() => window.wiring);
   await page.evaluate(() => {
     document.getElementById('desk-stop-1').click();
-    wiring.Ah.select('fan-4');
+    wiring.Ah.select('fan-8');
     document.getElementById('single-part').click();
   });
   await page.emulateMedia({ reducedMotion:'no-preference' });

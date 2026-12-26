@@ -113,10 +113,12 @@ function sampleRoutes() {
   const board = tracks.find(t => t.id === 'daughter-1').node;
   const stages = new Set(['under', 'bp', 'signal', 'standby', 'power', 'panel', 'aiom', 'nvme', 'sas']);
   for (const step of install ? steps.toReversed() : steps) {
-    const { stage, peers, clock } = step;
+    const { stage, peers, frames = [] } = step;
     if (!stages.has(stage)) continue;
     const id = peers[0].id;
-    if (!step.bankEnd && clock?.length !== (stage === 'sas' ? 6 : 4)) throw Error(id + ' 缺少端点间运镜');
+    // A carry or turn can add clock knots without adding a new port.
+    const routes = frames?.filter(f => f.route) ?? [];
+    if (!step.bankEnd && routes.length !== (stage === 'sas' ? 2 : 1)) throw Error(id + ' 缺少端点间运镜');
     const checkTray = () => {
       if (!stage.startsWith('under')) return;
       const { position: p, quaternion: q } = board;
@@ -134,7 +136,11 @@ function sampleRoutes() {
       routeView();
       pans.push(install ? [step.finish, step.end] : [step.start, step.begin]);
     }
-    for (let k = 1; k < (clock?.length ?? 0) - 1; k += 2) pans.push([clock[k][1], clock[k+1][1]]);
+    for (const frame of routes) {
+      const prev = frames[frames.indexOf(frame) - 1];
+      if (!prev) throw Error(id + ' 缺少运镜起点');
+      pans.push([tray.time(step, prev.time), tray.time(step, frame.time)]);
+    }
     for (const [start, end] of pans) {
       if (end - start < 750) throw Error(id + ' 端点间运镜过快');
       let last;

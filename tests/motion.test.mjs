@@ -89,7 +89,7 @@ function sampleBatch(install) {
   const order = steps.map(step => step.stage);
   for (const [a, b] of [
     ['lan', 'riser'], ['fiber', 'optics'], ['dac', 'nic'],
-    ['fan', 'fanPlug'], ['fanPlug', 'fanframe'], ['fanframe', 'loom'],
+    ['fanFramePrep', 'fanPlug'], ['fanPlug', 'fanframe'], ['fanframe', 'fan'], ['fan', 'loom'],
     ['support', 'under'], ['under', 'daughter'], ['daughter', 'aiom'], ['daughter', 'power'],
   ]) {
     check(order.includes(a) && order.lastIndexOf(a) < order.indexOf(b), a + ' → ' + b);
@@ -102,6 +102,9 @@ function sampleBatch(install) {
       check(rest.peers.length && rest.peers.every(p => p.id !== peers[0].id), stage + ' 重复示范件');
     } else if (role === 'rest') {
       check(playback[index - 1]?.role === 'sample', stage + ' 未先示范');
+    } else if (role === 'pair') {
+      check(stage === 'signal' && peers.length === 2 &&
+        Number(peers[1].id.slice(5)) - Number(peers[0].id.slice(5)) === 10, '只同步左右同层的折返线');
     } else if (playback[index].bankEnd === 'carry') {
       check(playback[index].spans.every(s => !s.key), stage + ' 插拔时不应移动整根线');
     } else check(peers.length === 1 && !(stage in counts), stage + ' 未分段');
@@ -113,7 +116,7 @@ function sampleBatch(install) {
     const seen = new Set();
     const lead = leads.get(peers[0].id);
     // The latch is fully depressed for only 2% of the stroke before withdrawal.
-    const samples = lead ? 72 : keys || ['support','daughter','fanframe'].includes(stage) ? 24 : 1;
+    const samples = lead ? 72 : keys || ['support','daughter','fanFramePrep','fanPlug','fanframe'].includes(stage) ? 24 : 1;
     let firstZ, firstAngle;
     for (let i = 0; i < samples; i++) {
       const f = (i + 0.5) / samples;
@@ -128,14 +131,21 @@ function sampleBatch(install) {
             !joints.get(id + '/pull').t && !joints.get(id + '/lock/b').t, id + ' 双端状态错误');
         }
       }
-      if (['fanPlug','fanframe','loom'].includes(stage))
-        check(fans.every(f => f.part.t === 1 && f.node.userData.parked), '系统风扇未在工作台放稳 ' + stage);
-      if (stage === 'fan' || stage === 'fanPlug')
-        check(cage.part.t === 0 && !joints.get(cage.id + '/guide').t, '风扇架未固定 ' + stage);
-      if (stage === 'fan')
-        check(contents.every(w => !joints.get(w.id + '/lift').t), '在风扇下方拔插主板端');
-      if (stage === 'loom')
+      if (['fanFramePrep','fanPlug','fanframe'].includes(stage)) {
+        for (const {id, part, node} of fans) {
+          const delta = node.position.clone().sub(part.home).sub(cage.node.position);
+          check(!part.t && delta.length() < 1e-5, stage + ' 中风扇脱离整架 ' + id);
+        }
+      }
+      if (stage === 'fanFramePrep') {
+        check(!cage.part.t && contents.every(w => !joints.get(w.id + '/lift').t), '微抬时不可提前拔线');
+      }
+      if (stage === 'fanPlug')
+        check(!cage.part.t && joints.get(cage.id + '/guide').t === 1, '应先微抬整架再接触主板端');
+      if (stage === 'fan' || stage === 'loom')
         check(cage.part.t === 1 && cage.node.position.z > 750, '整架落桌前操作了 ' + stage);
+      if (stage === 'loom')
+        check(fans.every(f => f.part.t === 1 && f.node.userData.parked), '工作台拆线座前应移开风扇');
       for (const [id, other] of leads) {
         if (other !== lead) check(other.plug.t === other.expected && !other.tab.t, stage + ' 误动了 ' + id);
       }
@@ -177,7 +187,9 @@ function sampleBatch(install) {
         check([...node.position, ...node.quaternion].every(Number.isFinite), stage + ' 位姿异常 ' + id);
       }
       const caption = document.querySelector('#batch-names').textContent;
-      if (role) check(caption.includes(role === 'sample' ? '示范' : '其余 ' + peers.length), stage + ' 提示错误 ' + caption);
+      if (stage === 'signal' && playback[index].bankEnd !== 'b') {
+        check(peers.every(p => caption.includes(p.id.slice(5).padStart(2, '0'))), '提示未标明当前折返排线 ' + caption);
+      } else if (role) check(caption.includes(role === 'sample' ? '示范' : '其余 ' + peers.length), stage + ' 提示错误 ' + caption);
       if (stage === 'disk') {
         const other = group === 'U.2' ? 'SATA' : 'U.2';
         check(caption.includes(group) && !caption.includes(other), '硬盘示范混用了两种固定方式 ' + caption);
@@ -284,7 +296,8 @@ test('综合训练开盖前依次拔下 LAN1、LAN2，合盖后直接推回原�
       const keys = ['plug1', 'plug2', 'tab1', 'tab2'].map(k => 'riser-1/' + k);
       document.querySelector('#toggle').click();
       const frames = [];
-      while (example().busy && frames.length < 600) {
+      const deadline = performance.now() + 20000;
+      while (example().busy && performance.now() < deadline) {
         frames.push(readJoints(keys));
         await new Promise(requestAnimationFrame);
       }
@@ -376,7 +389,8 @@ test('横梁四颗螺钉只占一步，先演示一颗再处理另外三颗', as
     const trace = await page.evaluate(async keys => {
       document.querySelector('#toggle').click();
       const frames = [], start = example().step;
-      while (example().busy && frames.length < 600) {
+      const deadline = performance.now() + 20000;
+      while (example().busy && performance.now() < deadline) {
         frames.push(readJoints(keys));
         await new Promise(requestAnimationFrame);
       }

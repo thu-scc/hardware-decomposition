@@ -113,6 +113,7 @@ function installBlanks(frame,parts){
    node.position.y=108+136*raise-243.42*down;
    node.position.z=-364-106*slide-181*move;
    node.rotation.x=Math.PI*.5*lay;
+   b.travel=move;b.baseX=node.position.x;b.baseZ=node.position.z;
   },[3.58,17.34,-.54]);
   b.g=g;blankPieces.push(b);joints.get(plate).duration=1.08;
   slotFiller(g,b);
@@ -122,10 +123,16 @@ function installBlanks(frame,parts){
  }
 }
 function blankVisibility(state,layer){
- const overview=!!(!state.rack&&!state.solo&&!layer&&!state.exploded&&!state.railLab&&!state.transition);
+ const adjacent=rackWorkbench(state);
+ const overview=(!state.rack||adjacent)&&!state.solo&&!layer&&!state.exploded&&!state.railLab&&!state.transition;
  for(const b of blankPieces){
   const joint=joints.get(b.plate),parked=joint.t===(b.resident?1:0);
   const solo=state.solo&&b.resident&&state.selected===b.id;
+  if(b.travel){
+   const chassis=b.g.parent.parent;
+   b.g.position.x=b.baseX+(adjacent?serviceDeskX*b.travel:0);
+   b.g.position.z=b.baseZ+(adjacent?(serviceDeskZ-chassis.position.z)*b.travel:0);
+  }
   if(b.g.userData.onDesk!==parked){b.g.userData.onDesk=parked;b.g.traverse(n=>n.userData.deskLoose=parked)}
   b.g.visible=solo||(!state.solo&&(!parked||overview)&&!['pins','edge','bridgeSeat'].includes(layer));
  }
@@ -135,7 +142,8 @@ function blankCamera(key,c,box){
  if(key===b.plate||key===b.insert){
   c.x=b.x;c.y=110;
   box.setFromCenterAndSize(c,new I(79,132,36));
-  return {yaw:on(180+(b.x>160?7:-7)),tilt:on(13)};
+  // Look away from the DAC leaving S6 when aiming at S5's guide tongue.
+  return {yaw:on(b.slot===5?190:180+(b.x>160?7:-7)),tilt:on(13)};
  }
  // View the fold from the top rear, keeping the shank and hole concentric.
  box.setFromCenterAndSize(c,new I(54,34,48));

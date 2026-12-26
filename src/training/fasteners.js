@@ -42,6 +42,12 @@ function fastAdvance(s,group,chosen){
  const pending=group.steps.filter(a=>(s.flags[a.flag]||0)!==a.value);
  let op=chosen||pending[0]?.op;
  if(!op)return;
+ if(!chosen&&op.part==='daughter-1')
+  op=pending.find(row=>onMat(s,daughterBoltCard(row.op)))?.op??op;
+ if(!chosen&&(op.part===mainId||op.part===frontFrameId)){
+  const over=op.part===mainId?mainBoltOwners:frontBoltOwners;
+  op=pending.find(row=>over(row.op).every(id=>onMat(s,id)))?.op??op;
+ }
  // Manual turns are allowed. Derive the next recommended number from the
  // remaining physical joints, even after several out-of-order turns.
  if(chosen&&op.part.startsWith('sink-')&&pending[0]&&pending[0].op!==chosen){
@@ -93,7 +99,9 @@ function fastStep(s,base){
   if(chosen){
    const {runs}=fastHardware.parts.get(row.id),group=runs.get(chosen.index);
    const turn=fastAdvance(s,group,chosen);
-   if(chosen.remove===base.remove)return turn;
+   // Taking a real screw from the tray starts the matching refit run.
+   // A numbered control or an empty hole still undoes just one turn.
+   if(chosen.remove===base.remove||s.trayTurn===row.key&&!chosen.remove&&!group.spare)return turn;
    // Undo just this turn in the active run. The opposite action supplies
    // the physical motion and instructions, never the procedure position.
    const pair=group.spare?row.spare:row.turn;
@@ -104,7 +112,7 @@ function fastStep(s,base){
  }
  return fastBatchOp(s,base);
 }
-function fastSelect(key){
+function fastSelect(key,fromTray=false){
  if(re.busy||re.step!==null||re.exploded||re.solo)return false;
  if(re.fastRails){
   if(!fastRailKeys.includes(key))return false;
@@ -120,7 +128,8 @@ function fastSelect(key){
  const id=row.id,base=serviceOperation({...re,selected:id},procedures.get(id));
  const available=fastCandidate(re,row,base);
  we.notify('');
- rn({selected:id,fastKey:available?physical:null,cableEnd:null,patch:null,table:false},true);
+ const trayTurn=fromTray&&available&&!available.remove&&!row.spare.includes(available)?physical:null;
+ rn({selected:id,fastKey:available?physical:null,trayTurn,cableEnd:null,patch:null,table:false},true);
  if(re.blocked)we.notify(re.blocked);
  else if(!available)we.notify('请先完成「'+currentOp(re).label+'」。');
  return true;
@@ -157,7 +166,9 @@ function fastPanel(s,id){
   const state=off?(captive?'已松':'已取下'):row.plate&&s.flags[row.plate]?'锁在挡板':'已锁';
   const name=label+' 号螺钉 · '+place;
   if(op)any=true;
-  const disabled=!op||s.busy||s.exploded||s.blocked;
+  // A blocked suggested hole must not disable a different open slot,
+  // including tightening the one screw just removed through that slot.
+  const disabled=!op||s.busy||s.exploded||(id==='daughter-1'||id===mainId||id===frontFrameId?ov({...s,fastKey:row.key}):s.blocked);
   if(chosen&&op)button='<button type="button" id="fast-turn" class="fast-turn" '+(disabled?'disabled':'')+'>'+
    (off?'锁回':captive?'松开':'卸下')+name+'</button>';
   return '<button type="button" class="'+(off?'loose':'')+'" id="fast-pick-'+(i+1)+'" data-fast-key="'+row.key+

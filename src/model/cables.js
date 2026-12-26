@@ -36,6 +36,28 @@ function jacketRings(points,tolerance=.039){
  }
  visit(0,points.length-1);return out;
 }
+// Lift only after a free lead has slipped out of its neighbour's return.
+// Single and batch transfers share the same clock, including reverse seeks.
+function foldedRise(t){return 183*Ze(t,.31,1)}
+function moveFoldedLead(id,w,t){
+ const rise=foldedRise(t);
+ w.y+=rise;
+ if(id==='wire-17')w.x+=4*Ze(rise,8,16)*(1-Ze(rise,129,165));
+ if(id==='wire-15')w.x+=2*Ze(rise,34,45)*(1-Ze(rise,129,165));
+ w.z-=3.8*Ze(rise,32,58)*(1-Ze(t,.75,1));
+}
+function foldGuide(n){
+ // Motherboard plug [x,y,z], lower arc [x,z], diagonal [x,z] and
+ // rear plug x. The outer two lanes skirt STBY and the S8 run.
+ // The two A returns for S11/S12 must swing outward before
+ // rising above the graphics card in the preceding slot.
+ if(n===15)return [[2,1,4.1],[5.1,0],[13,0],0];
+ if(n===17)return [[9,1,1],[11,0],[19,0],0];
+ if(n%2)return [[2,1,4.1],[5,0],[5,0],0];
+ if(n===8)return [[7,1,10],[22,17],[22,17],34];
+ if(n===18)return [[7,1,0],[20,16],[21,18],25];
+ return [[-2,3.5,14],[13,20.7],[23,14.8],n<10?38:27];
+}
 // CBL-MCIO-1228M5FB. A and B share a folded turn, one above the other.
 // The laminated silver faces are continuous, with a dark diagonal reinforcement.
 function gpuRibbon(owner,h,index){
@@ -43,8 +65,12 @@ function gpuRibbon(owner,h,index){
  // catches are pulled down separately before the plug starts moving.
  const [x,y,z]=h.points[0],[ex,ey,ez]=h.points.at(-1),B=index&1;
  const stroke=5.65,travel=12.6;
+ const [plug,arcShift,corner,rearShift]=foldGuide(index+1);
+ let released=0,slip=0,forward=0,raise=0,pass=0;
+ h.foldX=x-17*B;
+ h.relief=0;
  const g=joint(owner,h.id+'/lift',0,0,0,(node,t)=>{
-  node.position.y=stroke*t;
+  released=t;node.position.y=stroke*t;
   h.nearCatch(node.position.y);
  });
  const tail=joint(owner,h.id+'/pull',0,0,0,(node,t)=>{
@@ -76,7 +102,8 @@ function gpuRibbon(owner,h,index){
  const nearFlex=skin(sections);
  // The two facets meet at the bias-cut edge of the folded tape.
  const cap=turn-span-1.65;
- netSheet(owner,0x25282b,0,top,0,[[cap,z+span],[turn-span,z+span],[turn+span,z-span],[turn+span,z-span-1.65],[turn-span,z-span-1.65],[turn-span,z-span],[cap,z-span]],[],[],1.39,'y');
+ const strip=Xe(owner);strip.userData.joint=true;
+ const tape=netSheet(strip,0x25282b,0,top,0,[[cap,z+span],[turn-span,z+span],[turn+span,z-span],[turn+span,z-span-1.65],[turn-span,z-span-1.65],[turn-span,z-span],[cap,z-span]],[],[],1.39,'y');
  sections.length=0;
  const enter=z-span-1.65,level=B?-189:-196,end=ez+13;
  for(let j=0;j<=22;j++){
@@ -91,11 +118,33 @@ function gpuRibbon(owner,h,index){
  }
  straight(ex,ey,ez+4.18);
  const farFlex=skin(sections);
- // Gather the two free plugs toward the gap between them. The first
- // quarter-turn follows its crimp, taking up slack on the straight run.
- h.follow=(gather=0)=>{
-  g.position.x=(B?-2.8:3.1)*gather;
-  nearFlex();farFlex();
+ // The two outside lanes roll one edge upward. Continue the roll
+ // through the bias seam rather than separating the two tape ends.
+ const edge=tape.geometry.attributes.position,flat=edge.array.slice();
+ function roll(x,z){
+  if(!slip||!pass)return 0;
+  if(index===7)return 4*Ze(x,-26,-18)*Ze(z,-133,-119)*pass;
+  if(index===17)return 9*Ze(x,183,197)*Ze(z,-145,-138)*(1-Ze(z,-120,-112))*pass;
+  return 0;
+ }
+ let previous=0;
+ h.follow=(t=0)=>{
+  const rise=foldedRise(t);
+  h.relief=Ze(t,0,.11)*(1-Ze(rise,134,169));
+  slip=Ze(t,.11,.31)*(1-Ze(t,.75,1));
+  forward=slip*(1-Ze(rise,26,45));
+  pass=1-Ze(rise,18,35);
+  raise=plug[1]*(B?Ze(slip,0,.52):slip);
+  g.position.set(plug[0]*slip,released*stroke+raise,plug[2]*forward);
+  tail.position.x=rearShift*slip;
+  strip.position.set(corner[0]*slip,0,corner[1]*forward);
+  if((index===7||index===17)&&previous!==t){
+   for(let j=0;j<flat.length;j+=3)
+    edge.array[j+2]=flat[j+2]-roll(flat[j]+strip.position.x,flat[j+1]+strip.position.z);
+   edge.needsUpdate=true;tape.geometry.computeBoundingBox();tape.geometry.computeBoundingSphere();
+  }
+  previous=t;
+  nearFlex(t);farFlex(t);
  };
  function skin(points){
   const rear=points[0][2]!==z,p=[],ix=[],n=[],uv=[],distance=[0];
@@ -141,21 +190,31 @@ function gpuRibbon(owner,h,index){
   const tape=sl(owner,geo,m,0,0,0);
   tape.userData.joint=true;
   const attr=geo.attributes.position,home=attr.array.slice();
-  // Neither pull moves the diagonal tape. Preserve each cross-section
-  // and the UVs on the white labels, including when a stroke reverses.
+  // Opening one socket leaves the diagonal in place. During a lift
+  // it follows the bend, keeping the labels fixed to their own strip.
   const shift=rear?distance.map(s=>travel*Ze(s,2,length-42)):flex;
-  let last=0,side=0;
-  return ()=>{
-   const t=rear?tail.position.z/travel:g.position.y/stroke,grip=rear?0:g.position.x;
-   if(t===last&&grip===side)return;
-   last=t;side=grip;
-   for(let k=0,j=0;k<shift.length;k++){
+  let last=0,carry=0;
+  return motion=>{
+   const t=rear?tail.position.z/travel:released;
+   if(t===last&&carry===motion)return;
+   last=t;carry=motion;
+   for(let k=0,j=0;k<distance.length;k++){
     if(rear){
-     const dz=t*shift[k];
-     for(let i=0;i<per;i++,j+=3)attr.array[j+2]=home[j+2]+dz;
+     const z0=home[j+2]+t*shift[k];
+     const dx=slip*fi.lerp(corner[0],rearShift,1-Ze(z0,B?-145:-220,enter));
+     const dz=t*shift[k]+corner[1]*forward*Ze(z0,-132,enter);
+     for(let i=0;i<per;i++,j+=3){
+      const x=attr.array[j]=home[j]+dx,z=attr.array[j+2]=home[j+2]+dz;
+      attr.array[j+1]=home[j+1]+roll(x,z);
+     }
     }else{
-     const dx=t*shift[k][0]+(k<11?side:0),dy=t*shift[k][1];
-     for(let i=0;i<per;i++,j+=3){attr.array[j]=home[j]+dx;attr.array[j+1]=home[j+1]+dy}
+     const bend=index===14?Ze(home[j+1],low,low+1.25*arc):Ze(home[j+1],40,60);
+     const dx=(shift[k]?.[0]||0)*t+(k<11?g.position.x:slip*fi.lerp(arcShift[0],corner[0],bend));
+     const dy=(shift[k]?.[1]||0)*t+(k<11?raise:0);
+     const dz=k<11?g.position.z:forward*fi.lerp(arcShift[1],corner[1],bend);
+     for(let i=0;i<per;i++,j+=3){
+      attr.array[j]=home[j]+dx;attr.array[j+1]=home[j+1]+dy;attr.array[j+2]=home[j+2]+dz;
+     }
     }
    }
    attr.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere();
@@ -516,7 +575,7 @@ lead('storage','SATA0–1 · Slimline ×4','背板 SlimSAS · 20–23',slimRoute
 lead('control','JF1','TB826 · JP1',[
  [-207,24,21.46],[-212.45,34.3,62],[-212.45,34.3,68],[-211.75,30,80],
  [-207.75,28.5,87],[-207.75,28.5,91],[-204.7,28.5,128]
-],'CBL-0071L 两端均为 16 位插头。JF1 的 1–16 脚接入插头，17、18 位无针，19、20 脚留在插头外。沿侧壁的走线为示意，未展示余线。');
+],'CBL-0071L 两端均为 16 位插头。JF1 的 1–16 脚接入插头，17、18 位无针，19、20 脚留在插头外。本例将 75 cm 排线的余量沿侧壁折返收好，具体走线以原机为准。');
 // CBL-PWEX-1080-10. Bow height (mm) and twist at each bend (rad).
 // Sampled for 100 mm of exposed wire, plus 3.4 mm inside each crimp.
 // The two inside cores take a slightly shorter path than the outside pair.
@@ -596,6 +655,27 @@ function wireTipFrame(carrier,turn){
   }
  };
 }
+// Lay an articulated cable along +X. Interpolate the tangent directions
+// and integrate fixed-length links. Blending the vertex positions instead
+// would collapse a return bend or stretch a short chord across the desk.
+// Both moulded ends get the same displacement as their terminal rings.
+function unfoldSleeve(line,flat,targetA,targetB,offsetA,offsetB){
+ const first=line[0],last=line.at(-1),step=new I(),previous=new I();
+ const a=offsetA.lerpVectors(first,targetA,flat),b=offsetB.lerpVectors(last,targetB,flat);
+ const center=new I().addVectors(a,b).multiplyScalar(.5);
+ previous.copy(first);first.set(0,0,0);
+ for(let i=1;i<line.length;i++){
+  const next=line[i];
+  step.subVectors(next,previous);previous.copy(next);
+  const r=Math.hypot(step.y,step.z),length=Math.hypot(step.x,r);
+  const angle=Math.atan2(r,step.x)*(1-flat);
+  const s=length*Math.sin(angle)/(r||1);
+  next.set(length*Math.cos(angle),r?step.y*s:length*Math.sin(angle),step.z*s).add(line[i-1]);
+ }
+ center.addScaledVector(last,-.5);
+ for(const p of line)p.add(center);
+ a.sub(first).negate();b.sub(last).negate();
+}
 function finishWireShape(mesh){
  const geo=mesh.geometry;
  mesh.userData.pickRanges=null;
@@ -604,15 +684,20 @@ function finishWireShape(mesh){
 }
 const flexWires=[];
 function flexTail(){
+ // The two CPU banks can move concurrently, one layer at a time.
+ const folds=[null,null];
+ for(const h of harness)if(h.relief)folds[h.foldX>0?1:0]=h;
  for(const a of flexWires){
   const link=joints.get(a.id),value=link.pose??link.t;
   if(a.yFeed){
    const u=a.yFeed[0].position.y-24,v=a.yFeed[1].position.y-24;
-   if(value===a.last&&a.a===u&&a.b===v&&a.flat===a.park)continue;
+   const fold=a.park?null:folds[a.lane>0?1:0];
+   if(value===a.last&&a.a===u&&a.b===v&&a.flat===a.park&&a.fold===fold&&a.relief===fold?.relief)continue;
+   a.fold=fold;a.relief=fold?.relief;
    a.a=u;a.b=v;a.flat=a.park;
   }else if(value===a.last)continue;
   a.last=value;
-  a.bend(link.g.position.clone().sub(a.home),link.g.rotation.y,a.a,a.b,a.flat);
+  a.bend(link.g.position.clone().sub(a.home),link.g.rotation.y,a.a,a.b,a.flat,a.fold);
  }
 }
 // Dynamic round conductors share their buffers across plug motion and reverse seeks.
@@ -768,7 +853,7 @@ function drawHarness(parts,body){
   if(isGPU){
    const bundle=Xe(g);bundle.userData.joint=true;
    const feed=gpuFeedPair(g,h);
-   const cable={id:h.device+'/plug',home:new I(...end),last:0,bend:gpuPowerBundle(bundle,h),yFeed:feed,a:0,b:0,park:0,flat:0};
+   const cable={id:h.device+'/plug',home:new I(...end),last:0,bend:gpuPowerBundle(bundle,h),yFeed:feed,a:0,b:0,park:0,flat:0,lane:h.points[4][0]};
    flexWires.push(cable);
    h.poseY=t=>{cable.park=t};
   }
@@ -781,7 +866,7 @@ function drawHarness(parts,body){
   if(signal)mcioTail(source,true,index);
   if(signal)target(h.cpuHead||g,h.id+'/a',start[0]+2.55,start[1]+1.42,start[2]+5.8);
   if(isGPU){
-   const head=Xe(g);head.userData.joint=true;
+   const head=Xe(g);head.userData.joint=true;h.powerHead=head;
    const plug=joint(head,h.device+'/plug',...end,(u,t)=>{
     // Withdraw squarely. Only after the pins clear, carry the sleeve and
     // upper return sideways together, leaving room for the SP5 lift.
@@ -1069,9 +1154,70 @@ function gpuPowerBundle(g,h){
  }
  bundle.userData.pickRanges=ranges;
  const T=new I(),U=new I(),V=new I();
+ const middle=Array.from({length:n},(_,k)=>lanes.reduce((s,row)=>s+row.base[k].x,0)/lanes.length);
  const wraps=[];
+ // These stations cover the flexible return, before the taped boot.
+ // Keep each cable's working buffers local to its twelve conductors.
+ const fitAxis=new I(),contact=new I(),free=new I(),adjusts=new Float64Array(66);
+ function clearance(fold,lift){
+  const lane=h.points[4][0],inner=Number(fold.id.slice(5))%2===0;
+  const away=fold.relief,slots=flexWires.filter(a=>a.lane>=fold.foldX-10&&a.lane<lane).length;
+  const slack=lane<fold.foldX-10?0:Math.max(0,fold.foldX+(inner?27:16)+slots*16-lane);
+  let before=0;
+  for(const {path} of lanes)for(let k=1;k<=65;k++)before+=path[k].distanceTo(path[k-1]);
+  // Ease the knee aside under the fold. Leave both motherboard plugs
+  // fixed. The two outer ties also have to clear the nearest DIMM clips.
+  for(const {path} of lanes)for(let k=4;k<66;k++){
+   const p=path[k];
+   p.x+=away*slack*Ze(k,4,11)*Ze(p.z,-123,-108)*(1-Ze(k,22,25));
+   if(h.device==='gpu-4'||h.device==='gpu-8')
+    p.y+=5.4*away*Ze(slack,20,27)*Ze(k,17,21)*(1-Ze(k,26,33))*(1-Ze(p.y,47,55));
+   if(h.device==='gpu-6'&&fold.id==='wire-12')
+    p.x+=7.8*away*Ze(k,30,37)*(1-Ze(k,42,48));
+   p.z+=away*(inner?20+1.8*lift:13)*Ze(k,12,28)*(1-Ze(k,43,66));
+  }
+
+  for(let k=0;k<=65;k++)adjusts[k]=away*(fi.lerp(lane+slack,middle[57],Ze(k,25,57))-middle[k])*Ze(k,22,25)*(1-Ze(k,57,61));
+  function center(q,k){
+   q.set(0,0,0);
+   for(const {path} of lanes)q.add(path[k]);
+   return q.multiplyScalar(1/lanes.length);
+  }
+  center(contact,24).x+=adjusts[24];center(free,57).x+=adjusts[57];
+  fitAxis.subVectors(contact,free);fitAxis.x*=.42;fitAxis.normalize();
+  // Straighten the bend only as much as needed. If the GPU plug
+  // is free it can also move toward the knee to preserve the measured
+  // total length. Both adjustments vanish on reversing the stroke.
+  function length(weight,draw){
+   let result=0;
+   for(const {path} of lanes){
+    let x=path[0].x,y=path[0].y,z=path[0].z;
+    for(let k=1;k<=65;k++){
+     const t=draw*Ze(k,26,57),b=path[k],u=b.x+weight*adjusts[k]+fitAxis.x*t,v=b.y+fitAxis.y*t,w=b.z+fitAxis.z*t;
+     result+=Math.hypot(u-x,v-y,w-z);x=u;y=v;z=w;
+    }
+   }
+   return result;
+  }
+  let weight=1,draw=0;
+  if(length(weight,0)<before){
+   let a=0,b=1;
+   for(let i=0;i<8;i++){const m=(a+b)/2;if(length(m,0)>before)a=m;else b=m}
+   weight=(a+b)/2;
+  }else if(lift){
+   let a=0,b=50*lift;
+   for(let i=0;i<9;i++){const m=(a+b)/2;if(length(1,m)>before)a=m;else b=m}
+   draw=(a+b)/2;
+  }
+  if(h.powerHead)h.powerHead.position.copy(fitAxis).multiplyScalar(draw);
+  for(const {path} of lanes)for(let k=1;k<n;k++){
+   const t=draw*Ze(k,26,57);
+   if(k<adjusts.length)path[k].x+=weight*adjusts[k];
+   path[k].addScaledVector(fitAxis,t);
+  }
+ }
  let pose=null;
- function bend(delta,turn=0,a=0,b=0,flat=0){
+ function bend(delta,turn=0,a=0,b=0,flat=0,fold=null){
   if(flat&&!pose)pose=gpuBenchPose(h,lanes);
   if(pose)pose.align(flat);
   const pull=turn?13:delta.z,lift=turn/gpuParkAngle,x0=h.points.at(-1)[0]-1.18;
@@ -1103,6 +1249,10 @@ function gpuPowerBundle(g,h){
     }
     if(flat)pose.move(p,i,k,flat);
    }
+  }
+  if(!flat&&h.powerHead)h.powerHead.position.set(0,0,0);
+  if(fold&&Math.abs(h.points[4][0]-fold.foldX)<=65)clearance(fold,lift);
+  for(const [i,{path}] of lanes.entries()){
    U.set(1,0,0);
    if(flat&&Math.abs(T.subVectors(path[1],path[0]).normalize().x)>.92)U.set(0,1,0);
    for(let k=0;k<n;k++){
@@ -1442,10 +1592,43 @@ function panelTail(g,exit){
   C(g,edge,10.75*d,0,3.04,.39,3.23,.69,.055);
  }
 }
-// Two flat IDC tails roll into a common black sleeve. The visible portion
-// depicts the side channel only. Excess cable and tie locations are unknown.
+// The teaching route parks the 75 cm lead on edge in the narrow space
+// between the first DIMM bank and the wall. The real tie positions vary.
+// Leave the sensor and SlimSAS runs below the four long passes.
+function panelSpine(){
+ const at=(x,y,z)=>new I(x,y,z);
+ const path=left=>{
+  const lane=withRaid?-210.15:-202.4;
+  const pts=[at(-212.45,34.3,62),at(-212.1,34.4,66),at(lane-2.5,35.4,72),at(lane-.5,41,withRaid?78:75.6),
+   at(lane,55,withRaid?82:76),at(withRaid?-210.45:-204,73,withRaid?83:77.5),at(-211.5,81,65),at(-212.4,83,49)];
+  const r=10.5;
+  for(let i=0;i<3;i++){
+   const d=i===1?1:-1,z=d<0?left:39;
+   pts.push(at(-212.4,83+i*r*2,z-12*d));
+   for(let j=0;j<=10;j++){
+    const a=Math.PI*j/10;
+    pts.push(at(-212.4,83+r*(i*2+1-Math.cos(a)),z+d*r*Math.sin(a)));
+   }
+   pts.push(at(-212.4,83+(i+1)*r*2,z-12*d));
+  }
+  const ret=withRaid?-207.5:-197,z=withRaid?90.4:85;
+  pts.push(at(-212.4,146,41),at(-210,144,62),at(ret-4,137,76),at(ret,120,z),
+   at(ret,81,z),at(ret,51,z));
+  if(withRaid)pts.push(at(-203.5,41,86),at(-206.5,32,84),at(-207.75,28.5,87.5));
+  else pts.push(at(ret-.5,36,z-1),at(-201,30,84),at(-206,28.5,87.5));
+  pts.push(at(-207.75,28.5,91));
+  // Keep the direct model's outer lane clear for SlimSAS withdrawal.
+  if(!withRaid)for(const p of pts)if(p.y>=70)p.x=Math.max(p.x,-201.5);
+  const curve=new Qa(pts);
+  curve.arcLengthDivisions=1024;
+  return curve;
+ };
+ // Four equal runs consume what remains after both fan-outs and turns.
+ const l=-48;
+ return path(l+(path(l).getLength()-647)/4);
+}
 function panelBundle(g,h){
- const spine=h.points.slice(1,-1).map(p=>new I(...p)),curve=new Qa(spine);
+ const curve=panelSpine(),spine=curve.points;
  const weave=hi(4,4,24,c=>{
   c.fillStyle='#18191d';c.fillRect(0,0,4,4);
   for(let j=-1;j<=8;j++)for(let k=-1;k<=8;k++){
@@ -1456,7 +1639,7 @@ function panelBundle(g,h){
  });
  weave.map.repeat.set(curve.getLength()/4,4);
  const panel=panelEnds(g,h),[px,py,pz]=h.points.at(-1);
- panel.sleeve(new Zr(curve,72,2.63,16,false),weave,curve.getLength());
+ panel.sleeve(curve,weave);
  // The square-to-round packing is illustrative. The ribbon cores stay
  // ordered at the IDC clamps and disappear just inside the opaque sleeve.
  for(const side of [0,1]){
@@ -1472,7 +1655,7 @@ function panelBundle(g,h){
    if(!side){
     for(let k=1;k<=13;k++){
      const a=k*Math.PI/26,r=33.6-(21.46+s);
-     pts.push([-213.43,27.90+.78*r*Math.sin(a),33.6-r*Math.cos(a)]);
+     pts.push([-213.43,27.90+.57*r*Math.sin(a),33.6-r*Math.cos(a)]);
     }
    }
    const [x,y,z]=pts.at(-1);
@@ -1499,6 +1682,7 @@ function panelBundle(g,h){
    mesh.setAttribute('position',new he(verts,3));mesh.setIndex(faces);mesh.computeVertexNormals();
    return mesh;
   }
+  panel.guide(side,ribbon,flat);
   panel.piece(tail,web(ribbon),resin,()=>web(flat));
  }
 }
@@ -1669,6 +1853,10 @@ function standbyBundle(owner,h){
  });
  joint(owner,h.id+'/pull',0,0,0,()=>{});
  joints.get(h.id+'/pull').duration=.8;
+ // The shared lift pivot also owns the label and moving conductors.
+ // Give the spans a whole-cable hit target. The two moulded shells and
+ // spring arms keep their own terminal tags, even after mesh batching.
+ g.userData.control=h.id+'/grip';
  const slide=Xe(g),a=standbyFrame(g,0),b=standbyFrame(slide,1);
  slide.userData.joint=true;
  // Only extraction holds a thumb pad down. On return the small ramp on
@@ -1688,6 +1876,7 @@ function standbyBundle(owner,h){
  }
  const holder=Xe(g),paper=0xf7f4e8;
  holder.userData.joint=true;
+ target(holder,h.id+'/grip',0,2.74,-1.83);
  const loop=[[3.13,-2.6],[3.31,-2.6],[3.31,2.6],[3.13,2.6],[3.13,-2.6]];
  sl(holder,new $r(loop.map(v=>new it(...v)),28),paper,0,0,0).rotation.z=Math.PI/2;
  const flag=Xe(holder,0,2.74,-1.83);

@@ -1,6 +1,12 @@
 // World millimetres. Slots on the left hold plates and cards. Drives
 // and cables return to their own numbered places on the right.
-const deskW=2520,deskD=2560;
+const deskW=2520,deskD=2560,serviceDeskX=1604,serviceDeskZ=740;
+// In free rack service the loose parts belong to that example, not
+// to the suspended workbench session. Stand the mat beside the rails.
+function rackWorkbench(s){
+ return !!s?.rack&&s.step===null&&!s.railLab&&!s.fastRails&&!s.exploded&&!s.solo&&
+  !!(s.extended||s.table||s.removed.size>0||s.batchMotion?.single||s.playing?.move);
+}
 function fixtureBoard(root,parts){
  const table=Xe(root),top=Xe(table),tray=Xe(table),trayBody=Xe(tray),hardware=Xe(tray),loose=Xe(table);
  const edge=kt(0x54737b,.39,.54),al=kt(0xbac7cb,.51,.37),feet=kt(0x353e45,.08,.59);
@@ -73,15 +79,39 @@ function fixtureBoard(root,parts){
   c.lineWidth=2;c.strokeStyle='#e1faf2b3';c.strokeRect(16-W/2,16-D/2,W-32,D-32);
   c.fillStyle='#567a7e';c.font='bold 13px sans-serif';
   c.fillText('ESD    /    防静电工作区',-232,464);
+  c.clearRect(-76,-607,152,222);
+  c.lineWidth=1.4;c.strokeStyle='#598f8c';c.strokeRect(-78,-609,156,226);
   for(let j=0;j<2;j++)for(let i=0;i<4;i++){
    c.strokeStyle='#d7f3f094';c.strokeRect(-1208+i*128,-503+j*302,118,296);
    if(j<2){c.fillStyle='#e6faf3a3';c.fillText(String(i+j*4+1).padStart(2,'0'),-1199+i*128,-484+j*302)}
   }
  });
- m.metalness=.02;m.roughness=.94;m.polygonOffset=false;
+ m.metalness=.02;m.roughness=.94;m.polygonOffset=false;m.alphaTest=.5;
  const surface=qs(top,m,0,-.16,0,W,D);surface.receiveShadow=true;
- C(top,0x5d8385,0,-3.2,0,W,5.92,D,2.7);
- C(top,al,0,-21,0,W+6,30,D+6,5);
+ // A recessed cable well keeps the five loose ends below the lowest
+ // OCP guide. Each lead remains in chassis coordinates when a host moves.
+ const rim=[[-W/2,-D/2],[W/2,-D/2],[W/2,D/2],[-W/2,D/2]];
+ netSheet(top,0x5d8385,0,-3.2,0,rim,[[0,-496,152,222]],[],5.92,'y');
+ netSheet(top,al,0,-9.34,0,rim,[[0,-496,152,222]],[],6.36,'y');
+ C(top,al,0,-24.25,0,W+6,23.5,D+6,4);
+ const well=Ks(152,222,6,c=>{
+  c.fillStyle='#59817f';c.fillRect(0,0,152,222);
+  c.fillStyle='#80a3a0';for(const x of [33,56,87,120])c.fillRect(x,5,.6,212);
+  c.font='bold 5px sans-serif';c.textAlign='center';c.fillStyle='#edf8f7';
+  for(const [name,x] of [['IB',19],['P2',44],['P1',70],['LAN2',106],['LAN1',133]]){
+   c.save();c.translate(x,216);c.fillText(name,0,0);c.restore();
+  }
+ });
+ qs(top,well,0,-11.76,-496,152,222);
+ C(top,0x4d7574,0,-12.16,-496,152,.68,222);
+ // A comb at the back of the recess guides the runs below the worktop.
+ const comb=kt(0x354647,.05,.68);
+ const mouths=[[-56,-6.34,5],[-32,-10.23,2.4],[-5,-10.23,2.4],[30.7,-7.9,3.46],[55.3,-7.9,3.46]];
+ C(top,comb,0,-5.95,-605.2,151.8,11.56,3.4,.45);
+ for(const [x,y,r] of mouths){
+  const cy=Math.max(r-11.69,y);
+  yt(top,0x142728,x,cy,-603.37,r,.4,'z',24);
+ }
  for(const d of xe){
   C(top,edge,0,-66,d*(D/2-73),W-99,64,37,2);
   C(top,edge,d*1182,-66,0,38,64,D-178,2);
@@ -352,7 +382,7 @@ function fixtureBoard(root,parts){
     j.g.position.y-=dy*Ze(j.t,.71,1);
    }
   }
-  node.position.set(x-c.x,.26-bounds.min.y,z-c.z);
+  node.position.set(x-c.x,.26-bounds.min.y,z-c.z).add(table.position);
  }
  function parkGpu(part,x,z){
   // A cover clearing the pocket must not shift the stationary board's
@@ -363,13 +393,16 @@ function fixtureBoard(root,parts){
   for(const cap of caps)cap.visible=true;
  }
  const set=(state,layer,all,choice)=>{
-  visible=!state.solo&&!state.rack&&!state.exploded&&!state.transition&&
-   !['pins','edge','bridgeSeat','riser'].includes(layer);
+  const adjacent=rackWorkbench(state);
+  table.position.set(adjacent?serviceDeskX:0,0,adjacent?serviceDeskZ:0);
+  // A cut through the server may expose a plug, but cannot move or
+  // hide the hardware that is already laid out on the worktop.
+  visible=!state.solo&&(!state.rack||adjacent)&&!state.exploded&&!state.transition;
   table.visible=visible;
   // The fan cage stays upright on its feet. Its own guide solver parks the
   // whole assembly, independent of which modules are still in the bays.
   parts.get(fanFrameId).userData.parked=visible&&state.removed.has(fanFrameId);
-  const rackBin=state.rack&&!state.solo&&!state.railLab&&!state.exploded&&
+  const rackBin=state.rack&&!adjacent&&!state.solo&&!state.railLab&&!state.exploded&&
     (state.selected===batteryId||!state.selected&&state.removed.has(batteryId));
   const base=rackBin?parts.get(batteryId).parent:table;
   if(tray.parent!==base)base.add(tray);
@@ -379,12 +412,20 @@ function fixtureBoard(root,parts){
   const benchFan=(state.rackLooms||state.selected===fanFrameId||fanFrameContents.includes(state.selected))&&
     (state.removed.has(fanFrameId)||all.find(p=>p.id===fanFrameId).t>0);
   sideCart.position.set(benchFan?73:-734,0,benchFan?956:1156);
-  sideCart.visible=state.rack&&!state.solo&&!state.railLab&&!state.exploded&&
+  sideCart.visible=state.rack&&!adjacent&&!state.solo&&!state.railLab&&!state.exploded&&
    (rackCards||benchFan||benchGpu||(state.selected===frontFrameId||state.selected===frontBoardId)&&
     (state.removed.has(frontFrameId)||all.find(p=>p.id===frontFrameId).t>0));
   // Use the two free strips beside the cage. Keep the same socket order
   // through the crossover from the side close-up to the overhead view.
   if(sideCart.visible&&benchFan){
+   // The socket bank is already fitted when we bring in the cartridges.
+   // Share the two strips beside the frame, clear of the blind connectors.
+   if(state.rackFans||currentOp(state)?.demo?.kind==='fan')for(const part of all){
+    if(part.kind!=='fan'||part.t!==1||!state.removed.has(part.id))continue;
+    const i=Number(part.id.slice(4))-1;
+    const center=sideCart.localToWorld(new I([-420,-290,290,420][i%4],0,i<4?95:-95));
+    storePart(part,center.x,center.z,0,Math.PI/2);
+   }
    for(const lead of all){
     const i=fanLoomIds.indexOf(lead.id);
     if(i<0||lead.t!==1||!state.removed.has(lead.id))continue;
@@ -410,7 +451,7 @@ function fixtureBoard(root,parts){
   // continuous parameter. Ordinary service still uses the exact two poses.
   const lay=h=>{
    const p=all.find(p=>p.id===h.id);
-   return p.wireBlend??+(visible&&!layer&&state.removed.has(h.id)&&p.t===1&&(state.selected!==h.id||state.table));
+   return p.wireBlend??+(visible&&state.removed.has(h.id)&&p.t===1&&(state.selected!==h.id||state.table));
   };
   for(const id of yLeads){const h=harness[+id.slice(5)-1];h.poseY(lay(h))}
   for(const h of harness)if(h.parkLong)h.parkLong(lay(h));
@@ -429,7 +470,7 @@ function fixtureBoard(root,parts){
     moved.push(cell);node.userData.parked=true;
    }
   }
-  if(visible&&!layer)for(const p of all){
+  if(visible)for(const p of all){
    if(p.t<1||!state.removed.has(p.id)||p.kind==='blank'||p.id===batteryId)continue;
    if(p.kind!=='cover'&&p.id===state.selected&&!state.table&&!benchGpu)continue;
    const slot=landing(p.kind,Number(p.id.split('-')[1]));
@@ -444,7 +485,7 @@ function fixtureBoard(root,parts){
     if(p.separating){disk.apply();continue}
     g.rotation.set(0,0,0);g.position.set(0,0,0);g.updateWorldMatrix(true,true);
     const d=preciseBounds(g,new ln()),c=d.getCenter(new I());
-    const to=new I(772+(order%6)*79-c.x,.28-d.min.y,(order<12?70:1060)+Math.floor(order%12/6)*106-c.z);
+    const to=new I(772+(order%6)*79-c.x,.28-d.min.y,(order<12?70:1060)+Math.floor(order%12/6)*106-c.z).add(table.position);
     g.position.copy(g.parent.worldToLocal(to.add(g.getWorldPosition(new I()))));
     drives.push(disk);
    }else storePart(p,...slot);
@@ -452,7 +493,7 @@ function fixtureBoard(root,parts){
   for(const p of all)if(p.kind==='wire'&&p.id.match(/^wire-(37|38)$/)){
    const lead=harness[Number(p.id.slice(5))-1],device=lead.device,host=parts.get(device);
    const base=all.find(a=>a.id===device);
-   if(!base.movingTail)lead.restCooler(visible&&!layer&&(!state.selected||host.userData.parked)?Ze(base.t,.81,1):0,
+   if(!base.movingTail)lead.restCooler(visible&&(!state.selected||host.userData.parked)?Ze(base.t,.81,1):0,
     base.t>0&&base.t<.5?p.node.position.y-p.home.y:0);
    if(host.userData.parked){
     p.node.position.copy(host.position).sub(base.home).add(p.home);p.node.userData.parked=true;p.node.visible=true;
@@ -465,16 +506,16 @@ function fixtureBoard(root,parts){
    node.userData.parked=visible&&state.removed.has(owner)&&
     state.selected!==frontBoardId&&state.selected!==frontFrameId;
   }
-  if(visible&&!layer)for(const n of [1,2]){
+  if(visible)for(const n of [1,2]){
    const key='ocp-1/optic'+n,j=joints.get(key),g=j.g;
    if(j.t<1||!state.flags[key]||g.visible)continue;
    g.visible=true;g.userData.parked=true;
    g.position.set(0,0,0);g.updateWorldMatrix(true,true);
    const b=new ln().setFromObject(g,true),c=b.getCenter(new I());
-   g.position.set(-309+(n-1)*22-c.x,.28-b.min.y,-690-c.z);
+   g.position.set(-309+(n-1)*22-c.x,.28-b.min.y,-690-c.z).add(table.position);
    optics.push(j);
   }
-  hardware.visible=visible||!!rackBin;loose.visible=visible&&!layer;
+  hardware.visible=visible||!!rackBin;loose.visible=visible;
   // Each fastener has its own release travel. Keep either the screw in its
   // bore or its tray copy visible, including the first frame of reinsertion.
   for(const {key,q} of fast){

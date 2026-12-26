@@ -621,20 +621,38 @@ function externalLead(parent,geom,material,fade=.74){
  // The bench shows only the near end of an external lead. In the sorting
  // view end the illustration before the neighbouring parts on the mat.
  const colour=geom.attributes.color,home=rgba.slice(),length=geom.parameters.path.getLength();
- let clipped=false;
- deskCordEnds.push(active=>{
-   if(active===clipped)return;clipped=active;
-   if(!active)colour.array.set(home);
-   else for(let k=0;k<=n;k++){
-    const alpha=1-Ze(length*k/n,25,78);
-    for(let j=0;j<=r;j++)colour.array[4*(k*(r+1)+j)+3]=alpha;
+ let clipped=false,park=0;
+ // Fade the remote run before it would pass through the end of the
+ // worktop recess. Keep the ferrule and the entire grip opaque.
+ const update=(short,u)=>{
+   if(short===clipped&&u===park)return;
+   clipped=short;park=u;
+   for(let k=0;k<=n;k++){
+    const s=k*length/n,i=k*(r+1)*4+3;
+    const alpha=short?1-Ze(s,25,78):home[i];
+    const throat=parent.userData.stopAt??80;
+    const end=1-Ze(s,throat-1,throat);
+    for(let j=0;j<=r;j++)colour.array[i+4*j]=fi.lerp(alpha,end,Ze(u,0,.42));
    }
    colour.needsUpdate=true;
- });
+ };
+ deskCordEnds.push(active=>update(active,park));
+ parent.userData.stowTail??=[];
+ parent.userData.stowTail.push(u=>update(clipped,u));
  const coat=material.clone();coat.transparent=true;coat.vertexColors=true;coat.depthWrite=false;
  const lead=sl(parent,geom,coat,0,0,0);lead.userData.joint=true;
  // The flexible cable is a separate surface, never a grip or release catch.
  lead.userData.control='';lead.userData.rackTail=true;return lead;
+}
+function restCord(g,amount,x,y,z){
+ g.position.x=fi.lerp(g.position.x,x,amount);
+ g.position.y=fi.lerp(g.position.y,y,amount);
+ g.position.z=fi.lerp(g.position.z,z,amount);
+ for(const update of g.userData.stowTail??[])update(amount);
+}
+// The workbench owns free patch leads, even when their host leaves.
+function looseCordVisible(s){
+ return !s.solo&&!s.exploded&&!s.rack&&!s.railLab&&!s.transition;
 }
 function osfpLead(frame,nic){
  const [x,y,z]=cxPort,pos=nic.position;
@@ -644,10 +662,14 @@ function osfpLead(frame,nic){
   for(const [d,flap] of cxCatches.get(nic)||[])flap.rotation.x=-d*.09*open;
  }
  const p=joint(frame,'nic-1/plug',pos.x+x,pos.y+y,pos.z+z,(g,t)=>{
-  const pull=Ze(t,0,.68),aside=Ze(t,.68,1);
+  const pull=Ze(t,0,.52),aside=Ze(t,.49,.8),lower=Ze(t,.63,1);
   travel=123*pull;latch();
-  g.position.z-=travel;g.position.x-=17*aside;shapeLead(pull,aside);
+  g.position.z-=travel;g.position.x-=36*aside;
+  g.rotation.z=-Math.PI/2*aside;
+  restCord(g,lower,-56,-6.34,-491);
+  shapeLead(pull,aside);
  },[-4.62,1.35,-21.8]);
+ joints.get('nic-1/plug').duration=1.12;
  // 400G flat-top DAC. Keep the hidden shank sized to the training cage and stroke.
  const shell=kt(0xc3c8ca,.63,.37),boot=kt(0x20232a,.08,.54),jacket=kt(0x262b32,.08,.54);
  const sleeve=kt(0x181b21,.08,.54),gold=kt(0xdcb564,.63,.37);
@@ -749,6 +771,7 @@ function osfpLead(frame,nic){
  // run. The loose loop opens beyond the plug as the contact paddle clears the cage.
  const steps=82,sides=16,route=Array.from({length:steps+1},(_,i)=>new I(0,0,-38-5*i));
  const tubeGeo=new Zr(new Qa(route),steps,4.45,sides,false);
+ p.userData.stopAt=81;
  externalLead(p,tubeGeo,jacket,.62);
  const posAttr=tubeGeo.attributes.position,norm=tubeGeo.attributes.normal;
  const ring=Array.from({length:sides+1},(_,i)=>[Math.cos(i*2*Math.PI/sides),Math.sin(i*2*Math.PI/sides)]);
@@ -863,7 +886,7 @@ function sfpTransceiver(frame,ocp,j){
  yt(bale,Ce,0,7.61,-2.43,.355,.07,'y',16);
  C(bale,steel,0,7.07,-3.67,12.9,.38,.32,.09);
  // The dust plug protects both bores during transfer. Remove before LC insertion.
- const cap=Xe(m,0,-.17,f);cap.userData.joint=true;cap.userData.control='';
+ const cap=Xe(m,0,-.17,f);cap.userData.joint=true;cap.userData.control=id+'jack'+n;
  for(const d of xe)C(cap,abs,d*3.125,0,1.27,4.57,5.57,3.06,.33);
  C(cap,abs,0,0,-.48,11.84,5.89,1.23,.39);
  for(const d of xe)C(cap,bezel,4.3*d,0,-1.09,1.59,4.77,.17,.08);
@@ -882,15 +905,16 @@ function sfpDuplex(frame,ocp,j){
  const tails=[];
  let pressed=0;
  const p=joint(frame,id+'plug'+n,pos.x+x,pos.y+y,pos.z+z+sfpFace,(g,t)=>{
-  const withdrawal=27*Ze(t,0,.71),drift=Ze(t,.65,1);
-  g.position.z-=withdrawal;g.position.x+=sign*8.2*drift;
+  const withdrawal=27*Ze(t,0,.54),drift=Ze(t,.54,1);
+  g.position.z-=withdrawal;
+  restCord(g,drift,j?-32:-5,-8.33,-426);
   const eject=joints.get(id+'plug'+n).target;
   pressed=eject?1-Ze(withdrawal,8.1,13):Ze(withdrawal,.63,1.56)*(1-Ze(withdrawal,6.14,8.31));
   if(!t)pressed=0;
   joints.get(id+'tab'+n)?.apply();
   for(const tail of tails)tail(withdrawal,drift);
  },[sign*3.1,2.385,-12.45]);
- joints.get(id+'plug'+n).duration=.51;
+ joints.get(id+'plug'+n).duration=.84;
  const tab=joint(p,id+'tab'+n,0,1.53,5.31,(g,t)=>{
   g.rotation.x=.217-.133*Math.max(t,pressed);
  },[0,.295,-13.8]);
@@ -940,6 +964,7 @@ function sfpFiber(parent,j,d){
  const steps=116,sides=10,r=1.0;
  const route=Array.from({length:steps+1},(_,i)=>new I(0,0,-28.58-4*i));
  const geo=new Zr(new Qa(route),steps,r,sides,false);
+ parent.userData.stopAt=153;
  externalLead(parent,geo,kt(d===1?0x29bcb9:0x35cdca,.045,.52),.71);
  const pos=geo.attributes.position,norm=geo.attributes.normal;
  const ring=Array.from({length:sides+1},(_,i)=>[Math.cos(i*2*Math.PI/sides),Math.sin(i*2*Math.PI/sides)]);
@@ -948,7 +973,7 @@ function sfpFiber(parent,j,d){
   for(let i=0;i<=steps;i++){
    const s=i*4,over=Math.max(0,s-straight),a=Math.min(Math.PI/2,over/R),b=Math.max(0,over-R*Math.PI/2);
    const sn=Math.sin(a),cs=Math.cos(a),off=d*(3.125-2.072*Ze(s,22,82));
-   const x=R*(1-cs)+b+cs*off,y=-.51-(8.1+2.6*j)*Ze(s,26,185)-drift*2.1*Ze(s,22,105);
+   const x=R*(1-cs)+b+cs*off,y=-.51-fi.lerp(8.1+2.6*j,1.92,drift)*Ze(s,20,185-36*drift);
    const z=-28.58-Math.min(s,straight)-(R-off)*sn;
    for(let k=0;k<=sides;k++){
     const [u,v]=ring[k],index=i*(sides+1)+k;
@@ -961,16 +986,16 @@ function sfpFiber(parent,j,d){
  };
 }
 
-// Mount every loose item in the same chassis-local carrier as the card.
+// The module follows the carrier. A disconnected patch lead stays put.
 // A removed module is shown again only while it is actually being refitted.
 function sfpCarrier(leads){
- for(const n of [1,2])for(const kind of ['optic','plug'])leads.add(joints.get('ocp-1/'+kind+n).g);
+ for(const n of [1,2])leads.add(joints.get('ocp-1/optic'+n).g);
 }
 function sfpVisibility(state,k,visible){
  for(const n of [1,2]){
   const id='ocp-1/',lc=joints.get(id+'plug'+n),mod=joints.get(id+'optic'+n);
   const active=visible&&!state.solo;
-  lc.g.visible=active&&(lc.t<1||!state.exploded&&k===id+'jack'+n);
+  lc.g.visible=active&&(lc.t<1||!state.exploded&&k===id+'jack'+n)||lc.t===1&&looseCordVisible(state);
   mod.g.visible=active&&(mod.t<1||!state.exploded&&(k===id+'cage'+n||k===id+'bail'+n));
   mod.dust.visible=lc.t===1&&k!==id+'jack'+n;
  }
@@ -1049,8 +1074,8 @@ function networkCamera(k,c,box,extension){
    const port=targets.get('nic-1/port');c.copy(port.g.localToWorld(port.point.clone()));
    if(k.endsWith('/tab')){c.z-=25;return focus(228,17,66,53,83)}
    // Keep the free OSFP nose clear of the adjacent slot silhouettes.
-   c.z-=71;c.x-=6;
-   return k.endsWith('/port')?focus(125,50,103,76,151):focus(224,22,91,74,153);
+   c.z-=81;c.x-=17;c.y-=45;
+   return focus(220,29,101,155,205);
   }
   if(/\/(bolt|hole)$/.test(k))return focus(197,61,69,41,64);
   if(k.endsWith('/edge')){c.y+=7.75;c.z+=24.8;return focus(84,-9,29,46,116)}
@@ -1073,7 +1098,7 @@ function networkCamera(k,c,box,extension){
  }
  c.copy(cage.g.localToWorld(cage.point.clone()));c.y-=4.7;
  if(op==='tab'){c.z-=21;c.y+=1;return focus(yaw(26),37,39,21,42)}
- if(op==='plug'){c.z-=35;c.x+=side*3;return focus(yaw(41),30,39,26,62)}
+ if(op==='plug'||op==='jack'){c.z-=42;c.y-=10;return focus(yaw(30),42,53,49,101)}
  if(op==='optic'||op==='cage'){
   c.z-=36;c.x+=side*2.5;
   return focus(yaw(op==='cage'?55:46),op==='cage'?34:23,43,27,90);

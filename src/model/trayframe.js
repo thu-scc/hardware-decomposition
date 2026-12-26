@@ -6,50 +6,96 @@ const fanFrameScrews=[[-1,112.6],[-1,154.5],[1,112.6],[1,154.5]];
 const fanFrameKey=i=>fanFrameId+'/bolt'+(i+1);
 const fanFrameBores=fanFrameScrews.slice(0,2).map(([,y])=>[fanFrameZ,y-88.7,1.85]);
 const fanFrameModules=fanLoomIds.map(fanLoomFan);
-// Only the blind sockets and their leads travel with the bare cage.
-const fanFrameContents=fanLoomIds;
+const fanFrameContents=[...fanLoomIds,...fanFrameModules];
 const fanOnFrame=(s,id)=>fanFrameContents.includes(id)&&s.removed.has(fanFrameId)&&!s.removed.has(id);
+const fanGuide=fanFrameId+'/guide',fanPrepId='fanFramePrep-1';
 function fanPlugOp(out){
  const flags=Object.fromEntries(fanLoomIds.map(id=>[id+'/lift',+out]));
  return {...act((out?'拔下':'接回')+' FAN1–8 主板端',out?
-  '确认八只风扇已全部取出。按线签逐一握稳 29–36 号灰色插壳，沿主板排针垂直拔出。盲插座和余线留在架内。':
-  '检查支架两端已固定，导线未被夹住。按线签将 29–36 号插头对正 FAN1–8 的导向筋，垂直按到底，再装回风扇。',
+  '请同伴保持整架水平微抬。伸手到架底，按线签逐一握住 29–36 号插壳，垂直拔出。不要拉扯线身。风扇和盲插座可留在架内。':
+  '请同伴保持整架水平悬空。伸手到架底，将 29–36 号插头对正 FAN1–8 主板针座，逐个垂直按到底。检查余线没有夹在架脚下，再落下整架。',
   fanLoomIds[0]+'/a',flags),fanPlugs:true};
 }
+function fanFrameAlignment(state){
+ const entering=fanFrameModules.find(n=>state.flags[n+'/seat']);
+ if(entering)return '先将系统风扇 '+entering.slice(4)+' 沿导向槽压到底，再移动整架。';
+}
+function fanFrameUnfixed(state){
+ return !state.removed.has(fanFrameId)&&(state.flags[fanGuide]||fanFrameScrews.some((_,i)=>state.flags[fanFrameKey(i)]));
+}
+const steadyFanFrame='请先将风扇架放稳在工作台上，或接好主板端、沿定位销落到底并固定两侧螺钉。';
 function fanFrameBlock(state,id){
- if(currentOp(state)?.inspection)return null;
+ const op=currentOp(state);
+ if(op?.inspection)return null;
+ const raised=state.flags[fanGuide],away=state.removed.has(fanFrameId);
  if(id===fanFrameId){
-  const fan=fanFrameModules.find(n=>!onMat(state,n));
-  if(fan)return '先取出全部八只系统风扇，露出下方的主板端插头。系统风扇 '+fan.slice(4)+' 尚未完全取出。';
+  const aligning=fanFrameAlignment(state);
+  if(aligning)return aligning;
   const line=fanLoomIds.find(n=>state.removed.has(n)||state.flags[n+'/pull']||state.flags[n+'/lock/b']);
   if(line)return '先在工作台装回 '+line.slice(5)+' 号风扇延长线和盲插座，锁紧压片。';
-  if(!currentOp(state)?.fanPlugs&&fanLoomIds.some(n=>!state.flags[n+'/lift']))return '先拔下 FAN1–8 的全部主板端插头。';
-  if(state.removed.has('main-1')||state.cursor['main-1'])return '先装好并固定 CPU 主板，再落下风扇架。';
+  if(op?.move===1&&fanLoomIds.some(n=>!state.flags[n+'/lift']))return '托稳整架，先拔下 FAN1–8 的全部主板端插头。';
+  if(op?.key===fanGuide&&!op.remove&&fanLoomIds.some(n=>state.flags[n+'/lift']))return '保持风扇架悬空，先接好 FAN1–8 主板端，再落到定位销上。';
  }
- if((fanFrameModules.includes(id)||fanLoomIds.includes(id))&&!state.removed.has(fanFrameId)&&
-    (state.flags[fanFrameId+'/guide']||fanFrameScrews.some((_,i)=>state.flags[fanFrameKey(i)])))
-  return '请先将风扇架放稳在工作台上，或沿定位销放到底并固定两侧螺钉。';
+ // A helper can reach the headers from below while the assembly is held.
+ // Cartridge and socket work still needs a stable frame on the mat or in the chassis.
+ if(raised&&!away&&fanLoomIds.includes(id)&&op?.key===id+'/a')return null;
+ if(fanFrameContents.includes(id)&&fanFrameUnfixed(state))return steadyFanFrame;
  return null;
 }
 function fanFrameBoltOp(i,out){
  const [d,y]=fanFrameScrews[i],key=fanFrameKey(i);
  const site=(d<0?'左侧':'右侧')+(y>140?'上孔':'下孔');
- const note=i===0&&out?'面向机头判断左右。本例按每侧两颗螺钉演示，先核对实机固定方式。':'';
+ const note=i===0&&out?'面向机头判断左右。确认风扇停转，模块可留在架内。':'';
  return act((out?'卸下':'装回')+'风扇架'+site+'螺钉',note+(out?
-   '扶稳中梁，从机箱外侧逆时针旋出'+site+'的十字螺钉，按原孔位收好。保留顶梁上的四颗螺钉。':
-   '扶稳中梁，确认'+site+'与架端螺孔同心。从侧面顺时针装回原螺钉，勿靠螺钉强拉对位。'+(i===0?'轻提两端，确认支架已固定。':'')),key,{[key]:+out});
+   '扶稳中梁，从机箱外侧逆时针旋出这颗固定螺钉，放入对应分格。保留顶梁上的四颗螺钉。':
+   '确认架脚就位、余线未被夹住。从机箱外侧对正原孔，用匹配的十字起子顺时针旋紧。'+(i===0?'轻提两端，确认支架已固定。':'')),key,{[key]:+out});
 }
-define(fanFrameId,[
- fanPlugOp(true),
+const fanFrameOps=define(fanFrameId,[
  ...[0,1,2,3].map(i=>fanFrameBoltOp(i,true)),
- act('提起两端，退出定位销','剖面展示左端，右端同步。双手托住中梁两端，竖直抬起，让两侧开口槽越过机箱内壁的定位销。若有牵扯，放回原位检查线束。',fanFrameId+'/guide',{[fanFrameId+'/guide']:1}),
- act('连同延长线移出整架','保持两端等高，托住架底余线，确认八个主板端插头全部脱开。垂直提离机箱，直立放稳在工作台上。',fanFrameId+'/grip',{},1)
+ act('微抬整架，留出插拔空间','双手托住两端，保持整架水平，沿两侧导槽竖直微抬。此时主板端仍连接，留出伸手的空间即可。遇到线束绷紧立即停下。',fanGuide,{[fanGuide]:1}),
+ fanPlugOp(true),
+ act('连同风扇和延长线移出整架','确认八只主板插头均已脱开。收好架底余线，保持两端等高，垂直提离机箱，在工作台上直立放稳。',fanFrameId+'/grip',{},1)
 ],[
- act('按气流方向放回整架','核对各盲插座与压片。让 FRONT 朝向硬盘，黄色箭头指向机尾。托住架底余线，对正侧壁导入口，垂直下放至定位销上方。',fanFrameId+'/grip',{},-1),
- act('将开口槽落到定位销上','从左端剖面查看槽口。两端同步垂直放下，确认定位销进入槽顶，两端平齐，护线圈完整，底部无导线受压。',fanFrameId+'/guide',{[fanFrameId+'/guide']:0}),
- ...[3,2,1,0].map(i=>fanFrameBoltOp(i,false)),
- fanPlugOp(false)
+ act('托回整架，保持微抬','核对各盲插座与压片。让 FRONT 朝向硬盘，黄色箭头朝向机尾。托住架底余线，对正两侧导槽，在定位销上方停住，留出接线空间。',fanFrameId+'/grip',{},-1),
+ fanPlugOp(false),
+ act('将开口槽落到定位销上','从左端剖面查看槽口，右侧同步。复查主板端均已接好，再将整架水平落下。确认定位销进入槽顶，护线圈完整，底部没有夹线。',fanGuide,{[fanGuide]:0}),
+ ...[3,2,1,0].map(i=>fanFrameBoltOp(i,false))
 ]);
+const fanUnplug=fanFrameOps.find(op=>op.fanPlugs&&op.remove);
+const fanReconnect=fanFrameOps.find(op=>op.fanPlugs&&!op.remove);
+function fanFrameOperation(s,op){
+ if(!op?.fanPlugs)return op;
+ const pending=fanLoomIds.filter(id=>!!s.flags[id+'/lift']!==op.remove);
+ if(!pending.length)return fanFrameOps[op.index+1];
+ if(pending.length===fanLoomIds.length)return op;
+ const label=(op.remove?'拔下':'接回')+'剩余 '+pending.length+' 个风扇主板端插头';
+ return {...op,key:pending[0]+'/a',label,title:label,flags:Object.fromEntries(pending.map(id=>[id+'/lift',+op.remove]))};
+}
+// Reversing a partial stroke never needs a detour via the workbench.
+// Header progress is independent of the number of loosened side screws.
+function fanFrameResume(s,install){
+ if(s.flags[fanGuide])return fanFrameOperation(s,install?fanReconnect:fanUnplug).index;
+ const loose=fanFrameScrews.filter((_,i)=>s.flags[fanFrameKey(i)]).length;
+ return install&&loose?fanFrameOps.length-loose:loose;
+}
+// The group command uses a real plug as its camera anchor. A tap on
+// that plug in free service selects the socket, just like its neighbours.
+function fanFramePort(s,op){
+ return s.step===null&&op?.fanPlugs?op.key.split('/')[0]+'/lift':null;
+}
+function syncFanPlugs(a,cursor,flags,removed){
+ if(a.fanPlugs)for(const key of Object.keys(a.flags))cursor[key.split('/')[0]]=a.flags[key];
+ const single=fanLoomIds.includes(a.part)&&a.key===a.part+'/a';
+ if(!single&&a.part!==fanFrameId||removed.has(fanFrameId))return;
+ // Individual sockets can be serviced in either order. Opening an empty
+ // bay never advances the frame beyond screws or the supported lift.
+ const index=cursor[fanFrameId];
+ for(const op of [fanUnplug,fanReconnect]){
+  if(index!==op.index&&index!==op.index+1)continue;
+  const ready=fanLoomIds.every(id=>!!flags[id+'/lift']===op.remove);
+  cursor[fanFrameId]=op.index+Number(ready);
+ }
+}
 // Punched and folded cheeks. The top windows line up with the two ivory
 // latch ramps at y=157.7. Leave the tips of the fan thumb levers exposed.
 function fanFrameGuide(g,x){
@@ -151,11 +197,12 @@ function buildFanFrame(body,parts){
  // The guide joint moves the entire shelf and all eight retainers together.
  joint(group,fanFrameId+'/guide',0,0,0,()=>{});
  joints.get(fanFrameId+'/guide').duration=.57;
- target(group,fanFrameId+'/guide',-216.69,fanFramePin,148);
+ // The pin belongs to the chassis. Aim at the sliding rail above it.
+ target(group,fanGuide,-216.56,fanFramePin+4.8,148);
  target(group,fanFrameId+'/grip',0,166.45,148);
 }
 function fanFramePose(w,t,prep,away){
- // Keep the bare cage upright on its folded feet so the blind sockets
+ // Keep the assembly upright on its folded feet so the blind sockets
  // and their keepers remain accessible from below on the mat.
  const guide=fanFrameStroke*Ze(joints.get(fanFrameId+'/guide').t,0,1);
  const u=away||!prep?t:0,move=Ze(u,.32,.84),land=Ze(u,.81,1);

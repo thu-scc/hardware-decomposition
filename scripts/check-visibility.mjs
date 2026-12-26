@@ -52,11 +52,12 @@ window.visibilityAudit=()=>{
   for(const [id,procedure] of procedures){
     const q=Na(),needs=extendBatch(new Set([id]),links,false);
     needs.delete(id);
-    if(id===frontFrameId)needs.delete(inletId); // Step one is the captive plug itself.
     if(captiveFanIds.includes(id))needs.add('cover-1');
     if(boardBundle.includes(id))for(const peer of boardBundle)needs.delete(peer);
     if(yLeads.includes(id)){needs.clear();needs.add('cover-1')}
-    resolveBatch(q,fanLoomIds.includes(id)?new Set(['cover-1',fanLoomFan(id)]):needs,false,groups,links);
+    // The rear opening gives hand access to the motherboard header.
+    // Its cartridge can be different from the one above the blind end.
+    resolveBatch(q,fanLoomIds.includes(id)?new Set(['cover-1',fanAccessFan(id)]):needs,false,groups,links);
     // The raised tray, its plugs, and the parked fan frame have intermediate
     // states. Reach them by applying the same physical operations as the UI.
     if(lowerLeads.includes(id)){
@@ -74,7 +75,10 @@ window.visibilityAudit=()=>{
         }
       }
       if(fanLoomIds.includes(id)&&i===1)resolveBatch(re,needs,false,groups,links);
-      if(fanLoomIds.includes(id)&&i===procedure.ops.length-1)apply(re,splitOps(fanFrameId,false).slice(0,-1));
+      if(fanLoomIds.includes(id)&&i===procedure.ops.length-1){
+        apply(re,splitOps(fanFrameId,false).slice(0,1));
+        re.cableEnd=id+'/lift';
+      }
       if(id==='daughter-1'&&i===6)for(const lead of lowerLeads)apply(re,splitOps(lead));
       if(id==='daughter-1'&&i===9)for(const lead of lowerLeads.toReversed())apply(re,splitOps(lead,false));
       if(yLeads.includes(id)&&i===2){

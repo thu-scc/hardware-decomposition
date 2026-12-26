@@ -79,10 +79,17 @@ test('旋具贴合实际螺槽，短程退刀后仅螺钉入盘，复位及换�
             const tip=tool.localToWorld(new I());
             const seat=node.localToWorld(axis.clone().multiplyScalar(depth));
             const alpha=tool.getObjectByProperty('isMesh',true).material.opacity;
-            if(f===.57&&axis.x&&['cover','brace','fanframe','cage','bpframe'].includes(step.stage)&&
+            if(f===.57&&axis.x&&['cover','brace','fanFramePrep','cage','bpframe'].includes(step.stage)&&
                !rig.checkSide(tip,axis.clone().transformDirection(node.matrixWorld)))
               throw Error('机箱侧壁挡住旋具 '+j.key);
-            if(tip.distanceTo(seat)>12.1)throw Error('工具离开孔位 '+[j.key,f,tip.distanceTo(seat)]);
+            if(j.driver.bit==='compact'){
+              // The right pair has to lift the screw between the power and
+              // data runs before sliding it clear of the fixed apron.
+              const right=seat.x>0,offset=tip.clone().sub(seat);
+              const reach=right?48.7:9.2;
+              if(Math.hypot(offset.x,offset.z)>.001||offset.y<-.001||offset.y>reach+.001||
+                 f>=.78&&Math.abs(offset.y-reach)>.001)throw Error('底脚起子未沿孔轴退至走线空隙 '+[j.key,f,offset.y]);
+            }else if(tip.distanceTo(seat)>12.1)throw Error('工具离开孔位 '+[j.key,f,tip.distanceTo(seat)]);
             if((f===.04||f===.97)&&alpha>.3||f===.57&&alpha<.99)throw Error('旋具出入场不平滑 '+[j.key,f,alpha]);
             if(prev&&f>.78&&tip.distanceTo(prev)>6)throw Error('退刀跳变 '+[j.key,f]);
             prev=tip;
@@ -115,9 +122,10 @@ test('旋具贴合实际螺槽，短程退刀后仅螺钉入盘，复位及换�
         for(const tool of tools()){
           if(!/^bpframe-1\/bolt[3-6]$/.test(tool.userData.fastener))continue;
           seen.add(tool.userData.fastener);
-          const low=tool.localToWorld(new I()),top=tool.localToWorld(new I(0,133,0));
-          if(top.z>199&&top.z<249&&low.y<178&&top.y>=169)
+          const bounds=new ln().setFromObject(tool,true);
+          if(bounds.min.z<249&&bounds.max.z>199&&bounds.min.y<178&&bounds.max.y>=169)
             throw Error('起子撞到固定短板 '+tool.userData.fastener);
+          if(bounds.max.y>=(bounds.max.x<0?76.66:119.2))throw Error('底脚短柄侵入上方走线 '+tool.userData.fastener);
         }
       }
       if(seen.size!==4)throw Error('缺少底部螺钉示范');
@@ -141,7 +149,7 @@ test('旋具贴合实际螺槽，短程退刀后仅螺钉入盘，复位及换�
       seek(duration);
       return out;
     },install);
-    for(const key of ['cover','disk','fanframe','loom','gpuBolts','cpu','sink','main','ioPlate'])assert.ok(report.includes(key),key);
+    for(const key of ['cover','disk','fanFramePrep','loom','gpuBolts','cpu','sink','main','ioPlate'])assert.ok(report.includes(key),key);
     await page.locator('#batch-progress').waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>rig.tools().length),0);
   }

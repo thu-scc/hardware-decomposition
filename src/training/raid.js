@@ -1,13 +1,68 @@
 // Teaching retrofit. S8 and AIOM take one x8 host link each. The ROC's
 // downstream lanes are independent of these two CPU ports.
 const raidId='raid-1',raidLeads=['wire-44','wire-45'];
-const raidService=[...fanFrameModules,fanFrameId,...raidLeads];
+const raidService=[fanFrameId,...raidLeads];
+// A tray lift needs clearance beyond the unplug stroke. Keep both
+// backplane ends connected and route the two loose heads independently.
+const parkJobs=withRaid?raidLeads.map((id,i)=>{
+ const flag=id+'/park',port=i?'J18':'J17';
+ const step=remove=>({...act((remove?'向前理开 ':'取回 ')+port+' 插头',remove?
+  '握稳已拔出的 '+port+' 插壳，托住编织护套，沿中间空隙把余线向机头翻回，避开子板前沿。背板端保持连接。':
+  '确认子板已经落稳锁定。托住弯曲段和 '+port+' 插壳，沿原来的中间通路送回卡槽一侧，先不要插进阵列卡。',
+  flag,{[flag]:+remove}),part:id,key:flag,remove,park:true});
+ const out=step(true),back=step(false);
+ out.title=out.label;back.title=back.label;
+ return {id,flag,port,out:[out],back:[back]};
+}):[];
+const parkJob=token=>parkJobs.find(p=>p.flag===token);
+function waitForParking(s){return parkJobs.find(p=>!onMat(s,p.id)&&!s.flags[p.flag])}
+// The four side screws turn outwards, away from the parked card ends.
+// Only a vertical lift or a reach under the frame needs the front gap.
+function fanSideTurn(id,op){return id===fanFrameId&&op?.key?.startsWith(id+'/bolt')}
+function trayInHand(s){return withRaid&&!daughterAnchored(s)&&!onMat(s,'daughter-1')}
+function parkingChoice(s){
+ if(!withRaid||!onMat(s,raidId)||!onMat(s,'brace-1'))return;
+ const id=s.selected,op=currentOp(s);
+ if(fanSideTurn(id,op))return;
+ if(id==='daughter-1'&&!daughterBoltCard(op)&&(op?.remove||onMat(s,id)))return waitForParking(s);
+ // A cable parked for board access stays put when inspecting the
+ // waiting card or crossbar. Only offer the reverse stroke to a part
+ // that can be fitted now, or to clear access to the fan bank.
+ if(trayInHand(s))return;
+ if(!daughterAnchored(s)&&id!==fanFrameId&&
+   (!raidLeads.includes(id)||!op?.remove&&!op?.move))return;
+ if([raidId,'brace-1',fanFrameId].includes(id)||raidLeads.includes(id)&&!op?.park)
+  return parkJobs.findLast(p=>s.flags[p.flag]);
+}
+function parkingBlock(s,id){
+ const op=currentOp(s);
+ if(!withRaid||op?.inspection||fanSideTurn(id,op))return;
+ if(op?.park){
+  if(s.removed.has(id)||!s.flags[id+'/lift'])return '请先断开这根线的阵列卡端。';
+  if(!s.removed.has(raidId)||!s.removed.has('brace-1'))return '先移出阵列卡和 GPU 横梁，给插头留出转向空间。';
+  if(trayInHand(s))return '请先放平子板并合上中央锁柄。';
+  const other=parkJobs[op.remove?0:1];
+  if(other.id!==id&&!s.removed.has(other.id)&&!!s.flags[other.flag]!==op.remove)
+   return '请先'+(op.remove?'理开 ':'取回 ')+other.port+' 插头。';
+  return;
+ }
+ if(id==='daughter-1'&&(op?.key==='daughter-1/lock'||op?.move||op?.key==='daughter-1/prelift')){
+  const loose=waitForParking(s);
+  if(loose)return '先将 '+loose.port+' 的插壳和线束理到风扇架一侧，避开子板前沿。';
+ }
+ const parked=parkJobs.findLast(p=>s.flags[p.flag]);
+ if(parked&&(id===fanFrameId||id===raidId||id==='brace-1'||raidLeads.includes(id))){
+  if(trayInHand(s))return '请先放平子板并合上中央锁柄。';
+  if(onMat(s,'daughter-1')&&[raidId,'brace-1'].includes(id))return '先装回扩展子板并锁定，保留已理开的插头。';
+  return '先取回理在风扇架一侧的 '+parked.port+' 插头。';
+ }
+}
 function pullStrap(id,clip){
  return isMcioLead(id)||raidLeads.includes(id)&&(!withRaid||id==='wire-44'&&clip==='clipB');
 }
 function isDataLoom(id){return isMcioLead(id)||raidLeads.includes(id)}
 if(withRaid)define(raidId,[
- act('卸下 S8 挡板螺钉','确认 J17 和 J18 的两束数据线均已移开。扶稳卡边，卸下全高挡板的固定螺钉。',raidId+'/bolt',{[raidId+'/bolt']:1}),
+ act('卸下 S8 挡板螺钉','确认 J17 和 J18 插头已退出卡端，背板端可以保留。扶稳卡边，卸下全高挡板的固定螺钉。',raidId+'/bolt',{[raidId+'/bolt']:1}),
  act('垂直拔出 S8 阵列卡','握住板边和全高挡板，平稳向上提。金手指退出槽口后，把卡放在防静电垫上。',raidId+'/grip',{},1)
 ],[
  act('核对阵列卡金手指','对照 S8 槽键检查 PCIe ×8 金手指缺口。短段靠机尾，手指避开触点。',raidId+'/edge'),
@@ -31,28 +86,46 @@ for(const id of raidLeads){
  define(id,out,back);
 }
 function raidBlock(s,id){
+ const wait=parkingBlock(s,id);
+ if(wait||currentOp(s)?.park)return wait;
  const out=k=>onMat(s,k),ready=k=>!s.removed.has(k)&&!s.cursor[k];
  if(id===raidId){
-  if(!ready('daughter-1')||looseMcio(s,'wire-20'))return '先接好 20 号线并固定 PCIe 子板，再操作 S8 阵列卡。';
-  if(!raidLeads.every(out))return '先移开 44、45 号数据线，避免提卡时拉扯前背板。';
+  if(!daughterAnchored(s)||s.flags['wire-20/pull']||s.removed.has('wire-20'))return '先接好 20 号线的 S8 端并固定 PCIe 子板，再操作阵列卡。';
+  const attached=hostPorts.find(p=>!portComplete(s,p));
+  if(attached)return '先断开 '+attached.id.slice(5)+' 号线的阵列卡端 '+(attached===hostPorts[0]?'J17':'J18')+'，背板端可留在原位。';
  }
- if(withRaid&&id==='daughter-1'&&!out(raidId))return '请先移走 S8 阵列卡。';
+ if(withRaid&&id==='daughter-1'&&!daughterBoltCard(currentOp(s))&&!out(raidId))return '请先移走 S8 阵列卡。';
  if(!withRaid){
-  if(id==='wire-41'&&!out('wire-45'))return '先移开上层 44、45 号 NVMe 线，再操作下方的 41 号 SATA 线。';
+  if(id==='wire-41'&&!out('wire-45')){
+   const op=currentOp(s);
+   if(op?.move||!op?.key.endsWith('/a')&&!op?.key.endsWith('/clipA'))
+    return '请先移开上层 44、45 号 NVMe 线，再操作 41 号线的背板端和走线。';
+  }
   if(id==='wire-45'&&out(id)&&!ready('wire-41'))return '先接好下层 41 号 SATA 线，再布放 45 号 NVMe 线。';
  }
  if(raidLeads.includes(id)){
-  if(withRaid&&!ready(raidId))return '先将阵列卡装入 S8，固定挡板后再接线。';
+  const op=currentOp(s);
+  if(!op?.move&&/\/(a|clipA)$/.test(op?.key)){
+   if(withRaid&&!ready(raidId))return '先将阵列卡装入 S8，固定挡板后再接线。';
+   return;
+  }
+  if(op?.move===-1&&trayInHand(s))
+   return '先将子板放平并锁定，再从前缘布放数据线。';
   if(!out(fanFrameId))return '先移开风扇架，露出背板数据口和理线路径。';
-  if(id==='wire-45'&&!out('wire-44'))return '先移开上层 44 号线，再操作 45 号线。';
-  if(id==='wire-44'&&out(id)&&!ready('wire-45'))return '先接好 45 号线，再布放 44 号线。';
+  if(id==='wire-45'&&op?.move&&!out('wire-44'))return '先移开上层 44 号线，再取放下层 45 号线。';
+  if(id==='wire-44'&&out(id)&&out('wire-45'))return '先放回下层 45 号线，再布放 44 号线。';
  }
- if(id===fanFrameId&&out(id)&&!raidLeads.every(ready))return '请先接好 45、44 号线，再放回风扇架。';
+ if(id===fanFrameId&&out(id)&&storagePorts.some(p=>portComplete(s,p)))return '请先接好背板端，再放回风扇架。';
 }
 function arrayHead(stage,t){
  return withRaid&&stage==='sas'?(t<.22?'a':t<.47?'b':t<.73?'branch':'carry'):(t<.27?'a':t<.61?'b':'carry');
 }
 function raidCamera(op,c,box){
+ if(op.park){
+  // The slack loop follows the chassis when the slides are extended.
+  harness[Number(op.part.slice(5))-1].raidRoot.localToWorld(c.set(0,176,-12));
+  box.setFromCenterAndSize(c,new I(165,312,475));return {yaw:on(-70),tilt:on(29)};
+ }
  const key=op.key.split('/')[1];
  function frame(w,h,d,yaw,tilt){
   box.setFromCenterAndSize(c,new I(w,h,d));return {yaw:on(yaw),tilt:on(tilt)};
@@ -60,7 +133,10 @@ function raidCamera(op,c,box){
  if(op.part===raidId){
   if(key==='edge')return frame(48,46,99,-88,-24);
   if(key==='grip'){c.y+=42;return frame(144,233,227,-126,45)}
-  if(key==='seat')return frame(104,97,169,-87,48);
+  if(key==='seat'){
+   if(!re.flags[op.key]){c.y+=81;return frame(105,233,217,-87,26)}
+   return frame(104,97,169,-87,48);
+  }
   return frame(48,44,52,167,40);
  }
  if(key==='carry'){
@@ -68,7 +144,8 @@ function raidCamera(op,c,box){
   return {yaw:on(-22),tilt:on(68)};
  }
  const card=key==='a'||key==='clipA';
- if(card&&!withRaid)return frame(48,65,54,42,52);
+ if(card&&!withRaid)return frame(48,65,54,op.part==='wire-45'?30:42,op.part==='wire-45'?31:52);
  c.z+=card?5:-5;
+ if(!withRaid&&op.part==='wire-45')return frame(54,54,72,119,36);
  return frame(54,54,72,card?-59:134,27);
 }

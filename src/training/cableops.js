@@ -39,7 +39,61 @@ for(const d of rackLinks)if(d.type!=='ac'){
  addCableEnd(d.owner,d.name,d.nearKey,d.nearKey.replace('/plug','/tab'),d);
 }
 for(const key of ['com','vga'])addCableEnd('riser-1',key.toUpperCase()+' 短线','riser-1/'+key);
-addCableEnd(frontFrameId,'进风传感器 · JIPMB1',inletKey);
+addCableEnd(inletId,'主板端 · JIPMB1',inletKey);
+
+// The five patch leads and two D-sub jumpers are separate pick targets.
+// Their terminal operations share the actual port's joint and cursor.
+const deskCords=new Map();
+for(const end of cableByCode.values()){
+ if(!end.link&&!/^riser-1\/(com|vga)$/.test(end.flag))continue;
+ const port=end.link,code=port?.id??end.flag.split('/')[1];
+ const type=port?{lan:'RJ45 网线',ib:'OSFP 直连线',lc:'双工 LC 光纤'}[port.type]:'';
+ const lead={id:'lead-'+code,name:port?port.name+' · '+type:end.name,host:end.id,
+  socket:port?.port??'后置 I/O 转接板 · '+code.toUpperCase(),flag:end.flag,end};
+ end.lead=lead;
+ deskCords.set(lead.id,lead);
+}
+function activeCord(s){
+ const cord=deskCords.get(s.leadFocus);
+ return s.step===null&&!s.solo&&!s.rack&&!s.exploded&&cord&&s.selected===cord.host&&s.cableEnd===cord.flag?cord:null;
+}
+// Resolve the actual, front-facing mouth of an empty socket. Rays that
+// hit a latch, another cable or a nearer housing must stay with that part.
+const rearOutlets=[...deskCords.values()].filter(c=>c.end.link);
+function openOutlet(s,pick){
+ if(s.step!==null||!looseCordVisible(s)||s.busy)return;
+ const ray=pick.hitRay();
+ if(ray.direction.z<=.12)return;
+ const hit=pick.surfaceKey();
+ for(const c of rearOutlets){
+  if(!s.flags[c.flag]||outletBlock(s,c.end.link))continue;
+  const {type}=c.end.link;
+  const key=c.end.insert.key;
+  if(hit===key)return c;
+  const mark=targets.get(key),center=mark.g.localToWorld(mark.point.clone());
+  const t=(center.z-ray.origin.z)/ray.direction.z;
+  if(t<0||t>pick.hitDistance()+.6)continue;
+  const dx=Math.abs(ray.origin.x+ray.direction.x*t-center.x);
+  const dy=Math.abs(ray.origin.y+ray.direction.y*t-center.y);
+  if(type==='ib'?dx<6.1&&dy<11.71:type==='lan'?dx<5.72&&dy<6.12:dx<5.73&&dy<2.79)return c;
+ }
+}
+function lineSurface(key){
+ return key.startsWith('lead/')?cableByCode.get(key.slice(5))?.lead:cableBySurface.get(key)?.lead;
+}
+function cordPanel(s,cord){
+ const op=currentOp(s),f=s.flags,loose=f[cord.flag],held=f[cord.end.catchKey];
+ const title=loose?'已拔下':held?'已解锁':'已连接';
+ const host=Dn(cord.host);
+ return '<div class="panel-head"><button id="back">'+Te('back')+'部件清单</button>'+
+  '<span class="status '+(loose?'out':'')+'">'+title+'</span></div>'+
+  '<div class="panel-scroll"><div class="detail-heading"><div><h2>'+cord.name+'</h2>'+
+  '<span class="spec">'+cord.socket+'</span></div></div>'+
+  '<section class="detail-batch"><div class="batch-range"><strong>线缆端点</strong>'+dagButton()+'</div></section>'+
+  '<section class="live-op"><h3>'+op.label+'</h3><p>'+operationText(op,s)+'</p></section>'+
+  '<section class="selection cable-controls"><h3>接口所在部件</h3><div class="patch-ends">'+
+  '<button data-cable-end=""><small>查看部件</small><b>'+host+'</b></button></div></section></div>'+bh(s);
+}
 
 // A single-end operation can leave a combination outside the original linear
 // procedure (e.g. only the first of two connectors unplugged). Match the next
@@ -85,16 +139,19 @@ function releaseGrip(prev,next){
   }
   next.flags={...next.flags,[e.catchKey]:0};
   if(e.id.startsWith('wire-')){
-   next.cursor={...next.cursor,[e.id]:cableRemovalIndex(e.id,next.flags)};
-   // The same 16-pin latch is reachable from the H100 and the Y lead.
-   if(e.catchKey.startsWith('gpu-'))next.cursor[e.catchKey.split('/')[0]]=0;
-  }else if(next.cursor[id]===e.pull.index)next.cursor={...next.cursor,[id]:e.release.index};
+   // A Y lead can still be waiting on a motherboard branch when the
+   // shared card latch is released. Clear the card independently.
+   const host=e.catchKey.split('/')[0];
+   if(host.startsWith('gpu-')&&next.cursor[host]===1)next.cursor={...next.cursor,[host]:0};
+   if((next.cursor[e.id]||0)<=procedures.get(e.id).split)
+    next.cursor={...next.cursor,[e.id]:cableRemovalIndex(e.id,next.flags)};
+  }else if(rearHost(id))next.cursor={...next.cursor,[id]:rearProgress(next,id,next.flags)};
  }
  if(same||lesson)return;
  // Only these releases require continued pressure. The drive handle
  // springs open and a partly withdrawn PSU has already cleared its catch.
  const stem=id==='cover-1'?'lid':id;
- const clips=id.startsWith('intake-')?['left','right']:
+ const clips=id===batteryId?['clip']:id.startsWith('intake-')?['left','right']:
   /^(lid|fan-\d+|psu-\d+|drive-\d+)$/.test(stem)?['release','release2']:[];
  const held=clips.map(name=>stem+'/'+name).filter(k=>prev.flags[k]&&next.flags[k]);
  if(!held.length)return;
@@ -113,10 +170,22 @@ function parkedSession(s){
 }
 function cableProgress(s,op,cursor,flags,removed){
  const id=op.part,wire=id?.startsWith('wire-');
+ if(id===inletId){
+  if(!flags[inletKey])cursor[id]=0;
+  return;
+ }
+ // Once clamped to a parked carrier the extension is in exactly the
+ // same state as when the carrier first came out. Its board plug is
+ // the carrier's separate reconnect step, unavailable on the mat.
+ if(fanLoomIds.includes(id)&&!op.remove&&op.key===id+'/lock/b'&&removed.has(fanFrameId)&&flags[id+'/lift']){
+  cursor[id]=1;return;
+ }
+ if(s.step===null&&rearHost(id)&&op.index!=null&&!op.cableDirect){
+  if(rearStroke(op))cursor[id]=nextRearStep(procedures.get(id),flags,cursor[id]);
+  return;
+ }
  const unplug=wire&&s.step===null&&op.remove&&!op.move&&op.index!=null;
- // A normally executed COM step must also skip an already loose VGA lead.
- const shortLead=id==='riser-1'&&op.remove&&op.key===id+'/com'&&flags[id+'/vga'];
- if(!op.cableDirect&&!unplug&&!shortLead){
+ if(!op.cableDirect&&!unplug){
   // Returning to the standard procedure after servicing the opposite end
   // can finish the physical installation before its last numbered step.
   if(s.step!==null||op.remove||op.move||!wire||op.index==null)return;
@@ -131,6 +200,12 @@ function cableProgress(s,op,cursor,flags,removed){
  for(const e of ends)if(e.release&&!e.lock&&op.key!==e.release.key&&flags[e.catchKey])flags[e.catchKey]=0;
  if(wire){
   if(removed.has(id)){cursor[id]=p.split;return}
+  // Trying a latch on a seated end is reversible. Keep the outstanding
+  // refit step until that plug actually leaves its socket.
+  if(s.cursor[id]>p.split&&op.cableDirect&&s.cableEnd&&
+     ends.some(e=>e.catchKey===op.key&&!e.lock&&flags[e.catchKey])){
+   cursor[id]=s.cursor[id];return;
+  }
   // A bracket swap explicitly leaves the board end in place. The next
   // whole-lead action in that case is to reconnect the backplane plug.
   const rearOnly=op.bpEndOnly&&flags[bpEnds.get(id).flag]&&!flags[id+'/lift'];
@@ -138,15 +213,10 @@ function cableProgress(s,op,cursor,flags,removed){
   if(yLeads.includes(id)&&!op.remove&&op.key.endsWith('/plug')&&!flags[op.key])
    cursor[harness[+id.slice(5)-1].device]=0;
  }else{
-  // LAN and optical sockets may be serviced in either order. Start the
-  // owner's next normal service step at the first untouched connector.
-  let i=0;
-  while(i<p.split){
-   const a=p.ops[i],e=cableBySurface.get(a.key);
-   if(!e||!flags[e.flag]&&!(e.release===a&&flags[e.catchKey]))break;
-   i++;
-  }
-  cursor[id]=!op.remove&&id==='riser-1'&&flags[id+'/vga']&&!flags[id+'/com']?18:i;
+  // A direct terminal action cannot turn a partly completed refit
+  // back into a removal. A short jumper may be the sole loose plug.
+  const vga=op.key==='riser-1/com'&&!op.remove&&flags[id+'/vga'];
+  cursor[id]=vga?18:rearProgress(s,id,flags);
  }
 }
 // Batch resolution may start with a non-standard subset already unplugged.
@@ -171,9 +241,13 @@ function cableOperation(s){
  const id=s.selected,ends=cableByPart.get(id);
  if(!ends||s.step!==null||s.solo||s.patch)return;
  const p=procedures.get(id),f=s.flags,i=s.cursor[id]||0;
+ const stow=parkJob(s.cableEnd);
+ if(stow?.id===id&&!s.removed.has(id))return (f[stow.flag]?stow.back:stow.out)[0];
+ if(id===inletId&&s.cableEnd===inletRouteKey&&f[inletKey])return p.ops[f[inletRouteKey]?2:1];
  if(s.removed.has(id))return;
  const e=cableByCode.get(s.cableEnd);
  if(e&&e.id===id){
+  if(id===inletId&&f[inletRouteKey])return p.ops[p.split];
   let a;
   if(e.lock&&s.cableEnd===e.catchKey)a=f[e.catchKey]?e.lock:e.release;
   else if(f[e.flag])a=e.insert;
@@ -182,8 +256,17 @@ function cableOperation(s){
   else a=e.pull;
   return {...a,cableDirect:true};
  }
- if(id==='riser-1'&&i===18&&!f[id+'/com'])return {...p.ops[i],nextIndex:20};
  if(!id.startsWith('wire-'))return;
+ // If SlimSAS still crosses JF1, JP1 is the only accessible loose
+ // head. Picking its jacket should allow that one connection back.
+ if(!s.cableEnd&&!withRaid&&id===panelLead.id&&f[id+'/pull']&&!f[id+'/lift']&&!onMat(s,'wire-41'))
+  return {...ends.find(e=>e.flag===id+'/pull').insert,cableDirect:true};
+ // The fan bank can stay in place for an S8 swap. With its backplane
+ // ends still attached, the useful action on the sleeve is the card end.
+ if(!s.cableEnd&&withRaid&&raidLeads.includes(id)&&f[id+'/lift']&&!f[id+'/park']&&
+    !s.removed.has(raidId)&&!s.cursor[raidId]&&!s.removed.has(fanFrameId)&&
+    ends.every(e=>e.flag===id+'/lift'||!f[e.flag]&&!f[e.catchKey]))
+  return {...ends.find(e=>e.flag===id+'/lift').insert,cableDirect:true};
  // After one end was serviced out of order, skip returns for already seated
  // heads. Preserve the normal procedural checks and every training step.
  if(p.ops[i]?.move===1&&!ends.every(port=>f[port.flag])){
@@ -198,7 +281,7 @@ function cableOperation(s){
  }
 }
 function cableBlock(s,id){
- if((id==='daughter-1'||aiomLeads.includes(id))&&s.removed.has(id)&&
+ if(id==='daughter-1'&&s.removed.has(id)&&
     (s.flags['riser-1/com']||s.flags['riser-1/vga']))
   return '请先接回后置 I/O 转接板的 COM 和 VGA 短线，避免上方组件挡住插头。';
  const a=currentOp(s);
@@ -209,32 +292,56 @@ function cableBlock(s,id){
  if(id.startsWith('wire-')||e.flag===inletKey)return;
  if(e.link&&s.rack)return '请在机柜线缆中选择服务器端或对端。';
  if(id==='riser-1'&&!e.link){
-  if(!f['riser-1/plug1']||!f['riser-1/plug2'])return '请先拔下 LAN 1、LAN 2 两根网线。';
   if(i>6&&i<18)return '请先装回并压紧后置 I/O 转接板。';
- }else if(id==='riser-1'&&(f[id+'/com']||f[id+'/vga']))return '请先接回 COM 和 VGA 两根短线。';
- else if(!plugOnly(s,e.link))return '请先在部件面板装回并固定接口。';
- if(e.link?.type==='lc'&&(f[id+'/optic'+e.link.n]||f[id+'/bail'+e.link.n]))return '请先装回相应的 SFP28 光模块并合上拉环。';
+ }else if(e.link)return outletBlock(s,e.link);
 }
-function cablePick(code){
+function cablePick(code,fromScene=false){
  if(re.busy||re.railLab||re.solo||re.exploded||re.step!==null)return false;
+ const parked=parkJob(code);
+ if(parked){
+  rn({selected:parked.id,cableEnd:code,fastKey:null,patch:null,table:false},true);
+  if(re.blocked)we.notify(re.blocked);
+  return true;
+ }
+ if(code===inletRouteKey&&re.flags[inletKey]){
+  rn({selected:inletId,cableEnd:code,fastKey:null,patch:null,table:false},true);
+  if(re.blocked)we.notify(re.blocked);
+  return true;
+ }
  const e=cableByCode.get(code),id=e?.id??re.selected;
  if(!id||!cableByPart.has(id)||code&&!e)return false;
  if(re.rack&&e?.link){Ah.patch(e.link.id+'/near');return true}
  we.notify('');
- rn({selected:id,cableEnd:code||null,fastKey:null,patch:null,table:false,solo:false},true);
+ rn({selected:id,cableEnd:code||null,leadFocus:fromScene&&e?.lead?.id||null,fastKey:null,patch:null,table:false,solo:false},true);
  if(re.blocked)we.notify(re.blocked);
  return true;
 }
 function cableHit(s,key,hit){
  if(s.step!==null||s.railLab||s.busy||s.solo||s.exploded||s.patch||!key)return false;
+ if(key.startsWith('lead/')){
+  const lead=lineSurface(key);
+  if(!lead||s.rack)return false;
+  if(s.removed.has(lead.host)){we.notify('请先装回'+Dn(lead.host)+'，再接回'+lead.name+'。');return true}
+  // The jacket is selectable but never acts as the release tab.
+  return activeCord(s)===lead||cablePick(lead.flag,true);
+ }
  const e=cableBySurface.get(key);
- if(!e||s.removed.has(e.id))return false;
+ if(!e)return false;
+ if(s.removed.has(e.id)){
+  if(!e.lead||!e.link)return false;
+  we.notify('请先装回'+Dn(e.id)+'，再接回'+e.lead.name+'。');return true;
+ }
  // Leave a matching live hotspot to the normal hit test. In particular, a
  // GPU's plug can be advanced from the GPU or from its numbered Y lead.
  const a=currentOp(s);
- if(a?.key===key||a&&cableBySurface.get(a.key)===e)return false;
+ // The loose shell is the handle for both laying out and gathering
+ // this lead. Picking it again must not switch to the motherboard jack.
+ if(a?.key===inletRouteKey&&key===inletKey&&!s.blocked)return false;
+ if(a?.key===key||a&&cableBySurface.get(a.key)===e||fanSeatSurface(s.selected,a?.key,hit,key)||a?.park&&a.part===e.id)return false;
+ if(withRaid&&raidLeads.includes(e.id)&&e.flag===e.id+'/lift'&&s.flags[e.flag]&&s.removed.has(raidId))
+  return cablePick(e.id+'/park');
  if(key.startsWith('wire-')&&hit?.startsWith('wire-')&&hit!==e.id)return false;
- return cablePick(e.lock&&key===e.catchKey?key:e.flag);
+ return cablePick(e.lock&&key===e.catchKey?key:e.flag,true);
 }
 function cablePanel(s,id){
  if(s.solo||s.railLab||s.exploded||s.step!==null||s.patch)return '';
@@ -252,7 +359,13 @@ function cablePanel(s,id){
   choice(e.flag,e.name,state,on&&!screw);
   if(e.lock)choice(e.catchKey,'线座压片螺钉',f[e.flag]?'先装回盲插座':f[e.catchKey]?'已松 · 拧紧':'已紧 · 松开',!!screw,!!f[e.flag]);
  }
- if(wire){
+ if(id===inletId){
+  if(f[inletKey])choice(inletRouteKey,f[inletRouteKey]?'沿侧壁布线':'沿侧壁收线',f[inletRouteKey]?'已收回支架':'已脱开主板',active?.key===inletRouteKey);
+  items.push('<button type="button" disabled><small>探头端 · 固定引线</small><b>FPB-TMP-004</b></button>');
+ }else if(wire){
+  const job=parkJob(id+'/park');
+  if(job&&!removed&&f[id+'/lift']&&s.removed.has(raidId))
+   choice(job.flag,(f[job.flag]?'取回 ':'向前理开 ')+job.port,f[job.flag]?'已理开':'避开子板',active?.park);
   if(captiveFanIds.includes(id))items.push(`<button type="button" disabled><small>固定引线</small><b>${harness[+id.slice(5)-1].to}</b></button>`);
   else if(removed||ends.every(e=>f[e.flag])&&s.cursor[id]===procedures.get(id).split-1){
    choice('',removed?'取回整根线':'取出整根线',removed?'已在桌面':'所有端点已拔',!!active?.move);

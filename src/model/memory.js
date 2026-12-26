@@ -6,7 +6,7 @@ const dimmName=i=>'P'+(i<=12?1:2)+'-DIMM'+slotNames[(i-1)%12];
 const rdimmKey=-3.875;
 // TE 2355626 sheets 1, 2, 4 and 5. Local Y=0 is the system board.
 // 8 and 14.6 dimension the lower edges of the two 3 mm side notches.
-const rdimmMark=6,rdimmSeat=1.85,rdimmPivot=68.48,rdimmHinge=9.3;
+const rdimmMark=6,rdimmWall=1.35,rdimmSeat=1.85,rdimmPivot=68.48,rdimmHinge=9.3;
 const rdimmPins=Array.from({length:144},(_,i)=>rdimmKey+(i<75?4.30+(74-i)*.85:-1.65-(i-75)*.85));
 // Each bank uses a single indexed mesh. One strip per land or stamped beam.
 // At full depth the tangent face of each beam sits on the plated land.
@@ -233,7 +233,8 @@ function dimms(main,parts){
  for(let index=1;index<=24;index++){
   const j=(index-1)%12,center=index<=12?104:-104;
   const x=center+(j<6?-92+7.6*j:54+7.6*(j-6)),z=-4,id='dimm-'+index;
-  const name=slotNames[j],housing=socket.clone();housing.position.set(x,mainY,z);main.add(housing);
+  const name=slotNames[j],housing=socket.clone();housing.position.set(x,mainY,z);
+  housing.userData.terminal=id+'/slot';main.add(housing);
   for(const d of xe){
    const key=id+(d<0?'/rear':'/front');
    const tab=joint(main,key,x,mainY+rdimmHinge,z+d*rdimmPivot,(g,t)=>g.rotation.x=d*.48*t,[0,10.1,0]);
@@ -243,7 +244,7 @@ function dimms(main,parts){
   const stick=template.clone();stick.position.set(x,mainY+rdimmSeat+15.35,z);parts.set(id,stick);
   Nn(stick,name,'#ffffef',0,15.91,-42,4.75,1.20,'top','#174b3a').rotation.z=Math.PI/2;
   target(stick,id+'/edge',0,15.91,0);target(stick,id+'/key',0,-13.35,rdimmKey);
-  target(main,id+'/slot',x-Math.sign(x)*2.03,mainY+5.42,z+rdimmKey+rdimmMark);
+  target(main,id+'/slot',x-Math.sign(x)*rdimmWall,mainY+5.42,z+rdimmKey+rdimmMark);
  }
 }
 function memoryOps(i){

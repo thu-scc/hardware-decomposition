@@ -28,9 +28,10 @@ function currentOp(s){
  if(rackItem(s))return rackAct(s);
  if(!s.selected)return;
  if(s.step!==null)return An[s.step]?.part===s.selected?An[s.step]:undefined;
- return cableOperation(s)??fastStep(s,serviceOperation(s,procedures.get(s.selected)));
+ return cableOperation(s)??fastStep(s,fanFrameOperation(s,serviceOperation(s,procedures.get(s.selected))));
 }
 function operate(s,a){
+ if(a.park)return {removed:s.removed,cursor:s.cursor,flags:{...s.flags,...a.flags},exploded:false};
  if(a.demo){
   const state={...s};
   for(const pass of a.demo.passes)for(const op of pass)Object.assign(state,operate(state,op));
@@ -49,28 +50,26 @@ function operate(s,a){
  if(a.patch){
   const link=rackItem(s);
   // The next card operation follows the live sockets, in either patch order.
-  if(link?.near&&plugOnly(s,link.item))cursor[id]=0;
+  if(link?.near&&link.item.type!=='ac')cursor[id]=rearProgress(s,id,flags);
  }
  if(a.index!=null&&/^sink-[12]\/plug$/.test(a.key)){
   const sid=a.key.split('/')[0],wid=harness.find(h=>h.device===sid).id;
   if(id===sid)cursor[wid]=flags[a.key]?1:0;
   if(id===wid)cursor[sid]=flags[a.key]?1:0;
  }
- if(a.index!=null&&/^(?:gpu-[1-8]|wire-2[1-8])$/.test(id))syncYProgress(a,cursor,flags);
+ if(a.index!=null&&/^(?:gpu-[1-8]|wire-2[1-8])$/.test(id)){
+  syncYProgress(a,cursor,flags);
+  // Pressing a shared latch alone does not reverse the other panel's
+  // pending branch insertion or final latch check.
+  if(a.remove&&a.key.startsWith('gpu-')&&a.key.endsWith('/clip')){
+   const card=a.key.split('/')[0],peer=id===card?'wire-'+(20+Number(id.slice(4))):card;
+   if(s.cursor[peer]>procedures.get(peer).split)cursor[peer]=s.cursor[peer];
+  }
+ }
  if(a.move===-1&&id.startsWith('bridge-'))
   for(const gpu of bridgeCards(+id.slice(7)))resumeSeatedGpu(gpu,cursor,flags);
- if(a.fanPlugs)for(const key of Object.keys(a.flags))cursor[key.split('/')[0]]=a.flags[key];
+ syncFanPlugs(a,cursor,flags,removed);
  cableProgress(s,a,cursor,flags,removed);
- // A plug serviced individually is the same physical joint as the bank.
- if(fanLoomIds.includes(id)&&a.key===id+'/a'&&!removed.has(fanFrameId)){
-  const refit=procedures.get(fanFrameId).ops.length-1;
-  const unplugged=w=>flags[w+'/lift'];
-  // During refit the frame still owns the remaining plugs. A single
-  // connection must not flip its next action back to disassembly.
-  if(cursor[fanFrameId]===refit){
-   if(!fanLoomIds.some(unplugged))cursor[fanFrameId]=0;
-  }else if((cursor[fanFrameId]||0)<=1)cursor[fanFrameId]=fanLoomIds.every(unplugged)?1:0;
- }
  return {removed,cursor,flags,exploded:false};
 }
 // A cutaway can expose the socket on a different part. Constrain the hit
@@ -80,12 +79,31 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
  if(!part||!mark)return false;
  const item=hit===id,op=key.split('/')[1],local=g=>g.worldToLocal(point.clone());
  const delta=()=>local(mark.g).sub(mark.point);
+ if(id===inletId)return item&&action===inletKey;
+ if(op==='park')return item&&(action===id+'/a'||action===id+'/carry');
  if(key.startsWith('h100/'))return item&&(action===key||delta().length()<3);
  const {abs}=Math;
+ // An empty bay or threaded hole is identified in the plane of its
+ // opening. A nearer object blocks it. A rear wall beyond it does not.
+ function opening(axis,w,h,depth=1){
+  const r=ray.clone().applyMatrix4(new ae().copy(mark.g.matrixWorld).invert());
+  if(abs(r.direction[axis])<.05)return false;
+  const t=(mark.point[axis]-r.origin[axis])/r.direction[axis];
+  if(t<0||t>local(mark.g).distanceTo(r.origin)+depth)return false;
+  const q=r.at(t,new I()).sub(mark.point);
+  return abs(axis==='x'?q.z:q.x)<w&&abs(axis==='y'?q.z:q.y)<h;
+ }
+ if(id==='cover-1'){
+  if(key==='lid/home')return item||opening('y',213,213,3);
+  if(key.startsWith('lid/bolt')&&flags[key])
+   return opening('x',3.4,3.4,1);
+ }
  if(id==='cover-1'&&item){
   if(key==='lid/release')return action==='lid/release'||action==='lid/release2';
   if(key==='lid/track'||key==='lid/slide')return !action||action===key;
  }
+ if(id.startsWith('psu-')&&op==='bay')
+  return item||opening('z',36.5,20.5,2);
  if(id.startsWith('psu-')&&item){
   if(action===key)return true;
   // The fixed shell is a child of the final 13 mm insertion joint.
@@ -170,7 +188,8 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
  }
  if(id.startsWith('drive-')){
   const drive=id+'/ssd',shell=id+'/face',lever=id+'/handle';
-  if(op==='number'&&item)return true;
+  if(op==='number')return item||hit===cageId&&opening('z',Da*.45,3.2,1);
+  if(op==='bay'&&opening('z',Da*.46,38,2))return true;
   if(op==='bench'||op==='face')return item&&(action===drive||action===shell);
   if(op==='ssd')return item&&action===drive;
   if(op==='inspect')return item&&(action===drive||action===shell);
@@ -213,8 +232,9 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
     return q.y>39.5||abs(q.x)>41&&q.y>18;
    }
    if(op==='seat'){
+    if(hit?.startsWith('wire-'))return fanSeatSurface(id,key,hit,action);
     const q=delta();
-    return (!hit||hit===fanFrameId||hit.startsWith('wire-'))&&abs(q.x)<5.6&&abs(q.z)<8.4&&abs(q.y)<8;
+    return (!hit||hit===fanFrameId)&&abs(q.x)<5.6&&abs(q.z)<8.4&&abs(q.y)<8;
    }
   }
  }
@@ -260,8 +280,9 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
    return q.y>10||abs(q.z)>57&&q.y>0;
   }
   if(hit==='main-1'&&op!=='edge'){
+   if(/^dimm-\d+\/slot$/.test(action))return action===id+'/slot';
    const slot=targets.get(id+'/slot'),q=local(slot.g).sub(slot.point);
-   return abs(q.x-Math.sign(slot.point.x)*2.03)<3.02&&abs(q.z+rdimmMark-rdimmKey)<67&&q.y>-4&&q.y<12;
+   return abs(q.x-Math.sign(slot.point.x)*rdimmWall)<3.02&&abs(q.z+rdimmMark-rdimmKey)<67&&q.y>-4&&q.y<12;
   }
  }
  if(id.startsWith('gpu-')&&nvCapInfo(key))return nvCapHit(key,hit,action,point,parts,flags);
@@ -337,7 +358,8 @@ function projectAction(s,camera,width,height,picker,bar){
 
  btn.style.width=btn.style.height=diameter;
  btn.classList.toggle("keyed",a.key.endsWith("/key"));btn.style.left=x+'px';btn.style.top=y+'px';btn.hidden=false;
- const title=a.orderNote?a.orderNote+' '+a.button:a.label;
+ const port=fanFramePort(s,a);
+ const title=port?'选择 '+cableByCode.get(port).name+' 主板端':a.orderNote?a.orderNote+' '+a.button:a.label;
  btn.classList.toggle('manual-turn',!!a.orderNote);
  btn.setAttribute('aria-label',title);btn.title=title;
  if(a.key==='lid/release'){
@@ -460,7 +482,8 @@ function serviceHardware(frame,parts){
  lidBolts(lid);lidButtons(lid);
  joints.get('lid/slide').duration=1.04;
  target(lid,'lid/slide',0,.75,252);target(frame,'lid/home',0,177,60);
- target(lid,'lid/track',167,.75,292.8);
+ // Indicate the sliding skin, not the nearby spring button.
+ target(lid,'lid/track',167,.75,276.8);
  drawPowerCords(frame);
  for(let i=1;i<=4;i++)target(joints.get('ac/'+i).g,'ac/label'+i,-1.9,4.98,-47.8);
  for(let i=1;i<=8;i++){
@@ -490,6 +513,10 @@ function cameraAtStep(id,box,extension){
   return {yaw:on(180),tilt:on(7)};
  }
  if(!mark||re.exploded||re.blocked||id!==re.selected||!mark.g.parent)return null;
+ if(re.step!==null&&!re.rack&&id.startsWith('wire-')&&onMat(re,id)&&!re.busy){
+  box.expandByScalar(12);
+  return {yaw:on(7),tilt:on(67)};
+ }
  if(/^(drive|psu)-/.test(id))return storageCamera(id,box,extension);
  const center=mark.g.localToWorld(mark.point.clone());
  if(id.startsWith('trim-')){
@@ -497,9 +524,9 @@ function cameraAtStep(id,box,extension){
   box.setFromCenterAndSize(center,k.endsWith('/grip')?new I(60,85,66):new I(39,36,24));
   return {yaw:on(Math.sign(center.x)*12),tilt:on(7)};
  }
- if(k===inletKey)return inletCamera(box);
+ if(id===inletId)return inletCamera(box);
  if(bayAccess.has(id))return frontCamera(id,k,center,box);
- if(id===fanFrameId)return action.fanPlugs?fanLoomCamera(fanLoomIds[0],action,center,box):fanFrameCamera(k,center,box);
+ if(id===fanFrameId)return action.fanPlugs?fanLoomCamera(k.split('/')[0],action,center,box):fanFrameCamera(k,center,box);
  if(id===mainId)return mainCamera(k,center,box);
  if(blankControls.has(k))return blankCamera(k,center,box);
  if(id===raidId||raidLeads.includes(id))return raidCamera(action,center,box);
@@ -566,7 +593,10 @@ function cameraAtStep(id,box,extension){
     // the heatsink. The fan housing obscures the far pair at a low angle.
     const mark=targets.get(id+'/body');
     center.copy(mark.g.localToWorld(mark.point.clone()));center.y-=35;
-    width=134;depth=146;height=89;tilt=88;
+    // A shallow perspective angle keeps both tool channels open on
+    // wide screens where the near fin otherwise covers screw 1.
+    box.setFromCenterAndSize(center,new I(134,89,146));
+    return {yaw:0,tilt:on(88),fov:10};
    }
    else if(k.includes('/bolt')){width=105;depth=108}
  }
@@ -647,10 +677,10 @@ function cameraAtStep(id,box,extension){
    const seat=targets.get(id+'/slot');
    center.copy(seat.g.localToWorld(seat.point.clone()));
    const down=k.endsWith('/slot');
-   center.x+=Math.sign(center.x)*2.03;center.y+=down?16:41;center.z-=rdimmKey+rdimmMark;
-   yaw=center.x>0?-89:89;tilt=down?18:37;width=13;height=down?62:100;depth=down?151:166;
+   center.x+=Math.sign(center.x)*rdimmWall;center.y+=down?16:41;center.z-=rdimmKey+rdimmMark;
+   yaw=center.x>0?-89:89;tilt=down?46:37;width=13;height=down?62:100;depth=down?151:166;
   }else if(k.endsWith('/edge')){yaw=-8;tilt=82;depth=183;width=130}
-  else if(k.endsWith('/rear')){width=58;depth=49;height=38;tilt=57;yaw=186}
+  else if(k.endsWith('/rear')){width=58;depth=52;height=41;tilt=83;yaw=-6}
   else{width=65;depth=61;height=50;tilt=87;yaw=0}
  }else if(k.startsWith('gpu-')){
   if(k.includes('/bolt')){yaw=164;tilt=51;width=102;depth=62}
@@ -665,6 +695,10 @@ function cameraAtStep(id,box,extension){
   else return null;
  }else if(k.startsWith('bridge-')){
   if(k.endsWith('/seat')){
+    if(action.demo?.kind==='bridge'&&!re.rack&&onMat(re,id)){
+     box.setFromCenterAndSize(center,new I(77,27,62));
+     return {yaw:on(17),tilt:on(53)};
+    }
     const down=re.flags[k];width=down?53:48;depth=down?50:48;height=down?35:74;tilt=down?14:-6;yaw=down?66:10;
     center.y-=down?9.01:36;
     if(!down){
@@ -691,6 +725,13 @@ function cameraAtStep(id,box,extension){
      width=Math.abs(x)+110;depth=145;tilt=73;yaw=2;
     }
     if(k.endsWith('/seat')){
+      // In a lesson the group starts on the mat. Sight down through
+      // the empty bay onto its blind socket before the example arrives.
+      if(action.demo?.kind==='fan'&&onMat(re,id)){
+       center.add(new I(21,30,0));
+       box.setFromCenterAndSize(center,new I(149,118,140));
+       return {yaw:on(27),tilt:on(81)};
+      }
       // Place the eye between the four sockets and their fixed pins.
       const down=re.flags[k],front=Number(id.slice(4))<=4;
       center.add(new I(down?22:24,down?73:92,down||!front?0:51));
@@ -720,15 +761,16 @@ function cutaway(s){
  if(s.rack&&s.extended&&s.selected.startsWith('psu-'))return 'supplyAccess';
  if(!s.removed.has('cover-1'))return '';
  const kind=es(s.selected).kind;
- if(currentOp(s)?.key===inletKey)return 'inlet';
+ if(s.selected===inletId)return 'inlet';
  if(kind==='riser'&&!/\/(tab|plug|jack)[12]$/.test(currentOp(s)?.key??''))return 'riser';
  if(kind==='nic'||kind==='raid'){
   const key=currentOp(s)?.key??'';
   if(key.endsWith('/edge'))return 'edge';
-  if(key.endsWith('/seat')||key.endsWith('/lift')&&s.flags[key])return 'cardSeat';
+  if(key.endsWith('/seat')||key.endsWith('/lift')&&(s.flags[key]||s.busy))return 'cardSeat';
  }
  if(kind==='bridge'){
   const op=currentOp(s),i=Number(s.selected.slice(7));
+  if(op?.demo?.kind==='bridge'&&!s.rack&&onMat(s,s.selected))return '';
   if(op?.key?.endsWith('/seat')||op?.index===procedures.get(s.selected).ops.length-1&&i%3!==0&&!s.removed.has('bridge-'+(i+1)))return 'bridgeSeat';
  }
  if(kind==='fanframe'&&currentOp(s)?.key?.endsWith('/guide'))return 'fanFrameGuide';

@@ -54,7 +54,14 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
     if(axial)a.fov=Math.max(axial,Math.min(5,.46/t.aspect));
    }
   }
-  else if(re.rack&&!re.railLab&&n==='iso')s=[new ln(new I(-345,-174,-510),new I(345,365,498+([0,370,740,740,370][re.railStage]??(+re.extended)*740)))];
+  else if(re.rack&&!re.railLab&&typeof n==='string'&&!re.exploded){
+   const z=[0,370,740,740,370][re.railStage]??(+re.extended)*740;
+   if(re.table&&rackWorkbench(re))s=[new ln(
+    new I(serviceDeskX-deskW/2,-8,serviceDeskZ-deskD/2),
+    new I(serviceDeskX+deskW/2,205,serviceDeskZ+deskD/2))];
+   else if(n==='iso')s=[new ln(new I(-345,-174,-510),new I(345,365,498+z))];
+   else s=[new ln(new I(-329,-993,-510),new I(329,1070,498+z))];
+  }
   const { yaw: c, tilt: l } = a,
     h = new I().setFromSphericalCoords(1, Math.PI / 2 - l, c),
     u = new I(Math.cos(c), 0, -Math.sin(c)),
@@ -90,7 +97,7 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
     }
   let y = Math.max((w - v) / (2 * S), (A - T) / (E + bottom));
   g.addScaledVector(u,(v+w)/2).addScaledVector(p,(A+T+(bottom-E)*y)/2);
-  if (!isH100Lab(re)&&!n?.shot&&!(re.rack&&!re.railLab&&n==="iso")&&!re.solo&&l >= 0 && (typeof n == "string" || !("focus" in n)))
+  if (!isH100Lab(re)&&!n?.shot&&!(re.rack&&!re.railLab&&typeof n==='string')&&!re.solo&&l >= 0 && (typeof n == "string" || !("focus" in n)))
     for (let M = 0; M < 4; M++) {
       P.set(M & 1 ? r.min.x : r.max.x, r.min.y, M & 2 ? r.min.z : r.max.z).sub(
         g,
@@ -131,6 +138,29 @@ function t_(n, t, e) {
     center: n.center.clone().lerp(t.center, i),
   };
 }
+// Pan in units of the visible height. A straight interpolation of world
+// coordinates can rush past the destination when approaching a tiny plug.
+// A circular arc in (target, visible height) zooms out for long traverses
+// and reaches each subject with zero speed. Adjacent views stay close.
+function frameGlide(from,to,fraction){
+ const pose=t_(from,to,fraction);
+ const arc=glideSpan(from,to);
+ if(arc<.18)return pose;
+ const u=fi.smoothstep(fraction,0,1);
+ const a=Math.sinh((1-u)*arc)/viewHeight(from),b=Math.sinh(u*arc)/viewHeight(to);
+ pose.center.copy(from.center).lerp(to.center,b/(a+b));
+ pose.distance=Math.sinh(arc)/((a+b)*2*Math.tan(on(pose.fov)/2));
+ return pose;
+}
+function viewHeight(view){return 2*view.distance*Math.tan(on(view.fov)*.5)}
+function glideSpan(from,to){
+ const a=viewHeight(from),b=viewHeight(to);
+ return Math.acosh(1+((a-b)**2+2.56*from.center.distanceToSquared(to.center))/(2*a*b));
+}
+function glideTime(from,to){
+ const turn=Math.acos(fi.clamp(Math.cos(from.yaw-to.yaw),-1,1));
+ return Math.min(1440,225+Math.max(glideSpan(from,to)*180,turn*345,Math.abs(from.tilt-to.tilt)*415));
+}
 const e_ = {
   fan: 1,
   sink: 2,
@@ -158,9 +188,9 @@ function n_(n, t, e, renderer) {
     l = [];
   function registerMesh(v,id){
     if (!(v instanceof Kt)||v.userData.workSurface) return;
-    const T = v.material;
+    const T = Array.isArray(v.material)?v.material[0]:v.material;
     !T.visible ||
-      (!T.depthWrite && !v.userData.clearGrip) ||
+      (!T.depthWrite && !v.userData.clearGrip&&!v.userData.rackTail) ||
       ((v.castShadow = v.receiveShadow = T.depthWrite),
       v.geometry.boundingBox || v.geometry.computeBoundingBox(),
       a.set(v, { mesh: v, box: new ln(), id, owner:t.get(id), near: 0 }));
@@ -181,11 +211,14 @@ function n_(n, t, e, renderer) {
       if (!T||T.owner?.userData.cutCable) return;
       const { id: A, mesh: w, box: P } = T;
       if(!w.geometry.boundingBox)w.geometry.computeBoundingBox();
-      (P.copy(w.geometry.boundingBox).applyMatrix4(w.matrixWorld),
-        // Original S5/S7/S13 covers are independent selectable parts.
-        (!w.userData.deskLoose||re.table&&w.userData.binScrew||A?.startsWith('blank-'))&&c.push(T),
+      P.copy(w.geometry.boundingBox).applyMatrix4(w.matrixWorld);
+      // A hidden length of cable can leave an empty dynamic buffer.
+      // Its infinite corners do not form a valid camera target.
+      if(!(P.min.x<=P.max.x&&P.min.y<=P.max.y&&P.min.z<=P.max.z))return;
+      // Original S5/S7/S13 covers are independent selectable parts.
+      ((!w.userData.deskLoose||re.table&&w.userData.binScrew||A?.startsWith('blank-'))&&c.push(T),
         A && s.get(A).union(P),
-        (re.table||!w.userData.parked&&(A!=="cover-1"||re.solo)&&!w.userData.deskLoose&&!t.get(A)?.userData.parked) && l.push(P));
+        !w.userData.rackTail&&(re.table||!w.userData.parked&&(A!=="cover-1"||re.solo)&&!w.userData.deskLoose&&!t.get(A)?.userData.parked) && l.push(P));
     });
     for(let j=0;j<c.length;){
       const b=blocks[used++]??={box:new ln(),start:0,end:0};
@@ -287,8 +320,16 @@ function n_(n, t, e, renderer) {
     for (const A of g) {
       if (A.near > p.far) break;
       ((_.length = 0), hitMesh(A.mesh));
-      for (const w of _)
-        w.distance >= p.far || ((p.far = w.distance), (T = A.id), (surface=A.mesh),(face=w.faceIndex));
+      for (const w of _){
+        if(w.distance>=p.far)continue;
+        if(A.mesh.userData.rackTail){
+          // The illustration fades out before the next pocket. Invisible
+          // tail triangles must not mask a screw or cable below them.
+          const rgba=A.mesh.geometry.attributes.color,{a,b,c}=w.face;
+          if(rgba.getW(a)+rgba.getW(b)+rgba.getW(c)<.54)continue;
+        }
+        p.far=w.distance;T=A.id;surface=A.mesh;face=w.faceIndex;
+      }
     }
     return T;
   }
@@ -315,10 +356,12 @@ function n_(n, t, e, renderer) {
   function readIds(width,height){
     for(const child of maskScene.children)child.visible=false;
     n.traverseVisible(mesh=>{
-      if(!mesh.isMesh||!mesh.material.visible||(!mesh.material.depthWrite&&!mesh.userData.clearGrip))return;
+      if(!mesh.isMesh)return;
+      const material=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;
+      if(!material?.visible||(!material.depthWrite&&!mesh.userData.clearGrip))return;
       let proxy=proxies.get(mesh);
       if(!proxy){
-        const code=diskCodes.get(mesh)??ids.get(a.get(mesh)?.id)??0,side=mesh.material.side,key=code*4+side;
+        const code=diskCodes.get(mesh)??ids.get(a.get(mesh)?.id)??0,side=material.side,key=code*4+side;
         let mat=flat.get(key);
         if(!mat){
           mat=new Ui({side,toneMapped:false});
@@ -519,7 +562,7 @@ function n_(n, t, e, renderer) {
     previous={width:T,height:A,closed,result};
     return result;
   }
-  return { update: h, pick: S, surfaceKey, panelKey:()=>surface?.userData.panelKey, hitDistance:()=>p.far, hitRay:()=>p.ray, hitPoint:()=>p.ray.at(p.far,new I()), anchors: E, bodies: l, partBounds: u,
+  return { update: h, pick: S, surfaceKey, isDisk:()=>diskCodes.has(surface), binScrew:()=>!!surface?.userData.binScrew, panelKey:()=>surface?.userData.panelKey, hitDistance:()=>p.far, hitRay:()=>p.ray, hitPoint:()=>p.ray.at(p.far,new I()), anchors: E, bodies: l, partBounds: u,
     visibleBounds: id => s.get(id) };
 }
 const ws = new I();

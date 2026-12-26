@@ -4,14 +4,28 @@ const frontTrays=Array.from({length:24},(_,i)=>'drive-'+(i+1));
 const frontLeads=['wire-39','wire-40',...sataLeads,...raidLeads];
 // The sensor stays on the bracket. Only its JIPMB1 plug crosses to the
 // motherboard, so it needs a separate service pass but no place on the mat.
-const inletId='inlet-1',inletAccess=[fanFrameId,...raidLeads,...sataLeads];
-const inletOp=install=>procedures.get(frontFrameId).ops.at(install?-1:0);
+const inletAccess=[fanFrameId,...raidLeads,...sataLeads];
 function frontFrameFixed(s){
  return !s.removed.has(frontFrameId)&&!frontMounts[frontFrameId].some((_,i)=>s.flags[frontBoltKey(frontFrameId,i)]);
 }
-function inletBlock(s){
- if(!frontFrameFixed(s))return '请先装回并固定硬盘背板支架，再接回进风传感器引线。';
- if(s.removed.has(mainId)||s.cursor[mainId])return '请先装回并固定主板，再将进风传感器引线接到 JIPMB1。';
+function frontFrameLoose(s){
+ return !s.removed.has(frontFrameId)&&frontMounts[frontFrameId].every((_,i)=>s.flags[frontBoltKey(frontFrameId,i)]);
+}
+function frontBoltOwners(op){
+ if(op?.part!==frontFrameId||!op.key?.includes('/bolt'))return null;
+ // Side screws leave horizontally. The four feet have to clear the
+ // fixed apron towards the fan bay before their screws can rise.
+ return /bolt[12]$/.test(op.key)?[]:[fanFrameId];
+}
+function inletBlock(s,op=currentOp(s)){
+ if(op?.key===inletKey){
+  if(s.flags[inletRouteKey])return '请先沿侧壁布放进风测温线，再将插壳接到 JIPMB1。';
+  if(!mainSeated(s))return '请先装回并固定主板，再操作 JIPMB1。';
+  return;
+ }
+ if(!s.flags[inletKey])return '请先握住插壳，垂直拔下主板 JIPMB1 端。';
+ if(s.removed.has(frontFrameId))return '请先放回硬盘背板支架，再沿左壁布放进风传感器引线。';
+ if(!mainSeated(s))return '请先装回并固定主板，再将进风传感器引线接到 JIPMB1。';
  const need=inletAccess.find(k=>!onMat(s,k));
  if(need)return '请先移开'+Dn(need)+'，留出进风传感器引线的收放空间。';
 }
@@ -24,15 +38,29 @@ const bayAccess=new Map([
 ]);
 function frontBlock(s,id){
  const off=k=>onMat(s,k);
- const ready=k=>k===frontFrameId?frontFrameFixed(s):!s.removed.has(k)&&!s.cursor[k];
+ const ready=k=>!s.removed.has(k)&&(k===frontFrameId||!s.cursor[k]);
+ if(id===inletId)return inletBlock(s);
  if(id===frontFrameId){
-  if(currentOp(s)?.key===inletKey)return inletBlock(s);
+  const over=frontBoltOwners(currentOp(s));
+  if(over)return over.some(k=>!off(k))?'先移开风扇架，留出从顶板下方取放支架底部螺钉的空间。':null;
   if(!s.flags[inletKey])return '先从主板 JIPMB1 拔下进风传感器引线，再拆装背板支架。';
+  if(!s.flags[inletRouteKey])return '先沿机箱左壁收回进风温度传感器引线，避免提起支架时夹线。';
  }
- if(s.flags[inletKey]&&inletAccess.includes(id)&&off(id))return '请先接回进风传感器引线，再装回'+Dn(id)+'。';
+ if(id===fanFrameId&&off(id)&&!off(frontFrameId)){
+  const missing=frontFeet.findIndex((_,i)=>s.flags[frontBoltKey(frontFrameId,i+2)]);
+  if(missing>=0)return '先装回背板支架底部左起第 '+(missing+1)+' 颗螺钉，再放回风扇架。';
+ }
+ if(s.flags[inletRouteKey]&&inletAccess.includes(id)&&off(id))return '请先沿侧壁布放进风传感器引线，再装回'+Dn(id)+'。';
  // A withdrawn carrier can be serviced on the mat with the cage absent.
  // Only the step that brings it back to the guide needs a complete bay.
  if(id.startsWith('drive-')&&off(id)&&!currentOp(s)?.key?.endsWith('/bay'))return null;
+ // A completely unfastened bracket can still be unloaded. Secure
+ // it against the insertion force before pushing a drive or plug home.
+ if((id.startsWith('drive-')||bpEnds.has(id))&&frontFrameLoose(s)){
+  const op=currentOp(s);
+  if(op&&!op.remove&&(op.key===id+'/bay'||op.key===id+'/b'))
+   return '先固定硬盘背板支架，再将托架或插头推入接座。';
+ }
  const need=bayAccess.get(id)?.find(k=>!off(k)&&!(bpEnds.has(k)&&s.flags[bpEnds.get(k).flag]));
  if(bpEnds.has(need))return '请先拔下 '+need.slice(5)+' 号供电线的背板端，主板端留在原位。';
  if(need)return '先移开'+Dn(need)+'。'+(id===frontBoardId?'背板要随支架取出，在工作台上拆分。':
@@ -49,7 +77,7 @@ function frontCamera(id,key,center,box){
  if(key.includes('/bolt')){
   const side=id===cageId||id===frontFrameId&&/bolt[12]$/.test(key);
   yaw=side?Math.sign(center.x)*84:id===frontFrameId?179:0;
-  tilt=side?9:id===frontFrameId?59:76;
+  tilt=side?9:id===frontFrameId?81:76;
   size=side?[47,36,42]:[46,40,47];
  }else if(id===frontFrameId){
   // The bracket's horizontal grip is on the far side of the latch strip.

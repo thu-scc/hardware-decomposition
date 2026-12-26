@@ -50,7 +50,7 @@ function driverMesh(bit){
   return root;
  }
  const foot=bit==='compact';
- const shank=foot?67:bit==='T20 deep'?103:bit==='long'?90:small?34:40;
+ const shank=foot?18:bit==='T20 deep'?103:bit==='long'?90:small?34:40;
  lathe(root,black,[[radius,tip],[radius,tip+2.6],[radius-.11,tip+2.82],[radius-.11,tip+3.1],[0,tip+3.1]]);
  lathe(root,steel,[[radius-.07,tip+2.89],[radius,tip+3.12],[radius,shank],[radius+.28,shank+.5]]);
  // Ground flat and asymmetric witness mark make axial rotation readable
@@ -61,7 +61,7 @@ function driverMesh(bit){
   yt(root,black,0,y,0,radius+.012,h,'y',32);
  const handle=Xe(root,0,shank,0);
  const scale=foot?.59:torx?1.39:small?.51:bit==='low'?.75:1;
- handle.scale.set(scale,foot?.78:torx?1.09:small?.86:1,scale);
+ handle.scale.set(scale,foot?.375:torx?1.09:small?.86:1,scale);
  lathe(handle,steel,[[0,-.5],[2.39,-.5],[2.88,0],[2.88,1.1],[0,1.1]]);
  lathe(handle,resin,[[0,.03],[4.18,.03],[4.94,.9],[4.94,2.3],[4.1,3.4],[0,3.4]],6);
  lathe(handle,resin,[[0,1.55],[4.12,1.55],[4.29,3.5],[3.84,6.9],[3.94,10.9],
@@ -182,16 +182,20 @@ function driverShot(j){
  if(bit==='offset')return null; // Keep the existing cut from below the shelf.
  let yaw,tilt,span=bit==='TX'?41:62;
  if(Math.abs(dir.x)>.9){
-  yaw=dir.x*(j.key.startsWith('riser-')?70:49);tilt=27;
+  const riser=j.key.startsWith('riser-');
+  yaw=dir.x*(riser?70:j.key.startsWith('cage-')?78:49);
+  tilt=riser?15:27;
  }else if(Math.abs(dir.z)>.9){
   yaw=dir.z>0?41:141;tilt=23;
  }else{
   yaw=19;tilt=49;
   if(/^(gpu|nic|raid|blank)-/.test(j.key)){yaw=158;tilt=47}
-  if(j.key.startsWith('sink-')){
-   yaw=Math.abs(origin.z)>40?(origin.z>0?0:180):Math.sign(origin.x)*90;tilt=65;span=77;
+  if(/^(cpu|sink)-/.test(j.key)){
+   // Sight between the fan wall and crossbar. Keep all six heatsink
+   // screws and the SP5 frame on a common side throughout the sequence.
+   yaw=0;tilt=78;span=77;
   }else if(/^(main|daughter|bpframe)-/.test(j.key)){
-   yaw=j.key.startsWith('bpframe-')?179:0;tilt=69;span=68;
+   yaw=j.key.startsWith('bpframe-')?179:0;tilt=bit==='compact'?81:69;span=bit==='compact'?60:68;
   }else if(j.key.startsWith('drive-')){yaw=6;tilt=58}
  }
  center.addScaledVector(dir,span*.245);
@@ -319,10 +323,10 @@ function makeDrivers(root,desk,slides){
   const outward=axis.clone().transformDirection(node.matrixWorld);
   const foot=s.bit==='compact';
   const clear=Ze(u,.74,.8),rise=Ze(u,foot?.79:.755,.835),across=Ze(u,.835,.94),down=Ze(u,.94,1);
-  // The fixed front apron overhangs all four feet. Slide the freed
-  // screw towards the empty fan bay before lifting it. The tool stays at the foot.
+  // The fixed apron overhangs the feet. Slide the freed screw towards
+  // the empty fan bay at the height already cleared by magnetic pickup.
   if(foot)p.z-=52*Ze(u,.74,.79);
-  p.addScaledVector(outward,fs(pickup,foot?10:27,clear));
+  p.addScaledVector(outward,foot?pickup:fs(pickup,27,clear));
   const high=Math.max(271,p.y+48);
   p.y=fs(p.y,high,rise);
   q.position.copy(p).lerp(to,across);q.position.y=fs(p.y,to.y,down);
@@ -346,11 +350,13 @@ function makeDrivers(root,desk,slides){
    if(s.twoPass&&j.t===.5)continue;
    if(u>.655&&!card&&!captive&&node===j.g&&(!bin||!bin.q.parent.visible))j.apply();
    const foot=bit==='compact',fixed=card||captive;
-   const pickup=fixed||foot?0:3*Ze(u,.655,.74);
+   // The right feet clear both power ribbons and the data run. On the
+   // left the short driver stays below the sensor loop and SATA return.
+   const pickup=fixed?0:(foot?(s.origin.x>0?47.5:8):3)*Ze(u,.655,.74);
    // Only the fastener travels to the sorting mat. The bit follows the
    // last few millimetres of axial pickup, then backs out along its shank.
    const release=fixed?.8:.74,reach=bit==='offset'?3:foot?5:9;
-   const gap=reach*(1-Ze(u,0,.155)+Ze(u,release,1));
+   const gap=reach*(1-Ze(u,0,.155))+(foot?1.2*Ze(u,.73,.746):reach*Ze(u,release,1));
    const gain=Ze(u,0,.135)*(1-Ze(u,release,.985));
    const tool=take(bit,gain);
    tool.userData.fastener=j.key;

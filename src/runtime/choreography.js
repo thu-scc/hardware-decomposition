@@ -2,6 +2,7 @@
 // They set the tempo only. Which joints actually move, and to what value,
 // comes from the same operations as manual service (including brief presses).
 // A four-value window describes press/hold/release or two turns of one screw.
+const diskClear=.937; // drive has cleared the pins, tray stays on the mat
 const pairedMCIO={ms:1790,travel:[.56,1],at:{
  clipB:[0,.09,.21,.27],pull:[.10,.25],clipA:[.275,.36,.49,.55],lift:[.37,.54]
 }};
@@ -30,12 +31,16 @@ const batchPrograms={
  intake:{ms:1280,travel:[.32,1],at:{left:[0,.15,.56,.67],right:[.15,.30,.56,.67]}},
  drive:{stages:[['drive',.5,1790],['disk',1,1920]],travel:[.13,.5],at:{
   release:[0,.038,.045,.08],handle:[0,.048,.048,.108],slide:[.062,.123],bench:[.365,.492],
-  ssd:[.805,.937]},
+  ssd:[.805,diskClear]},
   u2Disk:{face:[.5,.605],retainer1:[.61,.7],'retainer-1':[.705,.8]},
   sataDisk:{face:[.685,.8]}},
  fanPlug:{ms:980,at:{lift:[0,1]}},
+ stow:{ms:1700,at:{park:[0,1]}},
+ unstow:{ms:1700,at:{park:[0,1]}},
+ prepark:{ms:1700,at:{park:[0,1]}},
  fan:{ms:1380,travel:[.24,1],at:{release:[0,.16,.4,.51],release2:[0,.16,.4,.51]}},
- fanframe:{ms:1840,travel:[.585,1],at:{guide:[.415,.565]}},
+ fanFramePrep:{ms:1690,at:{guide:[.72,1]}},
+ fanframe:{ms:1280,travel:[0,1]},
  bridge:{ms:1280,travel:[0,1]},
  // The same two screws secure the replacement shields after the card leaves.
  gpu:{stages:[['gpuFeed',.28,1140],['gpuBolts',.435,990],['gpu',.68,1270],['gpuBlank',.9,1580],['gpuCaps',1,1880]],travel:[.435,.68],at:{
@@ -49,7 +54,7 @@ const batchPrograms={
   bail1:[.15,.24],bail2:[.15,.24],optic1:[.25,.395],optic2:[.25,.395],
   bolt:[.56,.65],release:[.652,.719]}},
  psu:{ms:1480,travel:[.41,1],at:{handle:[0,.14],release:[.15,.26,.48,.59],engage:[.27,.4]}},
- inlet:{ms:1650,at:{inlet:[0,1]}},
+ inlet:{ms:1780,at:{plug:[0,.285],route:[.30,1]}},
  bpframe:{ms:1940,travel:[.47,1]},backplane:{ms:1590,travel:[.46,1]},cage:{ms:1560,travel:[.46,1]},
  support:{ms:1840,at:{lock:[.43,.63],prelift:[.64,1]}},
  daughter:{ms:1340,travel:[0,1]},
@@ -118,10 +123,10 @@ function batchJoint(w,key,j,a,b,install){
  }
  if(!span&&local.startsWith('bolt')){
   // The order comes from the particular bracket, including SP5's 6 → 1.
-  const pr=procedures.get(w.id==='support-1'?'daughter-1':w.id);
+  const pr=procedures.get(w.id==='support-1'?'daughter-1':w.id===fanPrepId?fanFrameId:w.id);
   const keys=pr.ops.slice(0,pr.split).map(op=>op.key).filter(k=>k?.includes('/bolt'));
   const [start,end]=({drive:[.502,.68],riser:[.605,.83],main:[0,.43],support:[0,.416],
-   fanframe:[0,.401],sink:[.12,.596]})[name]??[0,plan.travel[0]-.016];
+   fanFramePrep:[0,.70],sink:[.12,.596]})[name]??[0,plan.travel[0]-.016];
   const index=keys.indexOf(key),width=(end-start)/keys.length;
   if(index>=0)span=[start+index*width,start+(index+.97)*width];
  }
@@ -180,7 +185,8 @@ const batchCues={
  cpu:[[.18,'松开压框螺钉','锁紧压框螺钉'],[.37,'打开压框','合上压框'],[.56,'竖起导轨','放平导轨'],[1,'沿导轨取出载架','沿导轨插入载架']],
  sink:[[.12,'拔出风扇线','接回风扇线'],[.607,'依次松开 6 → 1 号螺钉','依次锁紧 1 → 6 号螺钉'],[.90,'垂直抬离插座','对准固定孔落座'],[1,'清除旧导热材料','更新导热材料']],
  fanPlug:[[1,'握住插壳，垂直拔出','按线签对正，垂直按到底']],
- fanframe:[[.41,'卸下两侧四颗螺钉','装回两侧四颗螺钉'],[.58,'托稳两端，退出定位销','沿定位销落到底'],[1,'托住余线，将空架移至工作台','托住余线，放回整架']],
+ fanFramePrep:[[.71,'卸下两侧四颗螺钉','装回两侧四颗螺钉'],[1,'托稳两端，微抬整架','确认接好主板端，沿定位销落到底']],
+ fanframe:[[1,'托住余线，将整架移至工作台','托回整架，留出接线空间']],
  loom:[[.32,'在工作台松开线座压片螺钉','拧紧线座压片螺钉'],[.59,'向下取出盲插座','从下方装回盲插座'],[1,'取出风扇延长线','按原路径放回风扇延长线']],
  fan:[[.24,'捏住双侧释放片','确认锁片回弹'],[1,'沿导向槽提起','沿导向槽压入至自动锁定']],
  intake:[[.32,'按下各自的左右弹片','确认两侧弹片自动扣紧'],[1,'分片退出下方插舌','对正插舌，平推至自动扣紧']],
@@ -192,11 +198,12 @@ function batchCaption(step,install){
  const controls=step.spans;
  const active=key=>controls.some(s=>s.key===key);
  const id=peers[0].id;
+ if(stage==='stow'||stage==='unstow'||stage==='prepark')return ((stage!=='stow')!==install?'沿原路取回 ':'向机头理开 ')+(id.endsWith('44')?'J17':'J18')+' 插头 · 背板端保持连接';
  if(step.bankEnd){
-  const number=id.slice(5).padStart(2,'0')+' 号线';
+  const number=stage==='signal'&&step.bankEnd!=='b'?signalLabel(peers.map(row=>row.id)):id.slice(5).padStart(2,'0')+' 号线';
   const title=stageName(stage,install);
-  if(step.bankEnd==='carry')return title+' · '+(install?'按原路径放回':'移至工作台')+' · '+(peers.length===1?number:peers.length+' 根');
-  const label=step.role==='rest'?'其余 '+peers.length+' 路':(step.role==='sample'?'示范 · ':'')+number;
+  if(step.bankEnd==='carry')return title+' · '+(install?'按原路径放回':'移至工作台')+' · '+(stage==='signal'||peers.length===1?number:peers.length+' 根');
+  const label=step.role==='rest'&&!(stage==='signal'&&step.bankEnd==='a')?'其余 '+peers.length+' 路':(step.role==='sample'?'示范 · ':'')+number;
   const verb=install?'压入并确认锁止':stage==='under'||stage==='signal'?'拉带解锁，握壳拔出':'按住锁舌，握壳拔出';
   return label+' · '+title+' · '+cableBanks[stage][step.bankEnd]+' · '+verb;
  }
@@ -211,7 +218,7 @@ function batchCaption(step,install){
  const index=stage==='fanPlug'?harness[+id.split('-')[1]-1].from:id.startsWith('cooling-')?'FAN'+(8+Number(id.slice(8))):step.role==='sample'?pinIndex(id):'';
  const label=step.role==='sample'?'示范 · '+title+' '+index:
   step.role==='rest'?'其余 '+peers.length+(disk?' 块':' 件')+' · '+title:title;
- if(step.clock&&step.frames.some((f,i)=>i&&f.route&&peers[0].u>step.frames[i-1].time&&peers[0].u<f.time))
+ if(step.clock&&step.frames?.some((f,i)=>i&&f.route&&peers[0].u>step.frames[i-1].time&&peers[0].u<f.time))
   return label+' · 沿线束查看下一处接口';
  if(stage==='gpuCaps'){
   const next=controls.find(s=>s.at<=peers[0].u&&peers[0].u<=s.until);

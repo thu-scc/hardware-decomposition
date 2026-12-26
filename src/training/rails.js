@@ -234,7 +234,7 @@ function rackLessonCamera(a,box){
  if(k==='enter')return frame(94,87,189,77,17,0,0,-34);
  if(k==='engage'||k==='depart')return frame(190,163,505,78,17,0,0,k==='engage'?-71:149);
  if(k==='nest')return frame(420,305,1020,66,18,-171,-18,p.z>950?-420:-125);
- if(k==='push')return frame(570,357,1115,53,19,-230,-18,p.z>675?-460:-106);
+ if(k==='push')return frame(570,357,1115,re.lesson==='rack-out'?30:53,19,-230,-18,p.z>675?-460:-106);
  if(k==='support')return frame(560,224,407,37,10,-162,72,-176);
  if(k==='flush')return frame(135,211,135,12,20,-12,-7,-33);
  return frame(594,380,1530,53,19,-232,-18,p.z>675?-674:-14);

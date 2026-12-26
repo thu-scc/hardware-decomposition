@@ -73,6 +73,9 @@ test('逆序单拔线缆或 VGA 后，按实际剩余端点继续拆下整件', 
       const ends = cableByPart.get(id);
       for (const end of ends) {
         const q = {...Na(), selected:id, cableEnd:end.flag};
+        // In the direct configuration, SlimSAS must clear JF1 before
+        // grasping the jacket can continue to the other end.
+        if (id === 'wire-42') q.removed.add('wire-41');
         const apply = () => {
           const op = currentOp(q);
           if (!op.remove || Object.entries(op.flags).some(([key,v]) => q.flags[key] === v && v))
@@ -82,6 +85,12 @@ test('逆序单拔线缆或 VGA 后，按实际剩余端点继续拆下整件', 
         if (end.release) apply();
         apply();
         q.cableEnd = null;
+        if (id === 'wire-42' && end.flag === id + '/pull') {
+          const obstructed = {...q, removed:new Set(q.removed)};
+          obstructed.removed.delete('wire-41');
+          const op = currentOp(obstructed);
+          if (op.remove || op.flags[end.flag] !== 0) throw Error('41 号线在位时应能单独插回 JP1');
+        }
         if (!q.flags[end.flag] || !q.cursor[id] || pieceAction(q) !== 'out') throw Error(end.flag);
         for (let i=0; i<procedures.get(id).split && !q.removed.has(id); i++) apply();
         if (!q.removed.has(id) || !ends.every(e => q.flags[e.flag])) throw Error(id + ' 端点未完成');
@@ -144,6 +153,7 @@ test('换部件、细看或切换机架时释放手按锁片，保留螺钉和�
     Ah.togglePart(); Ah.inspect(); Ah.inspect();
     if (currentOp(state()).key!=='fan-1/release') throw Error('细看后未释放风扇锁片');
     lab.deskBatch('out','fanframe');
+    Ah.select('fan-4'); Ah.singlePart();
     cablePick('wire-29/lock/b'); Ah.togglePart(); Ah.select('cover-1');
     if (!state().flags['wire-29/lock/b'] || !state().flags['wire-29/lift']) throw Error('压片螺钉或插头被复位');
     jumpToStop(5);
@@ -179,5 +189,24 @@ test('H100 先装齐三片桥再锁紧，回装中撤销一颗无需再次拆桥
     }
     deskBatch('back','all');
     if(state().removed.size)throw Error('未完全装回');
+  });
+});
+
+test('回装途中试按另一端锁舌再松手，仍继续接回原来的插头',async()=>{
+  await page.evaluate(()=>{
+    const {Ah,deskBatch,cablePick,state,currentOp,pieceAction}=lab;
+    Ah.reset();
+    deskBatch('out','bpframe');
+    for(const id of ['wire-39','wire-40']){
+      Ah.select(id);
+      const before=currentOp(state());
+      if(before.remove||before.key!==id+'/b')throw Error('初始回装端错误 '+id);
+      cablePick(id+'/lift');Ah.togglePart();
+      if(!state().flags[id+'/clipA']||currentOp(state()).key!==id+'/a')throw Error('未按下主板端锁舌');
+      Ah.select('cover-1');Ah.select(id);
+      if(state().flags[id+'/clipA']||state().flags[id+'/lift']||!state().flags[id+'/pull'])throw Error('松手改变插头状态');
+      if(currentOp(state()).key!==before.key||pieceAction(state())!=='back')throw Error('松手后改为拆线 '+id);
+    }
+    deskBatch('back','all');
   });
 });

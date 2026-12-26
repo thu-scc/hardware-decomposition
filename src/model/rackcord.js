@@ -25,10 +25,27 @@ function rackAct(s){
  const label=(off?'接回':'拔出')+(near?d.port:d.far);
  return {key:'patch/'+d.id+'/'+side,flags:{[key]:+!off,...(near&&d.type!=='ac'?{[key.replace('/plug','/tab')]:0}:{}),...(!near&&d.type==='ac'?{['isolated/'+d.n]:+!off}:{})},safety:true,patch:true,label,title:label,part:d.owner,remove:!off};
 }
-// A tab or plug can also be operated from the card panel. Once the
-// module itself is disturbed, finish it there before patching at the rack.
+// Group shortcuts may use the plug-only path only while no module,
+// bail or fastener on the entire owner needs attention.
 function plugOnly(s,item){
- return item.type!=='ac'&&(s.cursor[item.owner]||0)<=(item.type==='lan'?4:2);
+ const id=item.owner,f=s.flags;
+ if(item.type==='ac'||s.removed.has(id))return false;
+ if(item.type==='lc')return ![1,2].some(n=>f[id+'/bail'+n]||f[id+'/optic'+n])&&!f[id+'/bolt']&&!f[id+'/release'];
+ return (s.cursor[id]||0)<=(item.type==='lan'?4:2);
+}
+// The other optical cage and the two internal D-sub jumpers do not
+// occupy this mouth. Test only the selected port and its actual mount.
+function outletBlock(s,item){
+ const {owner:id,type,n}=item,f=s.flags;
+ if(s.removed.has(id))return '请先装回'+Dn(id)+'。';
+ if(type==='lc'){
+  if(f[id+'/optic'+n])return '请先将 P'+n+' 的光模块插入笼中。';
+  if(f[id+'/bail'+n])return '请先合上 P'+n+' 光模块的拉环。';
+  if(!f[id+'/bolt']&&!f[id+'/release'])return;
+ }else if(type==='lan')return;
+ else if(type==='ib'&&!f[id+'/bolt']&&!f[id+'/lift']&&!f[id+'/blank'])return;
+ else if(type==='ac'&&!s.cursor[id])return;
+ return '该部件尚在拆装中。请先在部件面板复原接口。';
 }
 function rackBlock(s){
  const v=rackItem(s);if(!v)return null;
@@ -42,26 +59,32 @@ function rackBlock(s){
   return '请先'+(loose?'盖好并锁紧上盖，':'')+'沿导轨将机箱推至两侧机耳贴合，再操作服务器端。';
  }
  if(item.type==='ac'&&!s.flags[item.farKey])return '请先断开 '+item.far+'，再操作 '+item.port+'。';
- if(s.removed.has(item.owner))return '请先装回'+Dn(item.owner)+'。';
- if(item.type==='lc'&&s.flags['ocp-1/optic'+item.n])return '请先将 P'+item.n+' 的光模块插入笼中。';
- if(off&&s.cursor[item.owner]&&!plugOnly(s,item))
-  return '该部件尚在拆装中。请先在部件面板复原接口。';
- return null;
+ if(item.type==='ac'&&!off&&!s.removed.has(item.owner))return null;
+ return outletBlock(s,item)??null;
 }
-// A lead already removed at the rack must not be released a second time
-// when the corresponding card is subsequently opened from the inventory.
+// A service port can be changed through its cable, the card or the rack.
+// Skip only physically completed strokes in this direction. A missing
+// plug has already cleared its push tab, which springs back by itself.
+const rearHost=id=>id==='ocp-1'||id==='riser-1'||id==='nic-1';
+const rearStroke=a=>/\/(?:tab[12]?|plug[12]?|bail[12]|optic[12]|cage[12]|jack[12]|port|com|vga)$/.test(a.key);
+function nextRearStep(pr,flags,index){
+ while(index<pr.ops.length){
+  const a=pr.ops[index];
+  if(!rearStroke(a))break;
+  const unplugged=a.remove&&a.key.includes('/tab')&&flags[a.key.replace('/tab','/plug')];
+  if(!unplugged&&!Object.entries(a.flags).every(([k,value])=>(flags[k]||0)===value))break;
+  index++;
+ }
+ return index%pr.ops.length;
+}
+function rearProgress(s,id,flags){
+ const pr=procedures.get(id),back=s.cursor[id]>=pr.split;
+ return nextRearStep(pr,flags,back?pr.ops.findLastIndex(a=>!rearStroke(a))+1:0);
+}
 function serviceOperation(s,pr){
  if(!pr)return;
- let i=s.cursor[s.selected]||0;
- const id=s.selected;
- if(id==='nic-1'||id==='ocp-1'||id==='riser-1'){
-  while(i<pr.split){
-   const act=pr.ops[i],p=act.key.replace('/tab','/plug');
-   if(!/\/plug[12]?$/.test(p)||!s.flags[p]&&!s.flags[act.key])break;
-   i++;
-  }
- }
- return pr.ops[i];
+ const id=s.selected,i=s.cursor[id]||0;
+ return pr.ops[rearHost(id)?nextRearStep(pr,s.flags,i):i];
 }
 function freeRackAdvance(state,next,id){
  if(!state.rack||!(state.extended||state.railStage)||state.step!==null||state.patch||!['nic-1','riser-1','ocp-1'].includes(id))return;
@@ -76,8 +99,10 @@ function rackLinkCamera(s,box){
  const {item,near,off,side}=rackItem(s),key='patch/'+item.id+'/'+side;
  const mark=targets.get(key),v=mark.g.localToWorld(mark.point.clone()),face=mark.face;
  const ib=item.type==='ib',ac=item.type==='ac',lc=item.type==='lc';
- let yaw=near?ib?216:ac?156:lc?158:138:ib?154:ac?204:164;
- let tilt=near?ib?18:ac?34:lc?43:27:ib?31:ac?29:42;
+ // Look over the returning DAC leg at the CX-7 end. At a grazing
+ // angle that leg hides both the blue pull tab and its hit surface.
+ let yaw=near?ib?207:ac?156:lc?158:138:ib?154:ac?204:164;
+ let tilt=near?ib?31:ac?34:lc?43:27:ib?31:ac?29:42;
  if(near&&item.type==='lan'&&item.n===1)yaw=222;
  if(!near&&lc){yaw=189;tilt=13}
  if(!near&&ib){yaw=29;tilt=-13}
@@ -150,6 +175,15 @@ function patchTube(root,colour,r,key,preformed=false){
   index.push(a,a+1,b,b,a+1,b+1);
  }
  geo.setIndex(index);
+ // Both LC fibres share an endpoint. Choose by travelled distance
+ // along the actual routed cable, including its vertical service loop.
+ // The capped second IB branch belongs only to the switch connector.
+ const whole=key!=='patch/ib/far';
+ const distance=whole?new Float32Array(rings):null;
+ const base=key.slice(0,key.lastIndexOf('/'));
+ if(whole)mesh.userData.terminals=[
+   {start:0,end:0,key:base+'/near'},{start:0,end:0,key:base+'/far'}
+ ];
  const d=new I(),e=new I(),b=new I();
  return pts=>{
   const samples=preformed?pts:dress(ribbonPath(pts,7)),n=samples.length;
@@ -158,6 +192,7 @@ function patchTube(root,colour,r,key,preformed=false){
   let len=0;
   for(let k=0;k<n;k++){
    const p=samples[k];if(k)len+=p.distanceTo(samples[k-1]);
+   if(whole)distance[k]=len;
    d.subVectors(samples[Math.min(k+1,n-1)],samples[Math.max(k-1,0)]).normalize();
    if(Math.abs(e.dot(d))>.999)e.set(0,1,0);
    e.addScaledVector(d,-e.dot(d)).normalize();b.crossVectors(d,e).normalize();
@@ -169,6 +204,12 @@ function patchTube(root,colour,r,key,preformed=false){
   for(let j=n*stride;j<pos.count;j++)pos.setXYZ(j,...samples[n-1].toArray());
   geo.setDrawRange(0,(n-1)*sides*6);pos.needsUpdate=norm.needsUpdate=true;
   geo.computeBoundingBox();geo.computeBoundingSphere();
+  if(whole){
+   let cut=0;
+   while(cut<n-1&&distance[cut]+distance[cut+1]<len)cut++;
+   const [near,far]=mesh.userData.terminals;
+   near.end=far.start=cut*sides*6;far.end=(n-1)*sides*6;
+  }
   mesh.userData.mm=len;mesh.userData.route=samples;
  };
 }
@@ -267,7 +308,7 @@ function cableHarness(frame,host,ports){
   const nose=j.g,origin=nose.getWorldPosition(new I()),axis=nose.rotation.z;
   const near=Xe(rack),far=joint(rack,farKey,...ports[id],()=>{});
   const nearId='patch/'+id+'/near',farId=farKey;
-  j.g.traverse(obj=>{if(obj.userData.rackTail)obj.userData.control=''});
+  j.g.traverse(obj=>{if(obj.userData.rackTail)obj.userData.control='lead/'+nearKey});
   const nearTabs=cloneCordHead(nose,near,nearId);near.rotation.z=axis;
   let farTabs=[],ends,spare;
   if(type==='ac')pduPlug(far);
