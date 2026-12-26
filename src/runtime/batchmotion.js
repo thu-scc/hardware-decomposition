@@ -42,6 +42,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   const a=seated.flags[key]??0,b=loose.flags[key]??0;
   if(a===b&&(a||!batchPulse(key,log.get(key),install,changed,travelling)))continue;
   let id=patchLane(key)??nvCapInfo(key)?.id??owner(key);
+  if(key===inletKey)id=inletId;
   if(fanLoomIds.includes(id)&&key===id+'/lift')id='fanPlug-'+id.slice(5);
   if(/^sink-[12]\/plug$/.test(key)&&!changes.has(id))id='cooling-'+id.slice(5);
   if(/^daughter-1\/(bolt|lock|prelift)/.test(key))id='support-1';
@@ -73,14 +74,14 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   const {level,peers,stage}=step;
   if(step!==current){
    current=batch.step=step;
-   step.section=['under','aiom','power','signal','sata','panel','standby','bp','riser','nvme','sas'].includes(stage)||
+   step.section=['inlet','under','aiom','power','signal','sata','panel','standby','bp','riser','nvme','sas'].includes(stage)||
      step.role!=='rest'&&stage==='gpuFeed';
    const i=state.batchMotion.phase=install?levels.length-1-level:level;
    document.getElementById("flow-dialog")?.updateFlow?.(i);
    state.batchMotion.stage=stage;
    state.batchMotion.role=step.role;
    state.batchMotion.activeIds=[...new Set(peers.map(({id})=>
-     stage==='fanPlug'?'wire-'+id.split('-')[1]:patchHosts[stage]?patchHosts[stage]+'-1':id==='support-1'?'daughter-1':id.startsWith('cooling-')?captiveFanIds[Number(id.slice(8))-1]:id))];
+     stage==='inlet'?frontFrameId:stage==='fanPlug'?'wire-'+id.split('-')[1]:patchHosts[stage]?patchHosts[stage]+'-1':id==='support-1'?'daughter-1':id.startsWith('cooling-')?captiveFanIds[Number(id.slice(8))-1]:id))];
    if(bar&&!single)document.getElementById('batch-phase').textContent='第 '+(i+1)+' / '+levels.length+' 批';
   }
   if(!bar)return;
@@ -350,6 +351,8 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    detail={part:first.id,key:first.id+'/clip'};
   }else if(stage==='riser'&&first.u<=.30){
    detail={part:first.id,key:first.id+(first.u<.2095?'/com':'/vga')};
+  }else if(stage==='inlet'){
+   detail={part:frontFrameId,key:inletKey};
   }else if(stage==='panel'||stage==='bp'){
    const end=first.u<(stage==='panel'?.2125:.27)?'/a':'/b';
    detail={part:first.id,key:first.id+end};

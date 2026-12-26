@@ -273,3 +273,12 @@ function serviceFrames(step){
  }
  return frames.length?frames:null;
 }
+
+// The inlet plug moves from the outer motherboard header to the bracket.
+// Follow the actual housing on the same side of the case in both directions.
+function inletCamera(box){
+ const j=joints.get(inletKey),t=j.pose??j.t,u=Ze(t,.24,.53),v=Ze(t,.52,.85);
+ const center=j.g.localToWorld(new I(0,2.6,0));
+ box.setFromCenterAndSize(center,new I(44+86*u-20*v,38+85*u-28*v,48+127*u-87*v));
+ return {yaw:on(-67-70*Ze(t,.39,.81)),tilt:on(36+23*u-28*v)};
+}

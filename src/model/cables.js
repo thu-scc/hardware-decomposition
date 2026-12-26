@@ -615,6 +615,24 @@ function flexTail(){
   a.bend(link.g.position.clone().sub(a.home),link.g.rotation.y,a.a,a.b,a.flat);
  }
 }
+// Dynamic round conductors share their buffers across plug motion and reverse seeks.
+function writeStrand(mesh,line,radius,rings){
+ const n=line.length-1,U=new I(),T=new I(),V=new I(),A=new I();
+ const geo=mesh.geometry,{position:pos,normal}=geo.attributes;
+ U.set(0,0,1);
+ for(let k=0;k<=n;k++){
+  T.subVectors(line[Math.min(n,k+1)],line[Math.max(0,k-1)]).normalize();
+  if(Math.abs(T.dot(U))>.999)U.set(Math.abs(T.x)<.9?1:0,Math.abs(T.x)<.9?0:1,0);
+  V.crossVectors(T,U).normalize();U.crossVectors(V,T);const q=line[k];
+  for(let m=0;m<=rings;m++){
+   const idx=k*(rings+1)+m,angle=-m*2*Math.PI/rings;
+   A.copy(U).multiplyScalar(Math.cos(angle)).addScaledVector(V,Math.sin(angle));
+   pos.setXYZ(idx,q.x+radius*A.x,q.y+radius*A.y,q.z+radius*A.z);
+   normal.setXYZ(idx,A.x,A.y,A.z);
+  }
+ }
+ mesh.userData.pickRanges=null;pos.needsUpdate=normal.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere();
+}
 // SNK-P0084AP4. The four leads leave the fixed lower corner of the fan.
 // Wire colours follow MNL-2614 §4.4. Routing and mirrored exits are illustrative.
 function coolerFanRoute(i){
@@ -704,22 +722,7 @@ function drawCoolerFan(g,h){
     strand[j].push(points[k].clone().addScaledVector(A,a).addScaledVector(B,b));
    }
   }
-  // Update the same buffers for every frame, including reverse motion and reset.
-  for(const [j,mesh] of wires.entries()){
-   const geo=mesh.geometry,{position:pos,normal}=geo.attributes,line=strand[j];
-   U.set(0,0,1);
-   for(let k=0;k<=n;k++){
-    T.subVectors(line[Math.min(n,k+1)],line[Math.max(0,k-1)]).normalize();
-    V.crossVectors(T,U).normalize();U.crossVectors(V,T);const q=line[k];
-    for(let m=0;m<=rings;m++){
-     const idx=k*(rings+1)+m,angle=-m*2*Math.PI/rings;
-     A.copy(U).multiplyScalar(Math.cos(angle)).addScaledVector(V,Math.sin(angle));
-     pos.setXYZ(idx,q.x+radius*A.x,q.y+radius*A.y,q.z+radius*A.z);
-     normal.setXYZ(idx,A.x,A.y,A.z);
-    }
-   }
-   mesh.userData.pickRanges=null;pos.needsUpdate=normal.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere();
-  }
+  for(const [j,mesh] of wires.entries())writeStrand(mesh,strand[j],radius,rings);
  }
  const plug=joint(g,h.device+'/plug',...start,(node,t)=>{
   // Clear the pins vertically first. Keep the housing inside the BP / SATA leads.

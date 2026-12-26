@@ -251,3 +251,38 @@ test('键盘单件操作后保留焦点，单卡预设视角按 H100 自身取�
     assert.ok(distance>250&&distance<850,view+' '+distance);
   }
 });
+
+test('背板支架引线可单独拔插，换板和线缆训练各只操作一次',async t=>{
+  for(const storage of ['direct','raid']){
+    const page=await open(t,storage);
+    await page.evaluate(()=>{
+      const {Ah,state,deskBatch,cablePick,op}=lab,key='bpframe-1/inlet';
+      function check(ok,message){if(!ok)throw Error(message+' / '+state().blocked)}
+      deskBatch('out','fanframe');
+      const direct=lab.deskGroups()[0].ids.includes('wire-41');
+      for(const n of direct?[44,45,41]:[44,45]){
+        Ah.select('wire-'+n);Ah.singlePart();
+      }
+      cablePick(key);Ah.togglePart();
+      check(state().flags[key]&&!state().removed.has('bpframe-1'),'插头应先脱开');
+      cablePick(key);Ah.togglePart();
+      check(!state().flags[key]&&!state().cursor['bpframe-1'],'单独复插后未恢复');
+      Ah.reset();deskBatch('out','main');deskBatch('back','bpframe');
+      const notice=document.querySelector('#desk-result')?.textContent;
+      check(state().flags[key]&&notice?.includes('主板')&&notice.includes('JIPMB1'),'主板缺位时错误报告接妥');
+      deskBatch('back','main');
+      check(!state().flags[key]&&!state().cursor['bpframe-1'],'主板复位后漏接');
+      for(const id of ['backplane','wiring'])for(const phase of ['out','back']){
+        Ah.training(true,id,phase);
+        check(lab.An.filter(a=>a.key===key).length===1,'测温线步骤缺失或重复');
+        while(op()?.key!==key){
+          check(op()&&!state().blocked,'无法操作 '+id+' '+phase);Ah.togglePart();
+        }
+        check(!state().blocked,'传感器被拦截');
+        Ah.togglePart();
+        check(!!state().flags[key]===(phase==='out'),'传感器状态错误');
+        Ah.training(false);
+      }
+    });
+  }
+});

@@ -86,7 +86,13 @@ test('两种机型的盘位、线束、拉带和螺钉各自匹配，全拆后�
         const {ln,scene}=lab,{steps,tracks,seek}=transfer;
         const step=steps.find(s=>s.stage==='sata'),wire=tracks.find(t=>t.id==='wire-41');
         const body=id=>new ln().setFromObject(scene.parts.get(id),true);
-        const rail=body('bpframe-1'),gpu=body('gpu-1');
+        // The captive inlet lead now reaches the motherboard. Including the
+        // span in the rail AABB would fill all the empty space between them.
+        const rail=new ln(),gpu=body('gpu-1');
+        for(const node of scene.parts.get('bpframe-1').children){
+          if(node!==lab.cutGroups.get('inletLead'))rail.expandByObject(node,true);
+        }
+        if(rail.isEmpty())throw Error('缺少支架本体');
         let raised=false;
         for(let i=0;i<100;i++){
           seek(step.begin+(step.finish-step.begin)*i/100);

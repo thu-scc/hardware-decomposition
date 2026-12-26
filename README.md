@@ -19,6 +19,12 @@
 - 阵列卡版将 S6 的两组 ×8 接给 ConnectX-7，另将一组 ×8 分给 S8 的 [MegaRAID 9560-16i](https://www.broadcom.com/products/storage/raid-controllers/megaraid-9560-16i)。该卡只有 16 条内部物理通道，因此模型在背板上增加 SAS 扩展器，J18 的两支 ×4 接上行 A、B。扩展拓扑参考[超微 SAS 扩展背板手册](https://www.supermicro.com/manuals/other/BPN-SAS3-216EL1-N4.pdf#page=15)。
 - 具体背板型号、端口拆分、线束针脚、边带信号与固件兼容性未经实机验证。请勿据此直接配线或采购。
 
+## 进风温度传感器
+
+硬盘背板支架左上角的 FPB-TMP-004 随支架移动。它的四芯引线沿机箱左壁接到 CPU 主板 **JIPMB1**，即 SATA 0–1 和电源立柱之间靠板边的白座。拆支架或主板前先握住插壳拔出，复装时两者都固定后再插回。单件细看保留相邻插座作定位参照。
+
+该落点依据 [AS-4125GS-TNRT 主板布局图](https://www.supermicro.com/manuals/superserver/4U/MNL-2614.pdf#page=15) 与 ServerFlow 实机拆解中的[传感器出线](https://www.youtube.com/watch?v=FFyfwFmEtgQ&t=491s)、[侧壁走线](https://www.youtube.com/watch?v=FFyfwFmEtgQ&t=430s)和[插座近景](https://www.youtube.com/watch?v=FFyfwFmEtgQ&t=851s)定位。[超微 FAQ 44912](https://www.supermicro.com/en/support/faqs/faq.php?faq=44912) 说明了同机箱系列 SYS-421GE-TNRT 的对应接法。余线收纳和动作行程为教学示意，线色不代表针脚定义。
+
 ## 使用方式
 
 - 左键拖动旋转视角，右键拖动平移，滚轮缩放。按 1 恢复立体视角。在「单件细看」中按 2 或 3，从进风端或出风端沿鳍片间隙查看。热管、风扇和底座会遮住一部分光线。

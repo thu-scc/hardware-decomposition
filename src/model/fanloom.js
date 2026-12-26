@@ -165,7 +165,9 @@ function fanLoomFlex(g,h,board,socket,tag){
  // blind housing rests on its broad side, with its pins still in the shroud.
  let lastA,lastB,lastT;
  return function pose(w,t,dirty){
-  const lift=joints.get(h.id+'/lift').t,pull=joints.get(h.id+'/pull').t;
+  // A temporary release in the exploded view shares the service bend
+  // without changing which plugs the trainee has actually disconnected.
+  const inlet=joints.get(h.id+'/lift'),lift=inlet.pose??inlet.t,pull=joints.get(h.id+'/pull').t;
   const carrying=lift===1&&pull===1?t:0,flat=Ze(carrying,.56,.88);
   w.y+=216*Ze(carrying,.41,.57);
   if(!dirty&&lastA===lift&&lastB===pull&&lastT===carrying)return;

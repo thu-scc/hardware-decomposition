@@ -164,6 +164,7 @@ function pendingMount(n,id){
  if(id.startsWith('gpu-')&&n.cursor[id]>=procedures.get(id).split&&
     (f[id+'/bolt-1']||f[id+'/bolt1'])&&missingGpuBridge(n,+id.slice(4)))return '待装桥';
  if(n.cursor[id]&&Object.keys(n.flags).some(k=>n.flags[k]&&k.startsWith(id+'/bolt')))return '待固定';
+ if(id===frontFrameId&&f[inletKey])return '待接线';
  if(id.startsWith('wire-')){
   if(isDataLoom(id)&&(f[id+'/clipA']||f[id+'/clipB']||f[id+'/clipC']))return '已解锁';
   const host=harness[+id.slice(5)-1].device;

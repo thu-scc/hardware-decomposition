@@ -58,8 +58,10 @@ function hoodChannels(frame){
  for(const z of hoodRows){
   netSheet(frame,qn,0,173.8,z,[[-216.25,-8.6],[216.25,-8.6],[216.25,8.6],[-216.25,8.6]],
     [],hoodColumns.map(x=>[x,0,1.9]),1.2,'y');
+  // The folded channel clears the 169.4 mm carrier while the cage
+  // and bracket separate through the front in the exploded overview.
   for(const d of Li)
-   C(frame,Re,0,170.5,z+8*d,426.4,5.4,1.2,.18);
+   C(frame,Re,0,171.7,z+8*d,426.4,3,1.2,.18);
   for(const x of hoodColumns)sl(frame,tail,Ce,x,0,z);
  }
 }

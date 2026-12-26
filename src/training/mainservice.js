@@ -61,7 +61,7 @@ function mainBlock(s,id){
  if(id===mainId){
   const required=mainDependencies().find(k=>!onMat(s,k));
   if(required)return '请先移开'+Dn(required)+'。主板需在上层组件、接线和插接件全部脱开后才能取出。';
-
+  if(!s.flags[inletKey])return '请先从主板 JIPMB1 拔下进风传感器引线，背板支架可留在原位。';
  }else if((s.removed.has(mainId)||s.cursor[mainId])&&!bayAccess.has(id)&&!/^(drive|blank|cover|trim|intake)-/.test(id)){
   return '先把 CPU 主板放回底盘，装齐十颗固定螺钉。';
  }

@@ -2,6 +2,19 @@ frontBackplaneOps();
 intakeOps();
 const frontTrays=Array.from({length:24},(_,i)=>'drive-'+(i+1));
 const frontLeads=['wire-39','wire-40',...sataLeads,...raidLeads];
+// The sensor stays on the bracket. Only its JIPMB1 plug crosses to the
+// motherboard, so it needs a separate service pass but no place on the mat.
+const inletId='inlet-1',inletAccess=[fanFrameId,...raidLeads,...sataLeads];
+const inletOp=install=>procedures.get(frontFrameId).ops.at(install?-1:0);
+function frontFrameFixed(s){
+ return !s.removed.has(frontFrameId)&&!frontMounts[frontFrameId].some((_,i)=>s.flags[frontBoltKey(frontFrameId,i)]);
+}
+function inletBlock(s){
+ if(!frontFrameFixed(s))return '请先装回并固定硬盘背板支架，再接回进风传感器引线。';
+ if(s.removed.has(mainId)||s.cursor[mainId])return '请先装回并固定主板，再将进风传感器引线接到 JIPMB1。';
+ const need=inletAccess.find(k=>!onMat(s,k));
+ if(need)return '请先移开'+Dn(need)+'，留出进风传感器引线的收放空间。';
+}
 // Edges mean that the items in the list clear the named part first.
 // The PCB is serviced on the bench, after the complete carrier is out.
 const bayAccess=new Map([
@@ -11,7 +24,12 @@ const bayAccess=new Map([
 ]);
 function frontBlock(s,id){
  const off=k=>onMat(s,k);
- const ready=k=>!s.removed.has(k)&&!s.cursor[k];
+ const ready=k=>k===frontFrameId?frontFrameFixed(s):!s.removed.has(k)&&!s.cursor[k];
+ if(id===frontFrameId){
+  if(currentOp(s)?.key===inletKey)return inletBlock(s);
+  if(!s.flags[inletKey])return '先从主板 JIPMB1 拔下进风传感器引线，再拆装背板支架。';
+ }
+ if(s.flags[inletKey]&&inletAccess.includes(id)&&off(id))return '请先接回进风传感器引线，再装回'+Dn(id)+'。';
  // A withdrawn carrier can be serviced on the mat with the cage absent.
  // Only the step that brings it back to the guide needs a complete bay.
  if(id.startsWith('drive-')&&off(id)&&!currentOp(s)?.key?.endsWith('/bay'))return null;
@@ -52,9 +70,10 @@ function frontCamera(id,key,center,box){
  box.setFromCenterAndSize(center,new I(...size));
  return {yaw:on(yaw),tilt:on(tilt)};
 }
+// Wait for the cage to clear the front of the chassis in the overview.
 // Both objects use the same chassis coordinates and transform. The PCB only
 // leaves the bracket along its normal once the four bench screws are free.
-function carrierPose(node,partT,frameT,board,spread,prep){
+function carrierPose(node,partT,frameT,board,spread,prep,clearance){
  const t=frameT,turn=Ze(t,.5,.86),move=Ze(t,.42,.89),land=Ze(t,.82,1);
  const separate=board?partT:0;
  const angle=-Math.PI/2*turn*(1-prep);
@@ -66,10 +85,11 @@ function carrierPose(node,partT,frameT,board,spread,prep){
   at.y+=105*Ze(separate,0,.22)-(105+11.45)*Ze(separate,.78,1);
   at.x+=482*Ze(separate,.23,.77);
  }
- // The overview lifts the assembled pair in the clearance behind the cage.
- // Spread only after the lift. Blend from the bench for a partially stripped server.
+ // Only the exploded view leaves the fan tray in place. Follow the
+ // departing drive cage under the fixed apron, then separate above it.
+ // The actual service stroke still uses the empty fan bay behind the PCB.
  if(prep){
-  const lift=new I(0,86+230*Ze(t,.21,1),238-63*Ze(t,0,.21)+(board?592:445)*spread);
+  const lift=new I(0,86+230*Ze(t,.68,1),238+158*clearance+(board?371:224)*spread);
   at.lerp(lift,prep);
  }
  node.position.copy(at).sub(pivot.applyQuaternion(node.quaternion));

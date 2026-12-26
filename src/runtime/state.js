@@ -224,7 +224,8 @@ function piecePlan(s){
   if(reason){
    // A supported board or a lead with its board end seated must wait for
    // another component. Stop at the reachable state without moving its peer.
-   if((id==='daughter-1'||yLeads.includes(id)||fanLoomIds.includes(id)||install&&op&&gpuRefitBolt(op))&&i&&(log.size||q.removed!==s.removed))
+   const waitForRefit=install&&op&&(gpuRefitBolt(op)||op.key===inletKey);
+   if((id==='daughter-1'||yLeads.includes(id)||fanLoomIds.includes(id)||waitForRefit)&&i&&(log.size||q.removed!==s.removed))
     return {next:q,log,install,finish:{message:reason}};
    return {install,finish,reason};
   }
@@ -253,6 +254,7 @@ function movePiece(next,log,install,finish){
  const id=re.selected,autoParts=new Set(re.autoParts);
  autoParts.delete(id);
  if(bpEnds.has(id))autoParts.delete(bpEnds.get(id).flag);
+ if(next.flags[inletKey]!==re.flags[inletKey])autoParts.delete(inletId);
  const change={cursor:next.cursor,flags:next.flags,removed:next.removed,autoParts,
   fastKey:null,cableEnd:null,benchChoice:null,tailsOut:id.startsWith('sink-')?false:re.tailsOut};
  const animate=we.stage.dataset.webgl!=='unavailable'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -373,10 +375,10 @@ const Ah = {
       freeRackAdvance(re,next,n);
       // Once handled individually, a previously automatic part belongs
       // to the user and must not be returned by an unrelated group.
-      const end=bpEnds.get(n)?.flag;
+      const end=a.key===inletKey?inletId:bpEnds.get(n)?.flag;
       if ((re.autoParts.has(n)||re.autoParts.has(end))&&!a.inspection) {
         next.autoParts=new Set(re.autoParts);next.autoParts.delete(n);
-        if(end&&a.flags?.[end]!==undefined)next.autoParts.delete(end);
+        if(end&&(end===inletId||a.flags?.[end]!==undefined))next.autoParts.delete(end);
       }
       const mode=pieceAction(re),pr=procedures.get(n);
       const pendingEnd=mode&&!a.inspection&&!a.cableDirect&&

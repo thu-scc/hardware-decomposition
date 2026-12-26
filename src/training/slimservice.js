@@ -81,13 +81,18 @@ function slimMovingEnds(g,h,label,sections,rings,arc,sides){
    flat[j*3]=s-L/2;
    flat[j*3+1]=-2.73*(1-.24*blend)*Math.cos(v)-.15*Ze(d,12,40);
    flat[j*3+2]=2.73*(1+.98*blend)*Math.sin(v);
-   weight[j]=[1-Ze(s,7,32),1-Ze(L-s,14,52),Ze(p.x,-100,-48)*(1-Ze(p.x,59,134)),fs(16,-40,Ze(p.z,-74,175))];
+   // Lift inboard of the inlet lead. Leave the TB826 crossing at its
+   // original Z until both loose ends can clear the fixed front apron.
+   const inward=6*Ze(p.z,60,125)*(1-Ze(p.x,-195,-145));
+   weight[j]=[1-Ze(s,7,32),1-Ze(L-s,14,52),Ze(p.x,-100,-48)*(1-Ze(p.x,59,134)),
+     16*(1-Ze(p.z,-74,30))-40*Ze(p.z,146,209),inward];
   }
   const point=new I();
   return (laid,lift,pull,gather)=>{
    pos.array.set(laid===1?flat:home);
    if(laid!==1)for(let j=0;j<pos.count;j++){
-    const [a,b,c,d]=weight[j];pos.array[3*j+1]+=a*lift+c*gather;pos.array[3*j+2]+=d*clear-b*pull;
+    const [a,b,c,d,inward]=weight[j];
+    pos.array[3*j]+=inward*clear;pos.array[3*j+1]+=a*lift+c*gather;pos.array[3*j+2]+=d*clear-b*pull;
     if(laid){
      point.fromBufferAttribute(pos,j);
      if(a)A.tip.follow(point,a);else if(b)B.tip.follow(point,b);

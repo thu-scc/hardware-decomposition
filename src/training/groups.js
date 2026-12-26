@@ -29,9 +29,10 @@ function batchState(s,active){
  const ids=active.kind==='all'?active.ids.filter(servicePart):active.ids;
  const count=ids.filter(id=>onMat(s,id)).length;
  const aligned=ids.filter(id=>s.removed.has(id)&&!onMat(s,id)).length;
- const tails=active.kind==='wire'?captiveFanIds.filter(id=>captiveReady(s,id)):[];
- const out=count===ids.length&&ids.every(id=>s.cursor[id]===procedures.get(id).split)&&tails.every(id=>s.cursor[id]);
- const back=!count&&!aligned&&!active.ids.some(id=>s.cursor[id]||loosePort(s,id))&&!tails.some(id=>s.cursor[id]);
+ const wiring=active.kind==='wire';
+ const tails=wiring?captiveFanIds.filter(id=>captiveReady(s,id)):[];
+ const out=count===ids.length&&ids.every(id=>s.cursor[id]===procedures.get(id).split)&&tails.every(id=>s.cursor[id])&&(!wiring||!!s.flags[inletKey]);
+ const back=!count&&!aligned&&!active.ids.some(id=>s.cursor[id]||loosePort(s,id))&&!tails.some(id=>s.cursor[id])&&(!wiring||!s.flags[inletKey]);
  return {count,aligned,out,back,total:ids.length};
 }
 function batchButtons(active,status,detail=false){
@@ -69,11 +70,12 @@ function batchBar(s){
 function detailBatch(s,kind){
  if(s.rack||s.solo||s.step!==null)return '';
  const group=deskGroups().find(g=>g.kind===kind);
- return group?`<section class="detail-batch">${groupBar(s,group,true)}${kind==='wire'?'<p class="batch-note">'+(activeHarness.length-captiveFanIds.length)+' 根可取出，另 2 根固定引线只拔插主板端。</p>':''}</section>`:'';
+ return group?`<section class="detail-batch">${groupBar(s,group,true)}${kind==='wire'?'<p class="batch-note">'+(activeHarness.length-captiveFanIds.length)+' 根可取出。两根散热器引线和进风传感器引线只拔插主板端。</p>':''}</section>`:'';
 }
 function deskLinks(groups){
  const all=groups[0].ids;
- const links=[];
+ const links=inletAccess.map(k=>[inletId,k]);
+ links.push([frontFrameId,inletId],[mainId,inletId]);
  for(const id of all){
   const [kind,n]=id.split('-');
   const needs=(...prereqs)=>prereqs.filter(k=>all.includes(k)).forEach(k=>links.push([id,k]));
@@ -104,7 +106,7 @@ function deskLinks(groups){
 // The underside connectors can only be serviced while the board is supported.
 // Link the service set here, leaving the physical precedence graph acyclic.
 const boardBundle=['daughter-1',...lowerLeads];
-function extendBatch(ids,links,install){
+function extendBatch(ids,links,install,state){
  let changed=true;
  while(changed){
   const size=ids.size;
@@ -113,7 +115,7 @@ function extendBatch(ids,links,install){
    // Only the backplane socket must clear the bracket. Pulling an entire
    // lead still follows the separate path under the AIOM ribbons.
    if(!ids.has(install?b:a))continue;
-   if(!install&&a===frontFrameId&&bpEnds.has(b)){
+   if(!install&&a===frontFrameId&&bpEnds.has(b)&&!state?.removed.has(b)){
     if(!ids.has(b))ids.add(bpEnds.get(b).flag);
    }else ids.add(install?a:b);
   }
@@ -132,7 +134,7 @@ function deskNode(id){
    i<=36?'loom':i<=40?'bp':i===41?'sata':i===42?'panel':'standby';
 }
 const batchNames={nvme:'44 号 U.2 线',sas:withRaid?'45 号 SAS 上行线':'45 号 U.2 线',raid:'S8 阵列卡',raidBlank:'阵列卡补位挡板',lan:'RJ45 网线',fiber:'双工 LC 光纤',dac:'OSFP 直连线',gpuCaps:'盖回保护盖',gpuFeed:'H100 供电',gpuBlank:'GPU 补位挡板',nicBlank:'网卡补位挡板',disk:'托架内 SSD',optics:'SFP28 光模块',ioPlate:'竖板支架',trim:'前面板盖',intake:'进风网罩',bpframe:'背板支架',backplane:'硬盘背板',cage:'硬盘笼',battery:'BT1 电池',cover:'上盖',brace:'横梁',bridge:'NVLink 桥',gpu:'H100',nic:'CX-7',blank:'挡板',
- fanPlug:'风扇主板端',fan:'风扇',fanframe:'风扇架',main:'主板',riser:'后置转接板',daughter:'移走子板',support:'扳锁并托板',
+ inlet:'进风传感器引线',fanPlug:'风扇主板端',fan:'风扇',fanframe:'风扇架',main:'主板',riser:'后置转接板',daughter:'移走子板',support:'扳锁并托板',
  gpuBolts:'H100 挡板螺钉',cpu:'CPU',sink:'散热器',dimm:'内存',ocp:'OCP',drive:'托架与盘',psu:'电源',
  cooling:'散热器引线',under:withRaid?'子板底面线':'底面 09 号线',signal:'PCIe 信号线',aiom:'AIOM 排线',power:'GPU 供电线',
  loom:'风扇线座',bp:'背板供电线',sata:'SATA 线',panel:'前面板排线',standby:'待机供电线'};
@@ -143,6 +145,7 @@ function serviceGraph(groups,links){
   return nodes.get(name);
  }
  for(const id of groups[0].ids)node(deskNode(id)).ids.push(id);
+ node('inlet').ids.push(inletId);
  // The cables can leave the rear panel before any card moves.
  for(const [link,host] of Object.entries(patchHosts)){
   node(link);
@@ -173,7 +176,7 @@ function serviceGraph(groups,links){
 // Follow one work area at a time. A later operation can move ahead only
 // when all of its physical prerequisites have been satisfied.
 const workOrder=('lan fiber dac cover trim intake drive fan fanPlug fanframe loom nvme sas raid brace bridge gpu nic ocp psu '+
- 'standby signal aiom sata panel bp bpframe backplane cage support under daughter '+
+ 'standby signal aiom sata panel bp inlet bpframe backplane cage support under daughter '+
  'power riser dimm cooling sink cpu battery main blank').split(' ');
 function deskNodeStages(name,peers){
  const stages=batchPrograms[name]?.stages;
@@ -287,8 +290,18 @@ function resolveBatch(q,ids,install,groups,links,keepDisks=false,log){
      for(const op of install?end.back:end.out)applyBatchAction(q,op,log);
     continue;
    }
+   if(id===inletId){
+    if(!!q.flags[inletKey]===install&&!inletBlock(q))applyBatchAction(q,inletOp(install),log);
+    continue;
+   }
    const pr=procedures.get(id);if(!pr)continue;
    const j0=q.cursor[id]||0,board=id==='daughter-1';
+   // Both procedures are symmetric. Reversing a partially loosened board
+   // or bracket must not lift it or replay the plug before the inlet pass.
+   if(id===frontFrameId||id===mainId){
+    if(install&&!j0||!install&&!q.flags[inletKey])continue;
+    if(j0&&!q.removed.has(id)&&(j0<pr.split)===install)q.cursor={...q.cursor,[id]:pr.ops.length-j0};
+   }
    // A first-port release also advances the sequential cursor. Reconnect
    // only those external sockets while the card is still fully secured.
    if(install&&onlyConnectors(q,id)){
@@ -324,7 +337,7 @@ function resolveBatch(q,ids,install,groups,links,keepDisks=false,log){
    // it during a bench refit, even if the rest of the cage is staying out.
    const onFrame=install&&fanLoomIds.includes(id)&&q.removed.has(fanFrameId);
    if(onFrame&&!q.removed.has(id)&&!q.flags[id+'/pull']&&!q.flags[id+'/lock/b'])continue;
-   const target=install?(onFrame?pr.ops.length-1:board&&!prep?9:waitForCard?10:stop):prep?6:carrier?parked:pr.split;
+   const target=install?(onFrame||id===frontFrameId?pr.ops.length-1:board&&!prep?9:waitForCard?10:stop):prep?6:carrier?parked:pr.split;
    if(waitForCard&&j0<=2)continue;
    if(install&&yLeads.includes(id)&&j0>0&&j0<=2){
     for(const op of pr.ops.slice(-2))applyBatchAction(q,op,log);
@@ -340,6 +353,10 @@ function resolveBatch(q,ids,install,groups,links,keepDisks=false,log){
 // A visual check advances the lesson cursor without moving hardware.
 // Such a part still belongs to the group that actually takes it out.
 function untouchedPart(s,id){
+ if(id===frontFrameId)return frontFrameFixed(s);
+ // A bracket job unplugs only the rear end. If a subsequent motherboard
+ // job takes out the whole feed, it still owns that automatic removal.
+ if(bpEnds.has(id)&&s.autoParts.has(bpEnds.get(id).flag)&&!s.flags[id+'/lift']&&!s.flags[id+'/clipA'])return true;
  const i=s.cursor[id],pr=procedures.get(id);
  return !i||!!pr&&i<pr.split&&pr.ops.slice(0,i).every(a=>!a.move&&!Object.keys(a.flags??{}).length);
 }
@@ -350,7 +367,9 @@ function deskBatch(mode,kind=re.batchKind){
  const groups=deskGroups(),all=groups[0].ids,active=groups.find(g=>g.kind===kind);
  if(!active)return;
  const log=new Map();
- const requested=new Set(kind==='all'&&mode==='out'?active.ids.filter(servicePart):active.ids),ids=new Set(requested);
+ const requested=new Set(kind==='all'&&mode==='out'?active.ids.filter(servicePart):active.ids);
+ if(kind==='wire'||kind==='all')requested.add(inletId);
+ const ids=new Set(requested);
  const q={...re};
  const autoParts=new Set(re.autoParts);
  // A cable batch unplugs the two captive tails but leaves the coolers in
@@ -361,11 +380,15 @@ function deskBatch(mode,kind=re.batchKind){
  if(Object.keys(disconnected).some(k=>re.flags[k]!==1))return we.notify('先完成四路交流断电。');
  const links=deskLinks(groups);
  extendBatch(ids,links,install);
+ // Refit a requested bracket up to its last reachable step. Its captive
+ // lead must wait if the motherboard is still being serviced separately.
+ if(install&&kind==='bpframe'&&!re.removed.has(mainId)&&!re.cursor[mainId])ids.add(inletId);
  if(!install){
   // A later group install may restore an automatically moved brace,
   // bridge or lid, but must leave previously detached parts on the mat.
   for(const id of ids){
-   if(id.endsWith('/pull')&&re.flags[id])continue; // Already unplugged by hand.
+   if(id.endsWith('/pull')&&re.flags[id])continue;
+   if(id===inletId&&re.flags[inletKey]&&!requested.has(id))continue;
    if(requested.has(id))autoParts.delete(id);
    else if(!re.removed.has(id)&&(untouchedPart(re,id)||onlyConnectors(re,id)||
      id.startsWith('gpu-')&&re.cursor[id]<=2&&cardReady(re,id)||
@@ -380,7 +403,6 @@ function deskBatch(mode,kind=re.batchKind){
    if(re.removed.has(id))return true;
    if(untouchedPart(re,id))return false;
    if(fanOnFrame(re,id)&&fanLoomIds.includes(id)&&!re.flags[id+'/pull']&&!re.flags[id+'/lock/b'])return false;
-   if(bpEnds.has(id)&&autoParts.has(bpEnds.get(id).flag)&&!re.flags[id+'/lift']&&!re.flags[id+'/clipA'])return false;
    if(kind==='wire'&&id.startsWith('sink-')&&re.cursor[id]===1)return false;
    if(yLeads.includes(id)&&[2,10].includes(re.cursor[id])){
     const gpu=harness[+id.slice(5)-1].device;
@@ -388,9 +410,12 @@ function deskBatch(mode,kind=re.batchKind){
    }
    return true;
   });
+  if(re.flags[inletKey]&&!ids.has(inletId)&&!autoParts.has(inletId))waiting.push(inletId);
   // A partially unplugged backplane feed needs access through the cover,
   // but does not require that the AIOM and SATA leads stay on the mat.
-  const keepOut=extendBatch(new Set(waiting.map(id=>bpEnds.has(id)&&!re.removed.has(id)?'cover-1':id)),links,false);
+  // If a feed is already on the mat, keep its whole path clear until
+  // the bracket is fixed again.
+  const keepOut=extendBatch(new Set(waiting.map(id=>bpEnds.has(id)&&!re.removed.has(id)?'cover-1':id)),links,false,re);
   for(const id of autoParts)if(!keepOut.has(id))ids.add(id);
   // The GPU shortcut also restores the required bridges if a user
   // removed them by hand. Do not disturb a separate, untouched card pair.
@@ -420,7 +445,9 @@ function deskBatch(mode,kind=re.batchKind){
  const view=kind==='all'||re.autoOverhead&&re.view==='top'?'iso':re.view;
 
  const waiting=install?yLeads.filter(w=>ids.has(w)&&q.flags[harness[+w.slice(5)-1].device+'/plug']).length:0;
- const message=waiting?'固定 H100 后再接回 '+waiting+' 个卡端':install?'已装回并复位紧固件':'已拆下并分类放好';
+ const pendingInlet=install&&kind==='bpframe'&&q.flags[inletKey]&&frontFrameFixed(q)&&inletBlock(q);
+ const message=pendingInlet?'支架已固定，'+pendingInlet:
+  waiting?'固定 H100 后再接回 '+waiting+' 个卡端':install?'已装回并复位紧固件':'已拆下并分类放好';
  const result=message+(related.length?'，另处理 '+related.length+' 件关联部件':'');
  const next={cursor:q.cursor,flags:q.flags,removed:q.removed,autoParts,tailsOut:tailsOut&&!(install&&ids.has('cover-1')),table,view,nearWork:false,autoOverhead:false,batchKind:active.kind,
    patch:null,fastKey:null,cableEnd:null,selected:null,solo:false,exploded:false};

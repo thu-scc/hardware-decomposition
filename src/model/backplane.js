@@ -1,6 +1,7 @@
 // BPN-NVME5-HS219N-S24, AS-4125GS-TNRT disassembly pp.13–14,
 // and board drawings in MNL-2598 figs. 3-18/19. SFF-8639 receptacles accept either drive type.
 const frontFrameId='bpframe-1',frontBoardId='backplane-1';
+const inletKey=frontFrameId+'/inlet';
 const frontFeet=[-185,-78,50,159],frontBoardHoles=[-195.2,-70.2,70.2,191.8];
 // Seat coordinates are in the chassis frame. Both roots start at the origin.
 const frontMounts={
@@ -23,18 +24,21 @@ function frontBackplaneOps(){
     }
     const order=frontMounts[id].map((_,i)=>i);
     define(id,[
+      ...(frame?[act('拔下 JIPMB1 进风测温线','沿机箱左壁找到 SATA 口旁靠板边的白座 JIPMB1。握住白色插壳垂直拔出，避开邻座 JIPMB2。沿侧壁理出四芯线，随支架收好。',inletKey,{[inletKey]:1})]:[]),
       ...order.map(i=>turn(i,true)),
       frame?act('将支架连同背板提离机箱','确认背板线缆已断开，机箱两侧和底部共六颗螺钉已取下。双手托住支架两端，向机尾稍移，避开上方折边后竖直提起。将组件放在防静电垫上。',grip,{},1):
         act('从支架上取下背板','确认四颗板上螺钉都已取下。握住板边，沿垂直于板面的方向平稳提起，让背面的插座穿过支架开口。避免触碰插针。',grip,{},1)
     ],[
       frame?act('放回背板和支架','确认背板已固定，硬盘插座朝向机头。握住支架两端，避开上沿放入机箱，向机头推至底部四孔和两侧螺孔全部对齐。',grip,{},-1):
         act('将背板放回支架','让硬盘插座朝上，背面的信号和供电插座穿过支架下部开口。托住板边平放，对齐上缘四个安装孔。',grip,{},-1),
-      ...order.reverse().map(i=>turn(i,false))
+      ...order.reverse().map(i=>turn(i,false)),
+      ...(frame?[act('接回 JIPMB1 进风测温线','从支架左上角的 FPB-TMP-004 沿机箱左壁布线，避开风扇和导轨。对准主板外侧 JIPMB1 的防呆槽，握住插壳垂直压到位。',inletKey,{[inletKey]:0})]:[])
     ]);
   }
 }
 function frontBackplaneSurface(key,hit,action,point,mark,flags,ray){
   const [id,op]=key.split('/');
+  if(key===inletKey)return action===key;
   if(op==='grip')return hit===id;
   if(!flags[key])return action===key;
   // An empty through hole may expose the chassis or mat. Test the ray against
@@ -256,33 +260,137 @@ function frontCarrier(g){
   }
   frontCarrierLead(g);
 }
-// The small board and its coiled pigtail in the top left of the factory
-// photograph stay with the metalwork when item 6.2 is lifted away.
+// WEEE §6.1 shows the carrier after the inlet probe was unplugged. In the
+// assembled AS-4125GS-TNRT the twisted lead follows the wall to the outboard
+// header (ServerFlow FFyfwFmEtgQ 7:10, 14:11; MNL-2614 p. 15; FAQ 44912).
+// The dressing of the service loop and colours are illustrative, not a pinout.
 function frontCarrierLead(g){
   C(g,0x114636,-199,156.64,241,13.8,22.2,1.5,.32);
   C(g,In,-199,155.4,242.55,4.7,4.36,1.59,.23);
   for(const d of Li)for(let i=0;i<4;i++)C(g,an,-199+d*2.68,153.8+i,242.14,1.02,.42,.46);
   yt(g,Ce,-199,163.36,242.63,3.47,1.67,'z',20);
   for(const d of Li)C(g,Pe,-199,163.36,243.51,3.6,.62,.1).rotation.z=d*.78;
-  C(g,0x303637,-199,148.2,243,12.6,5.7,2.36,.45);
-  const path=[[-203,146,243],[-199,126,243],[-187,111,243],[-169,102,243],
-    [-130,95,243],[-92,110,243],[-83,133,243],[-92,157,243],[-131,162,243],
-    [-157,150,243],[-157,120,243],[-135,104,243],[-105,105,243],[-88,128,243],
-    [-95,153,243],[-121,158,243],[-144,145,243],[-146,129,243],[-133,119,243]];
-  // Offset each strand about the cable centreline, keeping the loop within
-  // the front face of the side returns and clear of the board screw row.
-  const curve=new Qa(path.map(p=>new I(...p))),pts=curve.getSpacedPoints(224);
-  for(const [j,col] of [0x17191c,0xbe9030,0x34221f].entries()){
-    const strand=pts.map((p,i)=>{
-      const a=i*.79+j*2*Math.PI/3,t=curve.getTangentAt(i/224),s=.57*Math.sin(a);
-      return [p.x-s*t.y,p.y+s*t.x,p.z+.57*Math.cos(a)];
-    });
-    tube(g,strand,col,.36,224);
+  C(g,0x314440,-199,148.2,243,12.6,5.7,2.36,.45);
+  for(let i=0;i<4;i++)C(g,0x516561,-199+(i-1.5)*2.5,147.8,244.16,1.4,3.9,.37,.17);
+
+  // Keep the large, flexible span separate from the metal rail bounds.
+  g=cutGroup(g,'inletLead');
+  const [x,y,z]=inletSeat,shoulder=8.4,tail=5.2,n=420;
+  const strands=[0x854121,0x174c41,0x17191c,0xd6a535].map(color=>{
+    const mesh=sl(g,new Zr(new Qa([new I(),new I(0,1,0)]),n,.37,6,false),kt(color,.08,.55),0,0,0);
+    mesh.userData.joint=true;return mesh;
+  });
+  const start=new I(x,y+shoulder+tail,z),up=new I(0,1,0),side=new I(1,0,0);
+  const plug=joint(g,inletKey,x,y+shoulder,z,draw,[0,2.8,0]);
+  const resin=0xf1ecdd,slot=[3.75,1.25,-1.25,-3.75];
+  // Shoulder rests on the rim. Each pin enters a separate open contact pocket.
+  netSheet(plug,resin,0,-3.1,0,[[-1.95,-5.45],[1.95,-5.45],[1.95,5.45],[-1.95,5.45]],
+   slot.map(v=>[0,v,1.5,1.56]),[],6.2,'y');
+  C(plug,resin,0,2.6,0,5.13,tail,11.85,.2);
+  for(const v of slot){
+    for(const d of Li)C(plug,0xba9b6d,d*.511,-2.48,v,.18,4.94,1.34);
+    C(plug,0x776f5e,-2.58,2,v,.12,1.58,1.42);
+    C(plug,0x423e35,0,tail,v,1.6,.08,1.54);
   }
-  const plug=Xe(g,-128.7,116.4,243);plug.rotation.z=-.48;
-  C(plug,0xe4e1d8,0,0,0,10.2,6.4,4.8,.26);
-  C(plug,0xbdbdb5,.82,0,2.63,5.3,2.6,.72,.21);
-  for(const y of [-1.98,0,1.98])C(plug,Pe,5.12,y,0,.13,1.14,1.86);
+  C(plug,0xddd7c9,-2.83,3.99,0,.59,1.31,9.61,.1);
+  joints.get(inletKey).duration=1.82;
+  let last;
+  function draw(node,t){
+    if(last===t){node.position.copy(at);return}
+    last=t;
+    // First clear the entire shroud. Feed the plug down the cable's own
+    // guide path rather than interpolating through the DIMMs or fan wall.
+    const lift=Ze(t,0,.26),drawn=fi.clamp((t-.28)/.72,0,1);
+    const gather=Ze(drawn,.08,.94),cy=88+41*gather;
+    const run=new Qa([start.clone().addScaledVector(up,9.4*lift),
+      new I(x,34.3+6.1*lift,z),new I(-210.4,38+3.1*lift,-119),new I(-212.8,35,-103),
+      // Climb along the outboard edge of JF1 and cross over TB826
+      // below the fan frame's folded returns.
+      new I(-213.5,31,-60),new I(-214.45,45,-30),new I(-214.4,52,6),new I(-214.4,54,45),
+      new I(-214.4,58,88),new I(-213.5,60,133),new I(-213.1,57,165),new I(-213.1,54,182),new I(-212,51,197),
+      new I(-208,55+8*gather,213),new I(-198,cy-6,219),new I(-191,cy+9,223),new I(-184,cy+10,224)]);
+    const line=[],length=run.getLength();
+    const steps=Math.max(1,Math.ceil((1-drawn)*94));
+    for(let i=0;i<=steps;i++){
+      const u=drawn+(1-drawn)*i/steps,p=run.getPointAt(Math.min(1,u));
+      // Give the loose housing room above JF1 and below the PCIe harness.
+      const open=Ze(drawn*length,4,34)*(1-Ze((u-drawn)*length,8,92));
+      // Pass outboard of the centre return and the front NVMe bend.
+      // Slimline runs higher here than the RAID configuration allows
+      // beneath S6. Leave room for the full width of the white housing.
+      const lane=-211-.94*Ze(p.z,86,135)+2.19*Ze(p.z,182,209);
+      const height=withRaid?45+13*Ze(p.z,-103,-62):
+        45+17*Ze(p.z,-109,-78)+4*Ze(p.z,53,100)*(1-Ze(p.z,154,193));
+      p.x+=open*Math.max(0,lane-p.x);
+      p.y+=open*Math.max(0,height-p.y);
+      line.push(p);
+      if(drawn===1)break;
+    }
+    if(line.length===2&&line[0].distanceTo(line[1])<.1)line.pop();
+    line.push(new I(-176,cy+10,224),new I(-170,cy+7,224),new I(-168,cy,224));
+    // Keep the tip pointing down until it clears the overlying S6 braid.
+    const dir=line[1].clone().sub(line[0]).normalize().lerp(up,1-Ze(length*drawn,11,29)).normalize();
+    if(drawn*length<34){
+      const hold=1-Ze(drawn*length,24,34);
+      line[1].lerp(line[0].clone().addScaledVector(dir,5.4),hold);
+      line[2].y+=hold*Math.max(0,line[1].y+.6-line[2].y);
+      line[3].y+=hold*Math.max(0,line[1].y-.7-line[3].y);
+    }
+    node.quaternion.setFromUnitVectors(up,dir);
+    node.position.copy(line[0]).addScaledVector(dir,-tail);
+    at.copy(node.position);
+    leadAxis.set(0,0,1).applyQuaternion(node.quaternion);
+    // Park the slack behind the cross rail. Wind the 80 cm lead into
+    // taller loops as the free end comes forward. The three runs have
+    // different depths and a constant total length, even on reverse seek.
+    const end=[new I(-172,cy-8,232),new I(-191,cy-9,232),
+      new I(-198,cy+5-12*gather,232),new I(-199,110+20*gather,238),new I(-199,137,243),new I(-199,145.7,243)];
+    const span=ps=>ps.reduce((d,v,i)=>i?d+v.distanceTo(ps[i-1]):0,0);
+    const need=800-span(line)-span([new I(-168,cy,232),...end]);
+    const h=5.5+17*gather,w=need/6-Math.PI*h,loop=[];
+    // Half a circle, a straight, and two quarter arcs form a racetrack.
+    // The line enters and leaves at the left tangent (downward).
+    for(let turn=0;turn<3;turn++){
+      for(let i=0;i<=32;i++){
+        if(turn&&i===0)continue;
+        const a=i*Math.PI/16;
+        const add=u=>loop.push(new I(-168+u+h*(1-Math.cos(a)),cy-h*Math.sin(a),224+(turn+i/32)*8/3));
+        if(i<=8||i>24)add(0);
+        if(i>=8&&i<=24)add(w);
+        if(i===24)add(0);
+      }
+    }
+    line.pop();
+    const curve=new Qa([...line,...loop,...end]);
+    curve.arcLengthDivisions=680;
+    const path=curve.getSpacedPoints(n),U=new I(0,0,1).applyQuaternion(node.quaternion),V=new I(),T=new I();
+    const wire=strands.map(()=>[]),B=new I(),A=new I(),offset=[.69,0,0,-.69],depth=[0,.69,-.69,0];
+    let roll=0;
+    for(let k=0;k<=n;k++){
+      T.subVectors(path[Math.min(n,k+1)],path[Math.max(k-1,0)]).normalize();
+      V.crossVectors(T,U).normalize();U.crossVectors(V,T);
+      const wrap=Ze(k,0,3)*(1-Ze(k,n-9,n-2)),angle=Math.max(0,Math.min(n-18,k)-9)*.61;
+      A.copy(U).multiplyScalar(Math.cos(angle)).addScaledVector(V,Math.sin(angle));
+      B.crossVectors(T,A);
+      if(k>=n-18){
+        // Ease out of the helix once. Unwrap before blending so the
+        // last few rings cannot jump a turn at the atan2 branch cut.
+        const angle=Math.atan2(B.x,A.x);
+        roll=angle+2*Math.PI*Math.round((roll-angle)/(2*Math.PI));
+        const correction=roll*Ze(k,n-18,n-9);
+        A.multiplyScalar(Math.cos(correction)).addScaledVector(B,Math.sin(correction));
+        B.crossVectors(T,A);
+      }
+      for(let j=0;j<4;j++){
+        const p=path[k].clone().addScaledVector(A,wrap*offset[j]).addScaledVector(B,wrap*depth[j]);
+        if(wrap<1)p.addScaledVector(k===0?leadAxis:k<n/2?A:side,slot[j]*(1-wrap));
+        wire[j].push(p);
+      }
+    }
+    for(let j=0;j<4;j++)writeStrand(strands[j],wire[j],.37,6);
+  }
+  const at=new I(),leadAxis=new I();
+  joints.get(inletKey).apply();
 }
 
 // Use one recessed head and three shank lengths across the removable front

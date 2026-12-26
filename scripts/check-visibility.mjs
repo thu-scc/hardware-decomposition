@@ -52,6 +52,7 @@ window.visibilityAudit=()=>{
   for(const [id,procedure] of procedures){
     const q=Na(),needs=extendBatch(new Set([id]),links,false);
     needs.delete(id);
+    if(id===frontFrameId)needs.delete(inletId); // Step one is the captive plug itself.
     if(captiveFanIds.includes(id))needs.add('cover-1');
     if(boardBundle.includes(id))for(const peer of boardBundle)needs.delete(peer);
     if(yLeads.includes(id)){needs.clear();needs.add('cover-1')}

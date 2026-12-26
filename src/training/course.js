@@ -81,8 +81,10 @@ function cableLesson(){
  pair([riser[4],{...riser[5],nextIndex:18}],riser.slice(18,20));
  for(const id of yLeads)pair(splitOps(id).slice(2),splitOps(id,false).slice(0,-2));
  captiveFanIds.forEach(part);
- [...sataLeads,'wire-42',...bpFeeds.map(h=>h.id)].forEach(part);
- lesson('wiring','拆装机内线缆','wire-19',activeHarness.length+' 根线缆，含'+(withRaid?'阵列卡分线':'主板直连线')+'和 Y 线',[...out,...back]);
+ sataLeads.forEach(part);
+ pair([inletOp(false)],[inletOp(true)]);
+ ['wire-42',...bpFeeds.map(h=>h.id)].forEach(part);
+ lesson('wiring','拆装机内线缆','wire-19',activeHarness.length+' 根编号线缆及进风传感器引线，含'+(withRaid?'阵列卡分线':'主板直连线')+'和 Y 线',[...out,...back]);
  lessons.get('wiring').split=out.length;
 }
 cableLesson();

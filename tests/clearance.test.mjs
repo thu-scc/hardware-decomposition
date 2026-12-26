@@ -17,7 +17,7 @@ before(async()=>{
     .replace('return { root: n, chassis:t,','return { root: n, chassis:t, rackVisual,')
     .replace('return {set,table,tray,fast,covers,','return {set,table,tray,fast,covers,sideCart,')
     .replace('  function W() {',`
-      window.lab={scene:l,read:()=>re,Ah,joints,deskBatch,jumpToStop,
+      window.lab={scene:l,read:()=>re,Ah,joints,deskBatch,jumpToStop,cutGroups,I,inletSeat,
         box(id,axes){
           const node=typeof id==='string'?l.parts.get(id):id, bounds=new ln(), temp=new ln();
           node.updateWorldMatrix(true,true);
@@ -128,6 +128,94 @@ test('机架分解留出中间卡位和立柱，已拆件、剖视与承托面�
       const ghost=scene.root.getObjectByName('cutaway/2');
       check(read().removed.has('fanframe-1')&&ghost?.parent===scene.parts.get('fanframe-1'),'风扇架剖视未随架移动');
       check(!ghost.parent.visible||box(ghost).min.z>750,'空机箱残留风扇架');
+    });
+  }
+});
+
+test('进风测温线四芯连续，先垂直脱开 JIPMB1，收回后随支架移动',async t=>{
+  for(const storage of ['direct','raid']){
+    const page=await open(t,storage,'reduce');
+    await page.evaluate(()=>{
+      const {I,inletSeat,cutGroups,joints,Ah,deskBatch,read}=lab;
+      const key='bpframe-1/inlet',j=joints.get(key),plug=j.g;
+      const wires=cutGroups.get('inletLead').children.filter(n=>n.isMesh);
+      const seat=new I(...inletSeat);seat.y+=8.4;
+      const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+      check(wires.length===4&&plug.position.distanceTo(seat)<.001,'主板接头未就位');
+      // Each six-sided ring has a repeated seam. Opposite vertices give
+      // its centre without assuming any particular roll of the conductor.
+      function ring(p,k){
+        return new I().fromBufferAttribute(p,k*7).lerp(new I().fromBufferAttribute(p,k*7+3),.5);
+      }
+      for(let i=0;i<=100;i++){
+        j.apply(i/100);
+        if(i===30)check(plug.position.y-seat.y>6.2&&plug.position.x===seat.x&&
+          plug.position.z===seat.z&&plug.quaternion.w===1,'离开壳口前侧扭');
+        const row=wires.map(m=>m.geometry.attributes.position),n=row[0].count/7;
+        for(const [a,p] of row.entries()){
+          const start=new I(0,5.2,3.75-2.5*a).applyQuaternion(plug.quaternion).add(plug.position);
+          check(ring(p,0).distanceTo(start)<.01&&ring(p,n-1).distanceTo(new I(-199+3.75-2.5*a,145.7,243))<.01,'端子脱线 '+i);
+        }
+        let length=0,prev;
+        for(let k=0;k<n;k++){
+          const center=new I();
+          for(const p of row){
+            const v=ring(p,k);
+            check(Math.abs(v.distanceTo(new I().fromBufferAttribute(p,k*7))-.37)<.001,'线身塌陷 '+i+' / '+k);
+            center.add(v);
+          }
+          center.multiplyScalar(.25);
+          if(prev)length+=prev.distanceTo(center);
+          prev=center;
+        }
+        check(Math.abs(length-800)<4,'收放改变线长 '+length);
+      }
+      check(plug.position.z>220,'白插壳未随支架收好');
+      j.apply(0);
+      for(const part of ['main','bpframe','wire','all']){
+        Ah.reset();deskBatch('out',part);
+        check(read().flags[key]&&plug.position.z>220,'带线拆卸 '+part);
+        check(read().removed.has('bpframe-1')===(part==='all'||part==='bpframe'),'误拆支架 '+part);
+        deskBatch('back',part);
+        check(!read().flags[key]&&plug.position.distanceTo(seat)<.001&&!read().removed.size,'未复接 '+part);
+      }
+    });
+  }
+});
+
+test('分解和合并视图先留出测温插壳通道，关闭预览后接头和风扇架复位',async t=>{
+  for(const storage of ['direct','raid']){
+    const page=await open(t,storage,'no-preference');
+    await page.evaluate(()=>{
+      const {scene,read,joints,I,inletSeat}=lab;
+      const tray=scene.parts.get('fanframe-1'),lead=joints.get('bpframe-1/inlet');
+      const fan8=joints.get('wire-36/lift').g,home=fan8.position.clone();
+      for(const exploded of [true,false]){
+        scene.update({...read(),exploded});
+        let crossing=false;
+        for(let i=0;i<480;i++){
+          const busy=scene.tick(.01),p=lead.g.position;
+          const carrier=scene.parts.get('bpframe-1');
+          // The stowed lead starts at z≈223 and the fan partitions
+          // extend to z≈201. Keep both clear of the fixed front apron.
+          if(carrier.position.z<-.01||carrier.position.y>0&&carrier.position.z<147||
+            carrier.position.z>.01&&joints.get('bpframe-1/bolt1').g.visible)
+            throw Error('收线后支架与风扇隔板、侧壁或顶板相交');
+          if(tray.position.y>1&&fan8.position.x-home.x<10)
+            throw Error('FAN8 未向内收起，抬架时会撞上 44 号线');
+          if(lead.pose>0&&lead.pose<1&&p.z>103&&p.z<184){
+            crossing=true;
+            if(tray.position.y<18||joints.get('fanframe-1/bolt1').g.visible)
+              throw Error('插壳经过风扇架时未留出通道 '+p.z);
+          }
+          if(!busy)break;
+        }
+        if(!crossing||read().flags['bpframe-1/inlet'])throw Error('分解未收放引线或改变了拆装状态');
+      }
+      const seat=new I(...inletSeat);seat.y+=8.4;
+      if(tray.position.y||fan8.position.distanceTo(home)>.001||
+        !joints.get('fanframe-1/bolt1').g.visible||lead.g.position.distanceTo(seat)>.001)
+        throw Error('合并后未复位');
     });
   }
 });

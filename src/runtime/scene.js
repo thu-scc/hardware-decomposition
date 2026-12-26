@@ -140,6 +140,11 @@ function V_() {
     }),
     r = s.find((f) => f.kind === "cover"),
     o = k_();
+  // An installed bracket in isolation still needs its mating socket as
+  // context. Reuse the actual board meshes, never a second live terminal.
+  const inletRef=cutGroups.get('ipmbSockets').clone(true);
+  inletRef.traverse(m=>m.userData={workSurface:true});
+  inletRef.visible=false;t.add(inletRef);
   const ports={...rackPower(o),...switchStack(o)};
   const rackVisual=Xe(original);(Fo(o),rackVisual.add(o));
   const patchwork=cableHarness(o,t,ports);
@@ -159,7 +164,7 @@ function V_() {
   // only when opening the view, never while pushing the plugs back in.
   const prep={t:0},fasteners=[],cords=[],clips=[];
   for(const [key,j] of joints){
-    if(/^(?:gpu-\d+\/bolt-?1|(?:nic|raid)-1\/bolt|ocp-1\/bolt)$/.test(key))fasteners.push(j);
+    if(/^(?:gpu-\d+\/bolt-?1|(?:nic|raid|ocp)-1\/bolt|(?:bpframe|backplane)-1\/bolt\d+)$/.test(key))fasteners.push(j);
     if(/^(?:gpu|sink)-\d+\/plug$/.test(key))cords.push(j);
     if(/^gpu-\d+\/clip$/.test(key))clips.push(j);
   }
@@ -168,6 +173,8 @@ function V_() {
   const fanTray=s.find(part=>part.id===fanFrameId),trayOffset=new I();
   const daughterPart=s.find(part=>part.kind==='daughter');
   const flatLeads=harness.filter(w=>w.follow);
+  const trayReleases=[...fanFrameScrews.map((_,i)=>joints.get(fanFrameKey(i))),
+    ...fanLoomIds.map(id=>joints.get(id+'/lift'))];
   let prepared=false;
   function previewRelease(){
     if(!prep.t&&!prepared)return;
@@ -180,6 +187,11 @@ function V_() {
     };
     present(fasteners,Ze(prep.t,.08,1));
     present(cords,Ze(prep.t,.18,1));
+    // Free the fan headers before lifting the tray. FAN8 tucks inward
+    // under the NVMe lead. Put the tray back before spreading the stack.
+    present(trayReleases,Ze(prep.t,0,.23)*(1-Ze(prep.t,.88,1)));
+    const inlet=joints.get(inletKey),wind=Math.max(inlet.t,Ze(prep.t,0,1));
+    if(inlet.pose!==wind)inlet.apply(wind);
     present(clips,u?Ze(prep.t,0,.18)*(1-Ze(prep.t,.66,.87)):0);
     for(const h of flatLeads){
       if(h.long)continue;
@@ -198,6 +210,7 @@ function V_() {
       state={...state,selected:fanLoomIds[0],busy:true,playing:op};
     }
     const solo=state.solo,layer=cutaway(state);
+    inletRef.visible=solo&&state.selected===frontFrameId&&!state.flags[inletKey];
     const k=op?.key??'',isWire=layer==='wire';
     const showModule=layer==='memory'&&/\/(key|slot)$/.test(k);
     e.visible=!solo&&layer!=='underside'&&!(layer==='riser'&&!/\/(com|vga)$/.test(k)&&!(k==='riser-1/seat'&&state.flags[k]))&&layer!=='bridgeSeat'&&layer!=='pins'&&layer!=='edge'&&!showModule;
@@ -212,6 +225,7 @@ function V_() {
     // from the temporary cut. The paired loom and any active bank stay solid.
     function exposeCable(id){
       if(layer==='underside'||shownWire?.below||layer==='support'||layer==='daughter')return lowerLeads.includes(id);
+      if(layer==='inlet')return id!=='wire-9';
       if(isWire)return id===state.selected||id===pairedWire||op?.fanPlugs&&fanLoomIds.includes(id)||op?.bank?.includes(id);
       const h=harness[Number(id.slice(5))-1];
       if(layer==='powerPlug'||layer==='cpuPlug')return h.device===state.selected;
@@ -222,7 +236,7 @@ function V_() {
     cutGroups.get('ears').visible=layer!=='fanSeat'&&(!isWire||shownWire?.type==='control');
     cutGroups.get('fanShelf').visible=(!isWire||fanBay)&&layer!=='cpuPlug';
     cutGroups.get('fanFramePins').visible=layer!=='cpuPlug'&&!isWire&&layer!=='fanSeat';
-    cutGroups.get('shell').visible=layer!=='fanFrameGuide'&&!isWire&&!['cpuPlug','cardSeat','fanSeat','powerPlug'].includes(layer);
+    cutGroups.get('shell').visible=layer!=='fanFrameGuide'&&!isWire&&!['inlet','cpuPlug','cardSeat','fanSeat','powerPlug'].includes(layer);
     cutGroups.get('fanDividers').visible=!fanBay;
     // Peel back the near partitions only. Retain the far guide and its latch slot.
     const fanCut=layer==='fanSeat',fanWall=fanCut?gh[(+state.selected.slice(4)-1)%4]:-Infinity;
@@ -357,10 +371,16 @@ function V_() {
       S = o.visible && c.t === 0;
     previewRelease();
     fanFramePose(trayOffset,fanTray.t,prep.t,inspectState.removed.has(fanFrameId));
+    // Spread the tray on its guides before the probe crosses the return.
+    // The real service sequence has already removed the whole fan tray.
+    if(prep.t&&!inspectState.removed.has(fanFrameId))
+      trayOffset.y=Math.max(trayOffset.y,fanFrameStroke*Ze(prep.t,.23,.54)*(1-Ze(prep.t,.71,.88)));
     // In the exploded overview the drives first withdraw along their slots.
     // Keep both the carriers and the grille ahead of the moving guide rails,
     // including on the return stroke when the smaller parts finish first.
-    const guideShift=172*Ze(cage.t,0,1),followGuide=guideShift*Ze(prep.t,0,1);
+    const frontT=Ze(frontPair.t,0,1),clearance=Ze(frontT,0,.68);
+    const guideShift=172*Math.max(Ze(cage.t,0,1),clearance*Ze(prep.t,0,1));
+    const followGuide=guideShift*Ze(prep.t,0,1);
     // A detached tray still belongs above the riser in the exploded
     // stack. Its loose support and the open CPU frames need extra height.
     const trayLift=(inspectState.removed.has('daughter-1')?112:58)*Ze(daughterPart.t,0,1)*Ze(prep.t,0,.1);
@@ -478,7 +498,7 @@ function V_() {
           break;
         }
         case "bpframe":case "backplane":
-          carrierPose(v,P,Ze(frontPair.t,0,1),E==='backplane',f,Ze(prep.t,0,1));break;
+          carrierPose(v,P,frontT,E==='backplane',f,Ze(prep.t,0,1),clearance);break;
         case "trim":w.z+=44*P+124*f;w.x+=Math.sign(A.x)*118*f;break;
         case "intake":
           w.z+=102*P+followGuide+343*f;w.y+=116*f;
@@ -996,6 +1016,7 @@ function X_(n, t) {
   shot('gpu gpuBolts gpuBlank nic nicBlank raid raidBlank blank',155,47,[-225,45,-398],[225,260,-90]);
   shot('optics ocp psu',170,19,[-229,-12,-534],[229,165,-294]);
   shot('standby signal aiom sata nvme sas panel bp',58,58,[-228,0,-359],[228,192,251]);
+  shot('inlet',-67,36,[-230,10,-145],[-190,49,-104]);
   shot('bpframe',159,61,[-231,0,125],[231,207,279]);
   shot('cage',28,46,[-231,0,114],[231,238,395]);
   shot('backplane',10,66,[-1211,0,1047],[-709,176,1260]);
@@ -1052,6 +1073,10 @@ function X_(n, t) {
     follow.distance=Math.max(510,follow.distance*1.22);
     return t_(start,follow,Ze(loose,0,.26));
   }
+  function followInlet(){
+    const box=new ln(),frame=inletCamera(box);
+    return Qg({...frame,shot:true},o,_,m,[box],g,p.partBounds,toolbarClearance);
+  }
   function followService(batch){
     const {step,entry}=batch;
     // Orbit and WASD are available during a shot. At the next operation
@@ -1093,6 +1118,7 @@ function X_(n, t) {
     // moving bank as it spreads into rows on the mat, including the cover
     // and the cables whose shape changes during the lift. The same clock
     // brings the camera back to the guide on insertion.
+    if(step.stage==='inlet')dest=followInlet();
     const lift=step.spans.find(s=>!s.key);
     if(lift&&time>lift.at&&time<=lift.until){
       const u=(time-lift.at)/(lift.until-lift.at);
@@ -1166,6 +1192,7 @@ function X_(n, t) {
       (g !== Jt && f && !P && w && !w.service && st(w), (g = Jt), (S = !1), (E = v = A = !0));
     }
     if(j&&d.batchMotion?.step)followService(d.batchMotion);
+    if(j&&d.busy&&w?.inlet){w.pose=followInlet();E=true}
     if(j&&d.busy&&w?.plate){
       w.pose=followBlanks(w.from,[w.plate]);E=true;
     }
@@ -1561,6 +1588,7 @@ function X_(n, t) {
             Z(Qg(w,o,_,m,p.bodies,g,p.partBounds,toolbarClearance));
           if(!P?.driver)P=w=null;
           const op=currentOp(d),plate=blankControls.get(op?.key);
+          if(op?.key===inletKey)w={service:true,inlet:true};
           if(plate&&op.flags?.[plate.plate]!==undefined)w={service:true,plate,from:W()};
         }
         else if (j || (pt && (!w || (Et && Et !== d.selected)))) {

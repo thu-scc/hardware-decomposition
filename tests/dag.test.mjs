@@ -68,7 +68,8 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 
         ['bridge', install ? 'H100 挡板螺钉' : '上盖', install ? 'H100' : 'H100 供电'],
         ['nic', 'OSFP 直连线、上盖', '网卡补位挡板'],
         ['cage', '进风网罩、背板支架、前面板排线', '无'],
-        ['bpframe', '托架与盘、背板供电线', '硬盘背板、硬盘笼'],
+        ['inlet', '45 号 SAS 上行线', '背板支架、主板'],
+        ['bpframe', '托架与盘、背板供电线、进风传感器引线', '硬盘背板、硬盘笼'],
       ]) {
         await graph.locator(`[data-node="${node}"]`).click();
         const [prev, next] = await graph.locator('.flow-info span').allTextContents();

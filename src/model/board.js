@@ -47,6 +47,39 @@ const cpuLanes=[[-146,-129,-112,-95,-78,-61,-44,-27],[60,77,94,111,128,145,162,1
 const frontLanes=[[-175,-159,-143,-127],[143,159,175,191]];
 const gpuFeeds=Array.from({length:20},(_,i)=>[(i>=10?74:-154)+Math.floor(i%10/2)*20,i%2?-119:-132]);
 const fanHeaders=[184,154,104,43,-18,-77,-137,-195];
+// MNL-2614 p.15 and AS-4125GS-TNRT WEEE PDF p.19. The two white
+// shrouds sit side by side just aft of SATA0~1. Register the footprints
+// to PWR4. Heights and the internal moulding are estimates.
+const inletSeat=[-209.53,15,-124.42],ipmbPitch=6.09;
+function ipmbSockets(parent){
+ const [left,y,z]=inletSeat,resin=0xeee8d5,metal=kt(0xc2ab78,.62,.36);
+ for(let i=0;i<2;i++){
+  const x=left+ipmbPitch*i,g=Xe(parent,x,y,z),id='JIPMB'+(i+1);
+  g.userData.terminal=id;
+  // The mating row runs along Z. The 4.16 x 11.4 opening ends at the
+  // 1.8 mm floor. Neither guide projects into the travel of the plug.
+  C(g,0xdcd5bc,0,.90,0,5.33,1.8,12.83,.08);
+  C(g,resin,2.3725,5.1,0,.585,6.6,12.83,.07);
+  netSheet(g,resin,-2.3725,0,0,[[-6.415,1.8],[6.415,1.8],[6.415,8.4],
+   [4.79,8.4],[4.46,8.07],[4.46,6.58],[-4.46,6.58],[-4.46,8.07],
+   [-4.79,8.4],[-6.415,8.4]],[],[],.585,'x');
+  for(const d of xe){
+   netSheet(g,resin,0,0,d*6.0575,[[-2.08,1.8],[2.08,1.8],[2.08,8.4],
+    [1.35,8.4],[1.04,8.09],[1.04,6.31],[-.63,6.31],[-.63,8.09],[-.94,8.4],[-2.08,8.4]],[],[],.715);
+   C(g,resin,-2.775,4.43,d*5.42,.22,7.12,.71,.05);
+  }
+  // The solder tails alternate between two columns. Pin 1 has the
+  // square pad on the +X, +Z corner of each footprint.
+  for(let j=0;j<4;j++){
+   const u=j%2?-.72:1.78,v=3.75-2.5*j;
+   C(g,metal,0,4.4,v,.64,5.2,.64,.09);
+   if(j)yt(g,an,u,-2.65,v,.80,.30,'y',12);
+   else C(g,an,u,-2.65,v,1.60,.30,1.60,.06);
+   C(g,Ln,u,-3.01,v,.61,.42,.61,.04);
+  }
+  Nn(g,id,'#f0f7dd',i?8.18:-4.87,.13,i?3.36:1.14,9.13,2.05,'top').rotation.z=i?0:-Math.PI/2;
+ }
+}
 const slotsX=[0,2,4,6,7,8,9,10,12,14,16,18,19].map(k=>-174.5+k*20.32);
 const daughterPort=(slot,leg)=>slot>=5&&slot<=8?[-15.5+(slot-6)*20.32,leg?-288:-254]:[slotsX[slot-1]-20,leg?-223:-270];
 function mountPCB(g,x,y,z){
@@ -468,6 +501,13 @@ function cpuBoard(g,pan){
    }
   }
   rims();
+  // Component outlines and pin-one flags beside the two IPMB headers.
+  c.strokeStyle='#e6f3d9';c.lineWidth=.23;
+  for(const x of [inletSeat[0],inletSeat[0]+ipmbPitch]){
+   const z=inletSeat[2];c.strokeRect(x-2.88,z-6.64,5.76,13.28);
+   c.lineWidth=.52;c.beginPath();c.moveTo(x+.72,z+6.97);
+   c.lineTo(x+3.02,z+6.97);c.lineTo(x+3.02,z+3.87);c.stroke();c.lineWidth=.23;
+  }
   c.font='bold 1.7px monospace';c.fillStyle='#daedcf';
   // Main-board silkscreen, WEEE p.18. The paired holes are labelled on
   // opposite edges of the two banks. Clear the solder tabs and screw rims.
@@ -694,7 +734,7 @@ function cpuBoard(g,pan){
  standbySocket(g,0);
  Nn(g,'JPW_STBY1','#e2f6da',-57.7,15.13,-128,11.44,1.97,'top','#096142');
  header(g,-52,15,84,2,5,In,2.26);
- for(const z of [-127,-117])header(g,-204,15,z,1,4,Gr,2);
+ ipmbSockets(cutGroup(g,'ipmbSockets'));
  C(g,In,-207,16.24,75,2.53,2.48,5.08,.12);
  for(const d of xe)C(g,Ns,-207,20.15,75+d*1.27,.63,5.34,.63,.05);
  ptgSocket(g);

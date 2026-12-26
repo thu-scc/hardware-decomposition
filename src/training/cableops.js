@@ -39,6 +39,7 @@ for(const d of rackLinks)if(d.type!=='ac'){
  addCableEnd(d.owner,d.name,d.nearKey,d.nearKey.replace('/plug','/tab'),d);
 }
 for(const key of ['com','vga'])addCableEnd('riser-1',key.toUpperCase()+' 短线','riser-1/'+key);
+addCableEnd(frontFrameId,'进风传感器 · JIPMB1',inletKey);
 
 // A single-end operation can leave a combination outside the original linear
 // procedure (e.g. only the first of two connectors unplugged). Match the next
@@ -205,7 +206,7 @@ function cableBlock(s,id){
  const f=s.flags,i=s.cursor[id]||0,e=cableByCode.get(s.cableEnd);
  if(!e)return;
  if(e.lock&&s.cableEnd===e.catchKey&&f[e.flag])return '先把盲插座推回导槽，托稳座体后再固定压片。';
- if(id.startsWith('wire-'))return;
+ if(id.startsWith('wire-')||e.flag===inletKey)return;
  if(e.link&&s.rack)return '请在机柜线缆中选择服务器端或对端。';
  if(id==='riser-1'&&!e.link){
   if(!f['riser-1/plug1']||!f['riser-1/plug2'])return '请先拔下 LAN 1、LAN 2 两根网线。';
