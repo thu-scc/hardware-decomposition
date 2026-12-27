@@ -15598,6 +15598,119 @@ function populateRack(frame,ports,patch){
  return {nodes,wiring,uplinks,labels};
 }
 
+function driverMesh(bit){
+ const root=new Oe(),steel=kt(0xbec8cc,.82,.24),black=kt(0x353b42,.68,.37),
+  resin=kt(0x232c33,.08,.48),rubber=kt(0x058d79,.06,.68),ring=kt(0xffae30,.21,.38);
+ const torx=bit.startsWith('T20'),small=bit==='TX',offset=bit==='offset';
+ const lathe=(g,material,profile,n=36)=>sl(g,new $r(profile.map(p=>new it(...p)),n),material,0,0,0);
+ // Sweep the flutes from the narrow contact land into the round shank.
+ // The four tapered Phillips wings and six Torx lobes have real side faces.
+ const vertices=[],index=[],section=[];
+ if(torx||small){
+  for(let i=0;i<36;i++){
+   const a=i*Math.PI/18,r=torx?1.48+.28*Math.cos(6*a):.855+.105*Math.cos(6*a);
+   section.push([r*Math.cos(a),r*Math.sin(a)]);
+  }
+ }else for(let i=0;i<4;i++){
+  const a=i*Math.PI/2,c=Math.cos(a),s=Math.sin(a);
+  for(const [x,z] of [[1.51,-.25],[1.51,.25],[.57,.29],[.29,.57]])section.push([x*c-z*s,x*s+z*c]);
+ }
+ const radius=small?1.24:torx?2.01:1.88;
+ const bands=small||torx?[[0,.88,0],[.14,1,0],[2.9,1,0],[4.2,1,1]]:
+  [[0,.49,0],[.72,.86,0],[1.7,1.15,0],[3.32,1.18,.48],[5.55,1,1]];
+ const n=section.length;
+ for(const [k,[y,scale,round]] of bands.entries())for(const [i,[x,z]] of section.entries()){
+  const r=fs(scale,radius/Math.hypot(x,z),round);
+  vertices.push(x*r,y,-z*r);
+  const a=k*n+i,b=k*n+(i+1)%n;
+  if(k)index.push(a-n,b-n,a,b-n,b,a);
+  if(!k)index.push(n*bands.length,b,a);
+ }
+ vertices.push(0,0,0);
+ const flank=new Ye();flank.setAttribute('position',new he(vertices,3));flank.setIndex(index);flank.computeVertexNormals();
+ if(bit==='hex'){
+  // The hollow socket fits over the flats of the rear D-sub jackscrew.
+  const cup=new Zs(),bore=new Gs();
+  cup.absarc(0,0,3.25,0,2*Math.PI,false);
+  for(let i=0;i<6;i++){
+   const a=i*Math.PI/3;
+   bore[i?'lineTo':'moveTo'](2.73*Math.sin(a),2.73*Math.cos(a));
+  }
+  bore.closePath();cup.holes.push(bore);
+  sl(root,new vs(cup,{depth:5.55,bevelEnabled:false}),steel,0,0,0).rotation.x=-Math.PI/2;
+  yt(root,steel,0,5.55,0,3.25,.65,'y',32);
+ }else sl(root,flank,black,0,0,0);
+ const tip=bands.at(-1)[0];
+ // A compact right-angle head reaches the keeper below the fan shelf.
+ // Only the spindle turns. The gearbox and grip stay below the opening.
+ if(offset){
+  yt(root,steel,0,6.35,0,2.08,1.6,'y',24);
+  yt(root,ring,0,7.28,0,2.22,.28,'y',24);
+  Fo(root);
+  const casework=Xe(root);casework.name='offset housing';
+  // The folded lip is 3.08 mm above the spindle centreline.
+  lathe(casework,resin,[[0,7.42],[2.52,7.42],[2.86,7.84],[2.86,13.66],[2.5,14.2],[0,14.2]]);
+  yt(casework,steel,0,14.32,0,2.24,.36,'y',24);
+  C(casework,resin,0,10.82,15.27,6.34,5.88,28.7,1.24);
+  C(casework,rubber,0,10.82,32.4,7.8,7.3,21,1.8);
+  for(let k=0;k<6;k++)C(casework,resin,0,10.82,25+k*2.9,8,7.52,.81,.35);
+  Fo(casework);
+  return root;
+ }
+ const foot=bit==='compact';
+ const shank=foot?18:bit==='T20 deep'?103:bit==='long'?90:small?34:40;
+ lathe(root,black,[[radius,tip],[radius,tip+2.6],[radius-.11,tip+2.82],[radius-.11,tip+3.1],[0,tip+3.1]]);
+ lathe(root,steel,[[radius-.07,tip+2.89],[radius,tip+3.12],[radius,shank],[radius+.28,shank+.5]]);
+ // Ground flat and asymmetric witness mark make axial rotation readable
+ // in a close view, even when the grip extends beyond the viewport.
+ const flat=Xe(root,0,tip+6.58,0);
+ C(flat,black,0,0,radius-.027,.64,4.55,.105,.04);
+ for(const [y,h] of [[tip+9.87,.66],[tip+11.29,.34]])
+  yt(root,black,0,y,0,radius+.012,h,'y',32);
+ const handle=Xe(root,0,shank,0);
+ const scale=foot?.59:torx?1.39:small?.51:bit==='low'?.75:1;
+ handle.scale.set(scale,foot?.375:torx?1.09:small?.86:1,scale);
+ lathe(handle,steel,[[0,-.5],[2.39,-.5],[2.88,0],[2.88,1.1],[0,1.1]]);
+ lathe(handle,resin,[[0,.03],[4.18,.03],[4.94,.9],[4.94,2.3],[4.1,3.4],[0,3.4]],6);
+ lathe(handle,resin,[[0,1.55],[4.12,1.55],[4.29,3.5],[3.84,6.9],[3.94,10.9],
+  [4.87,16.4],[5.66,20.4],[5.99,24.6],[5.96,27.8],[5.64,31.1],[4.63,36.6],
+  [3.94,42],[3.76,47],[3.98,58],[4.31,66],[4.39,69.82],[0,69.82]]);
+ // Twin curved rows of soft inserts follow the waist of the moulding.
+ const profile=[[11.4,4.08],[16.4,4.92],[20.4,5.71],[24.6,6.04],[27.8,6.01],[31.1,5.69],[36.6,4.68],[42,3.99]];
+ for(let i=0;i<6;i++)for(const row of [profile.slice(0,4),profile.slice(4)]){
+  const pos=[],faces=[];
+  for(let j=0;j<=20;j++){
+   const v=j/20,y=fs(row[0][0],row.at(-1)[0],v);
+   const k=Math.max(1,row.findIndex(([h])=>h>=y)),[a,r]=row[k-1],[b,s]=row[k];
+   const width=.286*Math.sqrt(1-Math.max(0,1-8*Math.min(v,1-v))**2);
+   for(let h=0;h<=6;h++){
+    const angle=i*Math.PI/3+width*(h/3-1),R=fs(r,s,(y-a)/(b-a))+.12*Math.sin(h*Math.PI/6);
+    pos.push(R*Math.sin(angle),y,R*Math.cos(angle));
+    const l=7*j+h;
+    if(j&&h)faces.push(l-8,l-7,l,l-8,l,l-1);
+   }
+  }
+  const pad=new Ye();pad.setAttribute('position',new he(pos,3));pad.setIndex(faces);pad.computeVertexNormals();
+  sl(handle,pad,rubber,0,0,0);
+ }
+ for(const y of [17,34])yt(handle,rubber,0,y,0,y===17?5.22:5.31,1.45,'y',36);
+ yt(handle,ring,0,70.52,0,4.43,1.51,'y',36);
+ lathe(handle,resin,[[0,71.33],[4.48,71.33],[4.68,74.2],[5.4,77.4],[6.8,80.1],[7.25,80.83],
+  [7.25,82.56],[6.62,83.19],[4.6,83.75],[0,83.75]]);
+ for(const y of [79.8,80.4,81])yt(handle,black,0,y,0,6.97+(y-79.8)*.28,.24,'y',36);
+ const mark=bit==='hex'?'HEX':torx?'T20':small?'TX':'PH';
+ Nn(handle,mark,'#ffe4ae',0,83.79,0,7.6,3.44,'top');
+ for(const sign of xe){
+  const label=Xe(handle);label.rotation.y=sign===1?0:Math.PI;
+  Nn(label,mark,'#f9e5b5',0,57,4.04,5.51,3);
+  C(label,ring,0,64,4.24,.73,4.4,.13,.064);
+ }
+ Fo(root);
+ return root;
+}
+
+// The datum is the bottom of the recess in the moving screw's own frame.
+// A parked board or a flipped SATA carrier changes the entire local basis.
 function driverSeat(j,slides){
  const {key,g}=j,[id]=key.split('/'),kind=id.split('-')[0],side=Math.sign(g.position.x);
  const make=(x,y,z,depth,bit='PH',roll=0,captive=false,node=g)=>{
@@ -17077,7 +17190,7 @@ function fitLooms(phase, mounted) {
 
 // Recesses belong to the drawings, not to the interchangeable screw IDs.
 // Capture handedness at rest, before a screw can travel to the sorting mat.
-const recesses = new WeakMap();
+const recesses = new WeakMap(), drivers = new Map();
 function registerRecess(j) {
   const seat = driverSeat(j, { inner });
   if (seat) recesses.set(seat.node, seat);
@@ -17087,8 +17200,8 @@ for (const rail of railSet) if (rail.kind === 'inner') {
   for (const g of rail.nodes.bolts) registerRecess({ key: g.userData.control, g });
 }
 
-// Keep the threaded stroke and the trip to the tray on separate clocks.
-// Playing the same interval in reverse returns the screw to its seat.
+// Hold the head still while the bit seats and withdraws. The native travel
+// to the tray starts at the same time in either direction of playback.
 const unthreaded = .74;
 function driverTurn(u, end = 1) {
   // The player supplies linear time. Limit acceleration to the
@@ -17103,6 +17216,73 @@ function cardPhase(id, u) {
   if (id.startsWith('h100/tension')) return driverTurn(u);
   if (/^h100\/(ear|rim|load)/.test(id) && u < .5) return .5 * driverTurn(u, .5);
   return u;
+}
+
+function takeDriver(bit, opacity) {
+  let pool = drivers.get(bit);
+  if (!pool) drivers.set(bit, pool = { tools: [], used: 0 });
+  const index = pool.used++;
+  if (!pool.tools[index]) {
+    const tool = index ? pool.tools[0].tool.clone() : driverMesh(bit);
+    // The chassis and neighbouring tools may share the original material.
+    const paints = new Map();
+    const paint = original => {
+      if (!paints.has(original)) {
+        const m = original.clone();
+        m.userData.driverAlpha ??= m.opacity;
+        m.transparent = true;
+        paints.set(original, m);
+      }
+      return paints.get(original);
+    };
+    tool.name = 'Driver / ' + bit;
+    tool.traverse(m => {
+      if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map(paint) : paint(m.material);
+    });
+    scene.add(tool); // Outside the pickable assembly and all focus bounds.
+    pool.tools.push({ tool, paints });
+  }
+  const { tool, paints } = pool.tools[index];
+  for (const m of paints.values()) m.opacity = m.userData.driverAlpha * opacity;
+  tool.visible = true;
+  return tool;
+}
+
+// The tool and the rotation cue share the threaded part of the stroke.
+function turnEnd(id, seat) {
+  if (!seat || seat.captive || id.startsWith('h100/tension')) return 1;
+  return seat.card ? .5 : unthreaded;
+}
+function clearDrivers() {
+  for (const pool of drivers.values()) {
+    for (let i = 0; i < pool.used; i++) pool.tools[i].tool.visible = false;
+    pool.used = 0;
+  }
+}
+function solveDrivers(before, after, phase) {
+  clearDrivers();
+  if (spread || before === after) return;
+  // A single animation may contain several independent, simultaneous turns.
+  for (const { id } of items) {
+    if (before[id] === after[id]) continue;
+    const seat = recesses.get(bindings.get(id));
+    if (!seat || !seat.node.visible) continue;
+    const { node, axis, basis, depth, bit } = seat;
+    const u = phase(id) / turnEnd(id, seat);
+    if (u <= 0 || u >= 1) continue;
+    const gain = around(u, 0, .1, .85, 1);
+    const gap = (bit === 'offset' ? 2 : bit === 'compact' ? 3 : 7) * (1 - gain);
+    const tool = takeDriver(bit, gain);
+    tool.userData.fastener = id;
+    node.getWorldQuaternion(tool.quaternion).multiply(basis);
+    tool.position.copy(node.localToWorld(axis.clone().multiplyScalar(depth + gap)));
+    if (bit === 'offset') {
+      // Only the right-angle spindle turns. Keep the grip fixed to its holder.
+      const gear = tool.getObjectByName('offset housing');
+      gear.quaternion.copy(tool.quaternion).invert().multiply(node.parent.getWorldQuaternion(normal.clone())).multiply(basis);
+      gear.rotateY((axis.z < 0 ? Math.PI : 0) - axis.z * .24);
+    }
+  }
 }
 
 // Each pose is solved from the two world snapshots and a normalized clock.
@@ -17441,6 +17621,7 @@ function place(before, after, action, progress) {
   solveAccessories(phase, mounted);
   solveCables(phase, mounted);
   if (lab) solveCard(id => cardPhase(id, phase(id)), mounted);
+  solveDrivers(before, after, phase);
   solveSockets();
   changed();
 }
@@ -18287,7 +18468,7 @@ function projectGuide() {
     if (m.side && m.side * (camera.position.x - chassis.position.x) < -Math.abs(point.x - chassis.position.x)) continue;
     const u = release ? progress : 1 - progress;
     const screw = seat || id === 'ocp-1/bolt';
-    const stop = !seat || seat.captive || id.startsWith('h100/tension') ? 1 : seat.card ? .5 : unthreaded;
+    const stop = turnEnd(id, seat);
     const away = screw && u > stop;
     // Use successive 3D positions, never the displacement of screen pixels.
     // Retain the last tangent during a latch hold or when playback pauses.
@@ -19201,7 +19382,7 @@ return {
   },
   anchor, focus, view, dispose,
   aimTargets, targetPoint, frameAction, guideOutOfView, suspendAction,
-  endAction(keepView) { clearGuide(); playbackShot = null; endAction(keepView); },
+  endAction(keepView) { clearGuide(); clearDrivers(); playbackShot = null; endAction(keepView); },
   highlight(id) { if (id !== highlightId) { highlightId = id; repaint(); } },
 };
 
