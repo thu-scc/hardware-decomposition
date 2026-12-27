@@ -223,7 +223,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); height
   display: flex; align-items: center; gap: 9px; left: 50%; transform: translateX(-50%); bottom: 122px;
   width: max-content; max-width: min(85cqw, 475px); padding: 11px 16px; font-size: 13px; line-height: 1.55;
 }
-#notice[data-kind="error"] { color: var(--error); background: var(--negative); border: 1px solid currentColor; }
+#notice[data-kind="error"] { pointer-events: auto; color: var(--error); background: var(--negative); border: 1px solid currentColor; }
 #notice[data-kind="suggestion"] { color: var(--warn); background: var(--warning); border: 1px solid #e5b556; }
 #hints, #work-line { pointer-events: none; }
 #hints { isolation: isolate; }
@@ -232,12 +232,11 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); height
   background: #ffca31; border: 2px solid white; box-shadow: 0 0 0 4px #f5b8004d;
 }
 .hint span {
-  pointer-events: none; position: absolute; left: 19px; font-size: 11.5px; max-width: 180px; padding: 3px 7px;
+  pointer-events: none; position: absolute; left: 50%; top: 50%; width: max-content; font-size: 11.5px; max-width: 180px; padding: 3px 7px;
   overflow: hidden; text-overflow: ellipsis; color: #694100; background: #fff2bb; border-radius: 6px; border: 1px solid #efc863;
 }
 .hint:not(:hover):not(:focus-visible) span { visibility: hidden; }
 .hint:hover, .hint:focus-visible { z-index: 2; }
-.hint.flip span { left: auto; right: 19px; }
 .hint:hover:enabled span { background: #ffd967; }
 #work-line { overflow: visible; fill: none; color: var(--leader); }
 #work-line path { stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
@@ -502,8 +501,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   *, *::before, *::after { transition: none !important; }
 }
 
-/* A denied stroke has a visual response at the contact and a persistent
-   explanation above the toolbar. Neither intercepts camera or menu input. */
+/* In a shallow viewport, keep a low contact clear of its explanation.
+   Restore the heading and the normal notice location after the stroke. */
+@container workbench (height < 460px) {
+  .workspace:has(#risk-mark.low:not([hidden])) .model-title { visibility: hidden; }
+  #risk-mark.low:not([hidden]) ~ #notice { top: 10px; bottom: auto; }
+}
 #risk-mark {
   position: absolute; z-index: 2; top: -48px; left: -48px; width: 96px; height: 96px;
   color: #ea4034; pointer-events: none;

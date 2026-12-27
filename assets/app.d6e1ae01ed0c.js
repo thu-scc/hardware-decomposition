@@ -9282,6 +9282,15 @@ function drawCoolerFan(g,h){
   const geo=new Zr(new Qa([new I(),new I(0,1,0)]),n,radius,rings,false);
   const mesh=sl(g,geo,kt(col,.05,.45),0,0,0);mesh.userData.joint=true;return mesh;
  });
+ // The fan-side bend is clear of the PCIe and SAS looms even after
+ // the coolers have swapped sockets. Read a live ring after deformation.
+ g.userData.leadPoint=point=>{
+  const strand=wires[1],pos=strand.geometry.attributes.position;
+  const start=Math.round(n*5/6)*(rings+1),q=new I();
+  point.set(0,0,0);
+  for(let i=0;i<rings;i++)point.add(q.fromBufferAttribute(pos,start+i));
+  return strand.localToWorld(point.multiplyScalar(1/rings));
+ };
  // Two passes of corner cutting keep the straight entry tangents and soften the turns.
  const smooth=pts=>{
   for(let j=0;j<2;j++){
@@ -15755,6 +15764,9 @@ function driverSeat(j,slides){
 // Every connector has one logical joint. The remote end stays on the frame.
 // Only the cabinet owns these long runs. The short service leads are retained
 // for the unplugged, stand-alone workstation and for the wiring close-ups.
+// Routes are measured from the base of the service node. Keep each
+// AC boot on its own level as it moves across the other three feeds.
+const supplyLanes=[-33,-54,-76,-12];
 const rackLinks=[
  ...[1,2,3,4].map(n=>({id:'ac'+n,type:'ac',owner:'psu-'+n,name:'AC '+n,port:'PSU '+n,far:'PDU '+(n<3?'A':'B')+' · '+([1,4].includes(n)?12:13),nearKey:'ac/'+n,colour:0x26282e,r:4.75})),
  ...[1,2].map(n=>({id:'lan'+n,type:'lan',owner:'riser-1',name:'LAN '+n,port:'万兆电口 '+n,far:'U40 · '+(2*n-1)+' 口',nearKey:'riser-1/plug'+n,colour:n===1?0x286fbd:0x148695,r:2.79})),
@@ -16056,7 +16068,7 @@ function cableHarness(frame,host,ports){
      // Each cord has a separate lane in the rear manager. Complete the
      // vertical fan-out before turning across the other three leads.
      // Keep the final bend behind the boot even during a cross-rack swap.
-     const h=[44,18,5,31][n-1],back=Math.min(-684-17*(n-1),w-42);
+     const h=supplyLanes[n-1],back=Math.min(-684-17*(n-1),w-42);
      // With the server on the bench, let the jacket drop onto the
      // mat and turn clear of the adjacent inlets before rising to the
      // PDU. Fade out the extra run as the loose plug returns to its rack.
@@ -16071,7 +16083,7 @@ function cableHarness(frame,host,ports){
       return;
      }
      const bend=(u-x)*.3;
-     run([[x,y,z],[x,y,z-19],[x,y,z-67],[x,h,-581],[x,h,back+25],[x,h,back],
+     run([[x,y,z],[x,y,z-19],[x,h,z-62],[x,h,-581],[x,h,back+25],[x,h,back],
        [x+Kg(bend,-36,36),h,back],[u-Kg(bend,-42,42),h,back],
        [u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
      return;
@@ -16898,17 +16910,25 @@ function routePatchCords(phase, mounted) {
         host.node.localToWorld(near.position.copy(jack.local));
         if (jack !== p) near.quaternion.copy(jack.rot).slerp(p.rot, move);
       }
-      near.position.lerp(origin, move);
+      // Clear the inlet and enter the cable's own lane before crossing
+      // the other PSU cords. Keep the separate long transfer to the mat.
+      const lateral = type === 'ac' && near.position.x < 300 ? Ze(move, .225, 1) : move;
+      near.position.lerp(origin, lateral);
     }
     near.position.z += pull * patchTravel.get(p.a);
-    near.position.y += ({ ib: 55, ac: -78, lc: -29, lan: n === 1 ? -31 : 41 })[type] * move;
-    // A dangling LC must not share the rising bend of a patch routed
-    // into the neighbouring port. Stagger the two RJ45 boots vertically
-    // after they have cleared the stacked jacks for the same reason.
+    // Park each pair on opposite sides of the jacks. The upper fibre
+    // stays above the lower bend even when the two LC plugs swap ports.
+    near.position.y += ({ ib: 55, ac: -78, lc: n === 1 ? -29 : 29, lan: n === 1 ? -31 : 41 })[type] * move;
     if (type === 'lc' && n === 2) near.position.x -= 12 * move;
     if (type === 'lan') near.position.x += (n === 1 ? 9 : -13) * move;
     // Clear the vertical cable guides before lowering the plugs.
-    if (type === 'ac') near.position.x += (n <= 2 ? 1 : -1) * Ze(a, .62, .88) * 18;
+    if (type === 'ac') {
+      near.position.x += (n <= 2 ? 1 : -1) * Ze(a, .62, .88) * 18;
+      // Allow the boot to pass behind parked leads on its way across.
+      near.position.z -= 26 * Ze(move, 0, .26) * (1 - Ze(move, .77, 1));
+      near.position.y = fs(near.position.y, supplyLanes[n-1],
+        Ze(move, 0, .3) * (1 - Ze(near.position.x, 300, 700)));
+    }
     far.position.set(...(remote.get(remoteSlot) || ports[item.id]));
     if (b > .56) {
       // Clear the socket before moving sideways. When crossing to the
@@ -17852,7 +17872,9 @@ function solveSockets() {
   opening('chassis/fanframe', shell, [0, 8, 147], [365, 9, 39]);
   opening('chassis/cage', shell, [0, 7, 329], [375, 9, 27]);
   opening('main-1/daughter', main, [156, 45, -164], [16, 13, 16]);
-  opening('main-1/jslot1', main, [55, 22, -159], [6, 8, 67]);
+  // Match the PTG socket walls. Extending the aperture past the end
+  // of the moulding makes the adjacent motherboard screw unreachable.
+  opening('main-1/jslot1', main, [ptgEdge.x, 20.83, -146.9], [6.52, 5.66, 64.4]);
   opening('main-1/jipmb1', main, [inletSeat[0], inletSeat[1] + 8.4, inletSeat[2]], [5, 4, 12]);
   opening('riser-1/mount', riser, [58.47, 36, -221], [3, 8, 198]);
   opening('riser-1/com-header', riser, [48.61, 25.5, -303.8], [4, 7, 16]);
@@ -17959,7 +17981,11 @@ function guideOutOfView(id, to) {
       // screw can be visible just below the title while its bit is not.
       const reach = screw.bit === 'offset' ? 12 : screw.bit === 'compact' ? 37 :
         screw.bit === 'T20 deep' ? 177 : screw.bit === 'long' ? 164 : 112;
-      if (delta.normalize().dot(axis) < .42 || clipped(p.clone().addScaledVector(axis, reach))) return true;
+      // Looking straight down the driver hides the fastener under its
+      // handle. An offset bit is already clear of the screw axis.
+      const facing = delta.normalize().dot(axis);
+      if (facing < .42 || (facing > .997 && screw.bit !== 'offset') ||
+          clipped(p.clone().addScaledVector(axis, reach))) return true;
     }
     if (external && !(p.x > 338 && !inChassis(p.clone().sub(chassis.position)))) {
       const front = ibFront.test(mounting ? to : id);
@@ -18257,6 +18283,7 @@ function actionAngles(entries, group, view, destination, subject) {
     // sidewalls and parallel rows of carriers need a common view.
     if (/^drive-/.test(id)) return [30, 70];
     if (entries.some(other => other.axis && axis.dot(other.axis) < .9)) return [0, 59];
+    if (Math.abs(axis.x) > .9 && /^(riser|cage)-/.test(id)) return [Math.sign(axis.x) * 78, 12];
     if (Math.abs(axis.x) > .9) return [Math.sign(axis.x) * 66, 25];
     if (id.startsWith('jumper-')) return [116, 43];
     if (Math.abs(axis.z) > .9) return [axis.z > 0 ? 27 : 153, 18];
@@ -18314,7 +18341,10 @@ function actionAngles(entries, group, view, destination, subject) {
   if (subject === 'battery-1') return [-35, 68];
   if (subject === 'inlet-1/plug') return [18, 35];
   if (subject === 'inlet-1/route') return [37, 39];
-  if (/^drive-\d+(?:\/handle)?$/.test(subject)) return multiple ? [0, 16] : [32, 14];
+  // When the fan frame rests on the mat, a low sightline can run
+  // through its side wall halfway along an individual carrier's stroke.
+  if (/^drive-\d+$/.test(subject)) return multiple ? [0, 16] : [32, 28];
+  if (/^drive-\d+\/handle$/.test(subject)) return multiple ? [0, 16] : [32, 14];
   if (/^bp-(mcio|sas|sata)$/.test(work)) return [162, onRails ? 52 : 38];
   if (work === 'pcie-root') {
     if (entries.length > 2) return [0, 68];
@@ -18470,8 +18500,9 @@ function fitAction(instant) {
   // the centre pair without lining the driver handle up with its tip.
   if (/^sink-\d+\/bolt\d+$/.test(first)) {
     const hub = targetBox(first.split('/')[0]).getCenter(new I()), head = entries[0].point;
-    mid.x = fs(hub.x, head.x, /bolt[12]$/.test(first) ? .67 : 0);
-    mid.z = fs(hub.z, head.z, .15);
+    const inner = /bolt[12]$/.test(first);
+    mid.x = fs(hub.x, head.x, inner ? .67 : 0);
+    mid.z = hub.z + (hub.z - head.z) * .15 + (inner ? 35 : 0);
     held = held && mid.distanceToSquared(orbit.target) < .01;
   }
   blockers.clear();
@@ -19133,7 +19164,18 @@ function view(mode, instant = false) {
     }
     // At eye level a cross-patched IEC cord lines up with the other
     // three strain reliefs. Stay just above their horizontal run.
-    return fitBox(size, Math.PI, chassis.position.x < 300 ? on(8) : .012, 1.37, instant);
+    if (chassis.position.x < 300) {
+      // Fix the eye position so a change of aspect ratio cannot put a
+      // strain relief in front of the next jack. Aim a little lower to
+      // keep hanging plugs clear of the toolbar without moving the eye.
+      const distance = 1400, tilt = on(13);
+      const half = 260 * 1.37 / camera.aspect;
+      const fov = Math.max(normalFov, 2 * Math.atan(half / (distance - 407)) * 180 / Math.PI);
+      c.addScaledVector(cameraVector(Math.PI, on(8.5)), distance)
+        .addScaledVector(cameraVector(Math.PI, tilt), -distance);
+      return navigate(c, Math.PI, tilt, distance, instant, false, fov);
+    }
+    return fitBox(size, Math.PI, .012, 1.37, instant);
   }
   if (currentView === 'top') return fitBox(size, 0, on(89.9), 1.29, instant);
   if (chassis.position.x < 300 && chassis.position.z < 400) {
@@ -19195,13 +19237,20 @@ function patchAngles(id, onCart) {
   if (ibFront.test(id)) return ibAngles;
   if (/^lc-\d+\/far$/.test(id) || id.startsWith('switch/lc-')) return [176, 8];
   if (/^(lan-\d+\/near|riser-1\/lan\d+)$/.test(id)) return [195, 16];
-  if (/^(lc-\d+\/near|sfp-\d+\/lc)$/.test(id)) return [182, 6];
+  // Sight between the parked RJ45 lead and the crossed LC pair. Use
+  // the occupied cage, not the cable's number, to choose the approach.
+  if (/^(lc-\d+\/near|sfp-\d+\/lc)$/.test(id))
+    return id.startsWith('sfp-') || previous[1][id] === 'sfp-1/lc' ? [173, 16] : [170, 16];
   if (/^(?:ac-\d+\/near|psu-\d+\/ac)$/.test(id)) {
     const pulled = chassis.position.x < 300 && chassis.position.z > 0;
-    // Sight past the next AC jacket to the hanging plug below the
-    // outside inlet, including a PSU moved to the leftmost bay.
-    if (!pulled && chassis.position.x < 300 && /^psu-/.test(id) &&
-        previous[1][id.split('/')[0]] === 'chassis/psu1') return [185, 7];
+    // Each loose plug rests at a different level. Look between the
+    // neighbouring jackets, even if the chassis has moved to the bench.
+    if (id.startsWith('ac-') && previous[1][id] === 'bench') return [194, 7];
+    if (!pulled && chassis.position.x < 300 && id.startsWith('psu-')) {
+      const bay = previous[1][id.split('/')[0]];
+      if (bay === 'chassis/psu1') return [185, 7];
+      if (bay === 'chassis/psu3') return [186, 7];
+    }
     return pulled ? [180, 6] : [186, 5];
   }
   if (remote.has(id) || id.endsWith('/far')) return [189, 10];
@@ -19268,9 +19317,15 @@ function focus(id) {
   if (screw && previous[1][id] !== 'bench') {
     screw.node.updateWorldMatrix(true, false);
     const axis = screw.axis.clone().transformDirection(screw.node.matrixWorld);
-    const [a, b] = actionAngles([{ id, axis, point: c }], box, 'iso', undefined, id).map(on);
+    // Look past the end cap of the T20 driver during a manual stroke.
+    const [a, b] = (/^sink-\d+\/bolt/.test(id) ? [0, 81] :
+      actionAngles([{ id, axis, point: c }], box, 'iso', undefined, id)).map(on);
     setView(inServer ? 'iso' : onTable ? 'table' : 'rack');
     focusId = id;
+    if (previous[1][id] === 'main-1/hole8') {
+      inspectControl(id, box, c, a, b, 390);
+      return navigate(c, a, b, 390);
+    }
     if (/^inner-/.test(id)) {
       inspectControl(id, box, c, a, b, 312);
       return navigate(c, a, b, 312);
@@ -19386,6 +19441,10 @@ function focus(id) {
   if (id === 'system') return fitBox(box.expandByScalar(24), 0, on(3), 1.5);
   if (external) {
     const [a, b] = patchAngles(id, onTable && !inServer);
+    // Allow the matching hanging plug to be picked without moving
+    // the camera away from the inlet.
+    if (inServer && chassis.position.x < 300 && chassis.position.z === 0 && /^psu-\d+\/ac$/.test(id))
+      return navigate(c, on(a), on(b), 850);
     return fitBox(box.expandByScalar(66), on(a), on(b), 1.48);
   }
   if (inServer && /^(psu|nic|sfp)-\d+$/.test(id)) {
@@ -19442,6 +19501,14 @@ function connectorTip(id, p) {
     bindings.get(id).localToWorld(p.set(0, 1.9, -8));
   }
 }
+const benchTips = new Map([
+  ['riser-1', [50.7,38.4,-257]],
+  ['riser-1/bracket', [56.7,41.8,-214]],
+  ['backplane-1', [4.3,38.1,254]],
+  ['jumper-1/flange', [4.4,37.5,-361.3]],
+  ['jumper-2/flange', [-31,36.8,-368.8]],
+  ['wire-38/lift', [-1.1,3.9,1.9]],
+]);
 function anchor(id) {
   const box = targetBox(id);
   if (!box) return null;
@@ -19469,6 +19536,22 @@ function anchor(id) {
     if (/^nic-\d+$/.test(id)) p.y += 25;
     if (/^psu-\d+$/.test(id) || id === 'ocp-1') p.z = box.min.z + 3;
     if (id === 'ocp-1') p.x -= 20;
+  }
+  // Aim at a solid feature on each part. A bounding-box centre can
+  // land on the thermal compound, the empty frame or the cable jacket.
+  if (/^fan-\d+$/.test(id) && previous[1][id] !== 'bench')
+    bindings.get(id).localToWorld(p.set(-8, 46, 10));
+  if (id === 'fanframe-1') bindings.get(id).localToWorld(p.set(0, 166.45, 148));
+  bindings.get(id)?.userData.leadPoint?.(p);
+  // The fan lead travels with its cooler. The bracket and backplane
+  // can reach the mat either alone or still attached to their frame.
+  const loose = key => previous[1][key] === 'bench';
+  const onMat = id === 'wire-38/lift' ? loose('sink-2') : loose(id) ||
+    (id === 'riser-1/bracket' && loose('riser-1')) ||
+    (id === 'backplane-1' && loose('bpframe-1'));
+  if (onMat) {
+    const tip = /^cpu-\d+$/.test(id) ? [-31,-1,-18] : benchTips.get(id);
+    if (tip) bindings.get(id).localToWorld(p.set(...tip));
   }
   connectorTip(id, p);
   return projectPoint(p);
@@ -19753,7 +19836,7 @@ function aimTargets(ids, socket) {
   // to approach the two outside inlets when the user chooses a jack.
   const acPlugs = patchEnds && !cartEnds && keys.every(id => /^ac-\d+\/near$/.test(id));
   const acInlets = keys.every(id => /^psu-\d+\/ac$/.test(id));
-  const angles = cartEnds ? [0, 72] : acPlugs ? [188, 26] :
+  const angles = cartEnds ? [0, 72] : acPlugs ? [180, 18] : acInlets ? [180, 13] :
     patchEnds && !keys.every(id => ibFront.test(id)) ? [180, 7] : placementAngles(keys, group, loose);
   const [yaw, tilt] = angles.map(on);
   const forward = cameraVector(yaw, tilt), right = new I(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -19792,7 +19875,14 @@ function aimTargets(ids, socket) {
       camera.position.distanceTo(mid) < Math.max(distance * 2, 1050) && boxes.every(box => {
         const p = projectPoint(box.getCenter(new I()));
         return p && p.x > inset + 60 && p.x < width - 60 && p.y > top + 46 && p.y < height - bottom - 46;
-      })) { mark(); return; }
+      }) && (!(acPlugs || acInlets) || keys.every(id => {
+        // Test the visible surface before applying the pick assist for
+        // empty jacks. An overlaid marker alone is not a clear view.
+        const p = targetPoint(id);
+        const surface = p && firstSurface(Math.floor(p.x), Math.floor(p.y));
+        const hit = surface && hitId(surface);
+        return hit === id || hit === id.split('/')[0];
+      }))) { mark(); return; }
   setView(server ? 'iso' : loose ? 'table' : 'rack');
   focusId = keys[0];
   if (server && keys.length === 1 && keys[0] === 'main-1/jipmb1') return frameInlet(keys[0], boxes[0]);
@@ -23630,19 +23720,41 @@ return {
     let low = 0, high = 0, titleRight = 0;
     let hintItems = [];
     const hintButtons = /* @__PURE__ */ new Map();
+    const hintSizes = /* @__PURE__ */ new Map();
+    let fixed = [];
+    function overlap(a, x, y, width2, height2) {
+      return Math.max(0, Math.min(x + width2, a.x + a.w) - Math.max(x, a.x)) * Math.max(0, Math.min(y + height2, a.y + a.h) - Math.max(y, a.y));
+    }
     function placeHints() {
+      const avoid = selected2 ? [...fixed, { x: left, y: top, w: width, h: height }] : fixed;
       for (const hint of hintItems) {
         const button = hintButtons.get(hint.id);
         const { x, y } = hint;
-        const covered = selected2 && x >= left - 12 && x <= left + width + 12 && y >= top - 12 && y <= top + height + 12;
+        const covered = avoid.some((area) => overlap(area, x - 11, y - 11, 22, 22));
         const hide = !!covered || !Number.isFinite(x + y) || x < 8 || x > w - 8 || y < 8 || y > h - 8;
         if (button.hidden !== hide) button.hidden = hide;
         if (!hide) {
           const transform = "translate3d(" + Math.round(x) + "px," + Math.round(y) + "px,0)";
           if (button.style.transform !== transform) button.style.transform = transform;
-          const beside = selected2 && y >= top - 18 && y <= top + height + 18;
-          const flip = beside && x < left ? x >= 193 : beside && x > left + width ? x > w - 193 : x > w * 0.63;
-          button.classList.toggle("flip", flip);
+          const text2 = button.firstElementChild;
+          if (!hintSizes.has(hint.label)) hintSizes.set(hint.label, [text2.offsetWidth, text2.offsetHeight]);
+          const [tw, th] = hintSizes.get(hint.label);
+          const mx = clamp2(x - tw / 2, 4, w - tw - 4), my = clamp2(y - th / 2, 4, h - th - 4);
+          let best = Infinity, dx = 0, dy = 0;
+          const positions = [[x + 14, my], [x - 14 - tw, my], [mx, y - th - 14], [mx, y + 14]];
+          if (selected2) positions.push([mx, top - th - 4], [mx, top + height + 4]);
+          for (const [a, b] of positions) {
+            if (a < 2 || a + tw > w - 2 || b < 2 || b + th > h - 2) continue;
+            const cost = avoid.reduce((sum, r) => sum + overlap(r, a - 2, b - 2, tw + 4, th + 4), 0);
+            if (cost < best) {
+              best = cost;
+              dx = Math.round(a - x);
+              dy = Math.round(b - y);
+            }
+            if (!cost) break;
+          }
+          const shift = "translate(" + dx + "px," + dy + "px)";
+          if (text2.style.transform !== shift) text2.style.transform = shift;
         }
       }
     }
@@ -23738,6 +23850,11 @@ return {
       titleRight = heading.offsetLeft + heading.offsetWidth + 10;
       low = heading.offsetTop + heading.offsetHeight + 12;
       high = Math.min(dock.offsetTop, notice.offsetHeight ? notice.offsetTop : h) - 12;
+      const origin = canvas.getBoundingClientRect();
+      fixed = [heading, dock, notice].filter((el2) => el2.offsetHeight).map((el2) => {
+        const r = el2.getBoundingClientRect();
+        return { x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height };
+      });
       if (!selected2) return placeHints();
       box.style.maxHeight = Math.max(Math.min(170, h - 20), high - low) + "px";
       width = box.offsetWidth;
@@ -24183,7 +24300,10 @@ return {
         node.hidden = true;
         controller.abort();
       };
-      document.addEventListener("pointerdown", dismiss, { signal: controller.signal });
+      document.addEventListener("pointerdown", (event) => {
+        if (!(event.target instanceof Element && event.target.closest("#work-action"))) dismiss();
+      }, { signal: controller.signal });
+      document.addEventListener("click", dismiss, { signal: controller.signal });
       document.addEventListener("keydown", dismiss, { signal: controller.signal });
     }
     function placeRisk(point) {
@@ -24194,6 +24314,7 @@ return {
       marker.style.transform = "translate3d(" + point.x + "px," + point.y + "px,0)";
       marker.style.setProperty("--offset", Math.max(60 - point.x, Math.min(0, w - point.x - 60)) + "px");
       marker.classList.toggle("below", point.y < 65);
+      marker.classList.toggle("low", point.y > h * 0.48);
     }
     async function risk(level, message, point, electrical = false, signal) {
       const title = electrical ? "\u7535\u6C14\u98CE\u9669\u793A\u610F" : level === "physical" ? "\u64CD\u4F5C\u53D7\u963B" : level === "procedure" ? "\u64CD\u4F5C\u4E0D\u5408\u89C4" : "\u5B89\u5168\u98CE\u9669\u793A\u610F";
@@ -24639,8 +24760,9 @@ return {
   }
   function cancelPlacement() {
     const restore = placing?.restore;
+    const retry = available.find((item) => item.id === "recover");
     stopPlacement();
-    select(selected);
+    select(selected, retry && "run" in retry ? retry.run : void 0);
     restore?.();
     refreshAnchors();
   }
@@ -24757,8 +24879,11 @@ return {
         nearby.push("ocp-1/bolt", "ocp-1/port1", "ocp-1/port2");
         if (selected !== "ocp-1") nearby.push(selected + "/bail", selected + "/lc");
       }
+      if (/^(psu-\d+(\/ac)?|ac-\d+(\/near)?)$/.test(selected))
+        for (let i = 1; i <= 4; i++) nearby.push("psu-" + i + "/ac");
+      const occupied = m.b.occupancy(session.world);
       const clear = nearby.flatMap((slot) => {
-        const p = stage.targetPoint(m.b.occupancy(session.world).get(slot) ?? slot);
+        const p = stage.targetPoint(occupied.get(slot) ?? slot);
         return p ? [p] : [];
       });
       ui.anchor(stage.anchor(selected), clear);
