@@ -2,7 +2,7 @@ import { icon, type Icon } from './icons.js'
 
 export type Point = {x: number, y: number}
 export type Hint = Point & {id: string, label: string}
-export type Action = {id: string, label: string, auto?: boolean, blocked?: string, suggestion?: string}
+export type Action = {id: string, label: string, auto?: boolean}
 export type Menu = {id: string, name: string, actions: Action[], note?: string}
 
 function actionRow(action: Action) {
@@ -11,19 +11,11 @@ function actionRow(action: Action) {
   row.dataset.id = action.id
   row.dataset.action = action.id
   const direction: Icon = /^(拆|取|拔|松|抬|卸|移|拉|断|抽|旋出|解)/.test(action.label) ? 'remove' :
-    /^(插|放|接|装|推|锁|合|拧|扣|复|压)/.test(action.label) ? 'install' : 'tools'
-  // Blocked actions remain inspectable. The controller rechecks the live
-  // constraints on activation and can explain exactly what would collide.
-  row.innerHTML = icon(action.blocked ? 'warning' : action.auto ? 'play' : direction)
+    /^(安装|插|放|接|装|推|锁|合|拧|扣|复|压)/.test(action.label) ? 'install' : 'tools'
+  row.innerHTML = icon(action.auto ? 'play' : direction)
   const content = document.createElement('span')
   content.textContent = action.label
   if (action.auto) row.classList.add('auto')
-  if (action.blocked || action.suggestion) {
-    const reason = document.createElement('small')
-    reason.textContent = action.blocked || action.suggestion || ''
-    content.append(reason)
-    row.classList.add(action.blocked ? 'blocked' : 'suggested')
-  }
   row.append(content)
   return row
 }

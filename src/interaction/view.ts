@@ -1,3 +1,4 @@
+import {createPlacement} from './placement.js'
 import { createCallout, type Point } from './callout.js'
 import { graph } from './graph.js'
 import { icon, type Icon } from './icons.js'
@@ -374,7 +375,7 @@ export function createView(callback: Command) {
   header('raid', 'explore', 1)
   camera('iso')
   training(null)
-  return {canvas, header, camera, setup, hardware, training, playback, graph, notice, confirm, hover, risk, ...callout, anchor}
+  return {canvas, ...createPlacement(canvas), header, camera, setup, hardware, training, playback, graph, notice, confirm, hover, risk, ...callout, anchor}
 }
 
 export type View = ReturnType<typeof createView>

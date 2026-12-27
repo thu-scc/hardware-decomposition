@@ -38,6 +38,8 @@ export function execute(b:Blueprint,s:World,a:Action) {
 // Show every attainable socket, including temporarily blocked ones. A
 // hard incompatibility is still reported if a caller attempts it directly.
 function viable(b:Blueprint,s:World,a:Action){
+  const slot=b.slots.get(a.to)
+  if(slot?.requiresMountedOwner&&slot.owner&&s[slot.owner]==='bench')return false
   return !inspect(b,s,a).issues.some(issue=>!issue.choices.length)
 }
 export function actions(b:Blueprint,s:World,key:string):Action[]{

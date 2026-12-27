@@ -53,6 +53,12 @@
           <h1>Supermicro <span>AS-4125GS-TNRT</span></h1>
           <p><span>4U 服务器</span><span>双路 AMD EPYC</span><span>8 × H100 · 教学配置</span></p>
         </div>
+        <div id="placements" role="group" hidden></div>
+        <div id="placement-guide" hidden>
+          <button class="square" data-command="frame-targets" title="定位可选位置" aria-label="定位可选位置"><i data-icon="focus"></i></button>
+          <div role="status"><strong id="placement-title"></strong><span id="placement-detail"></span></div>
+          <button class="link" data-command="cancel-place">取消</button>
+        </div>
         <div class="places segmented" role="group" aria-label="查看区域">
           <button data-command="camera" data-id="iso" id="server" title="服务器"><i data-icon="server"></i><span>服务器</span></button>
           <button data-command="camera" data-id="rack" id="rack" title="机架"><i data-icon="rack"></i><span>机架</span></button>
@@ -204,7 +210,7 @@
         <h3><i data-icon="cube"></i>观察模型</h3>
         <p>按住鼠标左键旋转，右键拖动平移，滚轮缩放。在右上角切换服务器、机架和工作台视角。底栏可切换正面、背面和俯视角度。</p>
         <h3><i data-icon="tools"></i>选择和操作</h3>
-        <p>点击部件，在旁边的菜单选择文字动作。有多个可用位置时，直接选择目标位置。双击部件或按 F 定位。点击空白处或按 Esc 取消选择。需要找到小部件时，可在部件目录中搜索名称并定位。</p>
+        <p>点击部件，在旁边的菜单选择文字动作。选「安装」后，点击模型上的蓝色加号选择空位。也可以先选空位，再点要装入的零件。悬停查看位置和前置操作，按 Esc 退出选位。双击部件或按 F 定位。点击空白处或按 Esc 取消选择。需要找到小部件时，可在部件目录中搜索名称并定位。</p>
         <h3><i data-icon="graph"></i>批量拆装</h3>
         <p>选择整机或部件组，再选择拆卸或装配。依赖图可查看动作之间的先后关系。预设会直接切换拆装状态，替换当前进度。切换机型后将从完整装机开始。</p>
         <h3><i data-icon="course"></i>拆装训练</h3>

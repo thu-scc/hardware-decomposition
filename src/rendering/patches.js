@@ -13,10 +13,20 @@ function socketNames(n) {
   if (n === 44) return [withRaid ? 'raid-1/J17' : 'main-1/mcio10', 'backplane-1/nvme1'];
   return withRaid ? ['raid-1/J18', 'backplane-1/sasA', 'backplane-1/sasB'] : ['main-1/mcio20', 'backplane-1/nvme2'];
 }
-for (const key of fixedSockets.keys()) {
+const fixedSockets = new Map();
+for (const [key, socket] of harnessSockets) {
   const [id, end] = key.split('/');
   const slot = socketNames(Number(id.slice(5)))[['a','b','branch'].indexOf(end)];
-  if (slot && allSlots.has(slot)) terminalSlots.set(key, slot);
+  if (!slot || !allSlots.has(slot)) continue;
+  terminalSlots.set(key, slot);
+  const { owner, local, width, height, depth } = socket;
+  const datum = local.clone().invert();
+  const centre = new I().setFromMatrixPosition(datum);
+  // The mating datum belongs to the lead. The visible lip of an MCIO
+  // receptacle is 2.5 mm behind that datum, along its own insertion axis.
+  const mouth = new I(0, 0, /\/(mcio\d+|ra1)$/.test(slot) ? -2.5 : depth).applyMatrix4(datum);
+  const box = new ln().setFromCenterAndSize(new I(), new I(width, height, 4)).applyMatrix4(datum);
+  fixedSockets.set(key, { owner, centre, mouth, size: box.getSize(new I()).toArray() });
 }
 const remote = new Map();
 for (const [i, p] of patch.items.entries()) {
@@ -101,22 +111,49 @@ function coil(p) {
     (i ? second : run)(ib ? knots : knots.map(v => v.toArray()));
   }
 }
-function solveCard(phase) {
+// A screw's travel pivot belongs to the bore. Its numbered tray position
+// and selectable identity stay with the screw when two screws trade places.
+const cardPockets = new Map();
+if (lab) for (const [key, j] of joints) if (/^h100\/(ear|load|rim)\d+$/.test(key)) {
+  j.apply(1);
+  cardPockets.set(key, j.g.position.clone());
+  j.apply();
+}
+function solveCard(phase, mounted) {
   lab.visible = phase('gpu-1') === 1;
   const gpu = parts.get('gpu-1');
   gpu.visible = !lab.visible;
   bind('gpu-1', lab.visible ? lab.children[0] : gpu);
   if (!lab.visible) return;
   const axes = lab.children[0];
+  // The board flips over after leaving the duct. Power and NVLink contacts
+  // are soldered to that board, including when it is on the separate pad.
+  const pcb = joints.get('h100/pcb');
+  const onBoard = point => point.clone().sub(pcb.home);
+  const power = bySocket.get('gpu-1/power');
+  if (power) opening('gpu-1/power', pcb.g, onBoard(power.centre), power.size, .55);
+  for (const [part, point, size] of [
+    ['cooler', [5, 5, -45], [5, 81, 158]],
+    ['pcb', [13.5, 5, -15], [3, 94, 230]],
+    ['spring', [16, 5, -45], [3, 70, 65]],
+    ['back', [18, 5, 0], [2, 96, 262]],
+    ['bracket', [0, 5, -134], [38, 98, 3]],
+  ]) opening('h100/' + part + '/seat', axes, point, size, .7, placementSeats);
   for (const [bank, part, count] of [['ear', 'bracket', 4], ['load', 'spring', 4], ['rim', 'back', 10]]) {
+    const loose = Array.from({length: count}, (_, i) => 'h100/' + bank + (i + 1)).filter(id => mounted(id) === 'bench');
     for (let i = 1; i <= count; i++) {
       const key = 'h100/' + bank + i, slot = 'h100/' + part + '/hole' + i;
-      const j = joints.get(key), id = occupied.get(slot);
+      const j = joints.get(key), occupant = occupied.get(slot), id = occupant || loose.shift();
       const tension = 'h100/tension' + i;
       const loosened = bank === 'load' ? .5 * phase(tension) : 0;
-      latch(key, id ? fs(loosened, 1, phase(id)) : 1);
-      if (id) bind(id, j.g);
-      else opening(slot, axes, j.home, [5.5, 5.5, 5.5], .7);
+      const t = occupant ? fs(loosened, 1, phase(id)) : 1;
+      latch(key, t);
+      if (key !== id) {
+        const travel = Ze(bank === 'load' ? 2 * t - 1 : t, .56, .87);
+        j.g.position.addScaledVector(cardPockets.get(id).clone().sub(cardPockets.get(key)), travel);
+      }
+      bind(id, j.g);
+      if (!occupant) opening(slot, joints.get('h100/' + part).g, j.home, [5.5, 5.5, 5.5], .7);
       if (bank === 'load') bindings.set(tension, j.g);
     }
   }
@@ -126,7 +163,7 @@ function solveCard(phase) {
     if (id) {
       bind(id, j.g);
       latch(key, phase(id));
-    } else opening(slot, axes, j.home, [6, 8, 42], .7);
+    } else opening(slot, pcb.g, onBoard(j.home).add(new I(0, 5, 0)), [6, 8, 42], .7);
   }
 }
 

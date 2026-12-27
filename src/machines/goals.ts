@@ -91,6 +91,9 @@ export function targets(b:Blueprint,s:World,intent:Intent,group='all'):Goal[]{
       // Reserve scarce data channels for a loaded tray before filling free
       // bays with otherwise interchangeable empty carriers or baffles.
       if(part.kind==='tray-sata'&&b.occupancy(s).get(part.id+'/disk')?.startsWith('ssd-'))return 67.5
+      // Keep an already routed harness within reach of its card before
+      // fully loose harnesses claim the remaining supply columns.
+      if(part.kind==='gpu-feed'&&part.owner&&b.cables.get(part.owner)!.ends.some(key=>s[key]!=='bench'))return priority(part)-.1
       return priority(part)
     }
     const lever=b.levers.get(g.key)

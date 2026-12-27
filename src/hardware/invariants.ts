@@ -1,6 +1,7 @@
 import type { Blueprint } from '../core/blueprint.js'
 import { sataBay } from './drives.js'
 import { supply } from './enclosure.js'
+import { gpuPowerProblem } from './gpu-power.js'
 import { pcieRoutes } from './internal-wiring.js'
 import {
   backplane, carrier, clamp, daughter, fanBay, fanFrame, fanGuide, fanSocket, hole,
@@ -15,6 +16,7 @@ function requireFact(value: unknown, why: string) {
 
 export function invariants(b: Blueprint): void {
   const gpuSlots = [...b.slots.values()].filter(s => s.accepts.includes('gpu')).map(s => s.id)
+  const gpuCables = [...b.cables.values()].filter(c => c.ends.some(k => b.parts.get(k)?.kind === 'gpu-power'))
   const rails = [1,2], processors = [1,2], holes = numbers(4), fans = numbers(8)
   const drives = numbers(24), links = numbers(12)
   const selectedCard = b.slots.get('h100/cooler/seat')?.owner
@@ -76,6 +78,10 @@ export function invariants(b: Blueprint): void {
     }
     for (const slot of gpuSlots) {
       if (kind(slot) === 'gpu') requireFact(!at(slot + 'B'), '双宽 H100 与后窗挡板占用同一窗口')
+    }
+    for (const cable of gpuCables) {
+      const problem = gpuPowerProblem(b,s,cable.id)
+      if (problem) requireFact(false, cable.name + ' · ' + problem.reason)
     }
     for (const slot of occupied.keys()) {
       const m = /^chassis\/rear(\d+)([AB]?)$/.exec(slot)

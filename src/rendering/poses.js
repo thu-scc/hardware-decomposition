@@ -1,7 +1,10 @@
 // Each pose is solved from the two world snapshots and a normalized clock.
 // Animation never changes a connection and never moves the camera.
 let version = 0, spread = false, previous;
-const openings = new Map();
+// A shared PCIe slot has a second aperture at the rear when fitting a blank.
+// Layered seats may also coincide (a cooler lies directly over a CPU).
+// Keep these out of the ordinary pick list until the operator chooses a part.
+const openings = new Map(), placementSeats = new Map();
 const out = value => value === 'bench' || value === 'open';
 const around = (u, a, b, c, d) => Ze(u, a, b) * (1 - Ze(u, c, d));
 const normal = new Oe().quaternion;
@@ -22,13 +25,13 @@ function toDesk(node, at, q, t, rise = 0) {
     node.quaternion.slerp(rotation, t);
   }
 }
-function opening(id, frame, point, size, tolerance = .25) {
+function opening(id, frame, point, size, tolerance = .25, collection = openings) {
   if (!allSlots.has(id) || occupied.has(id)) return;
   const centre = point.isVector3 ? point : new I(...point);
   const box = new ln().setFromCenterAndSize(centre, new I(...size));
   frame.updateWorldMatrix(true, false);
   box.applyMatrix4(frame.matrixWorld);
-  openings.set(id, { box, tolerance });
+  collection.set(id, { box, tolerance });
 }
 const frames = new Set([fanFrameId, frontFrameId]);
 const frameOrder = [...geom.values()].sort((a, b) => +frames.has(b.id) - +frames.has(a.id));
@@ -38,6 +41,7 @@ function place(before, after, action, progress) {
   restoreLooms();
   previous = [before, after, action, progress];
   openings.clear();
+  placementSeats.clear();
   const t = Kg(progress, 0, 1);
   const phase = id => {
     const a = +out(before[id]), b = +out(after[id]);
@@ -78,7 +82,6 @@ function place(before, after, action, progress) {
       for (const n of [1, 2]) {
         const slot = id + '/hole' + n, key = occupied.get(slot), bin = tray.get(key);
         if (bin && phase(key) > .52) toDesk(nodes.bolts[n - 1], bin.position, bin.quaternion, Ze(phase(key), .52, 1), 158);
-        if (!key) opening(slot, pivot, [d * 221, 0, nodes.bolts[n - 1].userData.at.z], [4, 6.5, 6.5], 1);
       }
     } else {
       const reach = 1 - Ze(loose, .12, .21);
@@ -92,6 +95,9 @@ function place(before, after, action, progress) {
       const at = new I(kind === 'inner' ? -4 : 47, kind === 'inner' ? 19 : -55,
         -1379 + step + slide.position.x + d * (kind === 'inner' ? 221 : 230));
       toDesk(pivot, at, turn, Ze(loose, .33, 1), 380);
+    }
+    if (kind === 'inner') for (const [j, bolt] of nodes.bolts.entries()) {
+      opening(id + '/hole' + (j + 1), nodes.rail, bolt.userData.at, [4, 6.5, 6.5], 1);
     }
   }
 
@@ -178,12 +184,10 @@ function place(before, after, action, progress) {
       }
       let destination = stow;
       if (p.bottom) {
-        // Rest the SATA tray screw-side up. After the final shank clears,
-        // lift and roll the complete assembly before presenting its label.
-        const free = Math.min(...[1,2,3,4].map(i => {
-          const screw = occupied.get(id + '/hole' + i);
-          return screw ? Ze(phase(screw), .68, 1) : 1;
-        }));
+        // Present the actual bores while the disk is in the tray, including
+        // before its first screw. Roll to the label side to remove the disk.
+        const disk = occupied.get(id + '/disk');
+        const free = disk ? Ze(phase(disk), 0, .3) : 1;
         const { at, q } = p.bottom;
         destination = { at: at.clone().lerp(stow.at, free), q: q.clone().slerp(stow.q, free) };
         destination.at.y += 49 * Math.sin(free * Math.PI);
@@ -201,8 +205,9 @@ function place(before, after, action, progress) {
   }
   for (const id of fanFrameModules) refreshTabs('fan', id);
   for (const { j, item, slot, q } of disks) {
-    const id = item.id, u = phase(id);
+    const id = item.id;
     const mount = mounted(id)?.split('/')[0];
+    const u = geom.get(mount)?.bottom ? Kg((phase(id) - .3) / .7, 0, 1) : phase(id);
     const support = joints.get(mount + '/face')?.g || mat;
     if (support !== j.g.parent) support.add(j.g);
     j.g.quaternion.identity();
@@ -385,7 +390,8 @@ function solveSockets() {
   // assembly would intercept rays aimed at other parts inside the opening.
   const main = parts.get(mainId), riser = parts.get('riser-1'), cage = parts.get(cageId);
   opening('rack/seated', rack, [0, 87, 344], [404, 27, 6]);
-  opening('rack/extended', rack, [222, 89, 708], [20, 30, 36]);
+  const slide = outer.points(1);
+  opening('rack/extended', rack, occupied.has('rail/outer-2') ? slide.mouth : slide.frontPost[1], [20, 30, 36]);
   opening('chassis/cover', shell, [0, 176, 231], [390, 6, 9]);
   opening('chassis/brace', shell, [215, 164, -128], [10, 6, 30]);
   opening('chassis/main', shell, [0, 8, -38], [305, 7, 135]);
@@ -393,21 +399,23 @@ function solveSockets() {
   opening('chassis/cage', shell, [0, 7, 329], [375, 9, 27]);
   opening('main-1/daughter', main, [156, 45, -164], [16, 13, 16]);
   opening('main-1/jslot1', main, [55, 22, -159], [6, 8, 67]);
-  opening('main-1/jipmb1', main, [-210, 23, -124], [6, 6, 13]);
-  opening('riser-1/mount', riser, [50, 38, -204], [11, 11, 125]);
-  opening('riser-1/com-header', riser, [50, 25, -304], [6, 7, 16]);
-  opening('riser-1/vga-header', riser, [50, 15, -291], [6, 7, 18]);
-  opening('chassis/com', shell, [4, 33, -362], [28, 12, 4]);
-  opening('chassis/vga', shell, [-37, 33, -362], [28, 12, 4]);
+  opening('main-1/jipmb1', main, [inletSeat[0], inletSeat[1] + 8.4, inletSeat[2]], [5, 4, 12]);
+  opening('riser-1/mount', riser, [58.47, 36, -221], [3, 8, 198]);
+  opening('riser-1/com-header', riser, [48.61, 25.5, -303.8], [4, 7, 16]);
+  opening('riser-1/vga-header', riser, [48.61, 14.8, -291.5], [4, 6, 17]);
+  for (const jack of ['com', 'vga']) {
+    const [x, y] = rearIO[jack];
+    opening('chassis/' + jack, shell, [x, y, rearIO.face], [28, 12, 4]);
+  }
   opening('cage-1/carrier', cage, [0, 87, 242], [385, 13, 12]);
   opening('bpframe-1/board', parts.get(frontFrameId), [0, 47, 246], [372, 53, 6]);
   for (let i = 1; i <= 3; i++) {
-    opening('cage-1/intake' + i, cage, [(i - 2) * 142, 128, 362], [136, 72, 4]);
+    opening('cage-1/intake' + i, cage, [intakeX(i - 1), 128, 362], [136, 72, 4]);
     if (i > 2) continue;
     const sign = i === 1 ? -1 : 1;
     opening('chassis/trim' + i, shell, [230 * sign, 30, 365], [16, 53, 6]);
     opening('rail/inner-' + i, shell, [220 * sign, 89, 98], [5, 28, 185]);
-    opening('rail/outer-' + i, rack, [233 * sign, 89, 350], [12, 41, 10]);
+    opening('rail/outer-' + i, rack, outer.points(sign).frontPost[1], [12, 41, 10]);
   }
   for (const [id, p] of slotFrames) {
     const { kind, n, base } = p;
@@ -416,13 +424,25 @@ function solveSockets() {
     if (kind === 'psu') opening(id, shell, [base.x, 24, -365.5], [71, 39, 3], 1);
     if (kind === 'dimm') opening(id, parts.get(mainId), [base.x, mainY + 5.5, -4], [5.5, 4, 132], .64);
     if (kind === 'fan') opening(id, parts.get(fanFrameId), [base.x, 66, base.z], [94, 20, 69]);
-    if (kind === 'cpu' || (kind === 'sink' && occupied.has('main-1/cpu' + n))) opening(id, parts.get(mainId), [base.x, mainY + 10, base.z], [64, 5, 74]);
+    if (kind === 'cpu' || kind === 'sink') {
+      const deferred = kind === 'sink' && !occupied.has('main-1/cpu' + n);
+      opening(id, main, [base.x, mainY + 10, base.z], [64, 5, 74], .25, deferred ? placementSeats : openings);
+    }
     if (kind === 'gpu' || kind === 'nic' || kind === 'raid') {
       const x = kind === 'gpu' ? Ia[n - 1] + 13.5 : slotsX[kind === 'nic' ? 5 : 7];
       opening(id, parts.get('daughter-1'), [x, 59, -277], [9, 6, 90], 1);
     }
-    if (kind === 'ocp') opening(id, shell, [0, 13.75, -367], [95, 16, 3]);
-    if (kind === 'bridge') opening(id, chassis, base, [46, 12, 42], 1);
+    if (kind === 'ocp') opening(id, shell, [base.x, base.y, -367], [88, 16, 3]);
+    if (kind === 'bridge') {
+      const pair = Math.floor((n - 1) / 3) * 2;
+      const cards = [pair, pair + 1].map(i => occupied.get('daughter-1/slot' + (i < 4 ? i + 1 : i + 5)));
+      // The bridge straddles both banks, even when the cards are exchanged
+      // or raised vertically by the exploded view.
+      const card = cards.find(key => key?.startsWith('gpu-'));
+      const seat = base.clone();
+      if (card) seat.y += parts.get(card).position.y - geom.get(card).base.y;
+      opening(id, chassis, seat, [46, 12, 42], 1);
+    }
   }
   for (const [id, p] of geom) {
     if (p.kind === 'drive') opening(id + '/disk', joints.get(id + '/face').g, [0, 0, -6], [14, 65, 96]);
@@ -430,7 +450,8 @@ function solveSockets() {
   }
   for (const b of blankPieces) {
     if (b.side > 0 && occupied.get(b.slotId.slice(0, -1))?.startsWith('gpu-')) continue;
-    if (!openings.has(b.slotId)) opening(b.slotId, shell, [b.x, 108, -364], [b.w - 1, 104, 2]);
+    opening(b.slotId, shell, [b.x, 108, -364], [b.w - 1, 104, 2], .25,
+      openings.has(b.slotId) ? placementSeats : openings);
   }
   opening('nic-1/osfp', parts.get('nic-1'), cxPort, [19, 28, 4]);
   opening('riser-1/lan1', parts.get('riser-1'), ptgLan[0], [11, 13, 3]);
@@ -438,6 +459,7 @@ function solveSockets() {
   opening('main-1/bt1', parts.get(mainId), bt1Datum, [20, 4, 20]);
   for (const [key, slot] of terminalSlots) {
     const socket = fixedSockets.get(key);
-    if (socket) opening(slot, socket.owner, socket.centre, socket.size, .55);
+    if (lab?.visible && slot === 'gpu-1/power') continue;
+    if (socket) opening(slot, socket.owner, socket.mouth, socket.size, .55);
   }
 }

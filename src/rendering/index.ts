@@ -14,6 +14,8 @@ export interface Stage {
   render(world: World): void
   transition(before: World, after: World, key: string, progress: number): void
   anchor(id: string): { x: number; y: number } | null
+  aimTargets(ids: readonly string[]): void
+  targetPoint(id: string): { x: number; y: number } | null
   focus(id: string): void
   highlight(id: string | null): void
   view(mode: string): void

@@ -1,7 +1,7 @@
 import type {Blueprint,Context} from '../core/blueprint.js'
+import {gpuPositions as positions,gpuPowerProblem} from './gpu-power.js'
 import {numbers,boardFixed,secureHoles,daughter,indexOfSlot,activeSlot} from './server-parts.js'
 
-const positions=[1,2,3,4,9,10,11,12]
 const seat=(i:number)=>daughter+'/slot'+i
 const windowHole=(i:number,side:string)=>i===6?'nic-1/hole':i===8&&side===''?'raid-1/hole':'chassis/rear'+i+side
 const link=(i:number)=>daughter+'/link'+i
@@ -41,11 +41,12 @@ export function accelerators(b:Blueprint,raid:boolean){
       b.slot(h,b.name(id)+' · NVLink '+n,'cap',id)
       b.part('cap-'+(j*3+n),'NVLink 保护盖 '+(j*3+n),'cap','bench',{group:'gpu',accessory:true})
     }
-    b.slot(id+'/power',b.name(id)+' · 16 针','gpu-power',id)
+    b.slot(id+'/power',b.name(id)+' · 16 针','gpu-power',id,{requiresMountedOwner:true})
     b.part(y+'/pull',(21+j)+' 号线 · GPU 端','gpu-power',id+'/power',{group:'wire'})
     for(const [d,suffix] of ['lift','liftB'].entries()){
       const num=2*j+1+d,slot='main-1/gpu'+num
-      b.slot(slot,'GPU_PWR'+num,'gpu-feed','main-1')
+      // The drawing leaves GPU_PWR9/10 unused between the two banks.
+      b.slot(slot,'GPU_PWR'+(num>8?num+2:num),'gpu-feed','main-1',{requiresMountedOwner:true})
       b.part(y+'/'+suffix,(21+j)+' 号线 · 分支 '+(d?'B':'A'),'gpu-feed',slot,{group:'wire'})
     }
     b.cable(y,(21+j)+' 号 GPU 供电 Y 线',[y+'/pull',y+'/lift',y+'/liftB'])
@@ -100,11 +101,15 @@ export function accelerators(b:Blueprint,raid:boolean){
       }else c.fill(seat(i)+(slot.endsWith('B')?'B':''),'先对齐后窗挡板')
     }
   })
+  for(const kind of ['gpu-power','gpu-feed'])b.rule(kind,c=>{
+    if(c.out)return
+    const problem=gpuPowerProblem(b,c.s,b.parts.get(c.key)!.owner!,c)
+    if(problem)c.issues.push(problem)
+  })
   b.rule('gpu-power',c=>{
     c.lid()
     if(!c.out){
       const id=c.to.split('/')[0]
-      c.present(id,'先把 H100 插入可用的 PCIe 槽')
       if(c.s[id]!=='bench')for(const side of ['A','B'])c.fill(plateHole(indexOfSlot(c.s[id]),side),'先固定后窗再接 GPU 供电','procedure')
     }
   })

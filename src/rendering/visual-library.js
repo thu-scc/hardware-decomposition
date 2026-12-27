@@ -130,6 +130,7 @@ for (const [id, node] of parts) {
   const port = {
     gpu: 'daughter-1/slot' + (n <= 4 ? n : n + 4), bridge: 'daughter-1/link' + n,
     dimm: 'main-1/dimm' + n, drive: 'cage-1/bay' + n, fan: 'fanframe-1/fan' + n,
+    intake: 'cage-1/intake' + n,
     psu: 'chassis/psu' + n, cpu: 'main-1/cpu' + n, sink: 'main-1/sink' + n,
     nic: 'daughter-1/slot6', raid: 'daughter-1/slot8', ocp: 'main-1/aiom',
   }[kind];
@@ -263,12 +264,4 @@ for (const item of items) if (item.kind === 'lever' &&
   const body = targets.get(item.id)?.g;
   const host = body?.children.length ? body : bindings.get(item.id.split('/')[0]) || bindings.get(item.owner);
   if (host) bindings.set(item.id, host);
-}
-const fixedSockets = new Map();
-for (const [key, socket] of harnessSockets) {
-  const { owner, local, width, height } = socket;
-  const datum = local.clone().invert();
-  const centre = new I().setFromMatrixPosition(datum);
-  const box = new ln().setFromCenterAndSize(new I(), new I(width, height, 4)).applyMatrix4(datum);
-  fixedSockets.set(key, { owner, centre, size: box.getSize(new I()).toArray() });
 }

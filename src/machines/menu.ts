@@ -6,9 +6,11 @@ export type Choice={id:string;label:string;goals:Goal[];auto:boolean;intent:Inte
 
 export function describePart(b:Blueprint,s:World,id:string){
   const p=b.parts.get(id),cable=b.cables.get(id),lever=b.levers.get(id),slot=b.slots.get(id)
-  const status=cable?cable.ends.map(k=>b.name(s[k])).join(' · '):
-    lever?s[id]==='open'?'已打开':'已闭合':slot?b.name(b.occupancy(s).get(id)??'空闲'):
-    s[id]==='bench'&&p?.owner&&b.cables.get(p.owner)!.ends.some(e=>s[e]!=='bench')?'未连接':b.name(s[id])
+  const loom=cable??(p?.owner?b.cables.get(p.owner):undefined)
+  const attached=loom?.ends.some(key=>s[key]!=='bench')
+  const location=(key:string)=>s[key]==='bench'&&attached?'未连接':b.name(s[key])
+  const status=cable?attached?cable.ends.map(location).join(' · '):b.name('bench'):
+    lever?s[id]==='open'?'已打开':'已闭合':slot?b.name(b.occupancy(s).get(id)??'空闲'):location(id)
   return {name:b.name(id),status,description:p?.description??(slot?'选择兼容的零件。':cable?'各端可独立插拔。最后一端断开后整理整根线。':lever?'稳定的开合状态会在切换部件后保留。':'在模型旁选择操作，或用 F 聚焦观察。')}
 }
 
@@ -97,7 +99,7 @@ export function choices(b:Blueprint,s:World,id:string,practice=false):Choice[]{
     for(const socket of b.slots.values()){
       if(socket.owner===id&&socket.id.startsWith(id+'/hole')&&occupancy.has(socket.id))fitting(socket.id)
     }
-    if(entity.owner&&!practice){
+    if(entity.owner&&!practice&&position!=='bench'){
       const ends=b.cables.get(entity.owner)!.ends.filter(k=>s[k]!=='bench')
       if(ends.length>1)push(ends.map(key=>({key,to:'bench'})),'自动拆下整根线',true,'remove')
     }

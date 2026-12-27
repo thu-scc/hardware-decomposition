@@ -200,6 +200,13 @@ function focus(id) {
   box.setFromCenterAndSize(c, size);
   setView(inServer ? 'iso' : onTable ? 'table' : 'rack');
   focusId = id;
+  if (inServer && isBoardFeed(id)) {
+    // Both legs sit directly underneath a double-width accelerator.
+    // Keep the eye above its shroud and the neighbouring branch in frame.
+    const tilt = on(76), distance = 185;
+    inspectThrough([id], [box], c.clone().addScaledVector(cameraVector(0, tilt), distance));
+    return navigate(c, 0, tilt, distance);
+  }
   fitBox(box, yaw, tilt, 1.6);
 }
 function inspectTip(id, point) {
@@ -216,10 +223,140 @@ function anchor(id) {
     if (/^drive-\d+$/.test(id)) p.z = box.max.z - 2;
     if (/^psu-\d+$/.test(id) || id === 'ocp-1') p.z = box.min.z + 3;
   }
+  return projectPoint(p);
+}
+function projectPoint(p) {
   camera.updateMatrixWorld();
   p.project(camera);
   if (!Number.isFinite(p.x + p.y + p.z) || p.z < -1 || p.z > 1) return null;
   return { x: (p.x + 1) * width / 2, y: (1 - p.y) * height / 2 };
+}
+
+// Use the same live aperture for the camera, DOM marker and native ray.
+// Never infer a missing socket from its owner's (often very large) bounds.
+const aimed = new Set(), obstructions = new Set(), feedStrands = new Set();
+let inspection = null;
+const isBoardFeed = id => definitions.get(id)?.kind === 'gpu-feed' || /^main-1\/gpu\d+$/.test(id);
+function placementSeat(id) {
+  if (highlightId?.startsWith('blank-') && placementSeats.has(id)) return placementSeats.get(id);
+  return openings.get(id) || placementSeats.get(id);
+}
+function targetPoint(id) {
+  const seat = placementSeat(id);
+  return seat ? projectPoint(seat.box.getCenter(new I())) : anchor(id);
+}
+function placementAngles(ids, box, loose) {
+  const all = pattern => ids.every(id => pattern.test(id));
+  if (all(/^h100\/bracket\//)) return [90, 16];
+  if (all(/^riser-1\/hole/)) return [-90, 16];
+  if (all(/^riser-1\/mount/)) return [90, 18];
+  if (all(/^gpu-\d+\/power$/)) return [0, 57];
+  if (all(/^rack\/|^rail\/outer-/)) return [-18, 19];
+  if (all(/^switch\/dac-|^chassis\/trim|^trim-\d+\/hole|^cage-1\/(bay|intake)/)) return [0, 8];
+  if (all(/^(switch|pdu)\/|^chassis\/(psu|com|vga)|^jumper-\d+\/hole|\/aiom$|\/(ac|lc|osfp|lan\d|port\d)$/)) return [180, 9];
+  if (all(/^daughter-1\/slot/) && (highlightId?.startsWith('blank-') ||
+      ids.every(id => !slotFrames.has(id)))) return [180, 12];
+  if (all(/^daughter-1\/mcio(?:9|10|20)$/)) {
+    // Once the tray has been lifted, look into the service gap from below.
+    return !loose && parts.get('daughter-1').position.y > 90 ? [0, -37] : [0, 81];
+  }
+  if (all(/^daughter-1\/mcio|^main-1\/ra1$/)) return [0, 59];
+  // Align the length of a small DIMM cluster with the wider screen axis.
+  if (all(/^main-1\/dimm/) && box.max.x - box.min.x < 69 && width > height) return [90, 89];
+  if (loose) return [0, 81];
+  if (all(/^rail\/inner-|^(inner|brace|cover|cage|fanframe)-\d+\/hole|^bpframe-1\/hole[12]$/)) {
+    const x = chassis.position.x;
+    if (box.min.x > x || box.max.x < x) return [box.min.x > x ? 90 : -90, 12];
+    // Both sidewalls must stay separated, including vertically paired holes.
+    return [0, all(/^fanframe-/) ? 42 : 78];
+  }
+  if (all(/^chassis\/rear|^(nic|raid)-1\/hole$/)) return [180, 69];
+  if (all(/^backplane-1\//)) return [180, 34];
+  if (all(/^raid-1\/J/)) return [0, 27];
+  if (all(/^riser-1\/.*-header$/)) return [-84, 45];
+  if (all(/^main-1\/dimm|^daughter-1\/slot/)) return [0, 89];
+  return [0, 82];
+}
+function aimTargets(ids) {
+  // Completing the placement leaves the camera looking at the connector.
+  // End its pick preference without closing the cutaway over the new plug.
+  if (!ids.length && inspection && inspection === focusId) {
+    aimed.clear();
+    mark();
+    return;
+  }
+  if (aimed.has(focusId)) focusId = null;
+  aimed.clear();
+  obstructions.clear();
+  inspection = null;
+  const group = new ln(), boxes = [];
+  for (const id of ids) {
+    const box = placementSeat(id)?.box || targetBox(id);
+    if (!box || box.isEmpty() || aimed.has(id)) continue;
+    aimed.add(id);
+    boxes.push(box);
+    group.union(box);
+  }
+  if (!aimed.size) { mark(); return; }
+  const keys = [...aimed], mid = group.getCenter(new I());
+  const local = mid.clone().sub(chassis.position);
+  const server = Math.abs(local.x) < 270 && Math.abs(local.z) < 465;
+  const loose = !server && mid.x > 338;
+  const [yaw, tilt] = placementAngles(keys, group, loose).map(on);
+  const forward = cameraVector(yaw, tilt), right = new I(Math.cos(yaw), 0, -Math.sin(yaw));
+  const up = new I().crossVectors(forward, right);
+  const bounds = canvas.getBoundingClientRect(), workspace = canvas.closest('.workspace');
+  const top = Math.max(...['.model-title', '.places', '#placement-guide'].map(selector =>
+    (workspace?.querySelector(selector)?.getBoundingClientRect().bottom ?? bounds.top) - bounds.top));
+  const bottom = bounds.bottom - (workspace?.querySelector('.dock')?.getBoundingClientRect().top ?? bounds.bottom);
+  const slope = Math.tan(on(camera.fov) * .5);
+  const horizontal = slope * camera.aspect * Kg(1 - 80 / width, .68, .90);
+  const vertical = slope * Kg(1 - 2 * (Math.max(top, bottom) + 23) / height, .31, .85);
+  // Solve the perspective constraints per corner. The empty space between
+  // widely separated groups must not contribute imaginary near corners.
+  let distance = 16 / Math.min(horizontal, vertical);
+  const point = new I();
+  for (const b of boxes) for (let i = 0; i < 8; i++) {
+    point.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).sub(mid);
+    const radius = Math.max(Math.abs(point.dot(right)) / horizontal, Math.abs(point.dot(up)) / vertical);
+    distance = Math.max(distance, point.dot(forward) + radius);
+  }
+  setView(server ? 'iso' : loose ? 'table' : 'rack');
+  focusId = keys[0];
+  if (server && keys.every(isBoardFeed)) distance = Math.max(distance, 185);
+  if (server && keys.every(id => /^(main|daughter)-1\/(mcio|gpu|ra1|stby)/.test(id))) {
+    inspectThrough(keys, boxes, mid.clone().addScaledVector(forward, distance));
+  }
+  navigate(mid, yaw, tilt, distance);
+}
+// The eye can start inside a cable's bounds. In that case the ray exits
+// behind the socket, even though the loom is between us and the socket.
+function inspectThrough(keys, boxes, eye) {
+  inspection = keys[0];
+  obstructions.clear();
+  feedStrands.clear();
+  const sight = ray.ray.clone(), centre = new I(), point = new I();
+  const feed = isBoardFeed(inspection);
+  sight.origin.copy(eye);
+  for (const {id, kind, node} of geom.values()) {
+    if (!/^(wire|gpu|bridge|sink|dimm|nic|raid)$/.test(kind) &&
+        !(kind === 'daughter' && (feed || inspection.startsWith('main-')))) continue;
+    const obstacle = targetBox(id)?.clone();
+    if (!obstacle) continue;
+    if (feed) obstacle.expandByScalar(12);
+    for (const b of boxes) {
+      b.getCenter(centre);
+      sight.direction.copy(centre).sub(eye).normalize();
+      if (obstacle.containsPoint(eye) || (sight.intersectBox(obstacle, point) &&
+          point.distanceToSquared(eye) < centre.distanceToSquared(eye))) {
+        obstructions.add(node);
+        if (feed && /^wire-2[1-8]$/.test(id)) {
+          node.traverseVisible(mesh => { if (mesh.isMesh) feedStrands.add(mesh); });
+        }
+        break;
+      }
+    }
+  }
 }
 
 // Keep the closest solid as the occluder. A work surface or a metal wall
@@ -285,6 +422,16 @@ function pick(x, y) {
     hit.length = 0;
   }
   let distance = closest?.distance ?? Infinity, chosen = closest && hitId(closest);
+  // In placement mode the requested aperture wins over overlapping guides
+  // and pins. Ordinary exploration still uses the closest solid as before.
+  let target, nearest = Infinity;
+  for (const id of aimed) {
+    const seat = placementSeat(id);
+    if (!seat || !ray.ray.intersectBox(seat.box, point)) continue;
+    const d = point.distanceTo(camera.position);
+    if (d < nearest) { nearest = d; target = id; }
+  }
+  if (target) return target;
   for (const [id, opening] of openings) {
     if (!ray.ray.intersectBox(opening.box, point)) continue;
     const d = point.distanceTo(camera.position);
@@ -318,9 +465,24 @@ function updateCutaway(dt) {
   const frame = Math.abs(target.x) < 338 && Math.abs(target.z) < 739 && distance < 3100;
   const required = new Set();
   const fade = node => node?.traverseVisible(mesh => { if (mesh.isMesh) required.add(mesh); });
+  const inspecting = inspection && inspection === focusId;
+  const feed = inspecting && isBoardFeed(inspection);
+  if (inspecting) {
+    for (const node of obstructions) fade(node);
+    // Connector housings share a parent with the crossing conductors.
+    // An occupied neighbouring socket must still look occupied.
+    const reveal = id => bindings.get(id)?.traverseVisible(mesh => required.delete(mesh));
+    if (feed) {
+      for (const [slot, id] of occupied) if (/^main-1\/gpu\d+$/.test(slot)) reveal(id);
+      if (!aimed.size) reveal(isBoardFeed(highlightId) ? highlightId : focusId);
+    } else if (!aimed.size) {
+      reveal(occupied.get(focusId));
+    }
+  }
   if (frame && projected > 0) {
     for (const [key, node] of columns) {
       const [x, z] = key.split('/').map(Number);
+      if (z > 0 && aimed.has('rail/outer-' + (x < 0 ? 1 : 2))) continue;
       const dx = x * 261 - target.x, dz = (z > 0 ? 374 : -444) - target.z;
       const lateral = Math.abs(dx * delta.z - dz * delta.x) / projected;
       const depth = (dx * delta.x + dz * delta.z) / projected;
@@ -357,7 +519,8 @@ function updateCutaway(dt) {
       faded.set(mesh, copy);
     }
     mesh.material = copy.material;
-    setOpacity(copy.material, source, 1 - .82 * Ze(next, 0, 1));
+    const opacity = !feed ? .18 : feedStrands.has(mesh) ? .32 : .03;
+    setOpacity(copy.material, source, fs(1, opacity, Ze(next, 0, 1)));
     if (next < 1) mark();
   }
 }
@@ -452,6 +615,7 @@ function resize() {
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
+  if (aimed.has(focusId)) aimTargets([...aimed]);
   mark();
 }
 const resizeObserver = new ResizeObserver(resize);
@@ -480,5 +644,6 @@ function dispose() {
 return {
   render(world) { place(world, world, null, 1); },
   transition: place, anchor, focus, view, dispose,
+  aimTargets, targetPoint,
   highlight(id) { if (id !== highlightId) { highlightId = id; repaint(); } },
 };

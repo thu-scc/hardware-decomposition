@@ -1,6 +1,7 @@
 import {machine} from './machines/as4125.js'
 import {targets,groupNames} from './machines/goals.js'
 import {choices,describePart,type Choice} from './machines/menu.js'
+import {menuCommands,selection,type MenuCommand,type Selection} from './machines/placement.js'
 import {Session,type Result} from './core/session.js'
 import {plan,type Intent,type Goal,type Step} from './core/planner.js'
 import {type World} from './core/blueprint.js'
@@ -22,7 +23,8 @@ let stage:Stage,player:Player
 let selected:string|null=null
 let demo=false,responding=false,speed=1
 let afterStroke:{cmd:string;id:string}|undefined
-let available:Choice[]=[]
+let available:MenuCommand[]=[]
+let placing:Selection|undefined
 let activePlan:Step[]|undefined
 let recommended:Step[]=[]
 let hints:{id:string;label:string}[]=[]
@@ -40,8 +42,11 @@ function attach(){
     ...[...b.cables.values()].map(x=>({id:x.id,name:x.name,kind:'cable',slots:[],group:x.group}))]
   if(stage)stage.dispose()
   stage=createStage(ui.canvas,items,raid,id=>{
-    if(!session.running&&!responding)select(id)
-  },(id,x,y)=>ui.hover(id&&!session.running?m.b.name(id):null,x,y))
+    if(session.running||responding)return
+    if(!placing)select(id)
+    else if(!id)void dispatch('cancel-place')
+    else if(placing.targets.has(id))void dispatch('place',id)
+  },(id,x,y)=>ui.hover(id&&!session.running&&!placing?m.b.name(id):null,x,y))
   player=new Player(stage,ui.playback)
   player.speed=speed
   const groups=new Set(items.map(x=>x.group))
@@ -55,7 +60,41 @@ function replaceWorld(lab:boolean){
     attach()
   }
 }
+function stopPlacement(){
+  if(!placing)return
+  placing=undefined
+  stage.aimTargets([])
+  ui.placement(null)
+}
+function startPlacement(items:Choice[]){
+  const picking=selection(items)
+  placing=picking
+  ui.menu(null);ui.hints([]);ui.hover(null)
+  stage.highlight(picking.mode==='slot'?picking.subject:selected)
+  const ids=[...picking.targets.keys()]
+  const multiplePorts=picking.mode==='part'&&items.some(item=>item.goals[0].to!==picking.subject)
+  ui.placement({
+    title:picking.mode==='slot'?'选择安装位置':'选择要安装的部件',
+    subject:m.b.name(multiplePorts&&selected?selected:picking.subject),
+    targets:ids.map(id=>{
+      const slot=m.b.slots.get(id)
+      const card=slot?.accepts.includes('gpu-power')&&slot.owner
+      const label=card?m.b.name(id)+' · '+m.b.name(session.world[card]):m.b.name(id)
+      return {id,label,automatic:picking.targets.get(id)!.every(c=>c.auto)}
+    })
+  })
+  stage.aimTargets(ids)
+  ui.canvas.focus({preventScroll:true})
+  refreshAnchors()
+}
+function cancelPlacement(){
+  stopPlacement()
+  select(selected)
+  if(selected)stage.focus(selected)
+  refreshAnchors()
+}
 function select(id:string|null){
+  stopPlacement()
   const {b}=m,s=session.world
   selected=id
   stage.highlight(id)
@@ -68,11 +107,15 @@ function select(id:string|null){
     detail.status=labels[power.mode]+' · '+power.feeds+' 路供电'
   }
   ui.hardware({...detail,thumbnail:thumbnail(id)})
-  available=choices(b,s,id,!!lesson&&!demo)
+  const raw=choices(b,s,id,!!lesson&&!demo)
+  available=menuCommands(b,s,id,raw)
   if(lesson&&!demo&&recommended.length){
     const next=recommended[0]
-    if(next.action.key===id||available.some(x=>x.goals[0].key===next.action.key)){
-      available.push({id:'sample',label:'演示此动作 · '+next.label,goals:[next.action],auto:true,intent:lesson.phase==='assemble'?'assemble':'remove'})
+    if(next.action.key===id||raw.some(x=>x.goals[0].key===next.action.key&&x.goals[0].to===next.action.to)){
+      const offer=(id:string,label:string,goals:Goal[])=>{
+        available.push({id,label,auto:true,run:{id,label,goals,auto:true,intent:lesson!.phase==='assemble'?'assemble':'remove'}})
+      }
+      offer('sample','演示此动作 · '+next.label,[next.action])
       const kind=b.parts.get(next.action.key)?.kind
       if(kind){
         const run:Goal[]=[]
@@ -80,11 +123,15 @@ function select(id:string|null){
           if(b.parts.get(step.action.key)?.kind!==kind)break
           run.push(step.action)
         }
-        if(run.length>1)available.push({id:'repeat',label:'同样完成本组 '+run.length+' 件',goals:run,auto:true,intent:lesson.phase==='assemble'?'assemble':'remove'})
+        if(run.length>1)offer('repeat','同样完成本组 '+run.length+' 件',run)
       }
     }
   }
-  ui.menu({...detail,id,actions:available,note:available.length?undefined:'当前没有空闲的兼容位置。'})
+  const kind=b.parts.get(id)?.kind
+  const noTarget=kind==='gpu-power'?'没有可达的空闲 16 针接口。请先检查机内的 H100 和主板供电座。':
+    kind==='gpu-feed'?'没有可用的配对供电座。请检查主板及同列的两个 8 针座。':'当前没有可用的操作。'
+  const note=raw.find(c=>c.blocked)?.blocked??noTarget
+  ui.menu({...detail,id,actions:available.map(({id,label,auto})=>({id,label,auto})),note:available.length?undefined:note})
   ui.anchor(stage.anchor(id))
 }
 function refresh(id:string|null=selected){
@@ -120,6 +167,7 @@ function refresh(id:string|null=selected){
 }
 function refreshAnchors(){
   if(session.running)return
+  if(placing){ui.project(id=>stage.targetPoint(id));return}
   if(selected)ui.anchor(stage.anchor(selected))
   if(!hints.length)return
   const points:Hint[]=[]
@@ -197,8 +245,11 @@ function preset(id:string){
 function dag(){
   let steps=activePlan??(lesson?recommended:undefined)
   if(!steps){
+    if(placing){ui.notice('选定安装位置后才能确定这一步的依赖。');return}
     const scope=document.querySelector<HTMLSelectElement>('#scope')!.value
-    const object=available.find(x=>x.auto)??available[0]
+    const entry=available.find(x=>x.auto)??available[0]
+    if(entry&&'pick' in entry&&entry.pick.length!==1){ui.notice('请先选择要安装的部件和位置。');return}
+    const object=entry&&('run' in entry?entry.run:entry.pick[0])
     for(const mode of ['remove','assemble'] as const){
       const p=plan(m.b,session.world,object?.goals??targets(m.b,session.world,mode,scope),object?.intent??mode)
       if(p.ok&&p.steps.length){steps=p.steps;break}
@@ -210,7 +261,12 @@ function dag(){
 async function dispatch(cmd:string,id=''){
   if(cmd==='speed'){speed=Number(id);player.speed=speed;ui.header(raid?'raid':'direct',workspace?'train':'explore',speed);return}
   if(cmd==='camera'){stage.view(id);return}
-  if(cmd==='focus'){if(selected)stage.focus(selected);return}
+  if(cmd==='frame-targets'){if(placing)stage.aimTargets([...placing.targets.keys()]);return}
+  if(cmd==='focus'){
+    if(placing)stage.aimTargets([...placing.targets.keys()])
+    else if(selected)stage.focus(selected)
+    return
+  }
   if(cmd==='graph'){dag();return}
   if(cmd==='pause'||cmd==='resume'){player.pause(cmd==='pause');return}
   if(cmd==='takeover'||cmd==='practice'){
@@ -230,7 +286,18 @@ async function dispatch(cmd:string,id=''){
   }
   responding=true
   try{
+    if(placing&&cmd!=='place'&&cmd!=='cancel-place')stopPlacement()
     switch(cmd){
+      case 'cancel-place':if(placing)cancelPlacement();break
+      case 'place':{
+        const options=placing?.targets.get(id)
+        if(!options)break
+        if(options.length>1){startPlacement(options);break}
+        const [choice]=options
+        stopPlacement()
+        await perform(choice.goals,choice.intent,choice.auto)
+        break
+      }
       case 'dismiss':select(null);break
       case 'part':select(id);stage.focus(id);break
       case 'storage':{
@@ -251,8 +318,10 @@ async function dispatch(cmd:string,id=''){
       case 'reset':if(lesson)startTask(lesson.task.id);else preset('rack');break
       case 'preset':if(!workspace)preset(id);break
       case 'action':{
-        const choice=available.find(x=>x.id===id)
-        if(choice)await perform(choice.goals,choice.intent,choice.auto)
+        const entry=available.find(x=>x.id===id)
+        if(!entry)break
+        if('pick' in entry)startPlacement(entry.pick)
+        else await perform(entry.run.goals,entry.run.intent,entry.run.auto)
         break
       }
       case 'install':case 'remove':{
@@ -279,7 +348,15 @@ async function dispatch(cmd:string,id=''){
 }
 
 document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&!document.querySelector('dialog[open]')&&!responding)select(null)
+  if(document.querySelector('dialog[open]')||responding)return
+  if(event.key==='Escape'){
+    if(placing)cancelPlacement()
+    else select(null)
+  }
+  if(placing&&event.code==='KeyF'&&!event.repeat){
+    event.stopPropagation()
+    stage.aimTargets([...placing.targets.keys()])
+  }
 })
 ui.canvas.addEventListener('racklab-view',refreshAnchors)
 ui.canvas.addEventListener('racklab-camera',event=>{
