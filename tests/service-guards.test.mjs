@@ -15,6 +15,17 @@ before(async()=>{
   writeFileSync(file,readFileSync(file,'utf8').replace('  function W() {',`
   window.lab={Ah,deskBatch,deskSignature,jumpToStop,cablePick,deskLinks,deskGroups,resolveBatch,An,lessons,ov,
     blankPieces,blankControls,fastSelect,
+    docking:()=>l.docking()||!!dockAction||!!P,
+    delayedPan(){
+      st('rear');
+      const start=P.start;
+      return [20,387,404].map(dt=>{
+        cancelAnimationFrame(M);
+        if(dt===387)L=0; // The renderer clock is reset on WebGL loss.
+        St(start+dt);
+        return P?Math.round(start+dt-P.start):null;
+      });
+    },
     platePoint(key){
       const p=blankControls.get(key).g.localToWorld(new I(4,1,-.55));
       const y=p.y,b=e.getBoundingClientRect();
@@ -1389,6 +1400,7 @@ test('从布线与转接板课直接退出，矮窗口仍可分别点中 10 号�
   const page=await open(t);
   await page.setViewportSize({width:1024,height:576});
   for(const [lesson,rack] of [['wiring',false],['riser',false],['riser',true]]){
+    if(lesson==='wiring')await page.setViewportSize({width:1366,height:768});
     await page.evaluate(([id,rack])=>{
       const {Ah,state}=lab;
       lab.go(id,'back','wire-10/a');
@@ -1396,6 +1408,8 @@ test('从布线与转接板课直接退出，矮窗口仍可分别点中 10 号�
       if(rack)Ah.toggleRack();
       Ah.training(false);
     },[lesson,rack]);
+    await frame(page);
+    await page.setViewportSize({width:1024,height:576});
     await frame(page);
     const stamp=await page.evaluate(()=>lab.deskSignature(lab.state()));
     for(const end of ['a','b']){
@@ -1407,5 +1421,137 @@ test('从布线与转接板课直接退出，矮窗口仍可分别点中 10 号�
     }
     await page.locator('#work-piece').click();
     assert.ok(await page.evaluate(()=>!lab.state().removed.has('wire-10')));
+  }
+});
+
+test('相机在慢帧后继续当前过渡，不把漏掉的行程一次跳完',async t=>{
+  const page=await open(t);
+  await frame(page);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  assert.deepEqual(await page.evaluate(()=>lab.delayedPan()),[20,70,87]);
+});
+
+test('关闭标注后挂钩开口和左右空沉孔均可从中心点击，内轨四颗逐颗复位',async t=>{
+  const page=await open(t,'direct');
+  await page.setViewportSize({width:1024,height:576});
+  const center=async key=>{
+    await frame(page);
+    const pt=await page.evaluate(k=>lab.point(k),key);
+    await page.mouse.click(...pt);
+    await frame(page);
+  };
+  await page.evaluate(()=>{
+    lab.go('rack-in',undefined,'rail/L/align');
+    if(lab.state().labels)lab.Ah.toggleLabels();
+  });
+  await center('rail/L/align');
+  assert.equal(await page.evaluate(()=>lab.op().key),'rail/L/bolt1');
+  await center('rail/L/bolt1');
+  assert.equal(await page.evaluate(()=>lab.op().key),'rail/L/lock');
+  await page.evaluate(()=>{lab.Ah.training(false);lab.Ah.reset()});
+  if(!await page.evaluate(()=>lab.state().rack))await page.locator('#rack').click();
+  await page.locator('#fast-rail-enter').click({timeout:4000});
+  await page.evaluate(()=>{if(lab.state().labels)lab.Ah.toggleLabels()});
+  const keys=['rail/L/bolt1','rail/L/bolt2','rail/R/bolt1','rail/R/bolt2'];
+  for(const [i,key] of keys.entries()){
+    await page.locator('#fast-rail-'+i).click();
+    for(const expected of [0,1]){
+      // Consecutive holes can be centred on the same pixel. Respect
+      // the deliberate 290 ms double-click guard between operations.
+      await page.waitForTimeout(305);
+      await center(key);
+      assert.deepEqual(await page.evaluate(keys=>keys.map(k=>+!!lab.state().flags[k]),keys),
+        keys.map(k=>k===key?expected:1),key+' 复位 '+expected);
+    }
+  }
+});
+
+test('退课后 JF1 白色插头顶面命中 42 号 A 端，线身不截走点击',async t=>{
+  const page=await open(t);
+  await page.evaluate(()=>{
+    lab.go('wiring','back','wire-42/carry');
+    lab.Ah.training(false);
+    if(lab.state().labels)lab.Ah.toggleLabels();
+  });
+  for(const [width,height] of [[1366,768],[1024,576],[1920,1080]]){
+    await page.setViewportSize({width,height});await frame(page);
+    assert.deepEqual(await page.evaluate(()=>lab.ray(...lab.point('wire-42/a'))),['wire-42','wire-42/a']);
+  }
+});
+
+
+test('矮窗口中引导装回 AIOM 和子板底面的首根线时，定位环仍露在工具栏上方',async t=>{
+  const page=await open(t,'direct');
+  await page.setViewportSize({width:1024,height:576});
+  for(const key of ['wire-19/a','wire-9/a']){
+    await page.evaluate(key=>{
+      lab.go('wiring','back',key);
+      if(!lab.state().labels)lab.Ah.toggleLabels();
+    },key);
+    await frame(page);
+    const gap=await page.evaluate(()=>{
+      const ring=document.querySelector('#hotspot');
+      return ring.hidden?-1:document.querySelector('.toolbar').getBoundingClientRect().top-ring.getBoundingClientRect().bottom;
+    });
+    assert.ok(gap>=0,key+' 定位环与工具栏相交 '+gap);
+  }
+});
+
+test('在独立机架查看背面后，取消选择和装回主板都回到先前的桌面总览',async t=>{
+  const page=await open(t);
+  await page.setViewportSize({width:1366,height:768});
+  await page.locator('#desk-stop-5').click();
+  await frame(page);
+  const prior=await page.evaluate(()=>lab.distance());
+  for(const install of [false,true]){
+    await page.evaluate(()=>lab.Ah.select('main-1'));
+    await frame(page);
+    await page.locator('#rack').click();
+    await page.keyboard.press('3');await frame(page);
+    await page.locator('#bench').click();await frame(page);
+    assert.equal(await page.evaluate(()=>lab.state().selected),'main-1');
+    if(install)await page.locator('#work-piece').click();
+    else await page.keyboard.press('Escape');
+    await frame(page);
+    assert.deepEqual(await page.evaluate(()=>{
+      const s=lab.state();
+      return [s.view,s.table,s.selected,s.removed.has('main-1')];
+    }),['top',true,null,!install]);
+    assert.ok(Math.abs(await page.evaluate(()=>lab.distance())-prior)<1);
+  }
+});
+
+test('切换工作台途中点击盘托，抵达后只执行一次，取消选择不补做旧动作',async t=>{
+  const page=await open(t);
+  for(const mode of ['step','install','cancel','inspect']){
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.evaluate(()=>{
+      const {Ah,state}=lab;
+      Ah.reset();Ah.select('drive-2');
+      for(let i=0;i<4;i++)Ah.togglePart();
+      Ah.select(null);Ah.tableView(true);Ah.select('drive-2');
+      Ah.toggleRack();
+      if(!state().rack||state().cursor['drive-2']!==4)throw Error('未准备好侧桌托架');
+    });
+    await frame(page);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    const during=await page.evaluate(mode=>{
+      const {Ah,state}=lab;
+      Ah.toggleRack();
+      if(mode==='step'){Ah.togglePart();Ah.togglePart();Ah.toggleLabels()}
+      else if(mode==='inspect')Ah.togglePart();
+      else Ah.singlePart();
+      if(mode==='cancel')Ah.select(null);
+      if(mode==='inspect')Ah.inspect();
+      return [state().busy,state().cursor['drive-2']];
+    },mode);
+    assert.deepEqual(during,[false,4]);
+    await page.waitForFunction(()=>!lab.docking()&&!lab.state().busy,null,{timeout:12000});
+    const result=await page.evaluate(()=>{
+      const s=lab.state();
+      return [s.cursor['drive-2']||0,s.removed.has('drive-2'),!!s.flags['drive-2/bench']];
+    });
+    assert.equal(await page.evaluate(()=>!!lab.state().solo),mode==='inspect');
+    assert.deepEqual(result,mode==='step'?[5,true,true]:mode==='install'?[0,false,false]:[4,true,false],mode);
   }
 });

@@ -330,8 +330,11 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
 }
 // The same line of sight determines both the clickable ring and which
 // point stays framed if a rack shot is interrupted with labels turned off.
+function actionMarker(s,a){
+ return targets.get(a?.key===s.selected+'/bay'&&stagedCarrier(s)?s.selected+'/handle':a?.key);
+}
 function visibleAction(s,camera,width,height,picker){
- const a=currentOp(s),mark=targets.get(a?.key);
+ const a=currentOp(s),mark=actionMarker(s,a);
  if(!mark||s.busy||s.solo||s.blocked||s.exploded||browsingMat(s))return;
  const anchor=mark.g.localToWorld(mark.point.clone()),distance=anchor.distanceTo(camera.position);
  const pos=anchor.project(camera);

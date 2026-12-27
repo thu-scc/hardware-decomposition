@@ -55,7 +55,7 @@ function foldGuide(n){
  if(n===17)return [[9,1,1],[11,0],[19,0],0];
  if(n%2)return [[2,1,4.1],[5,0],[5,0],0];
  if(n===8)return [[7,1,10],[22,17],[22,17],34];
- if(n===18)return [[7,1,0],[20,16],[21,18],25];
+ if(n===18)return [[7,1,10],[20,16],[21,18],25];
  return [[-2,3.5,14],[13,20.7],[23,14.8],n<10?38:27];
 }
 // CBL-MCIO-1228M5FB. A and B share a folded turn, one above the other.
@@ -95,10 +95,17 @@ function gpuRibbon(owner,h,index){
  for(let j=0;j<=9;j++)bend(j*Math.PI/18);
  for(let j=0;j<=20;j++){
   const t=j*Math.PI/20,co=Math.cos(t),si=Math.sin(t);
-  add(mid-arc*si,low+arc*(1-co),z,0,0,1,-si,co,0);
+  // The section faces point towards the centre of this return.
+  // Reversing X would swap the two skins twice along the semicircle.
+  add(mid-arc*si,low+arc*(1-co),z,0,0,1,si,co,0);
   flex.push([rise*.5*si,rise*.5*(1+co)]);
  }
  add(turn-span-1.65,top,z,0,0,1,0,-1,0);
+ // Store the neutral line before building the second half of the strip.
+ const rim=sections.slice(11,32).map((p,i)=>{
+  const a=i*Math.PI/20;
+  return {x:-Math.sin(a),y:-Math.cos(a),mix:index===14?Ze(p[1],low,low+1.25*arc):Ze(p[1],40,60)};
+ });
  const nearFlex=skin(sections);
  // The two facets meet at the bias-cut edge of the folded tape.
  const cap=turn-span-1.65;
@@ -111,13 +118,90 @@ function gpuRibbon(owner,h,index){
   straight(turn+(ex-turn)*v,top,enter+(level-enter)*t);
  }
  const over=B?level:-235;
- if(!B)straight(ex,top,over);
+ if(!B)for(let j=1;j<=12;j++)straight(ex,top,fs(level,over,j/12));
  for(let j=1;j<=12;j++){
   const t=j/12;
   straight(ex,top+(ey-top)*t*t*(3-2*t),over+(end-over)*t);
  }
  straight(ex,ey,ez+4.18);
  const farFlex=skin(sections);
+ // Let the diagonal move into the space left by the next fold. Opening
+ // the front quarter-turn shortens its chords. The remainder fits in
+ // the straight run before the seam while the other plug stays put.
+ const reserve=stroke+(20*Math.sin(Math.PI/40)-1)*rise+(18*Math.sin(Math.PI/36)-2)*dr;
+ const gap=cap-mid,run=ex-turn,depth=level-enter;
+ const intervals=Array.from({length:22},(_,k)=>Ze(k+1,0,22)-Ze(k,0,22));
+ const datum=intervals.reduce((s,v)=>s+Math.hypot(run*v,depth/22),0);
+ const freeAcross=!B&&index!==16;
+ let retrieve=0,reach=0,setback=0,heel=0,feedAcross=0;
+ function rollReturn(t,lift){
+  heel=feedAcross=0;
+  if(!slip)return;
+  const radius=arc-rise*t*.5,interval=x-r-mid+dr*t;
+  const share=!B ? 0 : index===17 ? .8 : .9;
+  for(let i=0;i<rim.length;i++){
+   const p=rim[i];
+   if(B){
+    // Bring B in front of A after it clears the DIMM latches, then
+    // tuck it back in below the two branches of GPU power.
+    const height=low+arc*(1+p.y)+lift;
+    const slot=20.65-2.1*(1-Ze(height,47.5,55))-6.8*Ze(height,64.1,72.5);
+    const travel=(1-Ze(i,11,18))*(1-Ze(lift,25,35));
+    p.dz=fi.lerp(fi.lerp(arcShift[1],corner[1],p.mix),slot,travel)*forward;
+    p.dy=0;
+   }else{
+    const lead=freeAcross?1-Ze(i,0,7):0;
+    p.dz=plug[2]*forward*lead;p.dy=raise*lead;
+   }
+  }
+  // Conserve the straight runs and the twenty chords of the return
+  // together. Their effective radius changes when the plug is free.
+  const rest=interval+reserve*t*slip+40*Math.sin(Math.PI/40)*radius;
+  let offset=0;
+  for(let iter=0;iter<6;iter++){
+   const dx=interval+g.position.x-arcShift[0]*slip+offset;
+   const lead=Math.hypot(dx,raise-rim[0].dy,g.position.z-rim[0].dz);
+   const skew=(corner[0]-arcShift[0])*slip+offset*share;
+   let error=lead-rest,slope=dx/lead;
+   for(let i=1;i<rim.length;i++){
+    const v=rim[i],u=rim[i-1],mix=v.mix-u.mix;
+    const x=(v.x-u.x)*radius+mix*skew;
+    const segment=Math.hypot(x,(v.y-u.y)*radius+v.dy-u.dy,v.dz-u.dz);
+    error+=segment;slope+=x*mix*share/segment;
+   }
+   // A can move its diagonal into the vacant lane, except beside S8.
+   // Otherwise split the correction between the heel and the free plug.
+   if(freeAcross){
+    const run=Math.hypot(gap+reach,setback)-error;
+    feedAcross=Math.sqrt(Math.max(.01,run*run-setback*setback))-gap-reach;
+    return;
+   }
+   if(Math.abs(error)<.00001)break;
+   offset=fi.clamp(offset-error/Math.max(slope,.3),0,24);
+  }
+  g.position.x+=offset*(1-share);
+  heel=offset*share;
+ }
+ function drawSeam(t){
+  if(t===retrieve)return;
+  retrieve=t;reach=setback=0;
+  if(!t)return;
+  // Hold the length on both sides of the diagonal. Its X offset
+  // follows from the new straight span. Solve Z against the rear arc.
+  const free=gap+t*reserve;
+  for(let pass=0;pass<5;pass++){
+   const slack=Math.sqrt(Math.max(.01,free*free-setback*setback));
+   reach=slack-gap;
+   const dx=run-reach,dz=(depth-setback)/22;
+   let route=0,slope=0;
+   for(const v of intervals){
+    const len=Math.hypot(dx*v,dz);
+    route+=len;slope+=(dx*v*v*setback/slack-dz/22)/len;
+   }
+   if(Math.abs(route-datum)<.00001)break;
+   setback-=(route-datum)/slope;
+  }
+ }
  // The two outside lanes roll one edge upward. Continue the roll
  // through the bias seam rather than separating the two tape ends.
  const edge=tape.geometry.attributes.position,flat=edge.array.slice();
@@ -137,10 +221,15 @@ function gpuRibbon(owner,h,index){
   raise=plug[1]*(B?Ze(slip,0,.52):slip);
   // Once both heads are above the cards, let the short turns spring
   // back. Keep the two latch states independent of this free shape.
-  const held=1-Ze(rise,157,183);
+  const held=1-Ze(t,.84,1);
   g.position.set(plug[0]*slip,released*stroke*held+raise,plug[2]*forward);
-  tail.position.set(rearShift*slip,0,withdrawn*travel*held);
-  strip.position.set(corner[0]*slip,0,corner[1]*forward);
+  // Bring the loose tail forward with its fold. The outside two also
+  // roll one edge over the crossing lead before breaking free.
+  const feed=index===7?3.65:index===17?10.5:B&&index>9?3.5:0;
+  tail.position.set(rearShift*slip,0,withdrawn*(travel*held+feed*forward));
+  drawSeam(released*held*(1-slip));
+  rollReturn(released*held,rise);
+  strip.position.set(corner[0]*slip+reach+feedAcross,0,corner[1]*forward+setback);
   if((index===7||index===17)&&previous!==t){
    for(let j=0;j<flat.length;j+=3)
     edge.array[j+2]=flat[j+2]-roll(flat[j]+strip.position.x,flat[j+1]+strip.position.z);
@@ -193,33 +282,79 @@ function gpuRibbon(owner,h,index){
   const tape=sl(owner,geo,m,0,0,0);
   tape.userData.joint=true;
   const attr=geo.attributes.position,home=attr.array.slice();
-  // Opening one socket leaves the diagonal in place. During a lift
-  // it follows the bend, keeping the labels fixed to their own strip.
+  // Labels stay with the rear run, including while the seam slides.
   const shift=rear?distance.map(s=>travel*Ze(s,2,length-42)):flex;
-  let last=0,carry=0;
+  // A stores the loose span above the vacant slot. B is underneath
+  // A, so use the two channels under its laminate. Shorten the forward
+  // channel beside STBY (06, 08) and the right-hand riser lead (18).
+  const bow=(k,a,b)=>k<=a||k>=b?0:Math.sin(Math.PI*(k-a)/(b-a))**2;
+  const channel=index===5||index===17?8:index===7?7:0;
+  // Leave room for the detached GPU_PWR3 branch under the first B turn.
+  const entry=index===1?2.5:1;
+  const turn=rear&&points.map((p,k)=>({
+   x:p[0],y:p[1],z:p[2],dx:0,dz:0,
+   mode:!B?bow(k,23.5,34):channel?-bow(k,channel,15)-bow(k,15,22):-bow(k,entry,13)-.68*bow(k,13,22)
+  }));
+  const normals=geo.attributes.normal,original=rear&&normals.array.slice();
+  function takeUp(t){
+   for(let k=0;k<turn.length;k++){
+    const p=points[k],u=turn[k],z0=p[2]+t*shift[k];
+    u.dx=slip*fi.lerp(corner[0],rearShift,1-Ze(z0,B?-145:-220,enter));
+    u.dz=t*shift[k]+corner[1]*forward*Ze(z0,-132,enter);
+    if(k<22){u.dx+=(reach+feedAcross)*(1-Ze(k,0,22));u.dz+=setback*(1-k/22)}
+    u.x=p[0]+u.dx;u.z=p[2]+u.dz;
+    u.y=p[1]+.5*(roll(u.x-span,u.z)+roll(u.x+span,u.z));
+    if(k){
+     const v=turn[k-1];
+     u.d2=(u.x-v.x)**2+(u.z-v.z)**2;u.dy=u.y-v.y;u.dm=u.mode-v.mode;
+    }
+   }
+   if(!t)return 0;
+   // One free bend depth stores the measured excess along the neutral axis.
+   let low=0,high=24;
+   for(let j=0;j<17;j++){
+    const d=(low+high)*.5;
+    let len=0;
+    for(let i=1;i<turn.length;i++){
+     const u=turn[i];len+=Math.sqrt(u.d2+(u.dy+u.dm*d)**2);
+    }
+    if(len<length)low=d;else high=d;
+   }
+   return .5*(low+high);
+  }
+  let last=0,carry=0,drawn=0;
   return motion=>{
    const t=rear?tail.position.z/travel:(g.position.y-raise)/stroke;
-   if(t===last&&carry===motion)return;
-   last=t;carry=motion;
+   if(t===last&&carry===motion&&drawn===retrieve)return;
+   last=t;carry=motion;drawn=retrieve;
+   const stored=rear?takeUp(t):0;
    for(let k=0,j=0;k<distance.length;k++){
     if(rear){
-     const z0=home[j+2]+t*shift[k];
-     const dx=slip*fi.lerp(corner[0],rearShift,1-Ze(z0,B?-145:-220,enter));
-     const dz=t*shift[k]+corner[1]*forward*Ze(z0,-132,enter);
+     const u=turn[k],q=points[k],a=Math.max(k-1,0),b=Math.min(k+1,turn.length-1);
+     const den=turn[a].z-turn[b].z,dy=points[b][1]-points[a][1];
+     // Tilt the profile and its normals together, including the flat label.
+     const angle=Math.atan2(dy+stored*(turn[b].mode-turn[a].mode),den)-Math.atan2(dy,den);
+     const c=Math.cos(angle),s=Math.sin(angle);
      for(let i=0;i<per;i++,j+=3){
-      const x=attr.array[j]=home[j]+dx,z=attr.array[j+2]=home[j+2]+dz;
-      attr.array[j+1]=home[j+1]+roll(x,z);
+      const x=attr.array[j]=home[j]+u.dx;
+      const y=home[j+1]-q[1],z=home[j+2]-q[2];
+      attr.array[j+1]=q[1]+c*y-s*z+stored*u.mode+roll(x,home[j+2]+u.dz);
+      attr.array[j+2]=u.z+c*z+s*y;
+      normals.array[j+1]=c*original[j+1]-s*original[j+2];
+      normals.array[j+2]=s*original[j+1]+c*original[j+2];
      }
     }else{
-     const bend=index===14?Ze(home[j+1],low,low+1.25*arc):Ze(home[j+1],40,60);
-     const dx=(shift[k]?.[0]||0)*t+(k<11?g.position.x:slip*fi.lerp(arcShift[0],corner[0],bend));
-     const dy=(shift[k]?.[1]||0)*t+(k<11?raise:0);
-     const dz=k<11?g.position.z:forward*fi.lerp(arcShift[1],corner[1],bend);
+     const elbow=rim[k-11];
+     const slide=elbow?fi.lerp(arcShift[0]*slip-heel,corner[0]*slip,elbow.mix):strip.position.x;
+     const dx=(shift[k]?.[0]||0)*t+(k<11?g.position.x:slide);
+     const dy=(shift[k]?.[1]||0)*t+(k<11?raise:elbow&&slip?elbow.dy:0);
+     const dz=k<11?g.position.z:elbow?(slip?elbow.dz:0):strip.position.z;
      for(let i=0;i<per;i++,j+=3){
       attr.array[j]=home[j]+dx;attr.array[j+1]=home[j+1]+dy;attr.array[j+2]=home[j+2]+dz;
      }
     }
    }
+   if(rear)normals.needsUpdate=true;
    attr.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere();
   };
  }

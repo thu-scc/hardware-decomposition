@@ -1441,33 +1441,50 @@ test('折返 MCIO 离开卡槽上方后恢复自然长度，取回时保留两�
     const check=(ok,msg)=>{if(!ok)throw Error(msg)};
     // Measure along the middle of each laminated run. The black diagonal
     // strip joining the two runs is rigid and does not affect the change.
-    function length(h){
+    function length(h,rear=false){
       let count=0,span=0;
       const p=h.cpuHead.position.clone(),q=p.clone(),last=p.clone();
       parts.get(h.id).traverse(m=>{
         const a=m.geometry?.attributes.position;
-        if(!m.isMesh||!a||a.count<1500||a.count%76)return;
+        if(!m.isMesh||!a||a.count<1500||a.count%76||rear&&a.getY(0)<40)return;
         count++;
+        const side=p.clone(),previous=p.clone();
         for(let i=0;i<a.count;i+=76){
+          // Same embossed ridge on opposite faces of the laminate.
+          side.fromBufferAttribute(a,i+2).sub(q.fromBufferAttribute(a,i+73));
+          if(i)check(side.dot(previous)>0,h.id+' 排线两面交叉 '+i/76);
+          previous.copy(side);
           p.fromBufferAttribute(a,i).lerp(q.fromBufferAttribute(a,i+38),.5);
           if(i)span+=last.distanceTo(p);
           last.copy(p);
         }
       });
-      check(count===2,h.id+' 需要两段银色排线');
+      check(count===(rear?1:2),h.id+' 未找到银色排线');
       return span;
     }
     jumpToStop(2);Ah.select(null);prepare({...state(),table:false});
     const home=new Map(ribbons.map(h=>[h.id,length(h)]));
+    const rear=new Map(ribbons.map(h=>[h.id,length(h,true)]));
     check(home.size===16,'未覆盖两排折返线');
     for(const h of ribbons){
       const {id}=h;
+      const tail=()=>check(Math.abs(length(h,true)-rear.get(id))<.01,id+' 子板端线长变化');
+      const intact=()=>{
+        tail();check(Math.abs(length(h)-home.get(id))<.01,id+' 主板端线长变化');
+      };
+      prepare({...state(),table:false,flags:{...state().flags,[id+'/lift']:1}});intact();
+      check(h.ioHead.position.length()<.001&&h.cpuHead.position.y>5,id+' 牵动子板插头');
+      prepare({...state(),table:false,flags:{...state().flags,[id+'/pull']:1}});intact();
+      check(h.cpuHead.position.length()<.001&&h.ioHead.position.z>12,id+' 牵动主板插头');
       prepare({...state(),table:false,flags:{...state().flags,[id+'/lift']:1,[id+'/pull']:1}});
+      intact();
       const near=h.cpuHead.position.clone(),far=h.ioHead.position.clone();
       check(near.y>5&&far.z>12,id+' 两个插头尚未拔出');
-      for(const u of [0,.6,.82,.97,1])carry(id,u);
+      // Check the material while the two layers cross, including reverse
+      // seeks in the narrow gap between the DIMMs and GPU power leads.
+      for(const u of [0,.15,.2,.31,.39,.46,.5,.54,.6,.71,.82,.9,.97,1]){carry(id,u);intact()}
       check(Math.abs(length(h)-home.get(id))<.01,id+' 提起后仍压缩线身');
-      for(const u of [.98,.86,.74,0])carry(id,u);
+      for(const u of [.98,.86,.74,.52,.46,.31,.23,.15,0]){carry(id,u);intact()}
       check(near.distanceTo(h.cpuHead.position)<.001&&far.distanceTo(h.ioHead.position)<.001,id+' 原拔出行程丢失');
     }
     Ah.reset();deskBatch('out','all');prepare({...state(),table:true,selected:null});

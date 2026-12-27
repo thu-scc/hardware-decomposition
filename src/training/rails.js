@@ -212,6 +212,18 @@ function mountingKit(root,chassis,frame,shell){
  }
  return {pose,inner,outer};
 }
+// The empty hook window and countersinks have no triangles at their centre.
+// Intersect the outer face before a pick can reach a cable inside the chassis.
+function openRailSeat(state,op,pick){
+ if(!op.side||state.flags[op.key]||!['align','bolt1','bolt2'].includes(op.mode))return false;
+ const mark=targets.get(op.key),ray=pick.hitRay(),dx=ray.direction.x;
+ if(!mark||op.side*dx>-.12)return false;
+ const seat=mark.g.localToWorld(mark.point.clone());
+ const t=(seat.x-ray.origin.x)/dx;
+ if(t<=0||t>pick.hitDistance()+.4)return false;
+ const hit=ray.at(t,new I()).sub(seat);
+ return op.mode==='align'?Math.abs(hit.y)<=4.25&&Math.abs(hit.z)<=5.4:Math.hypot(hit.y,hit.z)<=4.54;
+}
 function rackLessonCamera(a,box){
  const {mode:k,side:d}=a,m=targets.get(a.key);
  const p=m.g.localToWorld(m.point.clone());

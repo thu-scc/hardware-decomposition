@@ -88,6 +88,7 @@ function rearBenchRoute(t,seated,benchLift){
 }
 function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  const {before,install,log,single,heldTray}=state.batchMotion;
+ const fromBay=single&&install&&heldCarrier(before);
  const handCap=state.batchMotion.finish?.cap,capLift=handCap?desk.height(handCap):0;
  const benchLift=desk.height(before.benchChoice);
  const neutral=s=>({...s,selected:null,solo:false,patch:null,batchMotion:null,
@@ -96,6 +97,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  // The carrier already cleared its rails in the preceding stroke.
  // Capture the hand position before the separate turn onto the bench.
  if(heldTray)Object.assign(seated,{selected:single,table:false,step:null});
+ if(fromBay)Object.assign(loose,{selected:single,table:false});
  const changes=new Map(),controls=[],caps=[],modules=[],tmp=new I(),delta=new I();
  const owner=key=>key.startsWith('lid/')?'cover-1':key.split('/')[0];
  const lane=id=>{
@@ -104,7 +106,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  };
  // Keep the visible pose of a part held at the inspection point. Switching
  // into a batch must not first teleport it to the storage mat.
- const inHand=!state.batchMotion.guided&&!before.table&&!browsingMat(before)&&before.removed.has(before.selected);
+ const inHand=!fromBay&&!heldTray&&!state.batchMotion.guided&&!before.table&&!browsingMat(before)&&before.removed.has(before.selected);
  const expanded=before.exploded||inHand?parts.filter(p=>p.node.visible&&
   (before.exploded||p.id===before.selected||p.id===frontBoardId&&before.selected===frontFrameId)).map(p=>({
   id:p.id,node:p.node,start:p.node.position.clone(),turn:p.node.quaternion.clone(),
@@ -327,6 +329,13 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  function transfer(t){
   const {kind,node,part,travel:u,on,off,deck}=t;
   t.rot.copy(node.quaternion);
+  if(fromBay&&t.id===single){
+   // Both poses are already on the same guide. A detour to the mat
+   // crosses the other carriers before the insertion even starts.
+   node.position.copy(on.origin).lerp(off.origin,smooth(u,.02,.98));
+   node.quaternion.copy(on.q);
+   return;
+  }
   if(kind==='fanframe'){
    if(install&&t.id===before.benchChoice){
     const dy=benchLift*smooth(u,.84,1);

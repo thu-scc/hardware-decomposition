@@ -243,10 +243,10 @@ function fastRailStart(){
   if(fastRailKeys.includes(step.key))break;
   Object.assign(flags,step.flags);
  }
- const key=fastRailKeys[0],source=parkedSession(re);
+ const key=fastRailKeys[0],{state:source,origin}=pauseWorkspace();
  we.notify('');
  rn({...Na(),...task.initial,flags,removed:new Set(),cursor:{},selected:'cover-1',lesson:task.id,
-  step:null,railStage:null,labels:source.labels,fastRails:{source,key},fastKey:key},true,true);
+  step:null,railStage:null,labels:source.labels,fastRails:{source,key,origin},fastKey:key},true,true);
 }
 function fastRailBlock(s){
  const f=s.flags;
@@ -264,11 +264,12 @@ function fastRailOp(s){
 }
 function fastRailExit(){
  if(!re.fastRails||re.busy)return;
- const {source}=re.fastRails;
+ const {source,origin}=re.fastRails;
  we.notify('');
  const focus=!!source.selected&&source.view==='free';
  const view=source.view==='free'&&!focus?'iso':source.view;
  rn({...source,fastRails:null,view},focus,true);
+ if(source.selected)rs.restoreWorkView?.(origin);
  if(!focus)rs.view(view);
 }
 function fastRailPanel(s){

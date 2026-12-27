@@ -37,6 +37,9 @@ function panelEnds(g,h){
   return {carrier,tail,head,home,tip,shift,turn,shiftEnd(d){
    carrier.position.add(d);tail.position.add(d);
   },place(t,gather){
+   // Once JF1 lies flat, its former side is under the ribbon.
+   // Move the pick point onto the exposed cap, not the first conductor.
+   if(!side)targets.get(key).point.set(fs(-2.77,0,t),fs(-.3,6.345,t),fs(-2.76,-2,t));
    shift.copy(head.position).sub(home);
    if(gather){
     // Turn JP1 into the empty bay first. Pass JF1 below the two

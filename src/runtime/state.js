@@ -18,6 +18,16 @@ let re = Na(),beforeCardLab=null;
 // A stripped chassis or a loose lid with live cables requires a separate
 // rack example. Keep the workbench's actual connections and fasteners.
 let benchSession=null,rackSession=null;
+// Keep the view to return to after placing a selected part. While this
+// workspace is paused, an independent example can change its own view.
+function pauseWorkspace(){
+ return {state:parkedSession(re),origin:rs.saveWorkView?.()};
+}
+function resumeWorkspace({state,origin}){
+ rn(state,!!state.selected,true);
+ if(state.selected)rs.restoreWorkView?.(origin);
+ else rs.view(state.view==='free'?'iso':state.view);
+}
 function Th() {
   return re.step === null ? void 0 : An[re.step];
 }
@@ -210,7 +220,9 @@ function guidedTransfer(before,after,op){
  if(before.rack&&!['bpframe','backplane','fanframe','battery','gpu','drive','bridge'].includes(kind))return;
  if(kind==='drive'){
   const tray=op.key===id+'/bench',disk=op.key===id+'/ssd'||op.key===id+'/inspect';
-  if(tray&&before.step===null&&op.remove&&before.benchPass===id)return;
+  // In free service rotate in the tray's own cell. Only the separate
+  // bay-alignment step takes it back from the mat to the guide rails.
+  if(tray&&before.step===null&&before.benchPass===id&&!before.driveCart)return;
   if((tray||disk)&&onMat(before,id)&&onMat(after,id)){
    const log=new Map();
    logBatchAction(before,op,log);
@@ -276,7 +288,7 @@ function benchStroke(s){
     (!s.rack||rackWorkbench(s))&&!s.solo&&!s.exploded&&onMat(s,id))return true;
  return !!id&&(!s.rack||s.benchPass===id&&(id.startsWith('drive-')||id.startsWith('bridge-')))&&!s.solo&&!s.exploded&&onMat(s,id)&&
    (s.step!==null||s.benchPass===id)&&
-   (id.startsWith('drive-')?s.flags[id+'/bench']||s.step===null&&currentOp(s)?.key===id+'/bench'&&currentOp(s).remove:
+   (id.startsWith('drive-')?s.flags[id+'/bench']||s.step===null&&!s.driveCart&&[id+'/bench',id+'/bay'].includes(currentOp(s)?.key):
     !cutaway(s)||id.startsWith('wire-')||id.startsWith('psu-')||
     id.startsWith('fan-')&&(s.benchPass===id||currentOp(s)?.demo?.kind==='fan'));
 }
@@ -419,7 +431,13 @@ function piecePlan(s){
  }
  return {install,finish,reason:'请先完成当前步骤，再操作这件部件。'};
 }
-function settlePiece(id,install,{stepOnly,message,restoreFocus,module,cap,carrier}={}){
+function settlePiece(id,install,{stepOnly,message,restoreFocus,module,cap,carrier,afterParking}={}){
+ if(afterParking){
+  // Keep the current camera while changing ownership from hand to mat.
+  rn({busy:false,batchMotion:null,selected:null,benchChoice:null,benchPass:null},false,true);
+  afterParking();
+  return;
+ }
  if(cap){
   // A cover was moved directly on the mat. Keep the user's view of its
   // storage pocket and the neighbouring cards, ready for a fresh pick.
@@ -537,6 +555,23 @@ function performTarget(event){
  if(port)return cablePick(port,true);
  return Ah.togglePart(event);
 }
+// At a lesson checkpoint the tray can be vertical in front of the
+// guide rails. If the operator changes selection, put it on the bench
+// without turning the carrier or advancing the disk procedure.
+function heldCarrier(s){
+ const id=s.selected;
+ if(s.step!==null||!id?.startsWith('drive-')||s.busy||s.solo||s.exploded||
+    s.benchPass===id||s.table||browsingMat(s)||!onMat(s,id)||s.flags[id+'/bench'])return false;
+ const op=currentOp(s);
+ return op?.key===id+'/bay'||op?.key===id+'/bench';
+}
+function parkHeldCarrier(afterParking){
+ if(!heldCarrier(re)||we.stage.dataset.webgl==='unavailable'||matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
+ const id=re.selected;
+ const batchMotion={before:re,single:id,finish:{afterParking},heldTray:true,install:false,log:new Map()};
+ rn({batchMotion,busy:true},false,true);
+ return true;
+}
 const Ah = {
     patch(code){
       if(re.busy||re.railLab||re.step!==null||!re.rack||re.exploded)return;
@@ -555,6 +590,7 @@ const Ah = {
     },
     tableView(force){
       if(re.busy||re.rack&&!rackWorkbench(re)||re.step!==null)return;
+      if(parkHeldCarrier(()=>Ah.tableView(force)))return;
       const table=force===true||!re.table||re.nearWork;
       rn({table,patch:null,autoOverhead:false,nearWork:false,fastKey:null,cableEnd:null,selected:null,solo:false,exploded:false,view:table?'top':'iso'},false,true);rs.view(re.view);
     },
@@ -566,6 +602,7 @@ const Ah = {
     },
     select(n, t = !1,member=null) {
       if(re.busy)return;
+      if(n!==re.selected&&parkHeldCarrier(()=>Ah.select(n,t,member)))return;
       if(isH100Lab(re)){
         if(t&&n===re.selected)rn({},true);
         return;
@@ -628,7 +665,7 @@ const Ah = {
       we.notify(re.blocked||plan?.reason);
     },
     singlePart(event){
-      if(re.busy)return;
+      if(re.busy||rs.afterDock?.(Ah.singlePart,event))return;
       const plan=piecePlan(re);
       if(!plan)return;
       if(plan.reason)return we.notify(plan.reason);
@@ -636,7 +673,7 @@ const Ah = {
       movePiece(plan.next,plan.log,plan.install,{...plan.finish,restoreFocus});
     },
     togglePart(event) {
-      if(re.busy)return;
+      if(re.busy||rs.afterDock?.(Ah.togglePart,event))return;
       if(re.exploded)return we.notify("请先合并视图，待部件复位后再操作。");
       if(repeatStroke(event))return;
       const { selected: n, step: t, blocked: e } = re;
@@ -735,7 +772,7 @@ const Ah = {
        // Once the two copies diverge, their patch panels stay independent,
        // even after the last supply has been disconnected.
        if(!re.rack&&(stripped||attached.length||rackSession)){
-        benchSession=parkedSession(re);
+        benchSession=pauseWorkspace();
         // Start the example at the same lid position if the chassis can
         // still be serviced. Only this copy parks the heads for extension.
         const target=rackSession??(stripped
@@ -751,20 +788,19 @@ const Ah = {
         // Switching views cannot unplug a live C13. Preserve both ends
         // on the rack and use a separate, unpowered bench copy.
         const parked=parkedSession(re);
-        benchSession={...parked,flags:{...parked.flags,...disconnected},
-         selected:null,patch:null,rack:false,extended:true,railStage:null,view:'iso',solo:false,exploded:false};
+        benchSession={state:{...parked,flags:{...parked.flags,...disconnected},
+         selected:null,patch:null,rack:false,extended:true,railStage:null,view:'iso',solo:false,exploded:false}};
        }
        if(re.rack&&benchSession){
         const previous=benchSession;benchSession=null;
         rackSession={...parkedSession(re),patch:null,selected:null,fastKey:null,cableEnd:null,view:'iso',solo:false,exploded:false};
-        rn({...previous,labels:re.labels},!!previous.selected,true);
-        if(!previous.selected)rs.view(previous.view==='free'?'iso':previous.view);
+        resumeWorkspace({...previous,state:{...previous.state,labels:re.labels}});
         we.notify(hasAC(rackSession)?'已切换到断电工作台。机架样机的供电接线已保留。':'已回到工作台，保留原拆装进度。');return;
        }
       }
       const n = !re.rack, t = !n || looseLid;
       // Enter the rack with a chassis view when leaving the parts mat.
-      (rn({ patch:null,view:re.table?'iso':re.view,selected:re.patch?null:re.selected,solo:false,table:false,rack:n,railStage:t?2:0,extended:t,exploded:!1 },!!re.selected&&!re.patch,re.step!==null),
+      (rn({ patch:null,view:re.table?'iso':re.view,selected:re.patch?null:re.selected,benchChoice:re.patch?null:re.benchChoice,solo:false,table:false,rack:n,railStage:t?2:0,extended:t,exploded:!1 },!!re.selected&&!re.patch,re.step!==null),
         we.notify(
           n
             ? t
@@ -830,12 +866,11 @@ const Ah = {
       const task=lessons.get(id);
       if(n&&(!task||id==='h100'&&re.busy))return;
       if(n&&id!=='h100')benchSession=rackSession=null;
-      if(n&&id==='h100'&&!isH100Lab(re))beforeCardLab=re.step===null?parkedSession(re):Na();
+      if(n&&id==='h100'&&!isH100Lab(re))beforeCardLab=re.step===null?pauseWorkspace():{state:Na()};
       if(!n&&isH100Lab(re)){
        pending=null;lastPress=-Infinity;
-       const previous=beforeCardLab??Na();beforeCardLab=null;
-       rn(previous,!!previous.selected,true);
-       if(!previous.selected)rs.view(previous.view==='free'?'iso':previous.view);
+       const previous=beforeCardLab??{state:Na()};beforeCardLab=null;
+       resumeWorkspace(previous);
        we.notify('已退出单卡演示，恢复整机状态。');return;
       }
       if(!n&&re.railLab){
@@ -878,10 +913,10 @@ const Ah = {
       const choice=exitServiceChoice(resume,{...re,...change});
       // Exiting a lesson can keep a lead on its mat while leaving the
       // close-up framed for the course, behind the free-mode toolbar.
-      const shortLead=(!re.rack||toBench)&&change.benchPass===checkpoint.selected&&lowerLeads.includes(checkpoint.selected)&&
-       we.stage.clientHeight<610&&!choice.cableEnd;
-      rn({...change,...choice,step:null,benchChoice:shortLead?checkpoint.selected:mat?re.selected:null},!!(inFlight||toBench||shortLead),!!(inFlight||toBench));
-      we.notify(shortLead?'':(toBench?'已返回工作台并保留接线。':'已退出训练，保留部件状态。')+'重新选课将从第一步开始。');
+      const matLead=(!re.rack||toBench)&&change.benchPass===checkpoint.selected&&lowerLeads.includes(checkpoint.selected)&&
+       !choice.cableEnd;
+      rn({...change,...choice,step:null,benchChoice:matLead?checkpoint.selected:mat?re.selected:null},!!(inFlight||toBench||matLead),!!(inFlight||toBench));
+      we.notify(matLead?'':(toBench?'已返回工作台并保留接线。':'已退出训练，保留部件状态。')+'重新选课将从第一步开始。');
     },
   },
   we = rv(Ah),

@@ -114,8 +114,8 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
     }
   // In a short landscape viewport, leave the active ring above the dock.
   // Reframe in the camera plane so the target stays on its physical feature.
-  if(i<500&&!browsingMat(re)&&typeof n!=='string'&&'focus' in n&&!re.solo&&!re.exploded&&!re.blocked){
-    const mark=targets.get(currentOp(re)?.key);
+  if(i<650&&n?.focus&&!browsingMat(re)&&!re.solo&&!re.exploded&&!re.blocked){
+    const mark=actionMarker(re,currentOp(re));
     if(mark){
       const delta=mark.g.localToWorld(mark.point.clone()).sub(g),span=2*f*(y-delta.dot(h));
       if(span>0){
@@ -123,7 +123,7 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
         const sx=e*.5+i*delta.dot(u)/span;
         const mount=re.rack?document.querySelector('.mount-controls'):null;
         const minY=mount&&sx+24>mount.offsetLeft?mount.offsetTop+mount.offsetHeight+25:40;
-        const maxY=Math.max(i*.5,i-Math.max(74,dock+12));
+        const maxY=Math.max(i*.5,i-Math.max(74,dock+24));
         g.addScaledVector(p,(fi.clamp(sy,Math.min(minY,maxY),maxY)-sy)*span/i);
       }
     }
@@ -166,10 +166,24 @@ function frameGlide(from,to,fraction){
  }
  return pose;
 }
-// The overhead network shelf starts just below U40. When a guided
-// close-up sweeps from the side trolley to the chassis, backing straight
-// up can put the lens inside that shelf. Shorten the working distance
-// along the same ray and preserve the framing at the work plane.
+// The supported tray sits just inside the extended runners. During the
+// orbit from the underside keep the eye inside the posts until the sight
+// line clears their forward end. Preserve the projected working height.
+function trayClearance(pose){
+ const {center,tilt,yaw,distance}=pose;
+ const side=Math.sin(yaw)*Math.cos(tilt);
+ if(Math.abs(side)<.15||Math.abs(center.x)>180)return pose;
+ const post=(Math.sign(side)*224-center.x)/side;
+ const front=center.z+post*Math.cos(yaw)*Math.cos(tilt);
+ const level=center.y+post*Math.sin(tilt);
+ const risk=(1-Ze(front,434,555))*(1-Ze(level,106,178));
+ if(!risk||distance<post*.75)return pose;
+ const reach=post*(.92-.17*Math.exp((.75-distance/post)/.17));
+ const near=fs(distance,reach,risk);
+ return {...pose,distance:near,fov:Math.min(83,2*Math.atan(viewHeight(pose)/(2*near))*180/Math.PI)};
+}
+// On the way from the trolley to the chassis, shorten the viewing
+// distance under the network shelf, keeping the same height in frame.
 function rackClearance(pose){
  const {center,yaw,tilt,distance}=pose,sin=Math.sin(tilt);
  if(sin<=0||center.y>635)return pose;
@@ -206,7 +220,7 @@ const e_ = {
   psu: 2,
   cover: 1,
 };
-function n_(n, t, e, renderer) {
+function n_(n, t, e, renderer, rack) {
   const i = new Map(),
     s = new Map(),
     r = new Map(),
@@ -231,6 +245,9 @@ function n_(n, t, e, renderer) {
       a.set(v, { mesh: v, box: new ln(), id, owner:t.get(id), near: 0 }));
   }
   n.traverse(v=>registerMesh(v,i.get(v)??null));
+  // The outgoing rack is visible for part of the transition. Do not
+  // let its last frame change the destination of the camera glide.
+  rack.traverse(v=>{const entry=a.get(v);if(entry)entry.rack=true});
   // Consecutive meshes share an assembly. Refit small blocks with the
   // picking bounds, preserving traversal order for coincident surfaces.
   const blocks=[];
@@ -254,7 +271,7 @@ function n_(n, t, e, renderer) {
       // Original S5/S7/S13 covers are independent selectable parts.
       ((!w.userData.deskLoose||w.userData.coverSlot||w.userData.slotPlate&&(re.step===null||activeInsert===w.userData.slotPlate)||re.table&&w.userData.binScrew||A?.startsWith('blank-'))&&c.push(T),
         A && s.get(A).union(P),
-        !w.userData.rackTail&&(re.table||!w.userData.parked&&(A!=="cover-1"||re.solo)&&!w.userData.deskLoose&&!t.get(A)?.userData.parked) && l.push(P));
+        (re.rack||!T.rack)&&!w.userData.rackTail&&(re.table||!w.userData.parked&&(A!=="cover-1"||re.solo)&&!w.userData.deskLoose&&!t.get(A)?.userData.parked) && l.push(P));
     });
     for(let j=0;j<c.length;){
       const b=blocks[used++]??={box:new ln(),start:0,end:0};

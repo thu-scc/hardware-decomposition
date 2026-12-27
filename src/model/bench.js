@@ -13,6 +13,7 @@ function fixtureBoard(root,parts){
  const table=Xe(root),top=Xe(table),tray=Xe(table),trayBody=Xe(tray),hardware=Xe(tray),loose=Xe(table);
  const edge=kt(0x54737b,.39,.54),al=kt(0xbac7cb,.51,.37),feet=kt(0x353e45,.08,.59);
  const W=deskW,D=deskD;
+ const opticX=n=>-287-(n-1)*22;
  const m=Ks(W,D,1,c=>{
   c.translate(W/2,D/2);
   c.fillStyle='#b2cbcb';c.fillRect(-W/2,-D/2,W,D);
@@ -31,8 +32,11 @@ function fixtureBoard(root,parts){
   rule(-1218,146,526,300,'03    FAN  /  风扇');
   rule(-1218,467,526,270,'04    PSU  /  供电与网卡');
   rule(-674,-817,416,280,'05    NIC  /  接口与板卡');
-  c.font='bold 11px sans-serif';c.fillText('P1     P2',-315,-742);
-  for(let i=0;i<2;i++)c.strokeRect(-319+i*22,-733,20,86);
+  c.font='bold 11px sans-serif';c.textAlign='center';
+  for(const n of [1,2]){
+   c.fillText('P'+n,opticX(n),-742);
+   c.strokeRect(opticX(n)-10,-733,20,86);
+  }
   rule(-687,-517,450,962,'06    LID  /  上盖');
   rule(-1218,753,526,267,'07    AOM  /  扩展子板');
   rule(-674,465,500,555,'19    H13DSG-O-CPU  /  CPU 主板');
@@ -441,7 +445,7 @@ function fixtureBoard(root,parts){
   const order=occupiedBays.indexOf(Number(part.id.slice(6))-1);
   const slot=cartSlot??new I(772+(order%6)*79,0,
     (order<12?70:1060)+Math.floor(order%12/6)*106).add(table.position);
-  slot.sub(c);slot.y=.28-d.min.y;
+  slot.sub(c);slot.y=.28-d.min.y+(cartSlot?0:table.position.y);
   g.position.copy(g.parent.worldToLocal(slot.add(g.getWorldPosition(new I()))));
   drives.push(disk);
  }
@@ -455,7 +459,12 @@ function fixtureBoard(root,parts){
  }
  const set=(state,layer,all,choice)=>{
   const adjacent=rackWorkbench(state);
-  table.position.set(adjacent?serviceDeskX:0,0,adjacent?serviceDeskZ:0);
+  // A filler keeps its socket as parent even when it lies on the mat.
+  if(!state.rack||adjacent)for(const b of blankPieces)if(b.travel){
+   b.g.position.x=b.baseX+table.position.x*b.travel;
+   b.g.position.y=b.baseY+table.position.y*b.travel;
+   b.g.position.z=b.baseZ+(table.position.z-b.g.parent.parent.position.z)*b.travel;
+  }
   // A cut through the server may expose a plug, but cannot move or
   // hide the hardware that is already laid out on the worktop.
   visible=!state.solo&&(!state.rack||adjacent)&&!state.exploded&&!state.transition;
@@ -552,6 +561,11 @@ function fixtureBoard(root,parts){
    const node=cell.node;
    node.visible=visible||!!rackBin;
    if(node.visible){
+    if(visible){
+     node.position.x+=table.position.x-(adjacent?serviceDeskX:0);
+     node.position.y+=table.position.y;
+     node.position.z+=table.position.z-(adjacent?serviceDeskZ:0);
+    }
     (cell.onLift??=node.rotation.clone()).copy(node.rotation);
     moved.push(cell);node.userData.parked=true;
    }
@@ -591,7 +605,7 @@ function fixtureBoard(root,parts){
    g.visible=true;g.userData.parked=true;
    g.position.set(0,0,0);g.updateWorldMatrix(true,true);
    const b=new ln().setFromObject(g,true),c=b.getCenter(new I());
-   g.position.set(-287-(n-1)*22-c.x,.28-b.min.y,-690-c.z).add(table.position);
+   g.position.set(opticX(n)-c.x,.28-b.min.y,-690-c.z).add(table.position);
    optics.push(j);
   }
   hardware.visible=visible||!!rackBin;loose.visible=visible;

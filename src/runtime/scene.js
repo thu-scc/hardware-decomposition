@@ -349,7 +349,7 @@ function V_() {
   const cards=s.filter(part=>part.kind==='gpu').sort((a,b)=>Number(a.id.slice(4))-Number(b.id.slice(4)));
   // Each horizontal carrier needs a full tray width. Spread multiple loose
   // trays only where they are visible together in the overview.
-  const parked=[];
+  const parked=[],deskLane={t:0,target:0};
   function spaceTrays(){
     const state=inspectState;
     if(state.solo||state.rackDrives||state.selected&&!state.exploded||state.removed.size<2)return;
@@ -379,11 +379,18 @@ function V_() {
       S = o.visible && c.t === 0;
     previewRelease();
     fanFramePose(trayOffset,fanTray.t,prep.t,inspectState.removed.has(fanFrameId));
-    const adjacent=rackWorkbench(inspectState);
-    if(adjacent){
+    // The mat belongs to the room. The carriers still live under the
+    // sliding chassis, so express this frame's mat origin in chassis space.
+    const desk=workbench.table.position,phase=deskLane.t;
+    // Lower the loaded mat before crossing the chassis footprint, then
+    // raise it at the opposite dock. The tallest parked piece is <200 mm.
+    const lane=Ze(phase,.18,.82),dip=Ze(phase,0,.18)-Ze(phase,.82,1);
+    desk.set(serviceDeskX*lane,-215*dip,serviceDeskZ*lane);
+    const onBench=!inspectState.rack||rackWorkbench(inspectState);
+    if(onBench){
       const u=Ze(fanTray.t,.32,.84);
-      trayOffset.x+=serviceDeskX*u;
-      trayOffset.z+=(serviceDeskZ-t.position.z)*u;
+      trayOffset.x+=desk.x*u;trayOffset.y+=desk.y*u;
+      trayOffset.z+=(desk.z-t.position.z)*u;
     }
     // Spread the tray on its guides before the probe crosses the return.
     // The real service sequence has already removed the whole fan tray.
@@ -513,9 +520,9 @@ function V_() {
         }
         case "bpframe":case "backplane":
           carrierPose(v,P,frontT,E==='backplane',f,Ze(prep.t,0,1),clearance);
-          if(adjacent){
+          if(onBench){
            const u=Ze(frontT,.42,.89);
-           w.x+=serviceDeskX*u;w.z+=(serviceDeskZ-t.position.z)*u;
+           w.x+=desk.x*u;w.y+=desk.y*u;w.z+=(desk.z-t.position.z)*u;
           }
           break;
         case "trim":w.z+=44*P+124*f;w.x+=Math.sign(A.x)*118*f;break;
@@ -553,6 +560,9 @@ function V_() {
         cutGroups.get(id+'/blind').visible=detail.key.endsWith('/b');
       }
     }else occlusion();
+    // Change the surrounding rack at the side dock. Its uprights reach
+    // the floor, so even a lowered mat cannot pass through them.
+    if(phase>0&&phase<.82)rackVisual.visible=false;
     workbench.set(inspectState,cutaway(inspectState),s,choice);
     patchwork.set(inspectState,cutaway(inspectState),!!flight);
     // A separate pick root keeps probe, cable and white housing out of
@@ -567,7 +577,12 @@ function V_() {
     }
     sensor.userData.parked=rail.userData.parked;
     if(batch?.stage==='power'||batch?.stage==='signal'||batch?.stage==='bp'){
-      for(const peer of batch.peers)cutWires.delete(peer.id);
+      for(const peer of batch.peers){
+        cutWires.delete(peer.id);
+        // Frame every lead before the lift. A follower at t=1 would
+        // otherwise appear only once it leaves its storage position.
+        if(batch.bankEnd==='carry')i.get(peer.id).visible=true;
+      }
     }else if(batch?.section&&batch.stage!=='gpuFeed'){
       // Standing Y leads also screen sockets in the wider batch shots.
       for(const id of yLeads)cutWires.add(id);
@@ -602,6 +617,11 @@ function V_() {
     choice=plate&&!f.flags[plate.plate]?plate.plate:cap?(f.flags[cap.key]?null:cap.key):benchOptic(f)?.optic??(browsing&&f.step===null?f.selected:null);
     inspectState=stored?{...f,selected:null}:f;
     setJoints(f,!p);drivers.start(f);
+    // Only a shared free-service session travels between the two docks.
+    // A fresh example or a restored session already owns its destination.
+    const dock=Number(rackWorkbench(inspectState));
+    if(!p||f.step!==null||h===f.rack&&deskLane.target!==dock)deskLane.t=dock;
+    deskLane.target=dock;
     ((h = f.rack), (lever.target=Number(h&&f.railStage===3)),(c.target = h&&!f.railLab?([0,.5,1,1,.5][f.railStage]??Number(f.extended)):0), (u = f.exploded));
     for(const part of s){
       if(u||!f.removed.has(part.id)){part.target=Number(u);continue}
@@ -628,6 +648,7 @@ function V_() {
     const S = c.t === c.target && o.visible === h,
       E = u && S && s.every((T) => T.t === 1);
     let v = Rr(l, Number(E), f / 0.46);
+    if(Rr(deskLane,deskLane.target,f/.88))v=true;
     if (l.t === 0) {
       const T = s.some((A) => A.internal && A.t !== A.target);
       const clear=!T&&s.every(part=>part.kind!=='ocp'||part.t===part.target);
@@ -651,7 +672,8 @@ function V_() {
     }
     v=Rr(lever,lever.target,f/.36)||v;v=tickJoints(f)||v;if(v){g();drivers.draw()}const fading=tickFades(f);return workbench.tick(gestureDt)||fading||v;
   }
-  return { root: n, rackVisual, chassis:t, parts: i, update: _, tick: m,workbench,patchwork,drivers };
+  return { root: n, rackVisual, chassis:t, parts: i, update: _, tick: m,workbench,patchwork,drivers,
+    docking:()=>deskLane.t!==deskLane.target };
 }
 function G_(n) {
   const t = new Jc();
@@ -823,7 +845,7 @@ function X_(n, t) {
   for(const lead of deskCords.values())outlines.set(lead.id,joints.get(lead.flag).g);
   const h = W_(r, s),
     u = jg(s, r, o, outlines, maxPixels),
-    p = n_(l.root, l.parts, o, s);
+    p = n_(l.root, l.parts, o, s, l.rackVisual);
   // Keep the light set stable across the unlit selection mask and the
   // main pass, so Three.js can reuse the main materials' light uniforms.
   for(const obj of r.children)if(obj.isLight)obj.layers.enable(1);
@@ -845,11 +867,13 @@ function X_(n, t) {
     U = null,
     z = null;
   const V = new Set();
-  let contextLost=false;
+  let contextLost=false,dockAction=null;
+  const deskSelection=()=>browsingMat(d)||!!d.selected&&d.benchPass===d.selected&&onMat(d,d.selected);
   const stageLabel=n.getAttribute('aria-label');
   e.addEventListener('webglcontextlost',event=>{
     event.preventDefault();
     contextLost=true;
+    dockAction=null;
     stopWalk();
     if(M)cancelAnimationFrame(M);
     M=L=0;
@@ -885,7 +909,13 @@ function X_(n, t) {
     };
   }
   function Z(ut) {
-    if(d?.rack&&d.step!==null&&!d.railLab&&(P||w))ut=rackClearance(ut);
+    // Follow the same cabinet clearance on a manually chosen component
+    // as on a lesson step. Stay clear of the U40 switch during carries.
+    if(d?.rack&&!d.railLab&&(P||w)&&(d.step!==null||d.batchMotion?.single||
+       d.selected&&d.view==='free'&&!d.patch&&!d.solo&&!d.exploded&&
+       (l.rackVisual.visible||!browsingMat(d))))ut=rackClearance(ut);
+    if(P&&d?.rack&&d.step===null&&d.flags['daughter-1/prelift']&&!d.table&&!d.solo&&
+       (d.selected==='daughter-1'||lowerLeads.includes(d.selected)))ut=trayClearance(ut);
     ((y = !0),
       a.target.copy(ut.center),o.fov=ut.fov,
       // Leave room to frame a 268 mm card after rotating an end view.
@@ -1267,6 +1297,16 @@ function X_(n, t) {
   function St(ut) {
     if (((M = 0), !d || !_ || !m)) return;
     const H = L ? Math.min((ut - L) / 1e3, 0.1) : 1 / 60;
+    // Match the motion clock's 50 ms cap. A late frame must not skip
+    // the approach to the next socket or its cutaway crossfade. The
+    // first frame starts at the input event, even after a long idle.
+    if(P){
+      // The renderer resets L after context loss. Keep this glide's
+      // own timestamp so its elapsed portion survives restoration.
+      const previous=Math.max(P.last??L,P.start);
+      P.start+=Math.max(0,ut-previous-50);
+      P.last=ut;
+    }
     L = ut;
     // An automated lesson must reach the far connector before its latch
     // starts to move. A manual camera gesture cancels the pending pan.
@@ -1353,6 +1393,11 @@ function X_(n, t) {
     Et && k();
     M || (L = 0);
     if(d.busy&&!j)t.settled(revealDesk);
+    if(dockAction&&!P&&!l.docking()){
+      const run=dockAction;
+      dockAction=null;
+      run();
+    }
   }
   // The detachable cable shells are chassis children. Resolve their owning
   // cards for browsing only, after physical service hits have been evaluated.
@@ -1638,6 +1683,9 @@ function X_(n, t) {
       // Use the first visible surface. A plug belongs to its cable in the
       // model, but operating it must keep the device selected for this step.
       const op=currentOp(d),key=op?.key;
+      if(op?.rails&&!d.solo&&!d.busy&&!d.blocked&&!d.exploded&&openRailSeat(d,op,p)){
+        $t=null;t.perform(ut);return;
+      }
       const end=emptyHarnessEnd(pt);
       if(end){
         $t=null;chooseHarnessEnd(end,op,ut);return;
@@ -1937,6 +1985,10 @@ function X_(n, t) {
     {
       render(ut,reset) {
         const H = d,wasPanning=!!P;
+        if(dockAction&&(reset||d.rack!==ut.rack||d.selected!==ut.selected||d.step!==ut.step||
+            d.benchMember!==ut.benchMember||d.cableEnd!==ut.cableEnd||d.fastKey!==ut.fastKey||
+            d.flags!==ut.flags||d.view!==ut.view||d.table!==ut.table||d.solo!==ut.solo||
+            d.exploded!==ut.exploded||d.benchChoice!==ut.benchChoice||d.childMode!==ut.childMode||ut.busy))dockAction=null;
         d=ut;
         if(reset||!browsingMat(d)||d.selected!==matContact?.id||matContact.module&&matContact.module!==benchOptic(d))matContact=null;
         if(reset||d.busy||H?.rack!==d.rack||H?.step!==d.step||H?.exploded!==d.exploded)stopWalk();
@@ -1944,6 +1996,15 @@ function X_(n, t) {
         if(!H?.selected&&d.selected&&d.step===null&&(!d.rack||rackWorkbench(d))&&!d.exploded&&!d.fastRails)
           workView={pose:W(),width:_,height:m,state:{view:H?.view??'iso',table:!!H?.table,nearWork:!!H?.nearWork,autoOverhead:!!H?.autoOverhead}};
         else if(d.rack&&!rackWorkbench(d)||d.step!==null||d.exploded||reset&&!H?.selected&&!d.selected)workView=null;
+        if(!reset&&H?.rack!==d.rack&&workView?.state.table){
+          // The same mat has a different origin beside the rack. Refit
+          // presets at the destination, translate an operator's free view.
+          const shift=Number(rackWorkbench(d))-Number(rackWorkbench(H));
+          if(workView.state.view==='free'){
+            workView.pose.center.x+=serviceDeskX*shift;
+            workView.pose.center.z+=serviceDeskZ*shift;
+          }else workView.refit=true;
+        }
         if(browsingMat(d)&&(!browsingMat(H)||H.selected!==d.selected))P=w=null;
         // Leaving a demonstration changes which fastener the detail view
         // would centre. Keep the actual lens until the next manual stroke.
@@ -2098,14 +2159,26 @@ function X_(n, t) {
         revealDesk=false;
         st(d?.batchMotion?serviceView(ut):ut);
       },
-      // Switching from the part list to its details changes the mobile viewport
-      // before ResizeObserver delivers the new size. Project the first ring correctly.
+      // A selected tray may still be crossing from the rack to the
+      // bench. Finish moving the mat and its lens before turning it.
+      // A new selection or reset cancels the pending stroke in render().
+      afterDock(action,event){
+        if(contextLost||c.matches||!deskSelection()||!l.docking()&&!P?.dock&&!dockAction)return false;
+        // currentTarget is cleared when dispatch ends. Retain only the
+        // press data used for keyboard focus and double-click filtering.
+        const press=event&&{currentTarget:event.currentTarget,isTrusted:event.isTrusted,
+          clientX:event.clientX,clientY:event.clientY,detail:event.detail};
+        dockAction=()=>action(press);
+        k();return true;
+      },
       workState(){return workView?.state},
+      saveWorkView(){return workView},
+      restoreWorkView(saved){workView=saved??null},
       resumeWork(){
         stopWalk();
         if(workView){
           gt();
-          const {pose,state,width,height}=workView,resize=width!==_||height!==m;
+          const {pose,state,width,height}=workView,resize=workView.refit||width!==_||height!==m;
           if(state.view!=='free')st(state.view,resize?undefined:pose);
           else{
             if(resize&&width&&height)pose.distance*=Math.min(1,width/height)/Math.min(1,o.aspect);
@@ -2114,8 +2187,10 @@ function X_(n, t) {
         }else st(d.table?'top':'iso');
         workView=null;
       },
+      // Account for a changed detail pane before the first ring is projected.
       focus(ut) {
         stopWalk();gt();st({focus:ut});
+        if(P&&l.docking()&&deskSelection())P.dock=true;
         if(P&&nextPan===ut){P.route=ut;P.duration=d.patch?1700:cablePanMs}
       },
       zoom(ut) {

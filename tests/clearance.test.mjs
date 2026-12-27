@@ -15,7 +15,7 @@ before(async()=>{
   // Expose the production solver and its clock only in the offline test copy.
   writeFileSync(app,readFileSync(app,'utf8')
     .replace('  function W() {',`
-      window.lab={scene:l,read:()=>re,Ah,joints,targets,cablePick,deskBatch,jumpToStop,cutGroups,I,inletSeat,harness,flexTail,ray:new jf().ray,
+      window.lab={scene:l,read:()=>re,op:()=>currentOp(re),Ah,joints,targets,cablePick,deskBatch,jumpToStop,cutGroups,I,inletSeat,harness,flexTail,ray:new jf().ray,
         box(id,axes){
           const node=typeof id==='string'?l.parts.get(id):id, bounds=new ln(), temp=new ln();
           node.updateWorldMatrix(true,true);
@@ -1305,4 +1305,76 @@ test('机架上首件电源和托架逐步抽出也要先到桌面，翻面或�
       if(read().removed.has(id)||read().cursor[id])throw Error('无法完整装回 '+id);
     },id);
   }
+});
+
+test('退出训练后，对准导轨的托架可直接推回，改选时先平放到桌面',async t=>{
+  const page=await open(t,'direct','reduce');
+  for(const [lesson,id,park] of [['u2','drive-1',false],['sata','drive-21',true]]){
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.evaluate(([lesson,id])=>{
+      const {Ah,op,read}=lab;
+      Ah.training(true,lesson,'back');
+      for(let i=0;op()?.key!==id+'/bay';i++){
+        if(i>30||read().blocked)throw Error('没有到达对准盘位的步骤 '+id);
+        Ah.togglePart();
+      }
+      Ah.training(false);
+    },[lesson,id]);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(([id,park])=>{
+      const {Ah,scene,read,I}=lab;
+      // The folding handle moves the AABB centre even on a straight slide.
+      const center=()=>scene.parts.get(id).getWorldPosition(new I());
+      const start=center(),cursor=read().cursor[id];
+      window.motion=null;
+      if(park)Ah.select(null);else Ah.singlePart();
+      if(!window.motion||motion.install===park)throw Error('托架没有开始移动 '+id);
+      const {seek,duration}=motion;
+      let last=start,travel=0;
+      for(let k=0;k<120;k++){
+        seek(duration*k/120);
+        const p=center();
+        if(!park&&(Math.abs(p.x-start.x)>.1||Math.abs(p.y-start.y)>.1||p.z>last.z+.1))
+          throw Error('装回托架时偏离导轨 '+id+' '+k+' '+p.toArray());
+        if(park&&p.distanceTo(last)>95)throw Error('托架瞬移 '+id+' '+k);
+        travel+=p.distanceTo(last);last=p;
+      }
+      if(travel<(park?400:100))throw Error('托架移动距离异常 '+travel);
+      if(park&&cursor!==read().cursor[id])throw Error('放回桌面时误拆托架');
+    },[id,park]);
+    await page.waitForFunction(()=>!lab.read().busy);
+    assert.deepEqual(await page.evaluate(id=>[lab.read().removed.has(id),lab.read().selected],id),[park,null]);
+  }
+});
+
+test('机架旁的整理垫换位时，上盖、风扇架和背板排线始终留在各自的格子里',async t=>{
+  const page=await open(t,'raid','reduce');
+  await page.evaluate(()=>{
+    const {Ah,scene,read,I}=lab;
+    const ids=['cover-1','fanframe-1','wire-44'];
+    for(const id of ids){
+      Ah.select(id);Ah.singlePart();
+      if(!read().removed.has(id))throw Error('准备拆下 '+id+' 失败 '+read().blocked);
+    }
+    const table=scene.workbench.table;
+    const session=rack=>({...read(),rack,railStage:rack?2:null,extended:true,selected:null,table:true});
+    scene.update(session(true),true);
+    const at=()=>ids.map(id=>table.worldToLocal(scene.parts.get(id).getWorldPosition(new I())));
+    const slots=at();
+    for(const rack of [false,true]){
+      let previous=table.position.clone(),frames=0;
+      scene.update(session(rack));
+      for(let i=0;i<130;i++){
+        const delta=previous.distanceTo(table.position);
+        if(delta>50)throw Error('整理垫首帧跳变 '+delta);
+        if(delta>.01)frames++;
+        previous.copy(table.position);
+        at().forEach((p,n)=>{
+          if(p.distanceTo(slots[n])>.02)throw Error(ids[n]+' 在第 '+i+' 帧脱离桌垫 '+p.distanceTo(slots[n]));
+        });
+        scene.tick(.01);
+      }
+      if(frames<30||!!rack!==(table.position.x>1000))throw Error('整理垫没有连续到达目标位置');
+    }
+  });
 });

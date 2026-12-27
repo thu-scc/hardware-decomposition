@@ -87,6 +87,10 @@ function driveAnchors(deck,ssd,id,nvme){
  target(ssd,id+'/inspect',lid,19,-1);
  target(ssd,id+'/connector',-3.39,14.65,-50.9);
 }
+function stagedCarrier(s){
+ return s.step===null&&s.selected?.startsWith('drive-')&&s.benchPass===s.selected&&
+  !s.driveCart&&onMat(s,s.selected);
+}
 function storageCamera(id,box,extension){
   const a=currentOp(re),k=a?.key,mark=targets.get(k);
   if(!mark||!k.startsWith(id+'/'))return null;
@@ -105,6 +109,9 @@ function storageCamera(id,box,extension){
     const center=deck.localToWorld(new I(0,0,-8));
     if(key==='number')return fit(pos('bay').add(new I(0,8,0)),147,108,26,5,6);
     if(key==='release')return fit(p.add(new I(0,16,1)),77,78,26,8,6);
+    // Free service turns the carrier upright in its own cell. Follow
+    // the handle there until the alignment motion reaches the chassis.
+    if(key==='bay'&&stagedCarrier(re))return fit(center,103,126,184,29,41);
     if(key==='bay'||key==='frame'){
       const pivot=pos('bay').lerp(deck.localToWorld(new I(0,0,20)),.55);
       return key==='frame'?fit(pivot,112,106,178,38,23):fit(pivot,111,110,223,closeAngle?13:49,28);
