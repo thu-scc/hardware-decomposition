@@ -21,7 +21,7 @@ export function processors(b: Blueprint, raid: boolean) {
     for (const end of ['front','rear']) {
       const key = id + '/' + end
       const label = channel + (end === 'front' ? ' 机头侧卡扣' : ' 机尾侧卡扣')
-      b.toggle(key, main, '打开 ' + label, '锁定 ' + label)
+      b.toggle(key, main, '打开 ' + label, '锁定 ' + label, {release:false})
       b.guard(key, c => memoryAccess(c, i))
     }
   }
@@ -47,7 +47,7 @@ export function processors(b: Blueprint, raid: boolean) {
       frameAccess(c)
       c.need(force, 'closed', '先合下外侧弹簧压框')
     })
-    b.toggle(force, main, '打开 ' + socket + ' 压框', '合下 ' + socket + ' 压框')
+    b.toggle(force, main, '打开 ' + socket + ' 压框', '合下 ' + socket + ' 压框', {release:false})
     b.guard(force, c => {
       frameAccess(c)
       c.need(bolt, 'open', '先松开压框中央螺钉')
@@ -66,7 +66,7 @@ export function processors(b: Blueprint, raid: boolean) {
     b.part(pwm(i), '散热器 ' + i + ' 风扇插头', 'cooler-pwm', header, {group:'wire', mesh:sink + '/plug'})
     b.cable(lead, '散热器 ' + i + ' 风扇引线', [pwm(i)], 'wire')
     const tim = sink + '/tim'
-    b.toggle(tim, sink, '清除散热器 ' + i + ' 旧导热材料', '涂布散热器 ' + i + ' 导热材料')
+    b.toggle(tim, sink, '清除散热器 ' + i + ' 旧导热材料', '涂布散热器 ' + i + ' 导热材料', {release:false})
     b.guard(tim, c => c.need(sink, 'bench', '先提离散热器，露出底座接触面'))
     for (const j of numbers(6)) {
       const key = sink + '/bolt' + j

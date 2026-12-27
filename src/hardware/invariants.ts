@@ -1,4 +1,5 @@
 import type { Blueprint } from '../core/blueprint.js'
+import { sataBay } from './drives.js'
 import { supply } from './enclosure.js'
 import { pcieRoutes } from './internal-wiring.js'
 import {
@@ -111,6 +112,8 @@ export function invariants(b: Blueprint): void {
     }
     for (const i of drives) {
       const tray = 'drive-' + i
+      if (present(tray) && kind(tray+'/disk')==='sata')
+        requireFact(sataBay(b.parts.has('raid-1'),s[tray]),'所选盘位没有 SATA 数据通道 · '+s[tray])
       if (present(tray)) requireFact(present(carrier) && present(backplane), '盘托在机内时需要背板和支架')
     }
     if (present('chassis')) for (const side of rails) {

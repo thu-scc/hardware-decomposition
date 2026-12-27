@@ -25,7 +25,7 @@ export function enclosure(b:Blueprint){
     c.need('cover-1','bench','先取下机箱上盖')
     c.isolate()
   })
-  b.toggle('system','chassis','关闭系统','启动系统')
+  b.toggle('system','chassis','关闭系统','启动系统', {release:false})
   b.guard('system',c=>{
     if(!c.out){
       c.present('main-1','主板未安装','safety')
@@ -117,7 +117,7 @@ export function enclosure(b:Blueprint){
   b.rule('ac-far',c=>{
     const peer=c.key.split('/')[0]+'/near'
     if(!c.out)c.present(peer,'先接好电源模块端，再接通 PDU','procedure')
-    else if(c.s[peer]!=='bench'&&inputs.filter(k=>{const plug=c.at(k);return plug&&c.s[plug.split('/')[0]+'/far']!=='bench'}).length===1)
+    else if(c.s.system!=='open'&&c.s[peer]!=='bench'&&inputs.filter(k=>{const plug=c.at(k);return plug&&c.s[plug.split('/')[0]+'/far']!=='bench'}).length===1)
       c.need('system','open','切断最后一路供电前先关机','safety')
   })
 }

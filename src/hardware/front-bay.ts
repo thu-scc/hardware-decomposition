@@ -179,7 +179,7 @@ export function frontBay(b: Blueprint, raid: boolean) {
   b.slot(main + '/jipmb1', 'JIPMB1', 'inlet', main)
   b.part(probe, '进风测温线插头', 'inlet', main + '/jipmb1', {group:'wire',mesh:probe})
   b.cable('inlet-1', '进风温度传感器引线', [probe])
-  b.toggle(sensorRoute, carrier, '沿左壁收回进风测温线', '沿左壁布放进风测温线')
+  b.toggle(sensorRoute, 'inlet-1', '沿左壁收回进风测温线', '沿左壁布放进风测温线', {release:false})
   b.guard(sensorRoute, c => {
     boardAccess(c)
     c.present(carrier, '先装回带有进风探头的背板支架')

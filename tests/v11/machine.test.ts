@@ -173,3 +173,69 @@ test('挡板重新利用，按空窗验收，不用身份限定收纳格',async(
     assert.ok(p.removals.some(x=>x.includes('挡板')))
   }
 })
+
+test('直连快照也按实际盘位检查 SATA 通道，空架互换不受限',()=>{
+  const {b,initial:s}=machine(false)
+  assert.throws(()=>b.snapshot({...s,'drive-21':s['drive-5'],'drive-5':s['drive-21']}),/没有 SATA/)
+  b.snapshot({...s,'drive-6':s['drive-5'],'drive-5':s['drive-6']})
+})
+test('线身和插头均可收回和重新放线，实操不依赖虚拟机构目录',()=>{
+  for(const raid of [false,true]){
+    const {b,initial}=machine(raid)
+    const levers=['inlet-1/route',...raid?['wire-44/park','wire-45/park']:[]]
+    for(const key of levers){
+      const owner=key.split('/')[0]
+      const p=plan(b,initial,[{key,to:'open'}],'remove')
+      assert.ok(p.ok)
+      for(const hit of [owner,...b.cables.get(owner)!.ends]){
+        for(const [s,to] of [[initial,'open'],[p.result,'closed']] as const){
+          assert.ok(choices(b,s,hit,true).some(c=>!c.auto&&c.goals[0].key===key&&c.goals[0].to===to))
+        }
+      }
+    }
+  }
+})
+
+test('两个半接的 MCIO 占用同一通道时，比较拔哪端能保留更多已装硬件',()=>{
+  for(const raid of [false,true]){
+    const {b,initial}=machine(raid)
+    let state=initial
+    for(const key of ['wire-8/lift','wire-8/pull','wire-1/pull']){
+      const r=plan(b,state,[{key,to:'bench'}],'remove')
+      assert.ok(r.ok);state=r.result
+    }
+    const swapped=execute(b,state,{key:'wire-8/pull',to:'daughter-1/mcio1'})
+    assert.ok(swapped.ok)
+    const s=swapped.world
+    const restore=plan(b,s,targets(b,s,'assemble'),'assemble')
+    assert.ok(restore.ok)
+    const moved=restore.steps.filter(x=>x.action.to==='bench').map(x=>x.action.key)
+    assert.ok(moved.includes('wire-8/pull'))
+    assert.ok(!moved.includes('wire-1/lift'))
+    assert.ok(!moved.some(key=>b.parts.get(key)?.kind==='gpu'))
+    assert.ok(restore.removals.some(x=>x.includes(b.name('wire-8/pull'))))
+    b.snapshot(restore.result)
+  }
+})
+
+test('完全关机后，断电和抽出盘架均先示范一件，再并行做余下同类动作',()=>{
+  const {b,initial}=machine(true)
+  const p=plan(b,initial,targets(b,initial,'remove'),'remove')
+  assert.ok(p.ok)
+  const batches=waves(b,p.steps)
+  const sizes=(pattern:RegExp)=>batches.filter(group=>pattern.test(group[0].action.key)).map(group=>group.length)
+  assert.deepEqual(sizes(/^ac-\d+\/far$/),[1,3])
+  assert.deepEqual(sizes(/^drive-\d+$/),[1,23])
+  assert.deepEqual(sizes(/^fan-\d+$/),[1,7])
+})
+
+test('两个方向的插槽菜单都排除对端已经接到其他通道的 MCIO',()=>{
+  const {b,initial}=machine(true)
+  const p=plan(b,initial,[{key:'wire-1/pull',to:'bench'},{key:'wire-2/pull',to:'bench'}],'remove')
+  assert.ok(p.ok)
+  const s=p.result
+  const socket='daughter-1/mcio1'
+  assert.deepEqual(actions(b,s,'wire-1/pull'),[{key:'wire-1/pull',to:socket}])
+  assert.deepEqual(actions(b,s,socket),actions(b,s,'wire-1/pull'))
+  assert.equal(execute(b,s,{key:'wire-2/pull',to:socket}).ok,false)
+})

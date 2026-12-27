@@ -6,7 +6,8 @@ import type {Step} from './planner.js'
 export function waves(b:Blueprint,steps:readonly Step[]):Step[][]{
   const key=(step:Step)=>{
     const {key,to}=step.action
-    const type=b.parts.get(key)?.kind??key.replace(/\d+/g,'#')
+    const part=b.parts.get(key)
+    const type=part?.batch??part?.kind??key.replace(/\d+/g,'#')
     return type+'|'+(to==='bench'||to==='open'?'out':'in')
   }
   const shown=new Set<string>(),done=new Set<number>(),result:Step[][]=[]

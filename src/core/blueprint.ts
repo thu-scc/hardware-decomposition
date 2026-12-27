@@ -3,10 +3,10 @@
 export type World = Readonly<Record<string,string>>
 export type Level = 'physical'|'safety'|'procedure'
 export type Action = Readonly<{key:string;to:string}>
-export type PartOptions = {group?:string;description?:string;mesh?:string;fixed?:boolean;accessory?:boolean;transit?:boolean;releaseFrom?:string}
+export type PartOptions = {group?:string;batch?:string;description?:string;mesh?:string;fixed?:boolean;accessory?:boolean;transit?:boolean;releaseFrom?:string}
 export type Part = PartOptions & {id:string;name:string;kind:string;owner?:string;slots:string[]}
 export type Slot = {id:string;name:string;accepts:string[];owner?:string}
-export type Lever = {id:string;owner:string;open:string;closed:string}
+export type Lever = {id:string;owner:string;open:string;closed:string;release:boolean}
 export type Cable = {id:string;name:string;ends:string[];group:string}
 export type Problem = {reason:string;level:Level; choices:Action[]}
 export type Rule = (c:Context)=>void
@@ -23,6 +23,8 @@ export class Blueprint {
   readonly cables = new Map<string,Cable>()
   readonly rules = new Map<string,Rule[]>()
   readonly guards = new Map<string,Rule[]>()
+  // Point-to-point sockets are paired by specification, never by cable id.
+  readonly peers = new Map<string,string>()
   readonly candidates = new Map<string,string[]>()
   readonly checks:((s:World)=>void)[]=[]
   readonly labels = new Map<string,string>()
@@ -36,8 +38,8 @@ export class Blueprint {
   slot(id:string,name:string,accepts:string|string[],owner?:string){
     register(this.slots,id,{id,name,accepts:typeof accepts==='string'?[accepts]:accepts,owner})
   }
-  toggle(key:string,owner:string,open:string,closed:string,initial:'closed'|'open'='closed'){
-    register(this.levers,key,{id:key,owner,open,closed})
+  toggle(key:string,owner:string,open:string,closed:string,{initial='closed',release=true}:{initial?:'open'|'closed';release?:boolean}={}){
+    register(this.levers,key,{id:key,owner,open,closed,release})
     this.setup[key]=initial
   }
   cable(id:string,name:string,ends:string[],group='wire'){

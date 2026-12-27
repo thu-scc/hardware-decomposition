@@ -15,7 +15,7 @@ export function optics(b:Blueprint){
     const id='sfp-'+i,bail=id+'/bail'
     b.slot(ocp+'/port'+i,'OCP · P'+i,'sfp',ocp)
     b.part(id,'SFP28 光模块 '+i,'sfp',ocp+'/port'+i,{group:'network',description:'先拔 LC，才能翻开拉环退出模块。合环后可以在桌上预接光纤。'})
-    b.toggle(bail,id,'翻开光模块 '+i+' 拉环','合上光模块 '+i+' 拉环')
+    b.toggle(bail,id,'翻开光模块 '+i+' 拉环','合上光模块 '+i+' 拉环', {release:false})
     b.guard(bail,c=>{if(c.out)c.empty(id+'/lc','LC 插头挡住了拉环，先拔光纤')})
   }
   b.rule('sfp',c=>{

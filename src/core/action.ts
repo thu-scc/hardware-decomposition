@@ -34,6 +34,11 @@ export function execute(b:Blueprint,s:World,a:Action) {
   return {ok:true as const,world,check}
 }
 
+// Show every attainable socket, including temporarily blocked ones. A
+// hard incompatibility is still reported if a caller attempts it directly.
+function viable(b:Blueprint,s:World,a:Action){
+  return !inspect(b,s,a).issues.some(issue=>!issue.choices.length)
+}
 export function actions(b:Blueprint,s:World,key:string):Action[]{
   const p=b.parts.get(key)
   if(p){
@@ -41,14 +46,14 @@ export function actions(b:Blueprint,s:World,key:string):Action[]{
     if(p.transit)return [...p.slots,'bench'].filter(to=>to!==s[key]).map(to=>({key,to}))
     if(s[key]!=='bench')return [{key,to:'bench'}]
     const occupied=b.occupancy(s)
-    return p.slots.filter(to=>!occupied.has(to)).map(to=>({key,to}))
+    return p.slots.filter(to=>!occupied.has(to)).map(to=>({key,to})).filter(a=>viable(b,s,a))
   }
   if(b.levers.has(key))return [{key,to:s[key]==='closed'?'open':'closed'}]
   if(b.cables.has(key))return b.cables.get(key)!.ends.flatMap(id=>actions(b,s,id))
   if(b.slots.has(key)){
     const occupant=b.occupancy(s).get(key)
     if(occupant)return actions(b,s,occupant)
-    return (b.candidates.get(key)??[]).filter(k=>s[k]==='bench').map(k=>({key:k,to:key}))
+    return (b.candidates.get(key)??[]).filter(k=>s[k]==='bench').map(k=>({key:k,to:key})).filter(a=>viable(b,s,a))
   }
   return []
 }

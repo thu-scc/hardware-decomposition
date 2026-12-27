@@ -7,12 +7,20 @@ import {
 
 type End = [flag:string, slot:string, name:string, kind:string]
 
+// Connector identity stays with the cable. Slot names (including lane
+// numbers) belong only to the destination, which may change after servicing.
+const endNames:Record<string,string>={
+  'pcie-root':'主板端','pcie-top':'子板上侧端','bottom-root':'主板端','pcie-bottom':'子板底面端',
+  'bp-root':'背板供电线主板端','bp-power':'背板供电端','direct-nvme':'NVMe 主板端',
+  'bp-mcio':'NVMe 背板端',
+}
+
 function loom(b: Blueprint, n: number, title: string, ...ends: End[]) {
   const id = wire(n), label = String(n).padStart(2, '0') + ' 号'
   const plugs = ends.map(([flag,slot,name,kind]) => {
     const key = id + '/' + flag
     b.slot(slot, name, kind, slot.split('/')[0])
-    b.part(key, label + ' · ' + name, kind, slot, {group:'wire',mesh:key})
+    b.part(key, label + ' · ' + (endNames[kind]??name), kind, slot, {group:'wire',mesh:key})
     return key
   })
   b.cable(id, label + title, plugs)
@@ -50,6 +58,7 @@ export function pcieRoutes(raid: boolean) {
 
 function channels(b: Blueprint, raid: boolean) {
   const routes = pcieRoutes(raid)
+  for(const [a,z] of routes)b.peers.set(a,z)
   const kinds = new Set([...routes.keys()].flatMap(slot => b.slots.get(slot)!.accepts))
   for (const kind of kinds) b.rule(kind, c => {
     if (c.out) return

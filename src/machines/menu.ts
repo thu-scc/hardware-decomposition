@@ -22,7 +22,7 @@ export function choices(b:Blueprint,s:World,id:string,practice=false):Choice[]{
   function offer(a:Action,auto=true,label?:string){
     const issues=inspect(b,s,a).issues
     const name=label??describe(b,s,a)
-    const mode=a.to==='bench'||a.to==='open'?'remove':'assemble'
+    const mode=a.to==='bench'||a.to==='open'||b.parts.get(a.key)?.releaseFrom===s[a.key]?'remove':'assemble'
     push([a],name,false,mode,issues[0]?.reason)
     if(!practice&&auto&&issues.length&&issues.every(p=>p.choices.length))
       push([a],'自动完成 · '+name,true,mode)
@@ -42,6 +42,12 @@ export function choices(b:Blueprint,s:World,id:string,practice=false):Choice[]{
   }else{
     for(const a of actions(b,s,id))offer(a)
   }
+  // Routing and parking do not have separate pickable solids. Expose
+  // these actions on the physical cable and its plugs as well.
+  const loom=cable?.id??entity?.owner
+  if(loom)for(const lever of b.levers.values()){
+    if(lever.owner===loom)offer(actions(b,s,lever.id)[0],false)
+  }
   if(cable&&!practice){
     const plugs=cable.ends.filter(key=>s[key]!=='bench')
     const unseated=cable.ends.filter(key=>s[key]==='bench')
@@ -49,8 +55,14 @@ export function choices(b:Blueprint,s:World,id:string,practice=false):Choice[]{
     if(unseated.length>1)push(unseated.map(key=>({key,to:'mounted'})),'自动接好整根线',true,'assemble')
   }
   if(entity){
-    if(entity.kind==='dimm'&&position!=='bench')mechanisms('dimm-'+position.match(/\d+$/)?.[0])
+    if(['dimm','cpu'].includes(entity.kind)){
+      if(position!=='bench')mechanisms(entity.kind+'-'+position.match(/\d+$/)?.[0])
+    }
     else if(id!=='chassis')mechanisms(id)
+    if(id.startsWith('h100/load')&&position!=='bench'){
+      const tension='h100/tension'+position.match(/\d+$/)?.[0]
+      if(b.levers.has(tension))offer(actions(b,s,tension)[0])
+    }
     if(entity.kind==='gpu'){
       if(position==='bench'){
         const sockets=[1,2,3].map(n=>id+'/cap'+n)

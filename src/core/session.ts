@@ -1,7 +1,7 @@
 import {waves} from './waves.js'
 import type {Blueprint,World,Action,Problem} from './blueprint.js'
 import {execute} from './action.js'
-import {plan,type Goal,type Intent,type Step} from './planner.js'
+import {plan,type Goal,type Intent,type Step,type Plan} from './planner.js'
 
 export type Result={status:'complete'|'cancelled'|'stale'|'interrupted'}|{status:'blocked';reason:string;problem?:Problem}
 export type Animation=(from:World,to:World,step:Step,index:number,total:number,count:number)=>Promise<void>
@@ -24,22 +24,38 @@ export class Session {
     this.#world=this.model.snapshot(snapshot)
   }
   async direct(action:Action,animate?:Animation):Promise<Result>{
-    return this.run([{action,label:'',needs:[]}],animate)
+    return this.run([[{action,label:'',needs:[]}]],animate)
   }
-  async auto(goals:readonly Goal[],intent:Intent,confirm:Confirm,animate?:Animation):Promise<Result>{
+  async auto(goals:readonly Goal[],intent:Intent,confirm:Confirm,animate?:Animation,prepared?:(steps:Step[])=>void):Promise<Result>{
+    if(this.#running)return {status:'blocked',reason:'请先完成当前动作'}
     const p=plan(this.model,this.#world,goals,intent)
     if(!p.ok)return {status:'blocked',reason:p.reason}
+    const groups=this.schedule(p)
+    prepared?.(p.steps)
     if(p.removals.length&&!await confirm(p.removals))return {status:'cancelled'}
     if(this.#world!==p.start)return {status:'stale'}
-    return this.run(p.steps,animate,true)
+    return this.run(groups,animate)
   }
-  private async run(steps:Step[],animate?:Animation,batch=false):Promise<Result>{
+  // A DAG is a presentation optimisation. Validate its proposed reordering
+  // before showing the prompt. A valid serial plan is always a safe fallback.
+  private schedule(p:Plan):Step[][]{
+    const groups=waves(this.model,p.steps)
+    const serial=()=>p.steps.map(step=>[step])
+    let current=p.start
+    for(const group of groups)for(const step of group){
+      const check=execute(this.model,current,step.action)
+      if(!check.ok)return serial()
+      current=check.world
+    }
+    return Object.keys(current).every(key=>current[key]===p.result[key])?groups:serial()
+  }
+  private async run(groups:Step[][],animate?:Animation):Promise<Result>{
     if(this.#running)return {status:'blocked',reason:'请先完成当前动作'}
     this.#running=true
     this.#takeover=false
     try{
       let i=0
-      const groups=batch?waves(this.model,steps):steps.map(step=>[step])
+      const count=groups.reduce((n,group)=>n+group.length,0)
       for(const group of groups){
         let next=this.#world
         for(const step of group){
@@ -50,7 +66,7 @@ export class Session {
           }
           next=result.world
         }
-        if(animate)await animate(this.#world,next,group[0],i,steps.length,group.length)
+        if(animate)await animate(this.#world,next,group[0],i,count,group.length)
         this.#world=next
         i+=group.length
         if(this.#takeover)return {status:'interrupted'}

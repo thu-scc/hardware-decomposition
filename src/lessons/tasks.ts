@@ -44,6 +44,7 @@ export function lessonGoals(m:Machine,s:World,l:Lesson):Goal[]{
   return [{key:l.task.target,to:m.b.levers.has(l.task.target)?'open':'bench'}]
 }
 export function advance(m:Machine,s:World,l:Lesson):Lesson{
-  if(l.phase==='complete'||!lessonGoals(m,s,l).every(g=>satisfied(m.b,s,g)))return l
+  const current:Lesson=l.phase==='complete'?{...l,phase:'assemble'}:l
+  if(!lessonGoals(m,s,current).every(g=>satisfied(m.b,s,g)))return current
   return {...l,phase:l.phase==='remove'?'assemble':'complete'}
 }

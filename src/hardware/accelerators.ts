@@ -21,7 +21,7 @@ export function accelerators(b:Blueprint,raid:boolean){
   let counter=0
   function plate(slot:string,installed:boolean){
     const id='blank-'+(++counter)
-    b.part(id,'PCIe 挡板 '+counter,'blank',installed?slot:'bench',{group:'body',accessory:!installed})
+    b.part(id,'PCIe 挡板 '+counter,'blank',installed?slot:'bench',{group:'body'})
     return id
   }
   for(const i of oneWide){

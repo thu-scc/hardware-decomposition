@@ -49,6 +49,13 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
     const occupied=b.occupancy(s)
     function weight(a:Action){
       let cost=0
+      const peer=b.peers.get(a.to),owner=b.parts.get(a.key)?.owner
+      if(peer&&owner){
+        const otherEnd=b.cables.get(owner)!.ends.find(key=>key!==a.key)!
+        if(s[otherEnd]===peer)cost-=5
+        else if(s[otherEnd]!=='bench')cost+=100
+        else if(occupied.has(peer))cost+=6
+      }
       const other=occupied.get(a.to)
       if(other&&a.to!==s[a.key]){
         cost+=10
@@ -69,13 +76,43 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
     if(!failure)failure=reason
     return false
   }
+  function mount(key:string):boolean{
+    const part=b.parts.get(key),slots=part?.slots??[]
+    const options=slots.map(to=>({key,to}))
+    const reason='没有可用安装位 '+b.name(key)
+    const cable=part?.owner&&b.cables.get(part.owner)
+    if(cable&&cable.ends.length===2){
+      const other=cable.ends.find(end=>end!==key)!
+      const required=b.peers.get(s[other])
+      const occupied=b.occupancy(s)
+      const conflict=required&&occupied.get(required)
+      if(required&&conflict&&slots.includes(required)&&slots.some(slot=>!occupied.has(slot))){
+        // Two half-connected cables claim the same channel. Try releasing
+        // either plug, counting the complete access path, not just the plug.
+        const base=s,n=trials.length
+        let best:{cost:number;state:World;tail:Trial[]}|undefined
+        for(const end of [other,conflict]){
+          if(achieve({key:end,to:'bench'})&&choose(options,reason)){
+            const tail=trials.slice(n)
+            const moved=new Set(tail.filter(x=>x.action.to==='bench'&&base[x.action.key]!=='bench').map(x=>x.action.key))
+            const cost=moved.size*10000+tail.length
+            if(!best||cost<best.cost)best={cost,state:s,tail}
+          }
+          undo(base,n)
+        }
+        if(best){s=best.state;trials.push(...best.tail);return true}
+        return false
+      }
+    }
+    return choose(options,reason)
+  }
   function achieve(a:Goal):boolean{
     if(satisfied(b,s,a))return true
     const path=token(a)
     if(chain.has(path)||chain.size>100||--budget<0)return false
     chain.add(path)
     try{
-      if(a.to==='mounted')return choose((b.parts.get(a.key)?.slots??[]).map(to=>({key:a.key,to})),'没有可用安装位 '+b.name(a.key))
+      if(a.to==='mounted')return mount(a.key)
       if(a.to==='filled')return choose((b.candidates.get(a.key)??[]).map(key=>({key,to:a.key})),'缺少与 '+b.name(a.key)+' 兼容的部件')
       const seen=new Set<string>()
       while(budget-->0){
@@ -114,7 +151,7 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
         if(to==='open'&&start[key]==='closed'&&b.levers.has(key)){
           const l=b.levers.get(key)!
           const cable=b.cables.get(l.owner)
-          if(cable?cable.ends.some(k=>start[k]!=='bench'):start[l.owner]!=='bench'&&/松开|卸|解锁|抬起|微抬|断开/.test(l.open))
+          if(l.release&&(cable?cable.ends.some(k=>start[k]!=='bench'):start[l.owner]!=='bench'))
             removals.add(l.open)
         }
       }
