@@ -288,8 +288,8 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
     }
   // In a short landscape viewport, leave the active ring above the dock.
   // Reframe in the camera plane so the target stays on its physical feature.
-  if(i<500&&!browsingMat(re)&&typeof n!=='string'&&'focus' in n&&!re.solo&&!re.exploded&&!re.blocked){
-    const mark=targets.get(currentOp(re)?.key);
+  if(i<650&&n?.focus&&!browsingMat(re)&&!re.solo&&!re.exploded&&!re.blocked){
+    const mark=actionMarker(re,currentOp(re));
     if(mark){
       const delta=mark.g.localToWorld(mark.point.clone()).sub(g),span=2*f*(y-delta.dot(h));
       if(span>0){
@@ -297,7 +297,7 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
         const sx=e*.5+i*delta.dot(u)/span;
         const mount=re.rack?document.querySelector('.mount-controls'):null;
         const minY=mount&&sx+24>mount.offsetLeft?mount.offsetTop+mount.offsetHeight+25:40;
-        const maxY=Math.max(i*.5,i-Math.max(74,dock+12));
+        const maxY=Math.max(i*.5,i-Math.max(74,dock+24));
         g.addScaledVector(p,(fi.clamp(sy,Math.min(minY,maxY),maxY)-sy)*span/i);
       }
     }
@@ -340,10 +340,24 @@ function frameGlide(from,to,fraction){
  }
  return pose;
 }
-// The overhead network shelf starts just below U40. When a guided
-// close-up sweeps from the side trolley to the chassis, backing straight
-// up can put the lens inside that shelf. Shorten the working distance
-// along the same ray and preserve the framing at the work plane.
+// The supported tray sits just inside the extended runners. During the
+// orbit from the underside keep the eye inside the posts until the sight
+// line clears their forward end. Preserve the projected working height.
+function trayClearance(pose){
+ const {center,tilt,yaw,distance}=pose;
+ const side=Math.sin(yaw)*Math.cos(tilt);
+ if(Math.abs(side)<.15||Math.abs(center.x)>180)return pose;
+ const post=(Math.sign(side)*224-center.x)/side;
+ const front=center.z+post*Math.cos(yaw)*Math.cos(tilt);
+ const level=center.y+post*Math.sin(tilt);
+ const risk=(1-Ze(front,434,555))*(1-Ze(level,106,178));
+ if(!risk||distance<post*.75)return pose;
+ const reach=post*(.92-.17*Math.exp((.75-distance/post)/.17));
+ const near=fs(distance,reach,risk);
+ return {...pose,distance:near,fov:Math.min(83,2*Math.atan(viewHeight(pose)/(2*near))*180/Math.PI)};
+}
+// On the way from the trolley to the chassis, shorten the viewing
+// distance under the network shelf, keeping the same height in frame.
 function rackClearance(pose){
  const {center,yaw,tilt,distance}=pose,sin=Math.sin(tilt);
  if(sin<=0||center.y>635)return pose;
@@ -380,7 +394,7 @@ const e_ = {
   psu: 2,
   cover: 1,
 };
-function n_(n, t, e, renderer) {
+function n_(n, t, e, renderer, rack) {
   const i = new Map(),
     s = new Map(),
     r = new Map(),
@@ -405,6 +419,9 @@ function n_(n, t, e, renderer) {
       a.set(v, { mesh: v, box: new ln(), id, owner:t.get(id), near: 0 }));
   }
   n.traverse(v=>registerMesh(v,i.get(v)??null));
+  // The outgoing rack is visible for part of the transition. Do not
+  // let its last frame change the destination of the camera glide.
+  rack.traverse(v=>{const entry=a.get(v);if(entry)entry.rack=true});
   // Consecutive meshes share an assembly. Refit small blocks with the
   // picking bounds, preserving traversal order for coincident surfaces.
   const blocks=[];
@@ -428,7 +445,7 @@ function n_(n, t, e, renderer) {
       // Original S5/S7/S13 covers are independent selectable parts.
       ((!w.userData.deskLoose||w.userData.coverSlot||w.userData.slotPlate&&(re.step===null||activeInsert===w.userData.slotPlate)||re.table&&w.userData.binScrew||A?.startsWith('blank-'))&&c.push(T),
         A && s.get(A).union(P),
-        !w.userData.rackTail&&(re.table||!w.userData.parked&&(A!=="cover-1"||re.solo)&&!w.userData.deskLoose&&!t.get(A)?.userData.parked) && l.push(P));
+        (re.rack||!T.rack)&&!w.userData.rackTail&&(re.table||!w.userData.parked&&(A!=="cover-1"||re.solo)&&!w.userData.deskLoose&&!t.get(A)?.userData.parked) && l.push(P));
     });
     for(let j=0;j<c.length;){
       const b=blocks[used++]??={box:new ln(),start:0,end:0};
@@ -9626,7 +9643,7 @@ function foldGuide(n){
  if(n===17)return [[9,1,1],[11,0],[19,0],0];
  if(n%2)return [[2,1,4.1],[5,0],[5,0],0];
  if(n===8)return [[7,1,10],[22,17],[22,17],34];
- if(n===18)return [[7,1,0],[20,16],[21,18],25];
+ if(n===18)return [[7,1,10],[20,16],[21,18],25];
  return [[-2,3.5,14],[13,20.7],[23,14.8],n<10?38:27];
 }
 // CBL-MCIO-1228M5FB. A and B share a folded turn, one above the other.
@@ -9666,10 +9683,17 @@ function gpuRibbon(owner,h,index){
  for(let j=0;j<=9;j++)bend(j*Math.PI/18);
  for(let j=0;j<=20;j++){
   const t=j*Math.PI/20,co=Math.cos(t),si=Math.sin(t);
-  add(mid-arc*si,low+arc*(1-co),z,0,0,1,-si,co,0);
+  // The section faces point towards the centre of this return.
+  // Reversing X would swap the two skins twice along the semicircle.
+  add(mid-arc*si,low+arc*(1-co),z,0,0,1,si,co,0);
   flex.push([rise*.5*si,rise*.5*(1+co)]);
  }
  add(turn-span-1.65,top,z,0,0,1,0,-1,0);
+ // Store the neutral line before building the second half of the strip.
+ const rim=sections.slice(11,32).map((p,i)=>{
+  const a=i*Math.PI/20;
+  return {x:-Math.sin(a),y:-Math.cos(a),mix:index===14?Ze(p[1],low,low+1.25*arc):Ze(p[1],40,60)};
+ });
  const nearFlex=skin(sections);
  // The two facets meet at the bias-cut edge of the folded tape.
  const cap=turn-span-1.65;
@@ -9682,13 +9706,90 @@ function gpuRibbon(owner,h,index){
   straight(turn+(ex-turn)*v,top,enter+(level-enter)*t);
  }
  const over=B?level:-235;
- if(!B)straight(ex,top,over);
+ if(!B)for(let j=1;j<=12;j++)straight(ex,top,fs(level,over,j/12));
  for(let j=1;j<=12;j++){
   const t=j/12;
   straight(ex,top+(ey-top)*t*t*(3-2*t),over+(end-over)*t);
  }
  straight(ex,ey,ez+4.18);
  const farFlex=skin(sections);
+ // Let the diagonal move into the space left by the next fold. Opening
+ // the front quarter-turn shortens its chords. The remainder fits in
+ // the straight run before the seam while the other plug stays put.
+ const reserve=stroke+(20*Math.sin(Math.PI/40)-1)*rise+(18*Math.sin(Math.PI/36)-2)*dr;
+ const gap=cap-mid,run=ex-turn,depth=level-enter;
+ const intervals=Array.from({length:22},(_,k)=>Ze(k+1,0,22)-Ze(k,0,22));
+ const datum=intervals.reduce((s,v)=>s+Math.hypot(run*v,depth/22),0);
+ const freeAcross=!B&&index!==16;
+ let retrieve=0,reach=0,setback=0,heel=0,feedAcross=0;
+ function rollReturn(t,lift){
+  heel=feedAcross=0;
+  if(!slip)return;
+  const radius=arc-rise*t*.5,interval=x-r-mid+dr*t;
+  const share=!B ? 0 : index===17 ? .8 : .9;
+  for(let i=0;i<rim.length;i++){
+   const p=rim[i];
+   if(B){
+    // Bring B in front of A after it clears the DIMM latches, then
+    // tuck it back in below the two branches of GPU power.
+    const height=low+arc*(1+p.y)+lift;
+    const slot=20.65-2.1*(1-Ze(height,47.5,55))-6.8*Ze(height,64.1,72.5);
+    const travel=(1-Ze(i,11,18))*(1-Ze(lift,25,35));
+    p.dz=fi.lerp(fi.lerp(arcShift[1],corner[1],p.mix),slot,travel)*forward;
+    p.dy=0;
+   }else{
+    const lead=freeAcross?1-Ze(i,0,7):0;
+    p.dz=plug[2]*forward*lead;p.dy=raise*lead;
+   }
+  }
+  // Conserve the straight runs and the twenty chords of the return
+  // together. Their effective radius changes when the plug is free.
+  const rest=interval+reserve*t*slip+40*Math.sin(Math.PI/40)*radius;
+  let offset=0;
+  for(let iter=0;iter<6;iter++){
+   const dx=interval+g.position.x-arcShift[0]*slip+offset;
+   const lead=Math.hypot(dx,raise-rim[0].dy,g.position.z-rim[0].dz);
+   const skew=(corner[0]-arcShift[0])*slip+offset*share;
+   let error=lead-rest,slope=dx/lead;
+   for(let i=1;i<rim.length;i++){
+    const v=rim[i],u=rim[i-1],mix=v.mix-u.mix;
+    const x=(v.x-u.x)*radius+mix*skew;
+    const segment=Math.hypot(x,(v.y-u.y)*radius+v.dy-u.dy,v.dz-u.dz);
+    error+=segment;slope+=x*mix*share/segment;
+   }
+   // A can move its diagonal into the vacant lane, except beside S8.
+   // Otherwise split the correction between the heel and the free plug.
+   if(freeAcross){
+    const run=Math.hypot(gap+reach,setback)-error;
+    feedAcross=Math.sqrt(Math.max(.01,run*run-setback*setback))-gap-reach;
+    return;
+   }
+   if(Math.abs(error)<.00001)break;
+   offset=fi.clamp(offset-error/Math.max(slope,.3),0,24);
+  }
+  g.position.x+=offset*(1-share);
+  heel=offset*share;
+ }
+ function drawSeam(t){
+  if(t===retrieve)return;
+  retrieve=t;reach=setback=0;
+  if(!t)return;
+  // Hold the length on both sides of the diagonal. Its X offset
+  // follows from the new straight span. Solve Z against the rear arc.
+  const free=gap+t*reserve;
+  for(let pass=0;pass<5;pass++){
+   const slack=Math.sqrt(Math.max(.01,free*free-setback*setback));
+   reach=slack-gap;
+   const dx=run-reach,dz=(depth-setback)/22;
+   let route=0,slope=0;
+   for(const v of intervals){
+    const len=Math.hypot(dx*v,dz);
+    route+=len;slope+=(dx*v*v*setback/slack-dz/22)/len;
+   }
+   if(Math.abs(route-datum)<.00001)break;
+   setback-=(route-datum)/slope;
+  }
+ }
  // The two outside lanes roll one edge upward. Continue the roll
  // through the bias seam rather than separating the two tape ends.
  const edge=tape.geometry.attributes.position,flat=edge.array.slice();
@@ -9708,10 +9809,15 @@ function gpuRibbon(owner,h,index){
   raise=plug[1]*(B?Ze(slip,0,.52):slip);
   // Once both heads are above the cards, let the short turns spring
   // back. Keep the two latch states independent of this free shape.
-  const held=1-Ze(rise,157,183);
+  const held=1-Ze(t,.84,1);
   g.position.set(plug[0]*slip,released*stroke*held+raise,plug[2]*forward);
-  tail.position.set(rearShift*slip,0,withdrawn*travel*held);
-  strip.position.set(corner[0]*slip,0,corner[1]*forward);
+  // Bring the loose tail forward with its fold. The outside two also
+  // roll one edge over the crossing lead before breaking free.
+  const feed=index===7?3.65:index===17?10.5:B&&index>9?3.5:0;
+  tail.position.set(rearShift*slip,0,withdrawn*(travel*held+feed*forward));
+  drawSeam(released*held*(1-slip));
+  rollReturn(released*held,rise);
+  strip.position.set(corner[0]*slip+reach+feedAcross,0,corner[1]*forward+setback);
   if((index===7||index===17)&&previous!==t){
    for(let j=0;j<flat.length;j+=3)
     edge.array[j+2]=flat[j+2]-roll(flat[j]+strip.position.x,flat[j+1]+strip.position.z);
@@ -9764,33 +9870,79 @@ function gpuRibbon(owner,h,index){
   const tape=sl(owner,geo,m,0,0,0);
   tape.userData.joint=true;
   const attr=geo.attributes.position,home=attr.array.slice();
-  // Opening one socket leaves the diagonal in place. During a lift
-  // it follows the bend, keeping the labels fixed to their own strip.
+  // Labels stay with the rear run, including while the seam slides.
   const shift=rear?distance.map(s=>travel*Ze(s,2,length-42)):flex;
-  let last=0,carry=0;
+  // A stores the loose span above the vacant slot. B is underneath
+  // A, so use the two channels under its laminate. Shorten the forward
+  // channel beside STBY (06, 08) and the right-hand riser lead (18).
+  const bow=(k,a,b)=>k<=a||k>=b?0:Math.sin(Math.PI*(k-a)/(b-a))**2;
+  const channel=index===5||index===17?8:index===7?7:0;
+  // Leave room for the detached GPU_PWR3 branch under the first B turn.
+  const entry=index===1?2.5:1;
+  const turn=rear&&points.map((p,k)=>({
+   x:p[0],y:p[1],z:p[2],dx:0,dz:0,
+   mode:!B?bow(k,23.5,34):channel?-bow(k,channel,15)-bow(k,15,22):-bow(k,entry,13)-.68*bow(k,13,22)
+  }));
+  const normals=geo.attributes.normal,original=rear&&normals.array.slice();
+  function takeUp(t){
+   for(let k=0;k<turn.length;k++){
+    const p=points[k],u=turn[k],z0=p[2]+t*shift[k];
+    u.dx=slip*fi.lerp(corner[0],rearShift,1-Ze(z0,B?-145:-220,enter));
+    u.dz=t*shift[k]+corner[1]*forward*Ze(z0,-132,enter);
+    if(k<22){u.dx+=(reach+feedAcross)*(1-Ze(k,0,22));u.dz+=setback*(1-k/22)}
+    u.x=p[0]+u.dx;u.z=p[2]+u.dz;
+    u.y=p[1]+.5*(roll(u.x-span,u.z)+roll(u.x+span,u.z));
+    if(k){
+     const v=turn[k-1];
+     u.d2=(u.x-v.x)**2+(u.z-v.z)**2;u.dy=u.y-v.y;u.dm=u.mode-v.mode;
+    }
+   }
+   if(!t)return 0;
+   // One free bend depth stores the measured excess along the neutral axis.
+   let low=0,high=24;
+   for(let j=0;j<17;j++){
+    const d=(low+high)*.5;
+    let len=0;
+    for(let i=1;i<turn.length;i++){
+     const u=turn[i];len+=Math.sqrt(u.d2+(u.dy+u.dm*d)**2);
+    }
+    if(len<length)low=d;else high=d;
+   }
+   return .5*(low+high);
+  }
+  let last=0,carry=0,drawn=0;
   return motion=>{
    const t=rear?tail.position.z/travel:(g.position.y-raise)/stroke;
-   if(t===last&&carry===motion)return;
-   last=t;carry=motion;
+   if(t===last&&carry===motion&&drawn===retrieve)return;
+   last=t;carry=motion;drawn=retrieve;
+   const stored=rear?takeUp(t):0;
    for(let k=0,j=0;k<distance.length;k++){
     if(rear){
-     const z0=home[j+2]+t*shift[k];
-     const dx=slip*fi.lerp(corner[0],rearShift,1-Ze(z0,B?-145:-220,enter));
-     const dz=t*shift[k]+corner[1]*forward*Ze(z0,-132,enter);
+     const u=turn[k],q=points[k],a=Math.max(k-1,0),b=Math.min(k+1,turn.length-1);
+     const den=turn[a].z-turn[b].z,dy=points[b][1]-points[a][1];
+     // Tilt the profile and its normals together, including the flat label.
+     const angle=Math.atan2(dy+stored*(turn[b].mode-turn[a].mode),den)-Math.atan2(dy,den);
+     const c=Math.cos(angle),s=Math.sin(angle);
      for(let i=0;i<per;i++,j+=3){
-      const x=attr.array[j]=home[j]+dx,z=attr.array[j+2]=home[j+2]+dz;
-      attr.array[j+1]=home[j+1]+roll(x,z);
+      const x=attr.array[j]=home[j]+u.dx;
+      const y=home[j+1]-q[1],z=home[j+2]-q[2];
+      attr.array[j+1]=q[1]+c*y-s*z+stored*u.mode+roll(x,home[j+2]+u.dz);
+      attr.array[j+2]=u.z+c*z+s*y;
+      normals.array[j+1]=c*original[j+1]-s*original[j+2];
+      normals.array[j+2]=s*original[j+1]+c*original[j+2];
      }
     }else{
-     const bend=index===14?Ze(home[j+1],low,low+1.25*arc):Ze(home[j+1],40,60);
-     const dx=(shift[k]?.[0]||0)*t+(k<11?g.position.x:slip*fi.lerp(arcShift[0],corner[0],bend));
-     const dy=(shift[k]?.[1]||0)*t+(k<11?raise:0);
-     const dz=k<11?g.position.z:forward*fi.lerp(arcShift[1],corner[1],bend);
+     const elbow=rim[k-11];
+     const slide=elbow?fi.lerp(arcShift[0]*slip-heel,corner[0]*slip,elbow.mix):strip.position.x;
+     const dx=(shift[k]?.[0]||0)*t+(k<11?g.position.x:slide);
+     const dy=(shift[k]?.[1]||0)*t+(k<11?raise:elbow&&slip?elbow.dy:0);
+     const dz=k<11?g.position.z:elbow?(slip?elbow.dz:0):strip.position.z;
      for(let i=0;i<per;i++,j+=3){
       attr.array[j]=home[j]+dx;attr.array[j+1]=home[j+1]+dy;attr.array[j+2]=home[j+2]+dz;
      }
     }
    }
+   if(rear)normals.needsUpdate=true;
    attr.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere();
   };
  }
@@ -12582,8 +12734,11 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
 }
 // The same line of sight determines both the clickable ring and which
 // point stays framed if a rack shot is interrupted with labels turned off.
+function actionMarker(s,a){
+ return targets.get(a?.key===s.selected+'/bay'&&stagedCarrier(s)?s.selected+'/handle':a?.key);
+}
 function visibleAction(s,camera,width,height,picker){
- const a=currentOp(s),mark=targets.get(a?.key);
+ const a=currentOp(s),mark=actionMarker(s,a);
  if(!mark||s.busy||s.solo||s.blocked||s.exploded||browsingMat(s))return;
  const anchor=mark.g.localToWorld(mark.point.clone()),distance=anchor.distanceTo(camera.position);
  const pos=anchor.project(camera);
@@ -13484,6 +13639,10 @@ function driveAnchors(deck,ssd,id,nvme){
  target(ssd,id+'/inspect',lid,19,-1);
  target(ssd,id+'/connector',-3.39,14.65,-50.9);
 }
+function stagedCarrier(s){
+ return s.step===null&&s.selected?.startsWith('drive-')&&s.benchPass===s.selected&&
+  !s.driveCart&&onMat(s,s.selected);
+}
 function storageCamera(id,box,extension){
   const a=currentOp(re),k=a?.key,mark=targets.get(k);
   if(!mark||!k.startsWith(id+'/'))return null;
@@ -13502,6 +13661,9 @@ function storageCamera(id,box,extension){
     const center=deck.localToWorld(new I(0,0,-8));
     if(key==='number')return fit(pos('bay').add(new I(0,8,0)),147,108,26,5,6);
     if(key==='release')return fit(p.add(new I(0,16,1)),77,78,26,8,6);
+    // Free service turns the carrier upright in its own cell. Follow
+    // the handle there until the alignment motion reaches the chassis.
+    if(key==='bay'&&stagedCarrier(re))return fit(center,103,126,184,29,41);
     if(key==='bay'||key==='frame'){
       const pivot=pos('bay').lerp(deck.localToWorld(new I(0,0,20)),.55);
       return key==='frame'?fit(pivot,112,106,178,38,23):fit(pivot,111,110,223,closeAngle?13:49,28);
@@ -13876,6 +14038,9 @@ function panelEnds(g,h){
   return {carrier,tail,head,home,tip,shift,turn,shiftEnd(d){
    carrier.position.add(d);tail.position.add(d);
   },place(t,gather){
+   // Once JF1 lies flat, its former side is under the ribbon.
+   // Move the pick point onto the exposed cap, not the first conductor.
+   if(!side)targets.get(key).point.set(fs(-2.77,0,t),fs(-.3,6.345,t),fs(-2.76,-2,t));
    shift.copy(head.position).sub(home);
    if(gather){
     // Turn JP1 into the empty bay first. Pass JF1 below the two
@@ -19163,6 +19328,18 @@ function mountingKit(root,chassis,frame,shell){
  }
  return {pose,inner,outer};
 }
+// The empty hook window and countersinks have no triangles at their centre.
+// Intersect the outer face before a pick can reach a cable inside the chassis.
+function openRailSeat(state,op,pick){
+ if(!op.side||state.flags[op.key]||!['align','bolt1','bolt2'].includes(op.mode))return false;
+ const mark=targets.get(op.key),ray=pick.hitRay(),dx=ray.direction.x;
+ if(!mark||op.side*dx>-.12)return false;
+ const seat=mark.g.localToWorld(mark.point.clone());
+ const t=(seat.x-ray.origin.x)/dx;
+ if(t<=0||t>pick.hitDistance()+.4)return false;
+ const hit=ray.at(t,new I()).sub(seat);
+ return op.mode==='align'?Math.abs(hit.y)<=4.25&&Math.abs(hit.z)<=5.4:Math.hypot(hit.y,hit.z)<=4.54;
+}
 function rackLessonCamera(a,box){
  const {mode:k,side:d}=a,m=targets.get(a.key);
  const p=m.g.localToWorld(m.point.clone());
@@ -19207,6 +19384,7 @@ function fixtureBoard(root,parts){
  const table=Xe(root),top=Xe(table),tray=Xe(table),trayBody=Xe(tray),hardware=Xe(tray),loose=Xe(table);
  const edge=kt(0x54737b,.39,.54),al=kt(0xbac7cb,.51,.37),feet=kt(0x353e45,.08,.59);
  const W=deskW,D=deskD;
+ const opticX=n=>-287-(n-1)*22;
  const m=Ks(W,D,1,c=>{
   c.translate(W/2,D/2);
   c.fillStyle='#b2cbcb';c.fillRect(-W/2,-D/2,W,D);
@@ -19225,8 +19403,11 @@ function fixtureBoard(root,parts){
   rule(-1218,146,526,300,'03    FAN  /  风扇');
   rule(-1218,467,526,270,'04    PSU  /  供电与网卡');
   rule(-674,-817,416,280,'05    NIC  /  接口与板卡');
-  c.font='bold 11px sans-serif';c.fillText('P1     P2',-315,-742);
-  for(let i=0;i<2;i++)c.strokeRect(-319+i*22,-733,20,86);
+  c.font='bold 11px sans-serif';c.textAlign='center';
+  for(const n of [1,2]){
+   c.fillText('P'+n,opticX(n),-742);
+   c.strokeRect(opticX(n)-10,-733,20,86);
+  }
   rule(-687,-517,450,962,'06    LID  /  上盖');
   rule(-1218,753,526,267,'07    AOM  /  扩展子板');
   rule(-674,465,500,555,'19    H13DSG-O-CPU  /  CPU 主板');
@@ -19635,7 +19816,7 @@ function fixtureBoard(root,parts){
   const order=occupiedBays.indexOf(Number(part.id.slice(6))-1);
   const slot=cartSlot??new I(772+(order%6)*79,0,
     (order<12?70:1060)+Math.floor(order%12/6)*106).add(table.position);
-  slot.sub(c);slot.y=.28-d.min.y;
+  slot.sub(c);slot.y=.28-d.min.y+(cartSlot?0:table.position.y);
   g.position.copy(g.parent.worldToLocal(slot.add(g.getWorldPosition(new I()))));
   drives.push(disk);
  }
@@ -19649,7 +19830,12 @@ function fixtureBoard(root,parts){
  }
  const set=(state,layer,all,choice)=>{
   const adjacent=rackWorkbench(state);
-  table.position.set(adjacent?serviceDeskX:0,0,adjacent?serviceDeskZ:0);
+  // A filler keeps its socket as parent even when it lies on the mat.
+  if(!state.rack||adjacent)for(const b of blankPieces)if(b.travel){
+   b.g.position.x=b.baseX+table.position.x*b.travel;
+   b.g.position.y=b.baseY+table.position.y*b.travel;
+   b.g.position.z=b.baseZ+(table.position.z-b.g.parent.parent.position.z)*b.travel;
+  }
   // A cut through the server may expose a plug, but cannot move or
   // hide the hardware that is already laid out on the worktop.
   visible=!state.solo&&(!state.rack||adjacent)&&!state.exploded&&!state.transition;
@@ -19746,6 +19932,11 @@ function fixtureBoard(root,parts){
    const node=cell.node;
    node.visible=visible||!!rackBin;
    if(node.visible){
+    if(visible){
+     node.position.x+=table.position.x-(adjacent?serviceDeskX:0);
+     node.position.y+=table.position.y;
+     node.position.z+=table.position.z-(adjacent?serviceDeskZ:0);
+    }
     (cell.onLift??=node.rotation.clone()).copy(node.rotation);
     moved.push(cell);node.userData.parked=true;
    }
@@ -19785,7 +19976,7 @@ function fixtureBoard(root,parts){
    g.visible=true;g.userData.parked=true;
    g.position.set(0,0,0);g.updateWorldMatrix(true,true);
    const b=new ln().setFromObject(g,true),c=b.getCenter(new I());
-   g.position.set(-287-(n-1)*22-c.x,.28-b.min.y,-690-c.z).add(table.position);
+   g.position.set(opticX(n)-c.x,.28-b.min.y,-690-c.z).add(table.position);
    optics.push(j);
   }
   hardware.visible=visible||!!rackBin;loose.visible=visible;
@@ -21760,6 +21951,7 @@ function rearBenchRoute(t,seated,benchLift){
 }
 function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  const {before,install,log,single,heldTray}=state.batchMotion;
+ const fromBay=single&&install&&heldCarrier(before);
  const handCap=state.batchMotion.finish?.cap,capLift=handCap?desk.height(handCap):0;
  const benchLift=desk.height(before.benchChoice);
  const neutral=s=>({...s,selected:null,solo:false,patch:null,batchMotion:null,
@@ -21768,6 +21960,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  // The carrier already cleared its rails in the preceding stroke.
  // Capture the hand position before the separate turn onto the bench.
  if(heldTray)Object.assign(seated,{selected:single,table:false,step:null});
+ if(fromBay)Object.assign(loose,{selected:single,table:false});
  const changes=new Map(),controls=[],caps=[],modules=[],tmp=new I(),delta=new I();
  const owner=key=>key.startsWith('lid/')?'cover-1':key.split('/')[0];
  const lane=id=>{
@@ -21776,7 +21969,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  };
  // Keep the visible pose of a part held at the inspection point. Switching
  // into a batch must not first teleport it to the storage mat.
- const inHand=!state.batchMotion.guided&&!before.table&&!browsingMat(before)&&before.removed.has(before.selected);
+ const inHand=!fromBay&&!heldTray&&!state.batchMotion.guided&&!before.table&&!browsingMat(before)&&before.removed.has(before.selected);
  const expanded=before.exploded||inHand?parts.filter(p=>p.node.visible&&
   (before.exploded||p.id===before.selected||p.id===frontBoardId&&before.selected===frontFrameId)).map(p=>({
   id:p.id,node:p.node,start:p.node.position.clone(),turn:p.node.quaternion.clone(),
@@ -21999,6 +22192,13 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  function transfer(t){
   const {kind,node,part,travel:u,on,off,deck}=t;
   t.rot.copy(node.quaternion);
+  if(fromBay&&t.id===single){
+   // Both poses are already on the same guide. A detour to the mat
+   // crosses the other carriers before the insertion even starts.
+   node.position.copy(on.origin).lerp(off.origin,smooth(u,.02,.98));
+   node.quaternion.copy(on.q);
+   return;
+  }
   if(kind==='fanframe'){
    if(install&&t.id===before.benchChoice){
     const dy=benchLift*smooth(u,.84,1);
@@ -22867,7 +23067,7 @@ function V_() {
   const cards=s.filter(part=>part.kind==='gpu').sort((a,b)=>Number(a.id.slice(4))-Number(b.id.slice(4)));
   // Each horizontal carrier needs a full tray width. Spread multiple loose
   // trays only where they are visible together in the overview.
-  const parked=[];
+  const parked=[],deskLane={t:0,target:0};
   function spaceTrays(){
     const state=inspectState;
     if(state.solo||state.rackDrives||state.selected&&!state.exploded||state.removed.size<2)return;
@@ -22897,11 +23097,18 @@ function V_() {
       S = o.visible && c.t === 0;
     previewRelease();
     fanFramePose(trayOffset,fanTray.t,prep.t,inspectState.removed.has(fanFrameId));
-    const adjacent=rackWorkbench(inspectState);
-    if(adjacent){
+    // The mat belongs to the room. The carriers still live under the
+    // sliding chassis, so express this frame's mat origin in chassis space.
+    const desk=workbench.table.position,phase=deskLane.t;
+    // Lower the loaded mat before crossing the chassis footprint, then
+    // raise it at the opposite dock. The tallest parked piece is <200 mm.
+    const lane=Ze(phase,.18,.82),dip=Ze(phase,0,.18)-Ze(phase,.82,1);
+    desk.set(serviceDeskX*lane,-215*dip,serviceDeskZ*lane);
+    const onBench=!inspectState.rack||rackWorkbench(inspectState);
+    if(onBench){
       const u=Ze(fanTray.t,.32,.84);
-      trayOffset.x+=serviceDeskX*u;
-      trayOffset.z+=(serviceDeskZ-t.position.z)*u;
+      trayOffset.x+=desk.x*u;trayOffset.y+=desk.y*u;
+      trayOffset.z+=(desk.z-t.position.z)*u;
     }
     // Spread the tray on its guides before the probe crosses the return.
     // The real service sequence has already removed the whole fan tray.
@@ -23031,9 +23238,9 @@ function V_() {
         }
         case "bpframe":case "backplane":
           carrierPose(v,P,frontT,E==='backplane',f,Ze(prep.t,0,1),clearance);
-          if(adjacent){
+          if(onBench){
            const u=Ze(frontT,.42,.89);
-           w.x+=serviceDeskX*u;w.z+=(serviceDeskZ-t.position.z)*u;
+           w.x+=desk.x*u;w.y+=desk.y*u;w.z+=(desk.z-t.position.z)*u;
           }
           break;
         case "trim":w.z+=44*P+124*f;w.x+=Math.sign(A.x)*118*f;break;
@@ -23071,6 +23278,9 @@ function V_() {
         cutGroups.get(id+'/blind').visible=detail.key.endsWith('/b');
       }
     }else occlusion();
+    // Change the surrounding rack at the side dock. Its uprights reach
+    // the floor, so even a lowered mat cannot pass through them.
+    if(phase>0&&phase<.82)rackVisual.visible=false;
     workbench.set(inspectState,cutaway(inspectState),s,choice);
     patchwork.set(inspectState,cutaway(inspectState),!!flight);
     // A separate pick root keeps probe, cable and white housing out of
@@ -23085,7 +23295,12 @@ function V_() {
     }
     sensor.userData.parked=rail.userData.parked;
     if(batch?.stage==='power'||batch?.stage==='signal'||batch?.stage==='bp'){
-      for(const peer of batch.peers)cutWires.delete(peer.id);
+      for(const peer of batch.peers){
+        cutWires.delete(peer.id);
+        // Frame every lead before the lift. A follower at t=1 would
+        // otherwise appear only once it leaves its storage position.
+        if(batch.bankEnd==='carry')i.get(peer.id).visible=true;
+      }
     }else if(batch?.section&&batch.stage!=='gpuFeed'){
       // Standing Y leads also screen sockets in the wider batch shots.
       for(const id of yLeads)cutWires.add(id);
@@ -23120,6 +23335,11 @@ function V_() {
     choice=plate&&!f.flags[plate.plate]?plate.plate:cap?(f.flags[cap.key]?null:cap.key):benchOptic(f)?.optic??(browsing&&f.step===null?f.selected:null);
     inspectState=stored?{...f,selected:null}:f;
     setJoints(f,!p);drivers.start(f);
+    // Only a shared free-service session travels between the two docks.
+    // A fresh example or a restored session already owns its destination.
+    const dock=Number(rackWorkbench(inspectState));
+    if(!p||f.step!==null||h===f.rack&&deskLane.target!==dock)deskLane.t=dock;
+    deskLane.target=dock;
     ((h = f.rack), (lever.target=Number(h&&f.railStage===3)),(c.target = h&&!f.railLab?([0,.5,1,1,.5][f.railStage]??Number(f.extended)):0), (u = f.exploded));
     for(const part of s){
       if(u||!f.removed.has(part.id)){part.target=Number(u);continue}
@@ -23146,6 +23366,7 @@ function V_() {
     const S = c.t === c.target && o.visible === h,
       E = u && S && s.every((T) => T.t === 1);
     let v = Rr(l, Number(E), f / 0.46);
+    if(Rr(deskLane,deskLane.target,f/.88))v=true;
     if (l.t === 0) {
       const T = s.some((A) => A.internal && A.t !== A.target);
       const clear=!T&&s.every(part=>part.kind!=='ocp'||part.t===part.target);
@@ -23169,7 +23390,8 @@ function V_() {
     }
     v=Rr(lever,lever.target,f/.36)||v;v=tickJoints(f)||v;if(v){g();drivers.draw()}const fading=tickFades(f);return workbench.tick(gestureDt)||fading||v;
   }
-  return { root: n, rackVisual, chassis:t, parts: i, update: _, tick: m,workbench,patchwork,drivers };
+  return { root: n, rackVisual, chassis:t, parts: i, update: _, tick: m,workbench,patchwork,drivers,
+    docking:()=>deskLane.t!==deskLane.target };
 }
 function G_(n) {
   const t = new Jc();
@@ -23341,7 +23563,7 @@ function X_(n, t) {
   for(const lead of deskCords.values())outlines.set(lead.id,joints.get(lead.flag).g);
   const h = W_(r, s),
     u = jg(s, r, o, outlines, maxPixels),
-    p = n_(l.root, l.parts, o, s);
+    p = n_(l.root, l.parts, o, s, l.rackVisual);
   // Keep the light set stable across the unlit selection mask and the
   // main pass, so Three.js can reuse the main materials' light uniforms.
   for(const obj of r.children)if(obj.isLight)obj.layers.enable(1);
@@ -23363,11 +23585,13 @@ function X_(n, t) {
     U = null,
     z = null;
   const V = new Set();
-  let contextLost=false;
+  let contextLost=false,dockAction=null;
+  const deskSelection=()=>browsingMat(d)||!!d.selected&&d.benchPass===d.selected&&onMat(d,d.selected);
   const stageLabel=n.getAttribute('aria-label');
   e.addEventListener('webglcontextlost',event=>{
     event.preventDefault();
     contextLost=true;
+    dockAction=null;
     stopWalk();
     if(M)cancelAnimationFrame(M);
     M=L=0;
@@ -23403,7 +23627,13 @@ function X_(n, t) {
     };
   }
   function Z(ut) {
-    if(d?.rack&&d.step!==null&&!d.railLab&&(P||w))ut=rackClearance(ut);
+    // Follow the same cabinet clearance on a manually chosen component
+    // as on a lesson step. Stay clear of the U40 switch during carries.
+    if(d?.rack&&!d.railLab&&(P||w)&&(d.step!==null||d.batchMotion?.single||
+       d.selected&&d.view==='free'&&!d.patch&&!d.solo&&!d.exploded&&
+       (l.rackVisual.visible||!browsingMat(d))))ut=rackClearance(ut);
+    if(P&&d?.rack&&d.step===null&&d.flags['daughter-1/prelift']&&!d.table&&!d.solo&&
+       (d.selected==='daughter-1'||lowerLeads.includes(d.selected)))ut=trayClearance(ut);
     ((y = !0),
       a.target.copy(ut.center),o.fov=ut.fov,
       // Leave room to frame a 268 mm card after rotating an end view.
@@ -23785,6 +24015,16 @@ function X_(n, t) {
   function St(ut) {
     if (((M = 0), !d || !_ || !m)) return;
     const H = L ? Math.min((ut - L) / 1e3, 0.1) : 1 / 60;
+    // Match the motion clock's 50 ms cap. A late frame must not skip
+    // the approach to the next socket or its cutaway crossfade. The
+    // first frame starts at the input event, even after a long idle.
+    if(P){
+      // The renderer resets L after context loss. Keep this glide's
+      // own timestamp so its elapsed portion survives restoration.
+      const previous=Math.max(P.last??L,P.start);
+      P.start+=Math.max(0,ut-previous-50);
+      P.last=ut;
+    }
     L = ut;
     // An automated lesson must reach the far connector before its latch
     // starts to move. A manual camera gesture cancels the pending pan.
@@ -23871,6 +24111,11 @@ function X_(n, t) {
     Et && k();
     M || (L = 0);
     if(d.busy&&!j)t.settled(revealDesk);
+    if(dockAction&&!P&&!l.docking()){
+      const run=dockAction;
+      dockAction=null;
+      run();
+    }
   }
   // The detachable cable shells are chassis children. Resolve their owning
   // cards for browsing only, after physical service hits have been evaluated.
@@ -24156,6 +24401,9 @@ function X_(n, t) {
       // Use the first visible surface. A plug belongs to its cable in the
       // model, but operating it must keep the device selected for this step.
       const op=currentOp(d),key=op?.key;
+      if(op?.rails&&!d.solo&&!d.busy&&!d.blocked&&!d.exploded&&openRailSeat(d,op,p)){
+        $t=null;t.perform(ut);return;
+      }
       const end=emptyHarnessEnd(pt);
       if(end){
         $t=null;chooseHarnessEnd(end,op,ut);return;
@@ -24455,6 +24703,10 @@ function X_(n, t) {
     {
       render(ut,reset) {
         const H = d,wasPanning=!!P;
+        if(dockAction&&(reset||d.rack!==ut.rack||d.selected!==ut.selected||d.step!==ut.step||
+            d.benchMember!==ut.benchMember||d.cableEnd!==ut.cableEnd||d.fastKey!==ut.fastKey||
+            d.flags!==ut.flags||d.view!==ut.view||d.table!==ut.table||d.solo!==ut.solo||
+            d.exploded!==ut.exploded||d.benchChoice!==ut.benchChoice||d.childMode!==ut.childMode||ut.busy))dockAction=null;
         d=ut;
         if(reset||!browsingMat(d)||d.selected!==matContact?.id||matContact.module&&matContact.module!==benchOptic(d))matContact=null;
         if(reset||d.busy||H?.rack!==d.rack||H?.step!==d.step||H?.exploded!==d.exploded)stopWalk();
@@ -24462,6 +24714,15 @@ function X_(n, t) {
         if(!H?.selected&&d.selected&&d.step===null&&(!d.rack||rackWorkbench(d))&&!d.exploded&&!d.fastRails)
           workView={pose:W(),width:_,height:m,state:{view:H?.view??'iso',table:!!H?.table,nearWork:!!H?.nearWork,autoOverhead:!!H?.autoOverhead}};
         else if(d.rack&&!rackWorkbench(d)||d.step!==null||d.exploded||reset&&!H?.selected&&!d.selected)workView=null;
+        if(!reset&&H?.rack!==d.rack&&workView?.state.table){
+          // The same mat has a different origin beside the rack. Refit
+          // presets at the destination, translate an operator's free view.
+          const shift=Number(rackWorkbench(d))-Number(rackWorkbench(H));
+          if(workView.state.view==='free'){
+            workView.pose.center.x+=serviceDeskX*shift;
+            workView.pose.center.z+=serviceDeskZ*shift;
+          }else workView.refit=true;
+        }
         if(browsingMat(d)&&(!browsingMat(H)||H.selected!==d.selected))P=w=null;
         // Leaving a demonstration changes which fastener the detail view
         // would centre. Keep the actual lens until the next manual stroke.
@@ -24616,14 +24877,26 @@ function X_(n, t) {
         revealDesk=false;
         st(d?.batchMotion?serviceView(ut):ut);
       },
-      // Switching from the part list to its details changes the mobile viewport
-      // before ResizeObserver delivers the new size. Project the first ring correctly.
+      // A selected tray may still be crossing from the rack to the
+      // bench. Finish moving the mat and its lens before turning it.
+      // A new selection or reset cancels the pending stroke in render().
+      afterDock(action,event){
+        if(contextLost||c.matches||!deskSelection()||!l.docking()&&!P?.dock&&!dockAction)return false;
+        // currentTarget is cleared when dispatch ends. Retain only the
+        // press data used for keyboard focus and double-click filtering.
+        const press=event&&{currentTarget:event.currentTarget,isTrusted:event.isTrusted,
+          clientX:event.clientX,clientY:event.clientY,detail:event.detail};
+        dockAction=()=>action(press);
+        k();return true;
+      },
       workState(){return workView?.state},
+      saveWorkView(){return workView},
+      restoreWorkView(saved){workView=saved??null},
       resumeWork(){
         stopWalk();
         if(workView){
           gt();
-          const {pose,state,width,height}=workView,resize=width!==_||height!==m;
+          const {pose,state,width,height}=workView,resize=workView.refit||width!==_||height!==m;
           if(state.view!=='free')st(state.view,resize?undefined:pose);
           else{
             if(resize&&width&&height)pose.distance*=Math.min(1,width/height)/Math.min(1,o.aspect);
@@ -24632,8 +24905,10 @@ function X_(n, t) {
         }else st(d.table?'top':'iso');
         workView=null;
       },
+      // Account for a changed detail pane before the first ring is projected.
       focus(ut) {
         stopWalk();gt();st({focus:ut});
+        if(P&&l.docking()&&deskSelection())P.dock=true;
         if(P&&nextPan===ut){P.route=ut;P.duration=d.patch?1700:cablePanMs}
       },
       zoom(ut) {
@@ -25980,10 +26255,10 @@ function fastRailStart(){
   if(fastRailKeys.includes(step.key))break;
   Object.assign(flags,step.flags);
  }
- const key=fastRailKeys[0],source=parkedSession(re);
+ const key=fastRailKeys[0],{state:source,origin}=pauseWorkspace();
  we.notify('');
  rn({...Na(),...task.initial,flags,removed:new Set(),cursor:{},selected:'cover-1',lesson:task.id,
-  step:null,railStage:null,labels:source.labels,fastRails:{source,key},fastKey:key},true,true);
+  step:null,railStage:null,labels:source.labels,fastRails:{source,key,origin},fastKey:key},true,true);
 }
 function fastRailBlock(s){
  const f=s.flags;
@@ -26001,11 +26276,12 @@ function fastRailOp(s){
 }
 function fastRailExit(){
  if(!re.fastRails||re.busy)return;
- const {source}=re.fastRails;
+ const {source,origin}=re.fastRails;
  we.notify('');
  const focus=!!source.selected&&source.view==='free';
  const view=source.view==='free'&&!focus?'iso':source.view;
  rn({...source,fastRails:null,view},focus,true);
+ if(source.selected)rs.restoreWorkView?.(origin);
  if(!focus)rs.view(view);
 }
 function fastRailPanel(s){
@@ -28019,6 +28295,16 @@ let re = Na(),beforeCardLab=null;
 // A stripped chassis or a loose lid with live cables requires a separate
 // rack example. Keep the workbench's actual connections and fasteners.
 let benchSession=null,rackSession=null;
+// Keep the view to return to after placing a selected part. While this
+// workspace is paused, an independent example can change its own view.
+function pauseWorkspace(){
+ return {state:parkedSession(re),origin:rs.saveWorkView?.()};
+}
+function resumeWorkspace({state,origin}){
+ rn(state,!!state.selected,true);
+ if(state.selected)rs.restoreWorkView?.(origin);
+ else rs.view(state.view==='free'?'iso':state.view);
+}
 function Th() {
   return re.step === null ? void 0 : An[re.step];
 }
@@ -28211,7 +28497,9 @@ function guidedTransfer(before,after,op){
  if(before.rack&&!['bpframe','backplane','fanframe','battery','gpu','drive','bridge'].includes(kind))return;
  if(kind==='drive'){
   const tray=op.key===id+'/bench',disk=op.key===id+'/ssd'||op.key===id+'/inspect';
-  if(tray&&before.step===null&&op.remove&&before.benchPass===id)return;
+  // In free service rotate in the tray's own cell. Only the separate
+  // bay-alignment step takes it back from the mat to the guide rails.
+  if(tray&&before.step===null&&before.benchPass===id&&!before.driveCart)return;
   if((tray||disk)&&onMat(before,id)&&onMat(after,id)){
    const log=new Map();
    logBatchAction(before,op,log);
@@ -28277,7 +28565,7 @@ function benchStroke(s){
     (!s.rack||rackWorkbench(s))&&!s.solo&&!s.exploded&&onMat(s,id))return true;
  return !!id&&(!s.rack||s.benchPass===id&&(id.startsWith('drive-')||id.startsWith('bridge-')))&&!s.solo&&!s.exploded&&onMat(s,id)&&
    (s.step!==null||s.benchPass===id)&&
-   (id.startsWith('drive-')?s.flags[id+'/bench']||s.step===null&&currentOp(s)?.key===id+'/bench'&&currentOp(s).remove:
+   (id.startsWith('drive-')?s.flags[id+'/bench']||s.step===null&&!s.driveCart&&[id+'/bench',id+'/bay'].includes(currentOp(s)?.key):
     !cutaway(s)||id.startsWith('wire-')||id.startsWith('psu-')||
     id.startsWith('fan-')&&(s.benchPass===id||currentOp(s)?.demo?.kind==='fan'));
 }
@@ -28420,7 +28708,13 @@ function piecePlan(s){
  }
  return {install,finish,reason:'请先完成当前步骤，再操作这件部件。'};
 }
-function settlePiece(id,install,{stepOnly,message,restoreFocus,module,cap,carrier}={}){
+function settlePiece(id,install,{stepOnly,message,restoreFocus,module,cap,carrier,afterParking}={}){
+ if(afterParking){
+  // Keep the current camera while changing ownership from hand to mat.
+  rn({busy:false,batchMotion:null,selected:null,benchChoice:null,benchPass:null},false,true);
+  afterParking();
+  return;
+ }
  if(cap){
   // A cover was moved directly on the mat. Keep the user's view of its
   // storage pocket and the neighbouring cards, ready for a fresh pick.
@@ -28538,6 +28832,23 @@ function performTarget(event){
  if(port)return cablePick(port,true);
  return Ah.togglePart(event);
 }
+// At a lesson checkpoint the tray can be vertical in front of the
+// guide rails. If the operator changes selection, put it on the bench
+// without turning the carrier or advancing the disk procedure.
+function heldCarrier(s){
+ const id=s.selected;
+ if(s.step!==null||!id?.startsWith('drive-')||s.busy||s.solo||s.exploded||
+    s.benchPass===id||s.table||browsingMat(s)||!onMat(s,id)||s.flags[id+'/bench'])return false;
+ const op=currentOp(s);
+ return op?.key===id+'/bay'||op?.key===id+'/bench';
+}
+function parkHeldCarrier(afterParking){
+ if(!heldCarrier(re)||we.stage.dataset.webgl==='unavailable'||matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
+ const id=re.selected;
+ const batchMotion={before:re,single:id,finish:{afterParking},heldTray:true,install:false,log:new Map()};
+ rn({batchMotion,busy:true},false,true);
+ return true;
+}
 const Ah = {
     patch(code){
       if(re.busy||re.railLab||re.step!==null||!re.rack||re.exploded)return;
@@ -28556,6 +28867,7 @@ const Ah = {
     },
     tableView(force){
       if(re.busy||re.rack&&!rackWorkbench(re)||re.step!==null)return;
+      if(parkHeldCarrier(()=>Ah.tableView(force)))return;
       const table=force===true||!re.table||re.nearWork;
       rn({table,patch:null,autoOverhead:false,nearWork:false,fastKey:null,cableEnd:null,selected:null,solo:false,exploded:false,view:table?'top':'iso'},false,true);rs.view(re.view);
     },
@@ -28567,6 +28879,7 @@ const Ah = {
     },
     select(n, t = !1,member=null) {
       if(re.busy)return;
+      if(n!==re.selected&&parkHeldCarrier(()=>Ah.select(n,t,member)))return;
       if(isH100Lab(re)){
         if(t&&n===re.selected)rn({},true);
         return;
@@ -28629,7 +28942,7 @@ const Ah = {
       we.notify(re.blocked||plan?.reason);
     },
     singlePart(event){
-      if(re.busy)return;
+      if(re.busy||rs.afterDock?.(Ah.singlePart,event))return;
       const plan=piecePlan(re);
       if(!plan)return;
       if(plan.reason)return we.notify(plan.reason);
@@ -28637,7 +28950,7 @@ const Ah = {
       movePiece(plan.next,plan.log,plan.install,{...plan.finish,restoreFocus});
     },
     togglePart(event) {
-      if(re.busy)return;
+      if(re.busy||rs.afterDock?.(Ah.togglePart,event))return;
       if(re.exploded)return we.notify("请先合并视图，待部件复位后再操作。");
       if(repeatStroke(event))return;
       const { selected: n, step: t, blocked: e } = re;
@@ -28736,7 +29049,7 @@ const Ah = {
        // Once the two copies diverge, their patch panels stay independent,
        // even after the last supply has been disconnected.
        if(!re.rack&&(stripped||attached.length||rackSession)){
-        benchSession=parkedSession(re);
+        benchSession=pauseWorkspace();
         // Start the example at the same lid position if the chassis can
         // still be serviced. Only this copy parks the heads for extension.
         const target=rackSession??(stripped
@@ -28752,20 +29065,19 @@ const Ah = {
         // Switching views cannot unplug a live C13. Preserve both ends
         // on the rack and use a separate, unpowered bench copy.
         const parked=parkedSession(re);
-        benchSession={...parked,flags:{...parked.flags,...disconnected},
-         selected:null,patch:null,rack:false,extended:true,railStage:null,view:'iso',solo:false,exploded:false};
+        benchSession={state:{...parked,flags:{...parked.flags,...disconnected},
+         selected:null,patch:null,rack:false,extended:true,railStage:null,view:'iso',solo:false,exploded:false}};
        }
        if(re.rack&&benchSession){
         const previous=benchSession;benchSession=null;
         rackSession={...parkedSession(re),patch:null,selected:null,fastKey:null,cableEnd:null,view:'iso',solo:false,exploded:false};
-        rn({...previous,labels:re.labels},!!previous.selected,true);
-        if(!previous.selected)rs.view(previous.view==='free'?'iso':previous.view);
+        resumeWorkspace({...previous,state:{...previous.state,labels:re.labels}});
         we.notify(hasAC(rackSession)?'已切换到断电工作台。机架样机的供电接线已保留。':'已回到工作台，保留原拆装进度。');return;
        }
       }
       const n = !re.rack, t = !n || looseLid;
       // Enter the rack with a chassis view when leaving the parts mat.
-      (rn({ patch:null,view:re.table?'iso':re.view,selected:re.patch?null:re.selected,solo:false,table:false,rack:n,railStage:t?2:0,extended:t,exploded:!1 },!!re.selected&&!re.patch,re.step!==null),
+      (rn({ patch:null,view:re.table?'iso':re.view,selected:re.patch?null:re.selected,benchChoice:re.patch?null:re.benchChoice,solo:false,table:false,rack:n,railStage:t?2:0,extended:t,exploded:!1 },!!re.selected&&!re.patch,re.step!==null),
         we.notify(
           n
             ? t
@@ -28831,12 +29143,11 @@ const Ah = {
       const task=lessons.get(id);
       if(n&&(!task||id==='h100'&&re.busy))return;
       if(n&&id!=='h100')benchSession=rackSession=null;
-      if(n&&id==='h100'&&!isH100Lab(re))beforeCardLab=re.step===null?parkedSession(re):Na();
+      if(n&&id==='h100'&&!isH100Lab(re))beforeCardLab=re.step===null?pauseWorkspace():{state:Na()};
       if(!n&&isH100Lab(re)){
        pending=null;lastPress=-Infinity;
-       const previous=beforeCardLab??Na();beforeCardLab=null;
-       rn(previous,!!previous.selected,true);
-       if(!previous.selected)rs.view(previous.view==='free'?'iso':previous.view);
+       const previous=beforeCardLab??{state:Na()};beforeCardLab=null;
+       resumeWorkspace(previous);
        we.notify('已退出单卡演示，恢复整机状态。');return;
       }
       if(!n&&re.railLab){
@@ -28879,10 +29190,10 @@ const Ah = {
       const choice=exitServiceChoice(resume,{...re,...change});
       // Exiting a lesson can keep a lead on its mat while leaving the
       // close-up framed for the course, behind the free-mode toolbar.
-      const shortLead=(!re.rack||toBench)&&change.benchPass===checkpoint.selected&&lowerLeads.includes(checkpoint.selected)&&
-       we.stage.clientHeight<610&&!choice.cableEnd;
-      rn({...change,...choice,step:null,benchChoice:shortLead?checkpoint.selected:mat?re.selected:null},!!(inFlight||toBench||shortLead),!!(inFlight||toBench));
-      we.notify(shortLead?'':(toBench?'已返回工作台并保留接线。':'已退出训练，保留部件状态。')+'重新选课将从第一步开始。');
+      const matLead=(!re.rack||toBench)&&change.benchPass===checkpoint.selected&&lowerLeads.includes(checkpoint.selected)&&
+       !choice.cableEnd;
+      rn({...change,...choice,step:null,benchChoice:matLead?checkpoint.selected:mat?re.selected:null},!!(inFlight||toBench||matLead),!!(inFlight||toBench));
+      we.notify(matLead?'':(toBench?'已返回工作台并保留接线。':'已退出训练，保留部件状态。')+'重新选课将从第一步开始。');
     },
   },
   we = rv(Ah),
