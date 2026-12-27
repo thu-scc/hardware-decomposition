@@ -1,6 +1,7 @@
 // One camera and one scene for the whole room. Draw only on a change, or
 // while the operator is moving. The application owns the assembly clock.
-const camera = new mn(32, 1, 1, 20000);
+const normalFov = 32;
+const camera = new mn(normalFov, 1, 1, 20000);
 const renderer = new Ug({ canvas, antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
 renderer.setClearColor(0, 0);
 renderer.toneMapping = Ic;
@@ -41,6 +42,7 @@ function tick(now) {
   if (flight) {
     const { start, end, time, duration, arc, crest } = flight;
     const t = Ze((now - time) / duration, 0, 1);
+    camera.fov = fs(start.fov, end.fov, t);
     let pan = t, distance = fs(start.d, end.d, t);
     // Pull back during long transfers between close-ups. This keeps the
     // apparent travel speed bounded as the camera approaches a tiny socket.
@@ -196,17 +198,19 @@ function rackPassage(from, to, start, end) {
     eye.z = fs(inner.z, outerEye.z, Ze(u, .24, .93));
   };
 }
-function navigate(c, yaw, tilt, d, instant = false, action = false) {
+function navigate(c, yaw, tilt, d, instant = false, action = false, fov = normalFov) {
   const startDir = camera.position.clone().sub(orbit.target);
-  const start = { c: orbit.target.clone(), d: startDir.length(), yaw: Math.atan2(startDir.x, startDir.z),
+  const start = { c: orbit.target.clone(), fov: camera.fov, d: startDir.length(), yaw: Math.atan2(startDir.x, startDir.z),
     tilt: Math.asin(Kg(startDir.normalize().y, -1, 1)) };
   yaw = start.yaw + Math.atan2(Math.sin(yaw - start.yaw), Math.cos(yaw - start.yaw));
   tilt = Kg(tilt, -Math.PI / 2 + .001, Math.PI / 2 - .001);
-  const end = { c, yaw, tilt, d: Kg(d, orbit.minDistance, orbit.maxDistance) };
-  const same = start.c.distanceToSquared(c) < 1e-6 && Math.abs(start.d - end.d) < .001 &&
+  const end = { c, yaw, tilt, fov, d: Kg(d, orbit.minDistance, orbit.maxDistance) };
+  const same = Math.abs(start.fov - fov) < .001 && start.c.distanceToSquared(c) < 1e-6 && Math.abs(start.d - end.d) < .001 &&
     Math.abs(start.yaw - yaw) < 1e-6 && Math.abs(start.tilt - tilt) < 1e-6;
   if (instant || motion.matches || same) {
     flight = null;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
     orbit.target.copy(c);
     camera.position.copy(c).addScaledVector(cameraVector(yaw, tilt), end.d);
     orbit.update();
@@ -233,7 +237,7 @@ function navigate(c, yaw, tilt, d, instant = false, action = false) {
 function fitBox(b, yaw, tilt, padding = 1.26, instant = false) {
   const forward = cameraVector(yaw, tilt), right = new I(Math.cos(yaw), 0, -Math.sin(yaw));
   const up = new I().crossVectors(forward, right), mid = b.getCenter(new I());
-  const p = new I(), slope = Math.tan(on(camera.fov) * .5);
+  const p = new I(), slope = Math.tan(on(normalFov) * .5);
   let d = 12;
   for (let i = 0; i < 8; i++) {
     p.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).sub(mid);
@@ -252,7 +256,7 @@ function view(mode, instant = false) {
     beginManual();
     const delta = camera.position.clone().sub(orbit.target);
     navigate(orbit.target.clone(), Math.atan2(delta.x, delta.z), Math.asin(delta.y / delta.length()),
-      delta.length() * (mode === 'zoom-in' ? .76 : 1.32));
+      delta.length() * (mode === 'zoom-in' ? .76 : 1.32), false, false, camera.fov);
     return;
   }
   endAction();
@@ -298,12 +302,17 @@ function view(mode, instant = false) {
   if (currentView === 'front') return fitBox(size, 0, 0, 1.35, instant);
   if (currentView === 'rear') {
     if (chassis.position.x < 300 && chassis.position.z > 0 && chassis.position.z <= slideZ['rack/extended']) {
-      // When extended the rear is deep inside the bay. Keep the eye in
-      // this 4U opening, above the AC loops and below the next server.
-      const distance = 40 + Math.max(312 / camera.aspect, 137) / Math.tan(on(camera.fov) * .5);
-      return navigate(c.add(new I(0, 0, -371)), Math.PI, Math.max(on(6), Math.asin(72 / distance)), distance, instant);
+      // Look down the open 4U bay. Backing up to fit a narrow window
+      // would put the orbit through both PDUs and the adjacent servers.
+      const extended = chassis.position.z === slideZ['rack/extended'];
+      const distance = extended ? 470 : 375;
+      const half = Math.max(294 / camera.aspect, 134);
+      const fov = Math.max(normalFov, 2 * Math.atan(half / (distance - 22)) * 180 / Math.PI);
+      return navigate(c.add(new I(0, 0, -371)), Math.PI, on(extended ? 7 : 5), distance, instant, true, fov);
     }
-    return fitBox(size, Math.PI, .012, 1.37, instant);
+    // At eye level a cross-patched IEC cord lines up with the other
+    // three strain reliefs. Stay just above their horizontal run.
+    return fitBox(size, Math.PI, chassis.position.x < 300 ? on(8) : .012, 1.37, instant);
   }
   if (currentView === 'top') return fitBox(size, 0, on(89.9), 1.29, instant);
   if (chassis.position.x < 300 && chassis.position.z < 400) {
@@ -341,14 +350,25 @@ function inChassis(local) {
 const ibFront = /^(dac-1\/far|switch\/dac-)/;
 // Look past the released OSFP boot at the switch opening.
 const ibAngles = [-44, -13];
+// A patch cord can be moved to either RJ45 jack. Only a loose end on
+// the loom uses its own numbered parking position.
+function secondLan(id, destination) {
+  if (!/^lan-\d+\/near$/.test(id)) return false;
+  const slot = destination && destination !== 'bench' ? destination : previous[1][id];
+  return slot === 'bench' ? id === 'lan-2/near' : slot === 'riser-1/lan2';
+}
 function patchAngles(id, onCart) {
-  if (onCart) return [0, 72];
+  // A loose cable rests flat, but an empty inlet travels with the
+  // PSU or transceiver. Face its mouth, including on the service mat.
+  if (onCart && patchTravel.has(id)) return [0, 72];
+  if (onCart && patchJacks.has(id)) return [180, 7];
   if (ibFront.test(id)) return ibAngles;
   if (/^lc-\d+\/far$/.test(id) || id.startsWith('switch/lc-')) return [174, 5];
-  if (id === 'lan-2/near') return [210, 5];
+  if (/^(lan-\d+\/near|riser-1\/lan\d+)$/.test(id)) return [195, 16];
+  if (/^(lc-\d+\/near|sfp-\d+\/lc)$/.test(id)) return [185, 12];
   if (/^(?:ac-\d+\/near|psu-\d+\/ac)$/.test(id)) {
     const pulled = chassis.position.x < 300 && chassis.position.z > 0;
-    return pulled ? [180, 16] : [186, 5];
+    return pulled ? [180, 6] : [186, 5];
   }
   if (remote.has(id) || id.endsWith('/far')) return [189, 10];
   return [180, 8];
@@ -426,17 +446,26 @@ function focus(id) {
   const kind = definitions.get(id)?.kind;
   // F on a seated connector uses its own approach side, including a
   // blind-mate socket that travelled to the bench with its fan carrier.
+  if (inServer && serviceEnd(id)) {
+    setView('iso');
+    focusId = id;
+    return frameServiceEnd(id, box);
+  }
   const port = /^(fan-socket|pcie-bottom|bottom-root|aiom-root|bp-power|bp-sas|bp-mcio|bp-sata|rear-com|rear-vga|inlet)$/.test(kind);
-  if (inServer && kind === 'pcie-bottom' && raisedTray()) {
+  if (inServer && (kind === 'pcie-bottom' || bottomSocket.test(id)) && raisedTray()) {
     // A single detached plug stays under the board, beside its socket.
     setView('iso');
     focusId = id;
     return navigate(c, on(underTrayAngles[0]), on(underTrayAngles[1]), underTrayDistance);
   }
-  if ((inServer || kind === 'fan-socket') && previous[1][id] !== 'bench' &&
-      (port || id === 'ocp-1/bolt' || id === 'inlet-1/route')) {
+  // A released end is logically free even while the other end keeps
+  // it inside the case. Frame the physical plug, including its approach.
+  if ((inServer || (kind === 'fan-socket' && previous[1][id] !== 'bench')) &&
+      (port || kind === 'pcie-top' || kind === 'stby-board' ||
+        id === 'ocp-1/bolt' || id === 'inlet-1/route')) {
     const mode = inServer ? 'iso' : 'table';
-    const [a, b] = actionAngles([{ id, point:c }], box, mode, undefined, id).map(on);
+    const [a, b] = (kind === 'inlet' ? [0, 20] :
+      actionAngles([{ id, point:c }], box, mode, undefined, id)).map(on);
     const d = Math.max(238, box.getSize(new I()).length() * 2.8);
     setView(mode);
     focusId = id;
@@ -501,7 +530,14 @@ function focus(id) {
   box.setFromCenterAndSize(c, size);
   setView(inServer ? 'iso' : onTable ? 'table' : 'rack');
   focusId = id;
-  if (inServer && id === 'main-1/jipmb1') return frameInlet(id, box);
+  if (inServer && id === 'main-1/jipmb1') return frameInlet(id, targetBox(id));
+  if (inServer && (/^backplane-1\/power\d+$/.test(id) || /^daughter-1\/mcio\d+$/.test(id) && !bottomSocket.test(id))) {
+    const [a,b] = (id.startsWith('backplane-') ? [-115,72] : [0,59]).map(on);
+    // The generic inspection envelope is wider than the neighbouring
+    // ribbon. Use the lip of the real aperture to test its line of sight.
+    inspectControl(id, targetBox(id), c, a, b, 238);
+    return navigate(c, a, b, 238);
+  }
   if (id === 'system') return fitBox(box.expandByScalar(24), 0, on(3), 1.5);
   if (external) {
     const [a, b] = patchAngles(id, onTable && !inServer);
@@ -528,12 +564,12 @@ function focus(id) {
     if (id.startsWith('cpu-')) obstructions.add(bindings.get(id.replace('cpu-', 'sink-') + '/tim'));
     return navigate(c, 0, tilt, distance);
   }
-  if (inServer && (isFanHeader(id) || coolerHeader(id))) return frameFanHeader(id, box);
+  if (inServer && (isFanHeader(id) || coolerHeader(id))) return frameFanHeader(id, targetBox(id));
   if (inServer && isBoardFeed(id)) {
     // Both legs sit directly underneath a double-width accelerator.
     // Keep the eye above its shroud and the neighbouring branch in frame.
-    const yaw = on(c.x < chassis.position.x ? -90 : 90), tilt = on(68), distance = 208;
-    inspectControl(id, box, c, yaw, tilt, distance);
+    const [yaw, tilt] = feedAngles(c).map(on), distance = 208;
+    inspectControl(id, targetBox(id), c, yaw, tilt, distance);
     return navigate(c, yaw, tilt, distance);
   }
   fitBox(box, yaw, tilt, 1.6);
@@ -618,17 +654,67 @@ function inspectControl(id, box, centre, yaw, tilt, distance) {
   actionBlockers([{id, part:id, point:centre, box}], centre.clone().addScaledVector(forward, distance),
     right, up, obstructions, solids);
 }
+// The same approach applies from the end, the socket and the picker.
+function serviceEnd(id) {
+  return /^(main-1\/(mcio\d+|stby|bp[12]|jf1|ra1)|raid-1\/J1[78])$/.test(id) ||
+    /^(stby-root|bp-root|panel-root|pcie-root|bottom-root|direct-nvme|raid-head-.*)$/.test(definitions.get(id)?.kind);
+}
+function frameServiceEnd(id, box) {
+  const c = box.getCenter(new I()), d = 238;
+  const kind = definitions.get(id)?.kind;
+  const side = c.x < chassis.position.x ? -1 : 1;
+  const first = id === 'main-1/stby' ? [90, 26] : kind === 'stby-root' ? [20, 26] :
+    /^main-1\/bp/.test(id) ? [90, 26] : kind === 'bp-root' ? [0, 26] :
+    id.startsWith('raid-1/') || kind?.startsWith('raid-head') ? [-111, 48] : [side * 20, 56];
+  // Try direct views before making foreground metal translucent.
+  const sight = new jf(), seat = placementSeat(id);
+  let best;
+  for (const angles of [first, [side * 90, 45], [-side * 90, 35], [0, 26], [180, 56], [0, 75], [90, 26], [-90, 75]]) {
+    const [yaw, tilt] = angles.map(on);
+    inspectControl(id, box, c, yaw, tilt, d);
+    // An overhanging strain relief can obscure its own plug even
+    // with no external obstruction. Test what a centre click will hit.
+    sight.ray.origin.copy(c).addScaledVector(cameraVector(yaw, tilt), d);
+    sight.ray.direction.copy(c).sub(sight.ray.origin).normalize();
+    const hit = closestSurface(sight, obstructions);
+    const clear = hit && hitId(hit) === id || seat && sight.ray.intersectBox(seat.box, point) &&
+      point.distanceTo(sight.ray.origin) <= (hit?.distance ?? Infinity) + seat.tolerance;
+    const cost = obstructions.size + (clear ? 0 : 100);
+    if (!best || cost < best.cost) best = { yaw, tilt, cost, hidden: [...obstructions] };
+    if (!cost) break;
+  }
+  obstructions.clear();
+  for (const mesh of best.hidden) obstructions.add(mesh);
+  return navigate(c, best.yaw, best.tilt, d, false, true);
+}
+function inspectPlugs(keys, boxes, mid, yaw, tilt, distance) {
+  // The envelope of one long harness can contain all its neighbours.
+  // Probe actual grip points and protect every candidate plug.
+  inspection = keys[0];
+  obstructions.clear();
+  feedStrands.clear();
+  const solids = new Set(), entries = keys.map((id, i) => {
+    bindings.get(id)?.traverseVisible(m => { if (m.isMesh) solids.add(m); });
+    return { id, part:id, point:boxes[i].getCenter(new I()), box:boxes[i] };
+  });
+  const forward = cameraVector(yaw, tilt), right = new I(Math.cos(yaw), 0, -Math.sin(yaw));
+  actionBlockers(entries, mid.clone().addScaledVector(forward, distance),
+    right, new I().crossVectors(forward, right), obstructions, solids);
+}
 function frameInlet(id, box) {
-  const c = box.getCenter(new I()), yaw = on(18), tilt = on(35), distance = 260;
+  const c = box.getCenter(new I()), yaw = 0, tilt = on(27), distance = 260;
   inspectControl(id, box, c, yaw, tilt, distance);
   return navigate(c, yaw, tilt, distance, false, true);
 }
 function frameFanHeader(id, box) {
   const pwm = coolerHeader(id);
   const c = box.getCenter(new I()), distance = pwm ? 230 : 190;
-  const [yaw, tilt] = (pwm ? (c.x < chassis.position.x ? [150, 58] : [-90, 48]) : [165, 53]).map(on);
+  const [yaw, tilt] = (pwm ? (c.x < chassis.position.x ? [150, 55] : [-150, 55]) : [165, 60]).map(on);
   inspectControl(id, box, c, yaw, tilt, distance);
   return navigate(c, yaw, tilt, distance, false, true);
+}
+function feedAngles(point) {
+  return [point.x < chassis.position.x ? -90 : 90, 68];
 }
 const isBoardFeed = id => definitions.get(id)?.kind === 'gpu-feed' || /^main-1\/gpu\d+$/.test(id);
 function placementSeat(id) {
@@ -657,19 +743,27 @@ function contactAnchor(slot, key) {
 }
 function targetPoint(id) {
   const seat = placementSeat(id);
-  return seat ? projectPoint(seat.box.getCenter(new I())) : anchor(id);
+  if (!seat) return anchor(id);
+  const p = seat.box.getCenter(new I());
+  // The released 8-pin boot covers the centre of its receptacle.
+  // Project the visible outer rim, on the same side as the grip.
+  if (/^main-1\/gpu\d+$/.test(id)) p.x += Math.sign(p.x - chassis.position.x) * 5;
+  return projectPoint(p);
 }
 const bottomSocket = /^daughter-1\/mcio(?:9|10|20)$/;
 const underTrayAngles = [240, -24], underTrayDistance = 170;
 const raisedTray = () => previous[1]['daughter-1/prelift'] === 'open';
 function placementAngles(ids, box, loose) {
   const all = pattern => ids.every(id => pattern.test(id));
-  if (loose && all(/^(sfp-\d+\/lc|ocp-1\/port\d+)$/)) return [0, 72];
-  if (ids.every(isFanHeader)) return [180, 50];
+  if (loose && all(/^ocp-1\/port\d+$/)) return [0, 72];
+  if (ids.every(isFanHeader)) return [180, 52];
+  if (ids.every(id => definitions.get(id)?.kind === 'bp-power' || /^backplane-1\/power/.test(id))) return [-115, 72];
+  if (!loose && ids.every(isBoardFeed)) return feedAngles(box.getCenter(new I()));
   if (all(/^h100\/bracket\//)) return [90, 16];
   if (all(/^riser-1\/hole/)) return [-90, 16];
   if (all(/^riser-1\/mount/)) return [90, 18];
   if (all(/^gpu-\d+\/power$/)) return [0, 57];
+  if (loose && all(/^(psu-\d+\/ac|sfp-\d+\/lc)$/)) return [180, 7];
   if (all(/^rail\/outer-/)) return [ids[0].endsWith('1') ? 21 : -21, 9];
   if (all(/^rack\//)) return [-18, 19];
   if (all(ibFront)) return ibAngles;
@@ -701,11 +795,15 @@ function placementAngles(ids, box, loose) {
 // A picker may have two levels (part, then port). Its single return
 // pose lives only while the picker is open and has no hardware history.
 function saveView() {
-  const c = orbit.target.clone(), eye = camera.position.clone().sub(c);
-  const yaw = Math.atan2(eye.x, eye.z), tilt = Math.asin(Kg(eye.y / eye.length(), -1, 1));
+  // Reopening a picker while it is returning should keep the intended
+  // view, not a transient point somewhere between the bench and rack.
+  const end = flight?.end;
+  const c = (end?.c ?? orbit.target).clone(), eye = camera.position.clone().sub(c);
+  const yaw = end?.yaw ?? Math.atan2(eye.x, eye.z), tilt = end?.tilt ?? Math.asin(Kg(eye.y / eye.length(), -1, 1));
+  const distance = end?.d ?? eye.length(), fov = end?.fov ?? camera.fov;
   const view = currentView, id = focusId, inspect = inspection, mask = closeup, exploded = spread;
   const blocked = [...obstructions], strands = [...feedStrands];
-  return (instant = false) => {
+  return async (instant = false) => {
     if (spread !== exploded) { spread = exploded; refresh(); }
     focusId = id;
     inspection = inspect;
@@ -715,7 +813,14 @@ function saveView() {
     for (const node of blocked) obstructions.add(node);
     for (const strand of strands) feedStrands.add(strand);
     setView(view);
-    return navigate(c, yaw, tilt, eye.length(), instant, true);
+    navigate(c, yaw, tilt, distance, instant, true, fov);
+    // The presentation timestamp can trail performance.now() by a frame.
+    // Wait for the returning flight itself, not a timer of equal duration.
+    // A manual takeover or another view replaces that flight immediately.
+    const returning = flight;
+    while (returning && returning === flight && !disposed) {
+      await new Promise(requestAnimationFrame);
+    }
   };
 }
 let pickingSocket;
@@ -757,8 +862,13 @@ function aimTargets(ids, socket) {
   const server = inChassis(local);
   const loose = !server && mid.x > 338;
   const cartEnds = patchEnds && loose;
-  const angles = cartEnds ? [0, 72] : patchEnds && !keys.every(id => ibFront.test(id)) ?
-    [180, 7] : placementAngles(keys, group, loose);
+  // An oblique view of the hanging IEC ends separates them from the
+  // PCIe blanks of the fixed node behind them. Keep space for the boots
+  // to approach the two outside inlets when the user chooses a jack.
+  const acPlugs = patchEnds && !cartEnds && keys.every(id => /^ac-\d+\/near$/.test(id));
+  const acInlets = keys.every(id => /^psu-\d+\/ac$/.test(id));
+  const angles = cartEnds ? [0, 72] : acPlugs ? [188, 26] :
+    patchEnds && !keys.every(id => ibFront.test(id)) ? [180, 7] : placementAngles(keys, group, loose);
   const [yaw, tilt] = angles.map(on);
   const forward = cameraVector(yaw, tilt), right = new I(Math.cos(yaw), 0, -Math.sin(yaw));
   const up = new I().crossVectors(forward, right);
@@ -766,23 +876,27 @@ function aimTargets(ids, socket) {
   const top = Math.max(...['.model-title', '#placement-guide'].map(selector =>
     (workspace?.querySelector(selector)?.getBoundingClientRect().bottom ?? bounds.top) - bounds.top));
   const bottom = bounds.bottom - (workspace?.querySelector('.dock')?.getBoundingClientRect().top ?? bounds.bottom);
-  const slope = Math.tan(on(camera.fov) * .5);
+  const slope = Math.tan(on(normalFov) * .5);
   const horizontal = slope * camera.aspect * Kg(1 - 80 / width, .68, .90);
   const vertical = slope * Kg(1 - 2 * (Math.max(top, bottom) + 23) / height, .31, .85);
   // Solve the perspective constraints per corner. The empty space between
   // widely separated groups must not contribute imaginary near corners.
   // Keep a whole power supply and its neighbours as landmarks, even
   // when there is a single matching plug or a very small LC ferrule.
-  let distance = (external ? 96 : 16) / Math.min(horizontal, vertical);
+  let distance = (acPlugs ? 139 : external ? 96 : 16) / Math.min(horizontal, vertical);
+  if (acPlugs) distance = Math.max(distance, 918);
+  const approachBoxes = acInlets ? boxes.concat(boxes.map(b =>
+    b.clone().translate(new I(0, 0, -112)).expandByScalar(16))) : boxes;
   const point = new I();
-  for (const b of boxes) for (let i = 0; i < 8; i++) {
+  for (const b of approachBoxes) for (let i = 0; i < 8; i++) {
     point.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).sub(mid);
     const radius = Math.max(Math.abs(point.dot(right)) / horizontal, Math.abs(point.dot(up)) / vertical);
     distance = Math.max(distance, point.dot(forward) + radius);
   }
   // Stay at the user's rear view if port and plugs already fit. In
   // particular don't turn the camera upside down to choose a hanging cord.
-  if (external && !cartEnds && !flight && camera.getWorldDirection(new I()).dot(forward) < -.97 &&
+  const approach = acPlugs && port ? cameraVector(Math.PI, on(7)) : forward;
+  if (external && !cartEnds && !flight && camera.getWorldDirection(new I()).dot(approach) < -.97 &&
       camera.position.distanceTo(mid) < Math.max(distance * 2, 1050) && boxes.every(box => {
         const p = projectPoint(box.getCenter(new I()));
         return p && p.x > 60 && p.x < width - 60 && p.y > top + 46 && p.y < height - bottom - 46;
@@ -791,15 +905,16 @@ function aimTargets(ids, socket) {
   focusId = keys[0];
   if (server && keys.length === 1 && keys[0] === 'main-1/jipmb1') return frameInlet(keys[0], boxes[0]);
   if (server && keys.length === 1 && (isFanHeader(keys[0]) || coolerHeader(keys[0]))) return frameFanHeader(keys[0], boxes[0]);
-  if (server && keys.every(isFanHeader)) {
-    distance = Math.max(distance, 135);
-    inspectThrough(keys, boxes, mid.clone().addScaledVector(forward, distance));
-    if (highlightId) obstructions.delete(parts.get(highlightId.split('/')[0]));
+  if (server && keys.length === 1 && serviceEnd(keys[0])) return frameServiceEnd(keys[0], boxes[0]);
+  if (server && (keys.every(isFanHeader) || keys.every(id =>
+    definitions.get(id)?.kind === 'bp-power' || /^backplane-1\/power/.test(id)))) {
+    distance = Math.max(distance, 238);
+    inspectPlugs(keys, boxes, mid, yaw, tilt, distance);
   }
   if (server && keys.every(id => bottomSocket.test(id)) && raisedTray()) {
     return navigate(mid, yaw, tilt, Math.max(distance, underTrayDistance), false, true);
   }
-  if (server && keys.every(isBoardFeed)) distance = Math.max(distance, 185);
+  if (server && keys.every(isBoardFeed)) distance = Math.max(distance, 208);
   if (server && keys.every(id => /^(main|daughter)-1\/(mcio|gpu|ra1|stby)/.test(id))) {
     inspectThrough(keys, boxes, mid.clone().addScaledVector(forward, distance));
   }
@@ -893,12 +1008,16 @@ function firstSurface(x, y) {
   if (dirtyPick) rebuildPickList();
   camera.updateMatrixWorld();
   ray.setFromCamera(ndc.set(x / width * 2 - 1, 1 - y / height * 2), camera);
+  return closestSurface(ray, fadeLevel);
+}
+function closestSurface(ray, hidden) {
+  const eye = ray.ray.origin;
   candidates.length = 0;
   for (const record of pickList) {
     // repaint() briefly restores materials between two RAFs. The fade map
     // still describes the last presented frame during an input event.
-    if (fadeLevel.has(record.mesh) || !ray.ray.intersectBox(record.b, point)) continue;
-    record.d = record.b.containsPoint(camera.position) ? 0 : point.distanceTo(camera.position);
+    if (hidden.has(record.mesh) || !ray.ray.intersectBox(record.b, point)) continue;
+    record.d = record.b.containsPoint(eye) ? 0 : point.distanceTo(eye);
     candidates.push(record);
   }
   candidates.sort((a, b) => a.d - b.d);
@@ -949,10 +1068,15 @@ function pick(x, y) {
     // The rear aperture is an empty plane, not a solid wall. A real
     // connector visible through it must remain clickable from the aisle.
     if (id.startsWith('daughter-1/slot') && /^(wire|inlet|jumper)-/.test(chosen)) continue;
-    if (id.startsWith('brace-1/hole') && isBoardFeed(chosen)) continue;
+    // The crossbar screws use fixed case datums. With the bar on the
+    // mat these virtual holes must not intercept a click into the bay.
+    if (id.startsWith('brace-1/hole') && (out(previous[1]['brace-1']) || isBoardFeed(chosen))) continue;
     if (!ray.ray.intersectBox(opening.box, point)) continue;
     const d = point.distanceTo(camera.position);
-    if (d > distance + opening.tolerance) continue;
+    // The filler outline is empty space. A socket visible through
+    // that outline under a raised tray is still the real pick surface.
+    const throughWindow = bottomSocket.test(id) && /^daughter-1\/slot\d+B$/.test(chosen);
+    if (d > (throughWindow ? closest?.distance ?? Infinity : distance) + opening.tolerance) continue;
     chosen = id;
     distance = d;
   }
@@ -1271,6 +1395,9 @@ return {
     foldForSlide(world);
     manualSolids.clear();
     place(world, world, null, 1);
+    // A reduced-motion insertion can be committed before the next RAF.
+    // Retire the pick mask for the old empty socket in the same turn.
+    if (motion.matches && fadeLevel.size) updateCutaway(1);
   },
   transition(a, b, id, t) {
     if (id === 'chassis') foldForSlide(b);

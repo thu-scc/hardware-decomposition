@@ -19,7 +19,7 @@ export interface Stage {
   render(world: World): void
   transition(before: World, after: World, key: string, progress: number): void
   anchor(id: string): { x: number; y: number } | null
-  saveView(): (instant?: boolean) => number
+  saveView(): (instant?: boolean) => Promise<void>
   aimTargets(ids: readonly string[], socket?: string): void
   contactAnchor(slot: string, key: string): { x: number; y: number } | null
   targetPoint(id: string): { x: number; y: number } | null

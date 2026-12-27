@@ -62,7 +62,9 @@ function guideOutOfView(id, to) {
     // A menu can operate the opposite latch on a DIMM, or the other
     // end of a harness. The selected part can be metres from the stroke.
     const body = targetBox(id);
-    return needsAngle(hasGrip(id) ? contactPoint(id, 0) : body?.getCenter(new I()), body);
+    const centre = hasGrip(id) ? contactPoint(id, 0) : body?.getCenter(new I());
+    if (centre && isBoardFeed(id)) connectorTip(id, centre);
+    return needsAngle(centre, body);
   }
   // An empty slot is only a few mm across. For upright cards include
   // the whole seated drawing and its vertical approach, as in playback.
@@ -127,6 +129,7 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
       const axis = seat?.axis.clone().transformDirection(seat.node.matrixWorld);
       const point = seat && node ? node.localToWorld(seat.axis.clone().multiplyScalar(seat.depth)) : box.getCenter(new I());
       if (hasGrip(part)) inspectTip(part, point);
+      if (isBoardFeed(part)) connectorTip(part, point);
       entries.push({ id, part, box, axis, node, point, seated: !!body });
       group.union(box);
     }
@@ -134,15 +137,43 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
     if (mounting) place(...prior);
   }
   if (!entries.length) { endAction(); return 0; }
+  // A loose plug can be behind a different obstruction from the empty
+  // jack. Keep both in sight when a rejected insertion springs back.
+  if (contact && mounting) for (const entry of entries) {
+    const rest = targetBox(entry.part);
+    if (!rest) continue;
+    const p = rest.getCenter(new I()), kind = definitions.get(entry.part)?.kind;
+    // The two levels on the drive backplane are farther apart than
+    // adjacent board headers. A swapped lead can spring to either level.
+    if (entry.box.distanceToPoint(p) < 60 || (kind === 'bp-power' && inChassis(p.sub(chassis.position))))
+      entry.rest = rest.clone();
+  }
   const centre = group.getCenter(new I()), local = centre.clone().sub(chassis.position);
   const server = inChassis(local);
   const view = server ? 'iso' : centre.x > 338 ? 'table' : 'rack';
   const first = entries[0].id;
-  // During a live-contact illustration the vertical travel is only a
-  // few millimetres. Look along the cards instead of down their edges.
-  const [yaw, tilt] = (contact && chassis.position.x < 300 && /^gpu-\d+$/.test(moving[0]) ?
-    [local.x > 0 ? -7 : 7, 47] : actionAngles(entries, group, view, destination, moving[0])).map(on);
+  // A short live-contact stroke barely raises the card. Sight down its
+  // own PCB, clear of the next cooler and the neighbouring NVLink pair.
+  const [yaw, tilt] = (contact && /^gpu-\d+$/.test(moving[0]) ?
+    [chassis.position.x < 300 ? -10 : 190, 68] :
+    contact && definitions.get(moving[0])?.kind === 'bp-root' ? [90, 26] :
+    contact && moving[0] === 'inlet-1/plug' ? [0, 20] :
+    contact && coolerHeader(moving[0]) ? (local.x < 0 ? [150, 55] : [-150, 55]) :
+    actionAngles(entries, group, view, destination, moving[0])).map(on);
   const boxes = entries.map(entry => actionBounds(entry, server));
+  for (const entry of entries) if (entry.rest) boxes.push(entry.rest);
+  // When working on a power harness, preserve the sight line to its
+  // neighbouring disconnected leg, including a non-default pairing.
+  if (contact) for (const entry of entries) {
+    if (!isBoardFeed(entry.part)) continue;
+    const sibling = entry.part.endsWith('B') ? entry.part.slice(0, -1) : entry.part + 'B';
+    if (previous[1][sibling] !== 'bench') continue;
+    const mate = targetBox(sibling);
+    if (mate && mate.distanceToPoint(entry.point) < 38) {
+      entry.mate = mate.clone();
+      boxes.push(entry.mate);
+    }
+  }
   // Unlike storage on the main bench, the flip and placement on the
   // H100 pad are the lesson. Keep both contact surfaces in the same shot.
   if (lab?.visible && /^h100\/(back|spring|pcb|cooler)$/.test(moving[0]))
@@ -285,7 +316,7 @@ function actionAngles(entries, group, view, destination, subject) {
     }
     if (subject.startsWith('dac-')) return [165, 1];
     if (subject.startsWith('lc-')) return [210, 16];
-    if (subject === 'lan-2/near') return [210, 8];
+    if (secondLan(subject, destination)) return [210, 8];
     return [160, 1];
   }
   if (/^h100\/(back|spring|pcb|cooler)$/.test(subject)) return [0, 70];
@@ -342,6 +373,7 @@ function actionAngles(entries, group, view, destination, subject) {
   if (work === 'panel-jp1') return [-155, 77];
   if (work === 'panel-root') return [-115, 85];
   if (work === 'stby-board') return [0, 33];
+  if (work === 'stby-root') return [90, 26];
   if (work === 'aiom-ra') return [-30, 52];
   if (work === 'pcie-bottom') {
     // Through the service gap above the rear wall, clear of the mat.
@@ -351,7 +383,7 @@ function actionAngles(entries, group, view, destination, subject) {
   }
   if (work === 'gpu-feed') {
     if (entries.length > 2) return [0, 85];
-    return [entries[0].point.x < chassis.position.x ? -90 : 90, 68];
+    return feedAngles(entries[0].point);
   }
   if (subject === 'battery-1') return [-35, 68];
   if (subject === 'inlet-1/plug') return [18, 35];
@@ -442,7 +474,7 @@ function fitAction(instant) {
   const bounds = canvas.getBoundingClientRect(), workspace = canvas.closest('.workspace');
   const top = (workspace?.querySelector('.model-title')?.getBoundingClientRect().bottom ?? bounds.top) - bounds.top;
   const bottom = bounds.bottom - (workspace?.querySelector('.dock')?.getBoundingClientRect().top ?? bounds.bottom);
-  const slope = Math.tan(on(camera.fov) / 2);
+  const slope = Math.tan(on(normalFov) / 2);
   const horizontal = slope * camera.aspect * Kg(1 - 96 / width, .73, .86);
   const upper = slope * Kg(1 - 2 * (top + 27) / height, .28, .79);
   const lower = slope * Kg(1 - 2 * (bottom + 27) / height, .28, .79);
@@ -590,7 +622,14 @@ function actionBlockers(entries, eye, right, up, blockers, solids = actionFrame.
     }
     return obscured;
   };
-  for (const { box, point: centre } of entries) {
+  for (const { box, point: centre, rest, mate } of entries) {
+    if (mate) {
+      const tip = mate.getCenter(new I());
+      tip.x += 5 * Math.sign(tip.x - chassis.position.x);
+      probe(tip, mate);
+      probe(tip.clone().add(new I(0, -10, 0)));
+    }
+    if (rest) probe(rest.getCenter(new I()), rest);
     const size = box.getSize(new I()), span = Math.max(size.x, size.y, size.z);
     if (span > 165) {
       // Check the near face rather than tracing through a full length
@@ -601,6 +640,24 @@ function actionBlockers(entries, eye, right, up, blockers, solids = actionFrame.
       continue;
     }
     const blocked = probe(centre, box);
+    // A plug can be visible while the lip directly below it is hidden
+    // by the next folded ribbon. Test the exposed cheek and its socket
+    // as well as the top of the release stroke, using the actual seat.
+    if (isBoardFeed(first) || isFanHeader(first)) {
+      const feed = isBoardFeed(first);
+      let nearest = feed ? 11 : 46, lip;
+      for (const [slot, socket] of bySocket) {
+        if (!(feed ? isBoardFeed(slot) : isFanHeader(slot))) continue;
+        const at = socket.owner.localToWorld(socket.mouth.clone());
+        if (feed) at.x += 5 * Math.sign(at.x - chassis.position.x);
+        const dist = at.distanceTo(centre);
+        if (dist < nearest) { nearest = dist; lip = at; }
+      }
+      if (lip) {
+        probe(lip.clone().add(new I(0, 2, 0)));
+        if (feed) probe(lip.clone().add(new I(0, 7, 0)));
+      }
+    }
     const plug = coolerHeader(first) || isBoardFeed(first) || /^wire-\d+\/(lift|pull)/.test(entries[0].part);
     if (plug) probe(centre.clone().add(new I(0, 11, 0)));
     // A peripheral ray can miss the part altogether and make an entire

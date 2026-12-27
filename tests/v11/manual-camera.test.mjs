@@ -486,3 +486,182 @@ test('交换机与 PDU 松端避开邻线，空口聚焦、换线和分支回点
   await action('direct|dac-1/far=switch/dac-1')
   await page.waitForFunction(()=>pose['dac-1/far']==='switch/dac-1')
 })
+
+test('分处机柜与工作台的 PSU 分开选位，取消后仍能选择真正的机侧入口',async t=>{
+  const {page,choose,action,hit,view,place,state,camera}=await open(t)
+  await page.setViewportSize({width:1280,height:720})
+  const esc=()=>page.keyboard.press('Escape')
+  for(const id of ['ac-1/near','ac-4/near','psu-1']){
+    await choose(id)
+    await action('direct|'+id+'=bench')
+    await page.waitForFunction(k=>pose[k]==='bench',id)
+  }
+  await esc()
+  await view('rear')
+  await hit('ac-1/near')
+  const before=await state(),eye=await camera()
+  await action('place|self')
+  const loose=page.locator('.cart-options [data-id="psu-1/ac"]')
+  assert.match(await loose.innerText(),/工作台.*PSU 1.*自动完成前置操作/)
+  assert.deepEqual(await page.locator('.mount-point:visible').evaluateAll(list=>list.map(b=>b.dataset.id)),['psu-4/ac'])
+  await esc()
+  equalPose(eye,await camera())
+  assert.deepEqual(await state(),before)
+  await action('place|self')
+  await place('psu-4/ac')
+  await page.waitForFunction(()=>pose['ac-1/near']==='psu-4/ac')
+  assert.equal((await state())['psu-1'],'bench')
+  await esc()
+  await view('rear')
+  for(const id of ['ac-1/near','ac-2/near','ac-3/near']){
+    await hit(id)
+    await esc()
+  }
+})
+
+test('拉出检修后在背面左右转动仍能操作四个 PSU，选线再取消连同视角一起复原',async t=>{
+  const {page,choose,action,view,hit,camera}=await open(t,'direct')
+  await page.setViewportSize({width:1024,height:720})
+  const esc=()=>page.keyboard.press('Escape')
+  await choose('gpu-1')
+  await action('auto|gpu-1=bench')
+  await page.waitForFunction(()=>pose['gpu-1']==='bench'&&pose.chassis==='rack/extended')
+  await esc()
+  const lens=()=>page.evaluate(()=>orbit.object.fov)
+  const normal=await lens()
+  for(const dx of [-45,45]){
+    await view('rear')
+    await page.mouse.move(430,380)
+    await page.mouse.down()
+    await page.mouse.move(430+dx,388,{steps:7})
+    await page.mouse.up()
+    for(const n of [1,2,3,4]){
+      await hit('psu-'+n+'/ac')
+      await esc()
+    }
+  }
+  await view('rear')
+  await hit('psu-3/ac')
+  const start=await camera(),fov=await lens()
+  await action('place|self')
+  await esc()
+  equalPose(start,await camera())
+  assert.equal(await lens(),fov)
+  await esc()
+  await hit('psu-3/ac')
+  await page.keyboard.press('f')
+  assert.equal(await lens(),normal)
+  await esc()
+  await hit('psu-3/ac')
+})
+
+test('机侧网线和光纤互换，拔开、只接一条和两条接好时均可回点实物',async t=>{
+  const {page,choose,action,place,hit,state,button}=await open(t,'direct')
+  await page.setViewportSize({width:1024,height:720})
+  const esc=()=>page.keyboard.press('Escape')
+  for(const [kind,n] of [['lan',2],['lc',1]]){
+    await button('[data-command=preset][data-id=rack]')
+    const keys=[n,3-n].map(i=>kind+'-'+i+'/near')
+    const before=await state()
+    for(const key of keys){
+      await choose(key)
+      await action('direct|'+key+'=bench')
+      await page.waitForFunction(k=>pose[k]==='bench',key)
+      await esc()
+      await hit(before[key])
+      await esc()
+      await hit(key)
+    }
+    for(const [i,key] of keys.entries()){
+      const slot=before[keys[1-i]]
+      await choose(key)
+      await action('place|self')
+      await place(slot)
+      await page.waitForFunction(([k,s])=>pose[k]===s,[key,slot])
+      await esc()
+      await hit(key)
+      await page.keyboard.press('f')
+      await esc()
+      await hit(key)
+    }
+  }
+})
+
+test('单独拔下机内线，松端和空座各自可定位，恢复后仍能点中原来的实物',async t=>{
+  const {page,choose,action,hit,place,state,button}=await open(t,'direct')
+  await page.setViewportSize({width:1024,height:720})
+  const esc=()=>page.keyboard.press('Escape')
+  for(const [preset,ids] of [
+    ['open',['inlet-1/plug','wire-39/pull','wire-37/lift']],
+    ['gpu',['wire-8/pull','wire-12/pull','wire-21/lift','wire-25/lift','wire-25/liftB']]
+  ]){
+    await button('[data-command=preset][data-id='+preset+']')
+    const before=await state()
+    for(const id of ids){
+      const slot=before[id]
+      await choose(id)
+      await esc()
+      await hit(id)
+      await action('direct|'+id+'=bench')
+      await page.waitForFunction(k=>pose[k]==='bench',id)
+      await esc()
+      await hit(id)
+      await esc()
+      await hit(slot)
+      await page.keyboard.press('f')
+      await esc()
+      await hit(slot)
+      await choose(id)
+      await esc()
+      await hit(id)
+      await action('place|self')
+      await place(slot)
+      await page.waitForFunction(([k,s])=>pose[k]===s,[id,slot])
+      await esc()
+      await hit(id)
+      await esc()
+    }
+  }
+})
+
+test('快速重开反选再取消，工作台 PSU 不会丢在机柜返回途中',async t=>{
+  const {page,button,view,hit,camera,action}=await open(t)
+  await page.setViewportSize({width:1366,height:768})
+  await button('[data-command=preset][data-id=bench]')
+  await view('rear')
+  await hit('psu-4/ac')
+  const start=await camera()
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await action('place|self')
+  await page.waitForFunction(x=>Math.abs(orbit.object.position.x-x)>800,start[0])
+  await button('[data-command=cancel-place]')
+  // Reopen while the camera still has a long way to travel.
+  await action('place|self')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(target=>orbit.object.position.distanceTo(
+    orbit.object.position.clone().fromArray(target))<.001,start)
+  equalPose(start,await camera())
+  await page.keyboard.press('Escape')
+  await hit('psu-4/ac')
+})
+
+test('RAID 配置的 43 号线在插入和松开后可分别聚焦，选位提供 JPW_STBY1',async t=>{
+  const {page,button,choose,action,hit}=await open(t)
+  await page.setViewportSize({width:1024,height:720})
+  await button('[data-command=preset][data-id=gpu]')
+  const id='wire-43/lift',slot='main-1/stby'
+  const focusAndHit=async key=>{
+    await choose(key)
+    await page.keyboard.press('f')
+    await page.keyboard.press('Escape')
+    await hit(key)
+  }
+  await focusAndHit(id)
+  await action('direct|'+id+'=bench')
+  await page.waitForFunction(k=>pose[k]==='bench',id)
+  await focusAndHit(id)
+  await action('place|self')
+  await page.locator('#placements [data-id="'+slot+'"]').waitFor({state:'visible'})
+  await page.keyboard.press('Escape')
+  await focusAndHit(id)
+})

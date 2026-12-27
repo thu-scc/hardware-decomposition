@@ -25,7 +25,7 @@ export function createPlacement(canvas:HTMLCanvasElement){
       node.dataset.command='place'
       node.dataset.id=id
       if(offsite){
-        node.textContent=offsite+' · '+label
+        node.textContent=offsite+' · '+label+(automatic?' · 自动完成前置操作':'')
         cart.append(node)
         continue
       }

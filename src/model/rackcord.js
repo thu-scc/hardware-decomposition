@@ -308,15 +308,29 @@ function overheadDac([x,y,z],[u,v,w],spare,pull,move,end,dense=false){
  if(dense&&!spare){
   // A horizontal sweep above the I/O panel meets the side channel.
   // Use two tangent quarter circles to keep the exhaust field clear.
-  const side=-214,bend=(x-side)*.5;
-  points[1].z=back+bend;
+  // When the rails extend, lead the DAC off to the inner side of the
+  // runners after the rigid boot. Pay out the straight section there,
+  // instead of stretching it down the centre of the service opening.
+  const feed=Ze(z,-372,-55)*(1-Ze(Math.abs(x),40,240))*Ze(z-back-(x+214)*.5,40,120);
+  const lift=feed*Math.max(0,Math.min(45,150-y));
+  const side=fs(-214,-189,feed),bend=(x-side)*.5;
+  const turn=back+bend*(1+feed);
+  points[1].z=turn;
+  if(feed>0){
+   const start=z-32,span=Math.min(326,start-turn);
+   points[1].z=start;
+   sweep(9,t=>new I(fs(x,side,feed*Ze(t,0,1)),y+lift*Ze(t,0,1),start-span*t));
+   if(start-span>turn+.01)points.push(new I(fs(x,side,feed),y+lift,turn));
+  }
   sweep(14,t=>{
    const a=t*Math.PI/2;
-   return new I(x-bend*(1-Math.cos(a)),y,back+bend*(1-Math.sin(a)));
+   return new I(fs(x-bend*(1-Math.cos(a)),side,feed),y+lift*(1-Ze(t,0,1)),
+    back+bend*fs(1-Math.sin(a),2-t,feed));
   });
   sweep(14,t=>{
    const a=t*Math.PI/2;
-   return new I(side+bend*(1-Math.sin(a)),y+bend*(1-Math.cos(a)),back);
+   return new I(side+bend*(1-Math.sin(a))*(1-feed),y+bend*(1-Math.cos(a)),
+    back+bend*(1-Math.sin(a))*feed);
   });
   sweep(27,t=>new I(fs(side,lane,Ze(t,.64,.98)),fs(y+bend,roof-upper,t),back));
  }else{

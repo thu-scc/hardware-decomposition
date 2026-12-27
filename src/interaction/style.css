@@ -549,6 +549,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #placements { position: absolute; inset: 0; pointer-events: none; }
 .cart-options {
   position: absolute; left: clamp(20px, 3cqw, 44px); display: grid; gap: 5px; pointer-events: auto;
+  max-height: max(48px, calc(100% - 205px)); overflow-y: auto; overscroll-behavior: contain;
 }
 .cart-options button {
   background: var(--surface); border: 1px solid var(--border); color: var(--accent); border-radius: 9px;

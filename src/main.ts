@@ -28,7 +28,7 @@ let demo=false,responding=false,speed=1
 let illustration:AbortController|undefined
 let afterStroke:{cmd:string;id:string}|undefined
 let available:MenuCommand[]=[]
-let placing:(Selection & {restore:()=>number; socket?:string; framed:string[]})|undefined
+let placing:(Selection & {restore:ReturnType<Stage['saveView']>; socket?:string; framed:string[]})|undefined
 let activePlan:Step[]|undefined
 let recommended:Step[]=[]
 let hints:{id:string;label:string}[]=[]
@@ -50,7 +50,7 @@ function attach(){
     if(!placing)select(id)
     else if(!id)void dispatch('cancel-place')
     else if(placing.targets.has(id))void dispatch('place',id)
-  },(id,x,y)=>ui.hover(id&&!session.running&&!placing?m.b.name(id):null,x,y))
+  },(id,x,y)=>ui.hover(id&&!session.running&&!responding&&!placing?m.b.name(id):null,x,y))
   player=new Player(stage,ui.playback)
   player.speed=speed
   const groups=new Set(items.map(x=>x.group))
@@ -80,11 +80,11 @@ function startPlacement(items:Choice[]){
   // Loose ends may be split between a rack and a cart several metres
   // away. Keep the rack legible and name the off-camera coils separately.
   const patch=picking.mode==='part'&&ids.every(id=>/^(ac|lan|lc|dac)-\d+\/(near|far)$/.test(id))
-  // If one transceiver has been taken out, a single overview would
-  // put the other LC target on top of the cabinet, hiding its aperture.
-  const optics=picking.mode==='slot'&&ids.every(id=>/^sfp-\d+\/lc$/.test(id))
+  // Never project the inlet of a PSU or transceiver resting on the
+  // bench onto another unit in the rack, even if both accept this lead.
+  const inlets=picking.mode==='slot'&&ids.every(id=>/^(sfp-\d+\/lc|psu-\d+\/ac)$/.test(id))
   const parked=patch?ids.filter(id=>m.b.cables.get(m.b.parts.get(id)!.owner!)!.ends.every(k=>session.world[k]==='bench')):
-    optics?ids.filter(id=>session.world[m.b.slots.get(id)!.owner!]==='bench'):[]
+    inlets?ids.filter(id=>session.world[m.b.slots.get(id)!.owner!]==='bench'):[]
   const other=new Set(parked.length<ids.length?parked:[])
   const framed=ids.filter(id=>!other.has(id))
   placing={...picking,restore:placing?.restore??stage.saveView(),socket,framed}
@@ -95,7 +95,7 @@ function startPlacement(items:Choice[]){
       const slot=m.b.slots.get(id)
       const card=slot?.accepts.includes('gpu-power')&&slot.owner
       const label=card?m.b.name(id)+' · '+m.b.name(session.world[card]):m.b.name(id)
-      const offsite=other.has(id)?(optics?'工作台':'理线车'):undefined
+      const offsite=other.has(id)?(inlets?'工作台':'理线车'):undefined
       return {id,label,offsite,automatic:picking.targets.get(id)!.every(c=>c.auto)}
     })
   })
@@ -430,10 +430,7 @@ async function dispatch(cmd:string,id=''){
         stopPlacement()
         // Pick a remote part, then show it entering the port the user
         // started from. Do not run the insertion over the camera flight.
-        if(restore&&reverse&&!choice.auto){
-          const travel=restore()
-          if(travel)await new Promise<void>(resolve=>setTimeout(()=>requestAnimationFrame(()=>resolve()),travel))
-        }
+        if(restore&&reverse&&!choice.auto)await restore()
         const start=session.world
         const completed=await perform(choice.goals,choice.intent,choice.auto)
         if(!completed&&choice.auto&&start===session.world)restore?.()
