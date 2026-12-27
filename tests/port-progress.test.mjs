@@ -1166,3 +1166,150 @@ for(const storage of ['direct','raid'])test(storage+' 桌面逐步装好八只�
     }
   });
 });
+
+for(const storage of ['direct','raid'])test(storage+' 子板在桌上时可反复单取底面线，托回子板后才接剩余端',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(raid=>{
+    const {Ah,jumpToStop,state,currentOp,cablePick,pieceAction,deskSignature}=ports;
+    const ids=raid?['wire-20','wire-9','wire-10']:['wire-9'];
+    jumpToStop(3);
+    const home=deskSignature(state());
+    for(const id of ids){
+      const parked=deskSignature(state()),a=id+'/lift',b=id+'/pull';
+      const check=()=>{
+        Ah.select(null);Ah.select(id);
+        if(deskSignature(state())!==parked||state().blocked||pieceAction(state())!=='out'||
+           currentOp(state())?.key!==id+'/clipA')throw Error('留在机内的线束不能再取 '+id);
+        cablePick(b);
+        if(!state().blocked?.includes('取回扩展子板'))throw Error('缺少子板仍可插 '+id);
+        Ah.select(null);
+      };
+      const take=()=>{
+        Ah.select(id);Ah.singlePart();
+        if(!state().removed.has(id)||!state().flags[b])throw Error('无法单独取线 '+id);
+        Ah.select(id);
+      };
+      take();Ah.singlePart();check();
+      // The same state is reachable by returning the sleeve and explicitly
+      // mating only the source, or by trying that source without moving it.
+      take();Ah.togglePart();cablePick(a);Ah.togglePart();check();
+      cablePick(a);Ah.togglePart();Ah.togglePart();
+      if(!state().flags[a]||!state().flags[b])throw Error('不能独立拔开主板端 '+id);
+      Ah.select(null);cablePick(a);Ah.togglePart();check();
+      take();Ah.select(null);
+    }
+    for(const id of ids.slice().reverse()){Ah.select(id);Ah.singlePart()}
+    if(home!==deskSignature(state()))throw Error('手动往返未回到同一预设');
+    Ah.select('daughter-1');Ah.togglePart();Ah.togglePart();
+    for(const id of ids.slice().reverse()){
+      Ah.select(id);
+      if(state().blocked||currentOp(state())?.key!==id+'/b'||pieceAction(state())!=='back')
+        throw Error('支撑后未切换到底面接头 '+id);
+      Ah.togglePart();
+      if(state().cursor[id]||state().flags[id+'/pull'])throw Error('未接回底面端 '+id);
+    }
+  },storage==='raid');
+});
+
+for(const storage of ['direct','raid'])test(storage+' 单取 43 号后能先还主板端，子板在桌上、托起或未锁时可再取线',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,state,currentOp,cablePick,pieceAction,deskSignature}=ports;
+    const id='wire-43',board='daughter-1',a=id+'/lift',b=id+'/pull';
+    function press(id){
+      Ah.select(id);
+      if(state().blocked)throw Error(state().blocked);
+      Ah.togglePart();Ah.select(null);
+    }
+    function check(stage){
+      const start=deskSignature(state());
+      for(const manual of [false,true]){
+        Ah.select(id);Ah.singlePart();Ah.select(null);
+        if(!state().removed.has(id))throw Error(stage+'不能取出整条 43');
+        Ah.select(id);
+        if(manual){Ah.togglePart();cablePick(a);Ah.togglePart()}
+        else Ah.singlePart();
+        Ah.select(null);Ah.select(id);
+        if(start!==deskSignature(state())||state().blocked||pieceAction(state())!=='out'||
+            currentOp(state())?.key!==id+'/clipA')throw Error(stage+'未还到仅断开 STBY PWR 的状态');
+        cablePick(b);
+        if(!state().blocked?.includes('放平并锁定'))throw Error(stage+'允许提前插入 STBY PWR');
+        Ah.select(null);
+      }
+    }
+    jumpToStop(3);check('子板缺席');
+    press(board);press(board);check('子板托起');
+    for(const wire of ['wire-10','wire-9','wire-20'])if(state().flags[wire+'/pull']){
+      cablePick(wire+'/pull');Ah.togglePart();Ah.select(null);
+    }
+    press(board);check('锁柄开启');
+    press(board);cablePick(b);Ah.togglePart();Ah.select(null);
+    const locked=deskSignature(state());
+    if(state().flags[b]||state().cursor[id])throw Error('已锁定仍不能接回 STBY PWR');
+    Ah.select(id);Ah.singlePart();Ah.select(id);Ah.singlePart();
+    if(deskSignature(state())!==locked)throw Error('已锁定时整线回装漏接板端');
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 待接端没有承接件时仍可重取 39、40 和每根 Y 线，不替用户处理缺席的端口',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,state,currentOp,cablePick,deskSignature}=ports;
+    const check=(ok,message)=>{if(!ok)throw Error(message+' '+state().blocked)};
+    for(const n of [39,40,21,22,23,24,25,26,27,28]){
+      jumpToStop(4);
+      const id='wire-'+n,full=deskSignature(state()),y=n<29;
+      for(let k=0;k<2;k++){
+        Ah.select(id);Ah.singlePart();Ah.select(id);
+        const held=deskSignature(state());
+        check(!state().removed.has(id)&&!state().flags[id+'/lift']&&(!y||!state().flags[id+'/liftB']),
+          '主板端未放回 '+id);
+        check(state().blocked&&currentOp(state())?.key===(y?'gpu-'+(n-20)+'/plug':id+'/b'),'未保留最后一端 '+id);
+        if(!y){
+          cablePick(id+'/pull');Ah.togglePart();Ah.singlePart();
+          check(held===deskSignature(state()),'指定悬空背板头却移走了整根线 '+id);
+        }
+        Ah.select(null);Ah.select(id);Ah.singlePart();
+        check(state().removed.has(id)&&full===deskSignature(state()),'重取没有恢复原状态 '+id);
+      }
+    }
+    // With the bracket in place, the lower feed still needs room.
+    Ah.training(true,'wiring','back');Ah.training(false);
+    const before=deskSignature(state());
+    Ah.select('wire-39');Ah.singlePart();Ah.select('wire-39');
+    check(state().blocked?.includes('40'),'先还 39 挡住了下层 40');
+    Ah.singlePart();
+    check(before===deskSignature(state()),'40 仍在桌上时不能撤回 39');
+  });
+});
+
+test('托起子板或松开前舱支架后可撤回未接牢的 20、44、45，仍按层取放',async t=>{
+  const page=await open(t,'raid');
+  await page.evaluate(()=>{
+    const {Ah,state,deskSignature,cablePick}=ports;
+    const reach=(lesson,arrived)=>{
+      Ah.reset();Ah.training(true,lesson,'out');
+      for(let i=0;i<120&&!arrived(state());i++)Ah.togglePart();
+      if(!arrived(state()))throw Error('未到达 '+lesson+' 的中间状态');
+      Ah.training(false);Ah.select(null);
+    };
+    const retry=(id,port)=>{
+      const start=deskSignature(state());
+      Ah.select(id);Ah.singlePart();Ah.select(id);
+      if(state().removed.has(id)||!state().blocked)throw Error('未暂停在受阻端 '+id);
+      const mid=deskSignature(state());
+      cablePick(id+'/'+port);Ah.togglePart();
+      if(mid!==deskSignature(state()))throw Error('指定端口时越过机械约束 '+id);
+      Ah.select(null);Ah.select(id);Ah.singlePart();
+      if(start!==deskSignature(state()))throw Error('无法原路撤回 '+id+' '+state().blocked);
+    };
+    reach('battery',s=>s.flags['wire-10/pull']&&s.flags['daughter-1/prelift']&&!s.removed.has('daughter-1'));
+    Ah.select('wire-20');Ah.singlePart();retry('wire-20','pull');
+    reach('backplane',s=>s.cursor['bpframe-1']===6&&!s.removed.has('bpframe-1'));
+    retry('wire-45','liftB');
+    Ah.select('wire-45');Ah.singlePart();
+    retry('wire-44','pull');
+    reach('wiring',s=>s.removed.has('raid-1')&&s.removed.has('wire-45'));
+    retry('wire-45','lift');
+  });
+});

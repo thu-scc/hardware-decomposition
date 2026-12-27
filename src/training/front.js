@@ -15,7 +15,7 @@ function frontFrameLoose(s){
 // Removing the last screw does not stop unloading. Pushing a tray
 // or a keyed plug into the board does need one fixing against the load.
 function pressesBackplane(op){
- return op&&!op.remove&&(op.key===op.part+'/bay'||
+ return op&&!op.remove&&(frontTrays.includes(op.part)&&op.key===op.part+'/bay'||
   frontSockets.some(({id,flag})=>op.part===id&&op.flags?.[flag]===0));
 }
 function frontBoltOwners(op){

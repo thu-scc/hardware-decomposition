@@ -1307,3 +1307,105 @@ test('短窗口从工作区定位底线，两个插头都能在工具栏上方�
     }
   }
 });
+
+test('支架六处松开只限制向背板插盘和接线，不挡住机尾四个电源仓',async t=>{
+  const page=await open(t);
+  await page.evaluate(()=>{
+    const {Ah,state}=lab;
+    lab.go('backplane','out','bpframe-1/grip');
+    Ah.training(false);
+    const loose=()=>!state().removed.has('bpframe-1')&&
+      [1,2,3,4,5,6].every(n=>state().flags['bpframe-1/bolt'+n]);
+    if(!loose())throw Error('未停在拆下六颗螺钉后');
+    for(const n of [1,2,3,4]){
+      const id='psu-'+n;
+      Ah.select(id);Ah.singlePart();
+      if(!state().removed.has(id))throw Error(id+' 未取出');
+      Ah.tableView(true);Ah.select(id);Ah.singlePart();
+      if(state().removed.has(id)||state().cursor[id]||!loose())throw Error(id+' 不能独立复位');
+    }
+    Ah.tableView(true);Ah.select('drive-1');Ah.singlePart();
+    if(!state().removed.has('drive-1')||!loose())throw Error('支架松动时不能强行插盘');
+  });
+});
+
+test('未锁紧的 H100 可再次提回桌面，若选中螺钉或已开始装桥则保持原步骤',async t=>{
+  const page=await open(t);
+  await page.evaluate(()=>{
+    const {Ah,state,fastSelect,jumpToStop}=lab;
+    const piece=id=>{Ah.select(id);Ah.singlePart()};
+    const bolt='gpu-1/bolt1';
+    jumpToStop(2);
+    const off=state().cursor['gpu-1'];
+    piece('gpu-1');
+    const held=state().cursor['gpu-1'];
+    if(!off||!held||state().removed.has('gpu-1')||!state().flags[bolt])throw Error('装卡后应先等桥');
+    fastSelect(bolt);Ah.singlePart();
+    if(state().cursor['gpu-1']!==held||!state().flags[bolt])throw Error('选螺钉不能搬卡');
+    Ah.select(null);piece('gpu-1');
+    if(!state().removed.has('gpu-1')||state().cursor['gpu-1']!==off)throw Error('未能退回桌面');
+    piece('gpu-1');piece('gpu-2');
+    Ah.select('bridge-1');Ah.togglePart();
+    const guide=state().cursor['bridge-1'];
+    piece('gpu-1');
+    if(state().cursor['gpu-1']!==held||state().cursor['bridge-1']!==guide||
+       !state().flags[bolt]||state().removed.has('gpu-1'))throw Error('桥正在导槽内');
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 水平托稳后可原路退板，插入首个底部插头后锁住退板路径',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(wire=>{
+    const {Ah,state}=lab,board='daughter-1',member=document.getElementById('work-member');
+    const piece=document.getElementById('work-piece');
+    lab.go('battery','back',board+'/seat');
+    Ah.training(false);Ah.togglePart();
+    if(state().cursor[board]!==9||member.hidden||piece.hidden||piece.textContent!=='退回桌面')
+      throw Error('无底线时允许重新取放子板');
+    piece.click();
+    if(!state().removed.has(board)||!state().flags[wire+'/pull'])throw Error('子板未回桌或擅动底线');
+    Ah.select(board);Ah.singlePart();member.click();
+    if(state().cableEnd!==wire+'/pull')throw Error('未选中首个底面插头');
+    Ah.togglePart();
+    Ah.select(board);Ah.singlePart();
+    if(state().removed.has(board)||state().flags[wire+'/pull'])throw Error('牵着线将板提离');
+  },storage==='raid'?'wire-10':'wire-9');
+});
+
+test('直连机背板缺固定点时，41 号可单独退回桌面且不能向悬空背板施压',async t=>{
+  const page=await open(t,'direct');
+  await page.evaluate(()=>{
+    const {Ah,state}=lab,id='wire-41';
+    lab.go('backplane','out','bpframe-1/grip');Ah.training(false);
+    const cursor=state().cursor[id];
+    Ah.select(id);Ah.singlePart();
+    if(!state().flags[id+'/liftB']||state().flags[id+'/liftA']||state().removed.has(id))throw Error('没有停在待插背板端');
+    Ah.select(id);Ah.singlePart();
+    if(!state().removed.has(id)||state().cursor[id]!==cursor)throw Error('SATA 线无法退回原格');
+  });
+});
+
+test('从布线与转接板课直接退出，矮窗口仍可分别点中 10 号两端',async t=>{
+  const page=await open(t);
+  await page.setViewportSize({width:1024,height:576});
+  for(const [lesson,rack] of [['wiring',false],['riser',false],['riser',true]]){
+    await page.evaluate(([id,rack])=>{
+      const {Ah,state}=lab;
+      lab.go(id,'back','wire-10/a');
+      if(state().labels)Ah.toggleLabels();
+      if(rack)Ah.toggleRack();
+      Ah.training(false);
+    },[lesson,rack]);
+    await frame(page);
+    const stamp=await page.evaluate(()=>lab.deskSignature(lab.state()));
+    for(const end of ['a','b']){
+      const key='wire-10/'+end;
+      const gap=await page.evaluate(k=>document.querySelector('.toolbar').getBoundingClientRect().top-lab.point(k)[1],key);
+      assert.ok(gap>8,lesson+' 10/'+end+' 被工具栏遮挡');
+      await hitSurface(page,key,[key,'wire-10/clip'+end.toUpperCase()]);
+      assert.equal(await page.evaluate(()=>lab.deskSignature(lab.state())),stamp);
+    }
+    await page.locator('#work-piece').click();
+    assert.ok(await page.evaluate(()=>!lab.state().removed.has('wire-10')));
+  }
+});

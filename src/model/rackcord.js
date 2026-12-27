@@ -484,12 +484,14 @@ function cableHarness(frame,host,ports){
   items.push({original:nose,pose,j,item,near,far});
  }
  function set(s,layer,moving){
-  const show=s.rack&&!s.solo&&!s.exploded&&(!layer||!!s.patch)&&s.step===null;
+  const trainingBay=s.rack&&s.step!==null&&s.extended&&!s.railLab;
+  const show=s.rack&&!s.solo&&!s.exploded&&(!layer||!!s.patch)&&(s.step===null||trainingBay);
   rack.visible=!!show;
   for(const p of items){
    if(show){
     p.original.visible=false;p.pose(s,!!s.extended||!!s.railStage,moving);
-   }else if(p.item.type==='ac')p.original.visible=p.j.t<1;
+   }else if(trainingBay)p.original.visible=false;
+   else if(p.item.type==='ac')p.original.visible=p.j.t<1;
   }
  }
  return {set,rack,items,power};

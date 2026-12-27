@@ -453,6 +453,9 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   // The braid solver threads the loose S6 / S8 heads back past the PCB.
   const raised=low?initialY+lowerCarryRise(part.wireCarry):feed||vertical||folded?initialY:fs(initialY,height,lift);
   at.y=fs(raised,off.c.y,land);
+  // When withdrawing a retained S6 sleeve the parked J17/J18 plugs
+  // can still stand above the fan frame. Clear them before turning.
+  if(low&&withRaid&&t.id!=='wire-20')at.y+=56*smooth(u,.41,.5)*(1-smooth(u,.64,.78));
   // The PSU clears the rear lip at 210 mm. The next strip of the mat
   // belongs to the brace and NVLink links, so lift before crossing it.
   // The lower crimp clears the support tab before passing the crossbar.

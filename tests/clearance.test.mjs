@@ -1197,3 +1197,112 @@ test('机尾仅拔出 P2 后整卡拆装，机柜 LC 插头连续退出和入座
     await page.waitForFunction(()=>!lab.read().busy);
   }
 });
+
+for(const storage of ['direct','raid'])test(storage+' 底面线在机内与整理垫之间双向转移时，套管截面不折倒，两头贴合插壳',async t=>{
+  const page=await open(t,storage,'no-preference');
+  await page.evaluate(()=>{
+    const {jumpToStop,deskBatch,scene,harness,I,Ah}=lab;
+    const a=new I(),b=new I(),u=new I(),v=new I(),cross=new I(),tangent=new I();
+    const center=(attr,i)=>a.fromBufferAttribute(attr,i).lerp(b.fromBufferAttribute(attr,i+6),.5);
+    for(const back of [false,true]){
+      jumpToStop(back?5:0);deskBatch(back?'back':'out','all');
+      const {duration,steps,seek}=motion;
+      for(const h of harness.filter(lead=>lead.below&&scene.parts.has(lead.id))){
+        const passes=steps.filter(s=>s.peers.some(w=>w.id===h.id));
+        const pass=passes.find(s=>s.bankEnd==='carry')??passes.at(-1);
+        const sleeve=scene.parts.get(h.id).children.find(m=>m.isMesh&&m.userData.joint);
+        const ends=[h.cpuHead,h.ioHead],crimps=[];
+        let home;
+        for(let j=0;j<=52;j++){
+          seek((back?duration-pass.end:pass.start)+(pass.end-pass.start)*j/52);
+          scene.root.updateMatrixWorld(true);
+          const attr=sleeve.geometry.attributes.position,tail=attr.count-13;
+          const last=new I();
+          let length=0;
+          for(let i=0;i<=tail;i+=13){
+            center(attr,i);
+            if(i)length+=a.distanceTo(last);
+            last.copy(a);
+            if(i===0||i===tail){
+              const k=i?1:0,local=ends[k].worldToLocal(sleeve.localToWorld(a));
+              crimps[k]??=local.clone();
+              if(local.distanceTo(crimps[k])>.02)throw Error(h.id+' 压接脱离插头 '+k);
+            }else{
+              u.fromBufferAttribute(attr,i).sub(b.fromBufferAttribute(attr,i+6));
+              v.fromBufferAttribute(attr,i+3).sub(b.fromBufferAttribute(attr,i+9));
+              tangent.copy(center(attr,i+13)).sub(center(attr,i-13));
+              if(tangent.length()>1e-5&&Math.abs(cross.crossVectors(u,v).dot(tangent.normalize()))<14.5)
+                throw Error(h.id+' 宽面折入轴线 '+[j,i/13]);
+            }
+          }
+          home??=length;
+          if(!(length>500&&Math.abs(length-home)<.02))throw Error(h.id+' 弧长变化 '+[length,home]);
+        }
+      }
+    }
+    Ah.reset();
+  });
+});
+
+test('单取子板下的 09、10 号线越过向前停放的 J17、J18，未动另一个接口',async t=>{
+  const page=await open(t,'raid','reduce');
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop}=lab;
+    jumpToStop(3);Ah.select('wire-20');Ah.singlePart();
+  });
+  for(const n of [9,10]){
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(n=>{
+      const {Ah,harness,scene,I,read}=lab,h=harness[n-1],p=new I();
+      Ah.select(h.id);Ah.singlePart();
+      if(!read().removed.has(h.id)||!read().flags['wire-44/park']||!read().flags['wire-45/park'])
+        throw Error('停放的插头被带走或未取线');
+      let across=0;
+      for(let i=0;i<180;i++){
+        motion.seek(motion.duration*i/180);scene.root.updateMatrixWorld(true);
+        for(const [head,j] of [[h.cpuHead,0],[h.ioHead,-1]]){
+          head.localToWorld(p.fromArray(h.points.at(j)));
+          if(Math.abs(p.x)>60||p.z<115||p.z>200)continue;
+          // Leave room for the crimp and housing over the parked plugs.
+          if(p.y<211)throw Error(h.id+' 穿过停放的阵列卡插头 '+p.toArray());
+          across++;
+        }
+      }
+      if(!across)throw Error('未经过已停放的插头');
+    },n);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.waitForFunction(()=>!lab.read().busy);
+  }
+});
+
+test('机架上首件电源和托架逐步抽出也要先到桌面，翻面或取消选择不会重新搬家',async t=>{
+  const page=await open(t,'raid','reduce');
+  for(const id of ['psu-2','drive-1','drive-3','drive-17']){
+    await page.evaluate(id=>{
+      const {Ah,read,box,I}=lab;
+      Ah.reset();
+      if(!read().rack)Ah.toggleRack();
+      Ah.select(id);
+      const power=id.startsWith('psu-');
+      for(let i=0;i<(power?5:4);i++){
+        if(read().blocked)throw Error(id+' '+read().blocked);
+        Ah.togglePart();
+      }
+      const center=()=>box(id).getCenter(new I());
+      const at=center();
+      if(!read().removed.has(id)||at.x<300)throw Error(id+' 抽出后没有放到机架旁的桌面 '+at.toArray());
+      if(power){
+        if(read().selected)throw Error('抽出后未结束电源操作');
+      }else{
+        if(read().flags[id+'/bench']||read().selected!==id)throw Error('还未选择翻面');
+        Ah.togglePart();
+        if(!read().flags[id+'/bench']||center().distanceTo(at)>145)throw Error('没有在原格翻面 '+id);
+      }
+      const laid=center();
+      Ah.select(null);
+      if(center().distanceTo(laid)>1)throw Error('取消后发生跳变 '+id);
+      Ah.tableView(true);Ah.select(id);Ah.singlePart();
+      if(read().removed.has(id)||read().cursor[id])throw Error('无法完整装回 '+id);
+    },id);
+  }
+});

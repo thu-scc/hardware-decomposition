@@ -1031,13 +1031,21 @@ for(const storage of ['direct','raid'])test(storage+' 底面线避开 BT1，托�
       let original;
       function sample(previous){
         const attr=mesh.geometry.attributes.position;
-        const face=[],other=point.clone(),prior=point.clone();let length=0;
+        const face=[],other=point.clone(),prior=point.clone(),run=point.clone(),edge=point.clone();let length=0;
         for(let i=0;i<attr.count;i+=13){
           point.fromBufferAttribute(attr,i);other.fromBufferAttribute(attr,i+6);
           const axis=point.clone().sub(other).normalize();
           if(previous&&axis.dot(previous[face.length])<0)throw Error(id+' 编织面突然翻转');
           face.push(axis);point.lerp(other,.5);
-          if(i)length+=point.distanceTo(prior);
+          if(i){
+            run.subVectors(point,prior);length+=run.length();
+            // Even at the inside of a bend every longitudinal edge
+            // advances to the next section instead of folding backwards.
+            for(let k=0;k<12;k++){
+              edge.fromBufferAttribute(attr,i+k).sub(other.fromBufferAttribute(attr,i+k-13));
+              if(edge.dot(run)<=0)throw Error(id+' 套管在内弯反折 '+[i/13,k]);
+            }
+          }
           prior.copy(point);
         }
         original??=length;
@@ -1422,5 +1430,51 @@ test('转接板课中途退出，三根整线仍在桌上时也可逐个定位�
     if(state().selected!==id||state().blocked)throw Error('无法继续落板 '+state().blocked);
     Ah.togglePart();
     if(state().flags[id+'/prelift']||op()?.key!==id+'/lock')throw Error('未沿直柱落板');
+  });
+});
+
+test('折返 MCIO 离开卡槽上方后恢复自然长度，取回时保留两头的拔出行程',async t=>{
+  const page=await open(t,'raid');
+  await page.evaluate(()=>{
+    const {Ah,deskBatch,jumpToStop,state,prepare,harness,parts,carry}=access;
+    const ribbons=harness.slice(0,18).filter(h=>!h.below);
+    const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+    // Measure along the middle of each laminated run. The black diagonal
+    // strip joining the two runs is rigid and does not affect the change.
+    function length(h){
+      let count=0,span=0;
+      const p=h.cpuHead.position.clone(),q=p.clone(),last=p.clone();
+      parts.get(h.id).traverse(m=>{
+        const a=m.geometry?.attributes.position;
+        if(!m.isMesh||!a||a.count<1500||a.count%76)return;
+        count++;
+        for(let i=0;i<a.count;i+=76){
+          p.fromBufferAttribute(a,i).lerp(q.fromBufferAttribute(a,i+38),.5);
+          if(i)span+=last.distanceTo(p);
+          last.copy(p);
+        }
+      });
+      check(count===2,h.id+' 需要两段银色排线');
+      return span;
+    }
+    jumpToStop(2);Ah.select(null);prepare({...state(),table:false});
+    const home=new Map(ribbons.map(h=>[h.id,length(h)]));
+    check(home.size===16,'未覆盖两排折返线');
+    for(const h of ribbons){
+      const {id}=h;
+      prepare({...state(),table:false,flags:{...state().flags,[id+'/lift']:1,[id+'/pull']:1}});
+      const near=h.cpuHead.position.clone(),far=h.ioHead.position.clone();
+      check(near.y>5&&far.z>12,id+' 两个插头尚未拔出');
+      for(const u of [0,.6,.82,.97,1])carry(id,u);
+      check(Math.abs(length(h)-home.get(id))<.01,id+' 提起后仍压缩线身');
+      for(const u of [.98,.86,.74,0])carry(id,u);
+      check(near.distanceTo(h.cpuHead.position)<.001&&far.distanceTo(h.ioHead.position)<.001,id+' 原拔出行程丢失');
+    }
+    Ah.reset();deskBatch('out','all');prepare({...state(),table:true,selected:null});
+    for(const h of ribbons){
+      const {id}=h;
+      check(state().removed.has(id)&&state().flags[id+'/lift']&&state().flags[id+'/pull'],id+' 误接回端点');
+      check(Math.abs(length(h)-home.get(id))<.01,id+' 落桌后长度变化');
+    }
   });
 });

@@ -13,7 +13,7 @@ before(async () => {
   const assets = join(dir, 'assets');
   const app = join(assets, readdirSync(assets).find(name => /^app\..+\.js$/.test(name)));
   writeFileSync(app, readFileSync(app, 'utf8').replace('  function W() {', `
-    window.placement = { I, ln, scene:l, camera:o, read:()=>re, panning:()=>!!P };
+    window.placement = { Ah, op:Th, I, ln, scene:l, camera:o, read:()=>re, panning:()=>!!P };
     function W() {`));
   browser = await chromium.launch({ channel: 'chrome' });
 });
@@ -173,4 +173,32 @@ test('上盖训练中切换到拉出的机架，退出时回到工作台并保�
     assert.equal(state.flags['lid/bolt-1'],1);
     assert.match(await page.locator('#notice').innerText(),/返回工作台并保留接线/);
   }
+});
+
+test('开盖训练借用拉出的样机，机尾无工作台插头，实际接线步骤回到工作台',async t=>{
+  const page=await open(t);
+  await page.evaluate(()=>{
+    const {Ah,read,scene:{patchwork},op}=placement;
+    for(const lesson of ['raid','nic','all']){
+      Ah.training(true,lesson,'back');
+      const flags={...read().flags};
+      Ah.toggleRack();
+      if(!read().rack||!read().extended||patchwork.items.some(x=>x.original.visible))
+        throw Error('拉出机箱带着原插头 '+lesson+' '+op()?.key);
+      if(JSON.stringify(read().flags)!==JSON.stringify(flags))throw Error('改变了课堂接线');
+      if(lesson==='raid'){
+        Ah.toggleRack();
+        if(read().rack||!patchwork.items.find(p=>p.item.id==='ib').original.visible)throw Error('工作台未恢复');
+        continue;
+      }
+      for(let i=0;op()&&read().rack;i++){
+        if(i>130||read().blocked)throw Error(read().blocked||'未回到工作台 '+lesson);
+        Ah.togglePart();
+      }
+      if(read().rack||!op()||!document.getElementById('rack').disabled)throw Error('未先返回工作台 '+lesson);
+      const before=read().step;
+      Ah.togglePart();
+      if(read().step!==before+1)throw Error('未进入下一项');
+    }
+  });
 });

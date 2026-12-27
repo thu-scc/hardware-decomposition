@@ -81,19 +81,22 @@ function fixtureBoard(root,parts){
   c.lineWidth=2;c.strokeStyle='#e1faf2b3';c.strokeRect(16-W/2,16-D/2,W-32,D-32);
   c.fillStyle='#567a7e';c.font='bold 13px sans-serif';
   c.fillText('ESD    /    防静电工作区',-232,464);
-  c.clearRect(-76,-607,152,222);
   c.lineWidth=1.4;c.strokeStyle='#598f8c';c.strokeRect(-78,-609,156,226);
   for(let j=0;j<2;j++)for(let i=0;i<4;i++){
    c.strokeStyle='#d7f3f094';c.strokeRect(-1208+i*128,-503+j*302,118,296);
    if(j<2){c.fillStyle='#e6faf3a3';c.fillText(String(i+j*4+1).padStart(2,'0'),-1199+i*128,-484+j*302)}
   }
  });
- m.metalness=.02;m.roughness=.94;m.polygonOffset=false;m.alphaTest=.5;
- const surface=qs(top,m,0,-.16,0,W,D);surface.receiveShadow=true;
+ m.metalness=.02;m.roughness=.94;m.polygonOffset=false;
  // A recessed cable well keeps the five loose ends below the lowest
  // OCP guide. Each lead remains in chassis coordinates when a host moves.
  const rim=[[-W/2,-D/2],[W/2,-D/2],[W/2,D/2],[-W/2,D/2]];
- netSheet(top,0x5d8385,0,-3.2,0,rim,[[0,-496,152,222]],[],5.92,'y');
+ // Print directly on the perforated mat. A second, nearly coplanar
+ // rectangle fights for depth at the far edge in the overview camera.
+ const surface=netSheet(top,m,0,-3.16,0,rim,[[0,-496,152,222]],[],6,'y');
+ const {position:points,uv}=surface.geometry.attributes;
+ for(let i=0;i<points.count;i++)uv.setXY(i,.5+points.getX(i)/W,.5-points.getY(i)/D);
+ surface.receiveShadow=true;
  netSheet(top,al,0,-9.34,0,rim,[[0,-496,152,222]],[],6.36,'y');
  C(top,al,0,-24.25,0,W+6,23.5,D+6,4);
  const well=Ks(152,222,6,c=>{

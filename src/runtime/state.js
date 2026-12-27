@@ -184,11 +184,14 @@ function restoreStepFocus(requested,complete=false){
 }
 document.addEventListener('focusin',cancelStepFocus);
 document.addEventListener('pointerdown',cancelStepFocus,true);
-// A single click runs all passes within the current syllabus row. Native
-// operations retain the original camera and cutaway for each connector.
-// Multi-part banks use the workbench timeline for each example and repeat.
+// A training rack is an extended example with all rear heads parked.
+// Only the workstation owns the lesson's five network connections.
+function lessonUsesTail(op){
+ const tail=a=>rearHost(a?.part)&&/\/(tab|plug|port|jack)\d?$/.test(a.key);
+ return tail(op)||op?.demo?.passes.some(pass=>pass.some(tail));
+}
 function trainingRackBlocked(s){
- return s.step!==null&&!s.rack&&!s.removed.has('cover-1')&&!s.cursor['cover-1'];
+ return s.step!==null&&!s.rack&&(!s.removed.has('cover-1')&&!s.cursor['cover-1']||lessonUsesTail(An[s.step]));
 }
 // A lesson has a single cursor even when the operation was reached by
 // a compact example. Animate its transfer on the same guides and mat as
@@ -207,6 +210,7 @@ function guidedTransfer(before,after,op){
  if(before.rack&&!['bpframe','backplane','fanframe','battery','gpu','drive','bridge'].includes(kind))return;
  if(kind==='drive'){
   const tray=op.key===id+'/bench',disk=op.key===id+'/ssd'||op.key===id+'/inspect';
+  if(tray&&before.step===null&&op.remove&&before.benchPass===id)return;
   if((tray||disk)&&onMat(before,id)&&onMat(after,id)){
    const log=new Map();
    logBatchAction(before,op,log);
@@ -223,6 +227,8 @@ function guidedTransfer(before,after,op){
  logBatchAction(before,op,log);
  return {before:{...before,batchMotion:null},guided:true,single:id,install:!op.remove,log};
 }
+// A single click runs all passes in a lesson row. Native actions keep
+// the connector camera. Repeated operations use the workbench timeline.
 function playExample(){
  const {demo}=pending,pass=pending.pass++;
  const ops=demo.passes[pass],native=demo.kind==='sequence',log=native?null:new Map();
@@ -270,7 +276,7 @@ function benchStroke(s){
     (!s.rack||rackWorkbench(s))&&!s.solo&&!s.exploded&&onMat(s,id))return true;
  return !!id&&(!s.rack||s.benchPass===id&&(id.startsWith('drive-')||id.startsWith('bridge-')))&&!s.solo&&!s.exploded&&onMat(s,id)&&
    (s.step!==null||s.benchPass===id)&&
-   (id.startsWith('drive-')?s.flags[id+'/bench']:
+   (id.startsWith('drive-')?s.flags[id+'/bench']||s.step===null&&currentOp(s)?.key===id+'/bench'&&currentOp(s).remove:
     !cutaway(s)||id.startsWith('wire-')||id.startsWith('psu-')||
     id.startsWith('fan-')&&(s.benchPass===id||currentOp(s)?.demo?.kind==='fan'));
 }
@@ -360,14 +366,30 @@ function remainingPieceWork(s,id){
  }else return;
  return {status:'已取出，'+status,label,icon,message:Dn(id)+' · '+message};
 }
+function liftUnsecuredBoard(s,id){
+ if(s.fastKey||s.cableEnd||s.busy)return false;
+ // At the transfer height, both the alignment and the lift have the
+ // same pose. Don't lower a bare tray or pull on a connected head.
+ if(id==='daughter-1')return s.cursor[id]===9&&s.flags[id+'/prelift']&&
+  lowerLeads.every(k=>onMat(s,k)||s.flags[k+'/pull']);
+ if(!id.startsWith('gpu-')||!cardSeated(s,id))return false;
+ // A card may be withdrawn again between seating it and fitting the
+ // first bridge. Never reverse a chosen screw or a bridge in its guides.
+ const op=currentOp(s);
+ return !!op&&gpuRefitBolt(op)&&s.flags[id+'/plug']&&s.flags[id+'/bolt1']&&s.flags[id+'/bolt-1']&&
+  gpuBridges(+id.slice(4)).every(k=>onMat(s,k)&&s.cursor[k]===procedures.get(k).split);
+}
 // Only this part's own procedure may run. In particular, a missing frame
 // or an inaccessible cable cannot silently trigger a group disassembly.
 function piecePlan(s){
  const mode=pieceAction(s);
  if(!mode)return;
- const id=s.selected,pr=procedures.get(id),install=mode==='back';
- const finish=install?undefined:remainingPieceWork(s,id);
+ const id=s.selected,pr=procedures.get(id),lift=mode==='back'&&liftUnsecuredBoard(s,id);
+ const install=mode==='back'&&!lift&&!allowLeadRemoval(s);
+ const finish=install?undefined:lift?{label:'退回桌面'}:remainingPieceWork(s,id);
  const q={...s,fastKey:s.trayTurn||null,cableEnd:null,benchChoice:null,planningRemoval:!install},log=new Map();
+ if(lift)q.cursor={...q.cursor,[id]:pr.ops.findIndex(a=>a.move===1)};
+ else if(!install&&mode==='back')q.cursor={...q.cursor,[id]:cableRemovalIndex(id,q.flags)};
  if(intactCarrier(s,id,pr)){
   const at=s.flags[id+'/face']?'face':s.flags[id+'/bench']?'bench':'bay';
   q.cursor={...q.cursor,[id]:pr.ops.findLastIndex(a=>a.key===id+'/'+at)};
@@ -389,13 +411,15 @@ function piecePlan(s){
   applyBatchAction(q,op,log);
   if(q.trayTurn)q.fastKey=q.trayTurn=null;
   freeRackAdvance(s,q,id);
+  if(install&&retainedDaughterLead(id,q.flags,q.removed))
+   return {next:q,log,install,finish:{message:id==='wire-43'?'主板端已接好。放平并锁定扩展子板后再接 STBY PWR。':'主板端已接好。托回扩展子板后再接底面插头。'}};
   if(install&&fanLoomIds.includes(id)&&onMat(q,fanFrameId)&&q.cursor[id]===1)
    return {next:q,log,install,finish:{message:'线座已固定。托回整架后再接回主板端。'}};
   if(q.cursor[id]===(install?0:pr.split))return {next:q,log,install,finish};
  }
  return {install,finish,reason:'请先完成当前步骤，再操作这件部件。'};
 }
-function settlePiece(id,install,{stepOnly,message,restoreFocus,module,cap}={}){
+function settlePiece(id,install,{stepOnly,message,restoreFocus,module,cap,carrier}={}){
  if(cap){
   // A cover was moved directly on the mat. Keep the user's view of its
   // storage pocket and the neighbouring cards, ready for a fresh pick.
@@ -411,7 +435,7 @@ function settlePiece(id,install,{stepOnly,message,restoreFocus,module,cap}={}){
   return;
  }
  if(stepOnly){
-  rn({busy:false,batchMotion:null,table:false},true,true);
+  rn({busy:false,batchMotion:null,table:false,...(carrier?{benchPass:id}:{})},true,true);
   restoreStepFocus(restoreFocus&&re.selected===id);
   return;
  }
@@ -492,7 +516,10 @@ function finishMove(wide=false){
  const finished={...next,busy:false,step:step+1,selected:upcoming?.part??id,cableEnd:null,leadFocus:null};
  // The final rail check ends at the mounting ear. Ease out to the
  // completed rack shot just as we do between two inspection points.
- rn(finished,!!upcoming||re.railLab||isH100Lab(re)||browsingMat({...re,...finished}));
+ const resumeBench=re.rack&&!re.railLab&&lessonUsesTail(upcoming);
+ if(resumeBench)Object.assign(finished,{rack:false,railStage:null,extended:true});
+ rn(finished,!!upcoming||re.railLab||isH100Lab(re)||browsingMat({...re,...finished}),!!resumeBench);
+ if(resumeBench)we.notify('机架样机已断开机尾外线。已回到工作台，继续本课的插拔操作。');
  restoreStepFocus(restoreFocus,!upcoming);
  if(!upcoming&&!isH100Lab(re))we.notify('已完成「'+taskTitle(re)+'」，保持断电。');
 }
@@ -618,7 +645,7 @@ const Ah = {
       if (e) return we.notify(e);
       // A single stroke chosen on a parked tray resumes that procedure.
       // It stays on the cart even after leaving and reselecting its bay.
-      if(t===null&&n.startsWith('drive-')&&re.flags[n+'/bench']&&onMat(re,n)&&re.benchPass!==n)
+      if(t===null&&n.startsWith('drive-')&&(re.flags[n+'/bench']||browsingMat(re))&&onMat(re,n)&&re.benchPass!==n)
         re={...re,benchPass:n};
       const a=currentOp(re)??{part:n,remove:!re.removed.has(n)};
       const next=operate(re,a);next.fastKey=null;next.trayTurn=null;
@@ -643,7 +670,10 @@ const Ah = {
         logBatchAction(re,a,log);
         return movePiece(next,log,!a.remove,{module,stepOnly:true,restoreFocus:event?.detail===0});
       }
-      const mode=pieceAction(re),pr=procedures.get(n);
+      // The first manual extraction has no loose parts yet. It still
+      // needs the rack's full, collision-free path to the side table.
+      const supply=t===null&&a.move===1&&n.startsWith('psu-');
+      const mode=supply?'out':pieceAction(re),pr=procedures.get(n);
       const pendingEnd=mode&&!a.inspection&&!a.cableDirect&&!a.capDirect&&
         next.cursor[n]===(mode==='out'?pr.split:0)&&
         (mode==='out'?onMat(next,n):!next.removed.has(n))?mode:null;
@@ -657,12 +687,13 @@ const Ah = {
       // Clear the whole card before reaching for the replacement
       // plate or driver, even when resuming midway through a lesson.
       const takeCard=t===null&&/^(gpu|nic|raid)-/.test(n)&&a.move===1;
-      if((pendingEnd==='out'&&a.move===1)||takeCard||returning||capOnDesk){
+      const carrier=t===null&&a.move===1&&n.startsWith('drive-');
+      if((pendingEnd==='out'&&a.move===1)||takeCard||carrier||returning||capOnDesk){
        const log=new Map();
        logBatchAction(re,a,log);
        const socket=returning&&cableByCode.get(re.benchMember?.replace(/^plug\//,''));
        return movePiece(next,log,capOnDesk?!a.remove:returning,{
-        ...finish,label:capOnDesk?a.label:finish?.label,stepOnly:!pendingEnd,restoreFocus,
+        ...finish,label:capOnDesk?a.label:finish?.label,stepOnly:!pendingEnd,restoreFocus,carrier,
         ...(a.capDirect?{cap:a.key,message:a.label+' · 已完成'}:{}),
         socket:socket?.id===n?socket.flag:null
        });
@@ -737,7 +768,7 @@ const Ah = {
         we.notify(
           n
             ? t
-              ? "已上架，机箱保持拉出"
+              ? re.step!==null?"机架样机已断开机尾外线并拉出，工作台接线保持原样。":"已上架，机箱保持拉出"
               : "已上架，可沿滑轨拉出机箱"
             : "已返回工作台",
         ));
@@ -845,8 +876,12 @@ const Ah = {
       change.driveCart=!toBench&&cart&&checkpoint.selected.startsWith('drive-')&&
         Object.keys(flags).some(k=>flags[k]&&/^drive-\d+\/bench$/.test(k));
       const choice=exitServiceChoice(resume,{...re,...change});
-      rn({...change,...choice,step:null,benchChoice:mat?re.selected:null},!!(inFlight||toBench),!!(inFlight||toBench));
-      we.notify((toBench?'外线仍连接，已返回工作台并保留接线。':'已退出训练，保留部件状态。')+'重新选课将从第一步开始。');
+      // Exiting a lesson can keep a lead on its mat while leaving the
+      // close-up framed for the course, behind the free-mode toolbar.
+      const shortLead=(!re.rack||toBench)&&change.benchPass===checkpoint.selected&&lowerLeads.includes(checkpoint.selected)&&
+       we.stage.clientHeight<610&&!choice.cableEnd;
+      rn({...change,...choice,step:null,benchChoice:shortLead?checkpoint.selected:mat?re.selected:null},!!(inFlight||toBench||shortLead),!!(inFlight||toBench));
+      we.notify(shortLead?'':(toBench?'已返回工作台并保留接线。':'已退出训练，保留部件状态。')+'重新选课将从第一步开始。');
     },
   },
   we = rv(Ah),

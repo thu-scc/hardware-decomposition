@@ -118,7 +118,10 @@ function lessonState(task,phase,keep){
  const continuing=keep&&re.lesson===id&&re.phase==='out'&&!Th();
  An.splice(0,An.length,...steps.slice(start,end));
  let x={...Na(),flags:{},cursor:{},removed:new Set(),...task.initial};
- if(continuing)x={...x,cursor:re.cursor,flags:re.flags,removed:re.removed,rack:re.rack,extended:re.extended,railStage:re.railStage};
+ if(continuing){
+  x={...x,cursor:re.cursor,flags:re.flags,removed:re.removed,rack:re.rack,extended:re.extended,railStage:re.railStage};
+  if(x.rack&&!x.railLab&&lessonUsesTail(An[0]))Object.assign(x,{rack:false,extended:true,railStage:null});
+ }
  else for(let i=0;i<start;i++)Object.assign(x,operate(x,steps[i]));
  return {...x,lesson:id,phase,step:0,selected:An[0].part};
 }

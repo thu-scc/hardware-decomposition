@@ -187,6 +187,16 @@ function cableRemovalIndex(id,f){
  const first=seated[0],{split}=procedures.get(id);
  return (first?.release??first?.pull)?.index||split-1||split;
 }
+// An unfinished refit may be waiting for a missing socket or an
+// inaccessible layer. Only the whole-lead action may reverse. A chosen
+// plug keeps its own direction and the removal still checks every step.
+function allowLeadRemoval(s){
+ const id=s.selected;
+ if(s.cableEnd||s.busy||s.removed.has(id)||!s.removed.has('cover-1'))return false;
+ if(!lowerLeads.includes(id)&&!yLeads.includes(id)&&id!=='wire-43'&&!bpEnds.has(id)&&!raidLeads.includes(id)&&!sataLeads.includes(id))return false;
+ const op=currentOp(s);
+ return !!op&&!op.remove&&!op.move&&cableByPart.get(id).some(e=>e.insert.key===op.key&&s.flags[e.flag])&&!!ov(s);
+}
 // Finger pressure ends when leaving a part or its working view. A screw
 // retainer, optic bail or already withdrawn plug keeps its physical state.
 function releaseGrip(prev,next){
@@ -237,11 +247,20 @@ function parkedSession(s){
  releaseGrip(s,next);
  return {...next,selected:s.selected};
 }
+// The tray's underside sockets are reachable while it is supported.
+// The side socket for STBY PWR needs the tray seated and locked.
+function retainedDaughterLead(id,flags,removed){
+ if(!flags[id+'/pull']||flags[id+'/lift'])return false;
+ return id==='wire-43'?!daughterAnchored({flags,removed}):lowerLeads.includes(id)&&removed.has('daughter-1');
+}
 function cableProgress(s,op,cursor,flags,removed){
  const id=op.part,wire=id?.startsWith('wire-');
  if(id===inletId){
   if(!flags[inletKey])cursor[id]=0;
   return;
+ }
+ if(s.step===null&&!op.remove&&!op.move&&op.key===id+'/a'&&retainedDaughterLead(id,flags,removed)){
+  cursor[id]=cableRemovalIndex(id,flags);return;
  }
  // Once clamped to a parked carrier the extension is in exactly the
  // same state as when the carrier first came out. Its board plug is

@@ -66,7 +66,7 @@ function gpuRibbon(owner,h,index){
  const [x,y,z]=h.points[0],[ex,ey,ez]=h.points.at(-1),B=index&1;
  const stroke=5.65,travel=12.6;
  const [plug,arcShift,corner,rearShift]=foldGuide(index+1);
- let released=0,slip=0,forward=0,raise=0,pass=0;
+ let released=0,withdrawn=0,slip=0,forward=0,raise=0,pass=0;
  h.foldX=x-17*B;
  h.relief=0;
  const g=joint(owner,h.id+'/lift',0,0,0,(node,t)=>{
@@ -74,7 +74,7 @@ function gpuRibbon(owner,h,index){
   h.nearCatch(node.position.y);
  });
  const tail=joint(owner,h.id+'/pull',0,0,0,(node,t)=>{
-  node.position.z=travel*t;
+  withdrawn=t;node.position.z=travel*t;
   h.farCatch(node.position.z);
  });
  h.cpuHead=g;h.ioHead=tail;
@@ -135,8 +135,11 @@ function gpuRibbon(owner,h,index){
   forward=slip*(1-Ze(rise,26,45));
   pass=1-Ze(rise,18,35);
   raise=plug[1]*(B?Ze(slip,0,.52):slip);
-  g.position.set(plug[0]*slip,released*stroke+raise,plug[2]*forward);
-  tail.position.x=rearShift*slip;
+  // Once both heads are above the cards, let the short turns spring
+  // back. Keep the two latch states independent of this free shape.
+  const held=1-Ze(rise,157,183);
+  g.position.set(plug[0]*slip,released*stroke*held+raise,plug[2]*forward);
+  tail.position.set(rearShift*slip,0,withdrawn*travel*held);
   strip.position.set(corner[0]*slip,0,corner[1]*forward);
   if((index===7||index===17)&&previous!==t){
    for(let j=0;j<flat.length;j+=3)
@@ -195,7 +198,7 @@ function gpuRibbon(owner,h,index){
   const shift=rear?distance.map(s=>travel*Ze(s,2,length-42)):flex;
   let last=0,carry=0;
   return motion=>{
-   const t=rear?tail.position.z/travel:released;
+   const t=rear?tail.position.z/travel:(g.position.y-raise)/stroke;
    if(t===last&&carry===motion)return;
    last=t;carry=motion;
    for(let k=0,j=0;k<distance.length;k++){
@@ -273,7 +276,7 @@ function lowerCarryRise(t){return 183*Ze(t,.62,1)}
 function lowerBraid(h,spine,length,geo,N){
  const home=h.points.slice(1,-1),k=home.length-13,raid=h.id==='wire-20';
  const service=(raid?
-   [[91,55,-139],[79,82,-142],[61,102,-161],[46,117,-190],[41,130,-222],[40,138,-239]]:
+   [[91,55,-139],[79,82,-142],[61,102,-161],[50,117,-190],[48,130,-222],[45,138,-239]]:
    h.id==='wire-9'?
    [[-125,49,-154],[-70,86,-158],[-6,108,-183],[12,124,-204],[13,133,-222],[12,138,-239]]:
    [[-125,44,-139],[-66,60,-141],[5,78,-155],[18,99,-193],[13,113,-228],[12,128,-266]]
@@ -292,11 +295,20 @@ function lowerBraid(h,spine,length,geo,N){
  const ring=Array.from({length:N+1},(_,i)=>[Math.cos(i*2*Math.PI/N),Math.sin(i*2*Math.PI/N)]);
  const tangents=spine.map(()=>new I()),widths=spine.map(()=>new I()),arc=[0];
  return (t,lift,pull,{rise,carry,back,forward,side,turn,lateral,aside})=>{
-  const raised=Ze(t,0,1);
+  const raised=Ze(t,0,1),free=Ze(carry,0,.05),draw=Ze(carry,.24,.62);
   const path=home.map(([x,y,z],i)=>{
    const j=i-k;
    if(i<3){y+=lift*[1,.88,.31][i];x+=lateral*(1-Ze(i,1,3))}
+   // Keep the direct S6 return just in front of the PSU roof as it rises.
+   if(bypass&&j===0)z+=3*raised*(1-free);
    if(j<=0)return [x,y,z];
+   // Round the approach to the last crimp. The inside edge of the
+   // 7.52 mm jacket needs more room than its centreline.
+   if(raid){
+    // Use the space in front of J8A, away from the PTG fastener.
+    if(j===7){x+=2;z+=8*(1-draw)}
+    if(j===8)z+=2*(1-draw);
+   }else if(j===7&&h.id==='wire-9'){x+=2.5*raised;z+=raised}
    if(j>=7)return [x+side,y+rise-pull,z];
    // Draw A clear of the left PSU roof before raising that span.
    if(h.id==='wire-9'&&j<=2)z+=7*Ze(raised,0,.21);
@@ -309,9 +321,9 @@ function lowerBraid(h,spine,length,geo,N){
    // Only the underside end travels forward. The motherboard plug rises between
    // the cooler lead and the fan frame, then tucks aft to clear its lip.
    // A threads the PSU roof cutout. B clears the loose GPU power head.
-   const free=Ze(carry,0,.05),swing=Ze(carry,.135,.34);
+   const swing=Ze(carry,.135,.34);
    const spread=Ze(carry,.64,.735)*(1-Ze(carry,.86,.94));
-   const clear=Ze(carry,.05,.24)*(1-Ze(carry,.62,.91)),draw=Ze(carry,.24,.62);
+   const clear=Ze(carry,.05,.24)*(1-Ze(carry,.62,.91));
    for(let i=0;i<path.length;i++){
     const j=i-k,p=path[i];
     p[2]-=back*(1-Ze(i,2,5));
@@ -320,10 +332,15 @@ function lowerBraid(h,spine,length,geo,N){
       const [x,z]=bypass[i-9];
       p[0]=fs(p[0],x,spread);p[2]=fs(p[2],z,spread);
      }
-     if(j===-1){p[2]+=12.8*free;p[0]-=2.4*free}
+     // Spread each turn across both shoulders as the span opens.
+     if(j===-2)p[2]+=5*free;
+     if(j===-1){p[2]+=12.8*free;p[0]+=3*Ze(carry,.08,.2)}
      if(j===0)p[2]+=12.5*free;
+     if(j===4)p[0]-=3*draw;
+     if(j===6){p[0]-=2*draw;p[1]+=8*draw}
      p[1]+=9*Ze(carry,0,.14)*(1-Ze(carry,.28,.52))*Ze(j,3,6)*(1-Ze(j,6,9));
     }else if(!raid)p[0]-=9*swing*Ze(i,2,5)*(1-Ze(i,7,10));
+    if(h.id==='wire-10'&&i===3)p[2]-=3.6*swing;
     p[1]+=32*clear*Ze(j,-6,-3)*(1-Ze(j,1,4));
     if(j>=7)p[2]+=forward;
     else if(j>=-3){
