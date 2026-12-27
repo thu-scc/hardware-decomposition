@@ -49,6 +49,7 @@
     <main>
       <section class="workspace" aria-label="三维硬件工作台">
         <div id="stage"><canvas id="scene" tabindex="0" aria-label="服务器与工作台三维模型"></canvas></div>
+        <div id="cabinet-labels" role="group" aria-label="机柜布线和实训机位" hidden></div>
         <div class="model-title">
           <h1>Supermicro <span>AS-4125GS-TNRT</span></h1>
           <p><span>4U 服务器</span><span>双路 AMD EPYC</span><span>8 × H100 · 教学配置</span></p>
@@ -58,11 +59,6 @@
           <button class="square" data-command="frame-targets" title="定位可选位置" aria-label="定位可选位置"><i data-icon="focus"></i></button>
           <div role="status"><strong id="placement-title"></strong><span id="placement-detail"></span></div>
           <button class="link" data-command="cancel-place">取消</button>
-        </div>
-        <div class="places segmented" role="group" aria-label="查看区域">
-          <button data-command="camera" data-id="iso" id="server" title="服务器"><i data-icon="server"></i><span>服务器</span></button>
-          <button data-command="camera" data-id="rack" id="rack" title="机架"><i data-icon="rack"></i><span>机架</span></button>
-          <button data-command="camera" data-id="table" id="bench" title="工作台"><i data-icon="tools"></i><span>工作台</span></button>
         </div>
         <div id="hints" role="group" aria-label="推荐查看的部件"></div>
         <div id="hover-name" hidden></div>
@@ -208,7 +204,7 @@
       <header class="dialog-top"><h2 id="help-title">操作指南</h2><button class="square" data-close aria-label="关闭操作指南"><i data-icon="close"></i></button></header>
       <div class="instructions">
         <h3><i data-icon="cube"></i>观察模型</h3>
-        <p>左键拖动时，围绕画面中心对准的实物旋转。右键平移，滚轮沿视线缩放。移动时的小圆环标出中心。在右上角切换服务器、机架和工作台视角。底栏可切换正面、背面和俯视角度。</p>
+        <p>左键拖动时，围绕画面中心对准的实物旋转。右键平移，滚轮沿视线缩放。移动时的小圆环标出中心。打开底栏的视角菜单，可切换到服务器、机架或工作台，也可从正面、背面或上方观察服务器。</p>
         <h3><i data-icon="tools"></i>选择和操作</h3>
         <p>点击部件，在旁边的菜单选择文字动作。选「安装」后，点击模型上的蓝色加号选择空位。也可以先选空位，再点要装入的零件。悬停查看位置和前置操作，按 Esc 退出选位。双击部件或按 F 定位。点击空白处或按 Esc 取消选择。需要找到小部件时，可在部件目录中搜索名称并定位。</p>
         <h3><i data-icon="graph"></i>批量拆装</h3>

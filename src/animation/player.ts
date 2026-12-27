@@ -37,7 +37,7 @@ export class Player{
       const duration=strokeDuration(b,group)
       const targets=group.map(({action:a})=>a.key!=='chassis'&&b.slots.has(a.to)?a.to:a.key)
       const moving=group.map(({action})=>action.key)
-      const frameShot=()=>this.stage.frameAction(targets,{destination,moving})
+      const frameShot=()=>this.stage.frameAction(targets,{destination,moving,after:to})
       if(auto){
         this.current={title:shotTitle(b,from,group),done:index+1,total,paused:false}
         this.notify(this.current)

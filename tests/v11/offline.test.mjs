@@ -26,8 +26,111 @@ async function open(t,storage,reducedMotion='reduce',viewport=storage==='raid'?{
   const act=id=>click('#work-choices [data-action="'+id+'"]')
   const preset=id=>click('[data-command=preset][data-id="'+id+'"]')
   const status=()=>page.locator('#part-status').innerText()
-  return {page,part,click,act,preset,status}
+  const view=async id=>{
+    await click('#view')
+    await click('#views [data-id="'+id+'"]')
+  }
+  return {page,part,click,act,preset,status,view}
 }
+
+test('底栏统一切换六个视角，鼠标和键盘收起菜单时保留选中状态',async t=>{
+  const {page,click,view,part}=await open(t,'raid')
+  const names={iso:'服务器视角',rack:'机架视角',table:'工作台视角',front:'正面视角',rear:'背面视角',top:'俯视视角'}
+  const trigger=page.locator('.dock #view'),menu=page.locator('#views')
+  const check=async id=>{
+    assert.equal(await trigger.getAttribute('aria-expanded'),'false')
+    assert.equal(await menu.isHidden(),true)
+    assert.equal(await trigger.textContent(),names[id])
+    assert.deepEqual(await menu.locator('[aria-pressed=true]').evaluateAll(items=>items.map(item=>item.dataset.id)),[id])
+  }
+  assert.equal(await page.locator('.places, #server, #bench, #rack').count(),0)
+  await check('iso')
+  for(const id of Object.keys(names)){
+    await view(id)
+    await check(id)
+  }
+  await click('#view')
+  await click('#zoom-in')
+  await check('top')
+  await click('#fit')
+  await check('iso')
+
+  await part('chassis')
+  await trigger.press('Enter')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Escape')
+  await check('iso')
+  assert.equal(await trigger.evaluate(node=>node===document.activeElement),true)
+  assert.equal(await page.locator('#work-action').isVisible(),true)
+  for(const key of ['Enter','Tab','Tab','Enter'])await page.keyboard.press(key)
+  await check('rack')
+  assert.equal(await trigger.evaluate(node=>node===document.activeElement),true)
+  await trigger.press('Space')
+  await page.keyboard.press('Shift+Tab')
+  await check('rack')
+
+  await page.setViewportSize({width:320,height:568})
+  assert.equal(await trigger.innerText(),names.rack)
+  await click('#view')
+  assert.equal(await trigger.getAttribute('aria-expanded'),'true')
+  assert.deepEqual(await menu.locator('button span:visible').allInnerTexts(),Object.values(names))
+  await click('#views [data-id=table]')
+  await check('table')
+})
+
+test('分解视图可转到背面，重置和切换训练都恢复实际装配位置',async t=>{
+  const {page,click,view}=await open(t,'raid')
+  const spread=async expected=>assert.equal(await page.locator('#explode').getAttribute('aria-pressed'),String(expected))
+  await click('#explode')
+  await view('rear')
+  await spread(true)
+  await click('#reset')
+  await spread(false)
+  await page.locator('#cabinet-labels [data-link=bay]').waitFor()
+  await click('#explode')
+  await click('#train')
+  await spread(false)
+  await click('[data-command=task][data-id=battery]')
+  await click('#explode')
+  await click('#explore')
+  await spread(false)
+  await page.locator('#cabinet-labels [data-link=bay]').waitFor()
+})
+
+test('机架视角标清五条对外连接与唯一实训机位，下架保留布线，切走清理标注',async t=>{
+  const {page,view,preset}=await open(t,'direct')
+  const bay=page.locator('#cabinet-labels [data-link=bay]')
+  await bay.waitFor()
+  assert.match(await bay.innerText(),/U20–23 · 实训节点/)
+  const read=async title=>{
+    await view('rack')
+    await page.locator('#cabinet-labels [data-link=ib]').waitFor()
+    const result=await page.locator('#cabinet-labels').evaluate(layer=>{
+      const cards=[...layer.querySelectorAll('[data-link]:not([hidden])')]
+      const boxes=cards.map(c=>c.getBoundingClientRect())
+      const canvas=document.querySelector('#scene').getBoundingClientRect()
+      const rects=['.model-title','.dock'].map(sel=>document.querySelector(sel).getBoundingClientRect())
+      const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top
+      return {
+        ids:cards.map(c=>c.dataset.link).sort(),
+        bad:boxes.filter((a,i)=>a.left<canvas.left||a.right>canvas.right||a.top<canvas.top||
+          a.bottom>canvas.bottom||[...boxes.slice(i+1),...rects].some(b=>overlaps(a,b))).length,
+        interactive:cards.some(c=>getComputedStyle(c).pointerEvents!=='none')||!!layer.querySelector('button'),
+        labels:layer.innerText
+      }
+    })
+    assert.deepEqual(result.ids,['bay','ib','lan','lc','power-a','power-b'])
+    assert.equal(result.bad,0,'标注不得相互覆盖、越界或挡住视图控件')
+    assert.equal(result.interactive,false)
+    for(const label of [title,'PDU A 供电','PDU B 供电','节点互联','业务网络','存储网络'])
+      assert.ok(result.labels.includes(label),label)
+  }
+  await read('其余 8 台为固定节点')
+  await preset('full')
+  await read('空机位')
+  await view('table')
+  await page.locator('#cabinet-labels').waitFor({state:'hidden'})
+})
 
 for(const cfg of ['direct','raid']){
   test(cfg+' · 离线 OCP 带纤移出，模块可选择拔出或重新插纤，带纤入笼',async t=>{
@@ -79,7 +182,7 @@ for(const cfg of ['direct','raid']){
     assert.match(await status(),/运行中/)
   })
   test(cfg+' · 两个世界快照独立，预设、全拆整装、训练、错误和接管',async t=>{
-    const {page,part,act,click,preset,status}=await open(t,cfg)
+    const {page,part,act,click,preset,status,view}=await open(t,cfg)
     const checkRack=async()=>{
       for(const [id,remote] of [
         ['ac-1','PDU A · 12'],['ac-2','PDU A · 13'],['ac-3','PDU B · 13'],['ac-4','PDU B · 12'],
@@ -94,11 +197,11 @@ for(const cfg of ['direct','raid']){
     await checkRack()
     await part('battery-1')
     assert.equal(await status(),'工作台')
-    await click('#bench')
-    assert.equal(await page.locator('#bench').getAttribute('aria-pressed'),'true')
+    await view('table')
+    assert.equal(await page.locator('#views [data-id=table]').getAttribute('aria-pressed'),'true')
     await click('#train')
     await click('[data-command=task][data-id=battery]')
-    assert.equal(await page.locator('#server').getAttribute('aria-pressed'),'true')
+    assert.equal(await page.locator('#views [data-id=iso]').getAttribute('aria-pressed'),'true')
     assert.doesNotMatch(await page.locator('#view').innerText(),/工作台/)
     await click('#demo')
     await page.locator('#recommendation.complete').waitFor()
@@ -120,12 +223,12 @@ for(const cfg of ['direct','raid']){
   })
 }
 test('常速 WebGL 动画中暂停、移动相机、结束本次动作并接管',async t=>{
-  const {page,click,part,status}=await open(t,'raid','no-preference')
+  const {page,click,part,status,view}=await open(t,'raid','no-preference')
   await click('#batch-remove')
   await click('#pause')
   await page.locator('#pause[data-command=resume]').waitFor()
   const before=await page.locator('#batch-count').innerText()
-  await click('#rack')
+  await view('rack')
   await page.keyboard.down('KeyW')
   await page.waitForTimeout(180)
   await page.keyboard.up('KeyW')
@@ -166,7 +269,7 @@ test('暂停中的重置在原子动作边界生效',async t=>{
 })
 
 for(const cfg of ['direct','raid'])test(cfg+' · 实点双路 SP5，装上 CPU 后原位置变为散热器安装位',async t=>{
-  const {page,part,act,click,status}=await open(t,cfg,'reduce',{width:1440,height:900})
+  const {page,part,act,click,status,view}=await open(t,cfg,'reduce',{width:1440,height:900})
   for(const n of [1,2]){
     await part('cpu-'+n)
     await act('auto|cpu-'+n+'=bench')
@@ -175,8 +278,7 @@ for(const cfg of ['direct','raid'])test(cfg+' · 实点双路 SP5，装上 CPU �
   for(const type of ['cpu','sink'])for(const n of [1,2]){
     const slot='main-1/'+type+n
     await page.keyboard.press('Escape')
-    await click('#view')
-    await click('#views [data-id=top]')
+    await view('top')
     // Native viewport coordinates inside the CPU carrier, outside its frame.
     await page.mouse.click(n===1?607:453,482)
     await page.locator('#work-action[data-part="'+slot+'"]').waitFor({state:'visible'})
@@ -252,7 +354,7 @@ for(const cfg of ['direct','raid'])test(cfg+' · GPU 线端单入口，实景选
 })
 
 test('常速选位可重新取景，切换场景后不遗留原选项，密集内存点均可点击',async t=>{
-  const {page,part,act,click,preset}=await open(t,'direct','no-preference')
+  const {page,part,act,click,preset,view}=await open(t,'direct','no-preference')
   await preset('full')
   await part('dimm-1')
   await act('place|self')
@@ -263,7 +365,7 @@ test('常速选位可重新取景，切换场景后不遗留原选项，密集�
     return close?points.length===24&&span>row.clientWidth*.65:span<row.clientWidth*.5
   },close)
   await framed(true)
-  await click('#rack')
+  await view('rack')
   await framed(false)
   await page.keyboard.press('KeyF')
   await framed(true)
@@ -326,8 +428,22 @@ test('供电 Y 线换接时给半接线束保留另一支的插座',async t=>{
   }
 })
 
+test('目录定位后直接点画面中心，命中实训节点部件和交换机的真实端头',async t=>{
+  const {page,part}=await open(t,'raid')
+  const area=await page.locator('#scene').boundingBox()
+  for(const id of ['dac-1/far','lc-2/far','ac-1/far','cpu-1','cpu-2','battery-1','inner-1','inner-2','ocp-1']){
+    await part(id)
+    assert.equal(await page.locator('#view').innerText(),id.endsWith('/far')?'机架视角':'服务器视角',id)
+    await page.keyboard.press('Escape')
+    await page.locator('#work-action').waitFor({state:'hidden'})
+    await page.mouse.click(area.x+area.width/2,area.y+area.height/2)
+    assert.equal(await page.locator('#work-action').getAttribute('data-part'),id)
+    assert.ok(await page.locator('#work-action').isVisible(),id)
+  }
+})
+
 test('走近、横移和偏心滚轮缩放后，左拖保持视野中心的实物不动',async t=>{
-  const {page,click}=await open(t,'raid','reduce',{width:1440,height:900})
+  const {page,view}=await open(t,'raid','reduce',{width:1440,height:900})
   // Observe the existing camera and scene through their constructors. Cast
   // an independent ray against visible triangles, not the controls' target.
   await page.evaluate(()=>{
@@ -355,7 +471,7 @@ test('走近、横移和偏心滚轮缩放后，左拖保持视野中心的实�
       return {error:Math.hypot(p.x,p.y),turn:initialDirection.angleTo(direction),y:surface.y}
     }
   })
-  await click('#server')
+  await view('iso')
   await page.waitForFunction(()=>window.orbit&&window.room)
   const box=await page.locator('#scene').boundingBox(),x=box.x+box.width*.63,y=box.y+box.height*.57
   async function drag(){
@@ -370,7 +486,7 @@ test('走近、横移和偏心滚轮缩放后，左拖保持视野中心的实�
     return start
   }
   await drag()
-  await click('#server')
+  await view('iso')
   for(const key of ['w','d','e']){
     await page.keyboard.down(key)
     await page.locator('#stage[data-moving]').waitFor()
@@ -383,8 +499,7 @@ test('走近、横移和偏心滚轮缩放后，左拖保持视野中心的实�
   await page.keyboard.down('Shift')
   await drag()
   await page.keyboard.up('Shift')
-  await click('#view')
-  await click('#views [data-id=top]')
+  await view('top')
   await page.waitForTimeout(80)
   const top=await page.evaluate(()=>measure(true))
   assert.ok(top.y>155&&top.y<190,'俯视应该看到服务器顶盖，实际高度 '+top.y)
@@ -392,13 +507,14 @@ test('走近、横移和偏心滚轮缩放后，左拖保持视野中心的实�
 })
 
 test('播放时先切到工作台再点暂停，暂停立即停镜，继续先返回当前动作',async t=>{
-  const {page,click}=await open(t,'raid','no-preference')
+  const {page,click,view}=await open(t,'raid','no-preference')
   await page.evaluate(()=>{
     const proto=RackLabVendor.Fg.prototype,update=proto.update
     proto.update=function(...args){window.orbit=this;return update.apply(this,args)}
   })
   await click('#batch-remove')
-  await page.waitForFunction(()=>window.orbit&&orbit.getDistance()<350)
+  // Detect arrival at the first operation independently of the chosen lens.
+  await page.waitForFunction(()=>window.orbit&&document.querySelector('#batch-title').textContent==='关闭系统')
   const pose=()=>page.evaluate(()=>[...orbit.object.position.toArray(),...orbit.target.toArray()])
   await page.waitForFunction(()=>{
     const distance=orbit.getDistance()
@@ -407,7 +523,7 @@ test('播放时先切到工作台再点暂停，暂停立即停镜，继续先�
     return window.stableFrames>=3
   })
   const first=await pose()
-  await click('#bench')
+  await view('table')
   await page.waitForTimeout(135)
   await click('#pause')
   const stopped=await pose()

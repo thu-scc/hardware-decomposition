@@ -5,6 +5,7 @@ import {menuCommands,selection,type MenuCommand,type Selection} from './machines
 import {Session,type Result} from './core/session.js'
 import {plan,type Intent,type Goal,type Step} from './core/planner.js'
 import {type World} from './core/blueprint.js'
+import {createRackLabels} from './interaction/rack-labels.js'
 import {createView,type Hint} from './interaction/view.js'
 import {createStage,type Stage,type VisualItem} from './rendering/index.js'
 import {Player} from './animation/player.js'
@@ -14,6 +15,7 @@ import {supply} from './hardware/enclosure.js'
 declare const MODEL_THUMBS:Record<string,string>
 const raid=new URL(location.href).searchParams.get('storage')!=='direct'
 const ui=createView((cmd,id)=>void dispatch(cmd,id).catch(error=>{console.error(error);ui.notice(String(error),'error')}))
+const cabinetLabels=createRackLabels(ui.canvas)
 const exploration=machine(raid)
 let m=exploration
 let session=new Session(m.b,m.initial)
@@ -166,6 +168,7 @@ function refresh(id:string|null=selected){
   select(id)
 }
 function refreshAnchors(){
+  cabinetLabels(session.running||placing||selected?[]:stage.cabinetLabels())
   if(session.running)return
   if(placing){ui.project(id=>stage.targetPoint(id));return}
   if(selected)ui.anchor(stage.anchor(selected))
@@ -224,8 +227,8 @@ function startTask(id:string){
     if(p.ok)session.load(p.result)
   }
   refresh(null)
+  stage.view('iso')
   if(m.lab)stage.focus('gpu-1')
-  else stage.view('iso')
 }
 function preset(id:string){
   let state=m.initial

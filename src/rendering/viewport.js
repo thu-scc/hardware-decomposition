@@ -1,7 +1,7 @@
 // One camera and one scene for the whole room. Draw only on a change, or
 // while the operator is moving. The application owns the assembly clock.
 const camera = new mn(32, 1, 1, 20000);
-const renderer = new Ug({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+const renderer = new Ug({ canvas, antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
 renderer.setClearColor(0, 0);
 renderer.toneMapping = Ic;
 renderer.toneMappingExposure = .99;
@@ -133,6 +133,10 @@ function view(mode, instant = false) {
     return;
   }
   endAction();
+  if (spread && (mode === 'iso' || mode === 'rack' || mode === 'table')) {
+    spread = false;
+    refresh();
+  }
   if (mode === 'explode') {
     spread = !spread;
     refresh();
@@ -152,13 +156,30 @@ function view(mode, instant = false) {
     return fitBox(box(desk.table.position.clone().add(new I(277, 63, lab ? 147 : -85)),
       deskW + 600, 190, deskD + (lab ? 716 : 204)), 0, on(76), padding, instant);
   }
-  if (currentView === 'rack') return fitBox(box(new I(85, 75, 45), 940, 2040, 1240), on(-26), on(13), 1.21, instant);
+  if (currentView === 'rack') {
+    // Show the patching face, including both feeds above the crown and
+    // the levelling feet. Reserve space below for the floating toolbar.
+    const bottom = canvas.getBoundingClientRect().bottom -
+      (canvas.closest('.workspace')?.querySelector('.dock')?.getBoundingClientRect().top ?? height);
+    const inset = Math.min(.25, (bottom + 10) / height);
+    return fitBox(box(new I(0, 165 - 1050 * inset, -34), 1050, 2220, 1260),
+      on(164), on(8), 1.035 / (1 - inset), instant);
+  }
   const c = serverCentre();
-  if (spread) return fitBox(box(c.add(new I(0, 235, 0)), 820, 785, 1450), on(-31), on(33), 1.24, instant);
+  if (spread) {
+    const expanded = box(c.add(new I(0, 235, 0)), 820, 785, 1450);
+    const [yaw, tilt] = { front: [0, 0], rear: [180, 1], top: [0, 89.9] }[currentView] || [-31, 33];
+    return fitBox(expanded, on(yaw), on(tilt), 1.24, instant);
+  }
   const size = box(c, 520, 212, 790);
   if (currentView === 'front') return fitBox(size, 0, 0, 1.35, instant);
   if (currentView === 'rear') return fitBox(size, Math.PI, .012, 1.37, instant);
   if (currentView === 'top') return fitBox(size, 0, on(89.9), 1.29, instant);
+  if (chassis.position.x < 300 && chassis.position.z < 400) {
+    // The centre of the cold-aisle face remains centred between the
+    // adjacent nodes. Looking down at the roof would show the node above.
+    return fitBox(box(c.add(new I(0, 0, 290)), 610, 319, 232), on(-18), on(9), 1.3, instant);
+  }
   fitBox(size, on(-30), on(26), 1.31, instant);
 }
 function targetBox(id) {
@@ -181,18 +202,27 @@ function targetBox(id) {
   const end = cableEnds.get(id)?.[0];
   if (end && end !== id) return targetBox(end);
 }
+// The switch stack overlaps the server outline in plan view. Do not
+// mistake U40–42 for the work bay when looking up a far-end connector.
+function inChassis(local) {
+  return Math.abs(local.x) < 270 && Math.abs(local.z) < 465 && Math.abs(local.y) < 400;
+}
+const ibFront = /^(dac-1\/far|switch\/dac-)/;
+const ibAngles = [24, -10];
 function focus(id) {
   endAction();
   if (id === 'rack' || id === 'chassis' || id === 'bench') return view(id === 'rack' ? 'rack' : id === 'bench' ? 'table' : 'iso');
   const box = targetBox(id)?.clone();
   if (!box) return;
+  inspection = null;
   const c = box.getCenter(new I()), local = c.clone().sub(chassis.position);
-  const onTable = c.x > 325, inServer = Math.abs(local.x) < 263 && Math.abs(local.z) < 460;
+  const onTable = c.x > 325, inServer = inChassis(local);
   const outerFace = /^(ocp|sfp|lan|lc|dac|ac|psu|riser|nic)-|\/aiom|\/port\d|\/lc$/.test(id);
   const front = /^(drive|intake|trim)-|\/bay\d/.test(id);
   const bolt = /bolt|hole/.test(id);
   let yaw = on(-14), tilt = on(64);
   if (onTable && !inServer) { yaw = 0; tilt = on(73); }
+  else if (ibFront.test(id)) [yaw, tilt] = ibAngles.map(on);
   else if (inServer && chassis.position.x < 300 && id === 'cover-1') { yaw = on(-9); tilt = on(33); }
   else if (bolt && Math.abs(local.x) > 212) { yaw = Math.sign(local.x) * on(83); tilt = on(15); }
   else if (outerFace && !/bolt/.test(id) || id.includes('/far')) { yaw = Math.PI + on(9); tilt = on(10); }
@@ -200,6 +230,8 @@ function focus(id) {
   else if (/^(dimm|wire|gpu|cpu|sink|bridge)-/.test(id)) { yaw = on(10); tilt = on(76); }
   if (inServer && (/^drive-\d+$/.test(id) || /^psu-\d+$/.test(id) || id === 'ocp-1')) {
     c.z = front ? box.max.z - 6 : box.min.z + 8;
+    // The centre of the AIOM face is occupied by its second LC plug.
+    if (id === 'ocp-1') c.x -= 20;
     box.setFromCenterAndSize(c, new I(id === 'ocp-1' ? 130 : 115, 105, 38));
   }
   if (/^drive-\d+\/(left|right)$/.test(id)) {
@@ -211,6 +243,20 @@ function focus(id) {
   box.setFromCenterAndSize(c, size);
   setView(inServer ? 'iso' : onTable ? 'table' : 'rack');
   focusId = id;
+  if (inServer && /^inner-[12]$/.test(id)) {
+    const side = id.endsWith('1') ? -1 : 1;
+    inspection = id;
+    obstructions.clear();
+    const rail = id.replace('inner-', 'outer-');
+    if (previous[1][rail] !== 'bench') obstructions.add(bindings.get(rail));
+    return fitBox(box, on(side * 84), on(8), 1.21);
+  }
+  if (inServer && (/^cpu-\d+$/.test(id) || id === 'battery-1')) {
+    const tilt = on(77), distance = 390;
+    inspectThrough([id], [box], c.clone().addScaledVector(cameraVector(0, tilt), distance));
+    if (id.startsWith('cpu-')) obstructions.add(bindings.get(id.replace('cpu-', 'sink-') + '/tim'));
+    return navigate(c, 0, tilt, distance);
+  }
   if (inServer && isBoardFeed(id)) {
     // Both legs sit directly underneath a double-width accelerator.
     // Keep the eye above its shroud and the neighbouring branch in frame.
@@ -233,6 +279,7 @@ function anchor(id) {
   if (Math.abs(local.x) < 260 && Math.abs(local.z) < 420) {
     if (/^drive-\d+$/.test(id)) p.z = box.max.z - 2;
     if (/^psu-\d+$/.test(id) || id === 'ocp-1') p.z = box.min.z + 3;
+    if (id === 'ocp-1') p.x -= 20;
   }
   return projectPoint(p);
 }
@@ -263,7 +310,8 @@ function placementAngles(ids, box, loose) {
   if (all(/^riser-1\/mount/)) return [90, 18];
   if (all(/^gpu-\d+\/power$/)) return [0, 57];
   if (all(/^rack\/|^rail\/outer-/)) return [-18, 19];
-  if (all(/^switch\/dac-|^chassis\/trim|^trim-\d+\/hole|^cage-1\/(bay|intake)/)) return [0, 8];
+  if (all(ibFront)) return ibAngles;
+  if (all(/^chassis\/trim|^trim-\d+\/hole|^cage-1\/(bay|intake)/)) return [0, 8];
   if (all(/^(switch|pdu)\/|^chassis\/(psu|com|vga)|^jumper-\d+\/hole|\/aiom$|\/(ac|lc|osfp|lan\d|port\d)$/)) return [180, 9];
   if (all(/^daughter-1\/slot/) && (highlightId?.startsWith('blank-') ||
       ids.every(id => !slotFrames.has(id)))) return [180, 12];
@@ -312,13 +360,13 @@ function aimTargets(ids) {
   if (!aimed.size) { mark(); return; }
   const keys = [...aimed], mid = group.getCenter(new I());
   const local = mid.clone().sub(chassis.position);
-  const server = Math.abs(local.x) < 270 && Math.abs(local.z) < 465;
+  const server = inChassis(local);
   const loose = !server && mid.x > 338;
   const [yaw, tilt] = placementAngles(keys, group, loose).map(on);
   const forward = cameraVector(yaw, tilt), right = new I(Math.cos(yaw), 0, -Math.sin(yaw));
   const up = new I().crossVectors(forward, right);
   const bounds = canvas.getBoundingClientRect(), workspace = canvas.closest('.workspace');
-  const top = Math.max(...['.model-title', '.places', '#placement-guide'].map(selector =>
+  const top = Math.max(...['.model-title', '#placement-guide'].map(selector =>
     (workspace?.querySelector(selector)?.getBoundingClientRect().bottom ?? bounds.top) - bounds.top));
   const bottom = bounds.bottom - (workspace?.querySelector('.dock')?.getBoundingClientRect().top ?? bounds.bottom);
   const slope = Math.tan(on(camera.fov) * .5);
@@ -357,7 +405,7 @@ function inspectThrough(keys, boxes, eye) {
 }
 function sightObstacles(id, boxes, eye, clearance) {
   const sight = ray.ray.clone(), centre = new I(), point = new I(), obstacles = new Set();
-  const underTray = isBoardFeed(id) || id.startsWith('main-');
+  const underTray = isBoardFeed(id) || id === 'battery-1' || id.startsWith('main-');
   sight.origin.copy(eye);
   for (const {id, kind, node} of geom.values()) {
     if (!/^(wire|gpu|bridge|sink|dimm|nic|raid)$/.test(kind) && !(kind === 'daughter' && underTray)) continue;
@@ -472,10 +520,29 @@ function pick(x, y) {
 // from the hit test. Its position and all mechanical constraints stay intact.
 const ghosts = new Map(), faded = new Map(), fadeLevel = new Map();
 const ceilingMeshes = new Set();
-for (const n of [networkShelf, rackCrown, ...rack.children.filter(n => n.name?.startsWith('U4'))]) {
+for (const n of [networkShelf, rackCrown, ...rack.children.filter(n => n.name?.startsWith('U4')),
+    ...installation.wiring.children.filter(n => n.userData.overhead)]) {
   n.traverse(m => { if (m.isMesh) ceilingMeshes.add(m); });
 }
 const routes = patch.rack.children.filter(m => m.userData.route);
+// Cabinet furniture has no training state. Keep a per-node envelope so
+// looking down on the service machine only ghosts levels in the way.
+const neighbours = [...installation.nodes.children, ...installation.wiring.children,
+  installation.uplinks].map(node => ({ node, box: bounds(node) }));
+const cabinetRay = ray.ray.clone();
+const manualSolids = new Set();
+function protectManual(before, after) {
+  manualSolids.clear();
+  if (before === after || actionFrame) return;
+  for (const id of Object.keys(after)) {
+    if (before[id] === after[id]) continue;
+    const owner = definitions.get(id)?.owner;
+    const keep = m => { if (m.isMesh) manualSolids.add(m); };
+    bindings.get(id)?.traverseVisible(keep);
+    if (/^(wire|inlet|jumper)-/.test(owner)) parts.get(owner)?.traverseVisible(keep);
+    for (const route of routes) if (identifiers.get(route) === owner) keep(route);
+  }
+}
 // Keep progress separate from mesh materials. A pose update can restore or
 // highlight a mesh while the camera is still easing past the obstruction.
 function transparentCopy(material) {
@@ -483,6 +550,13 @@ function transparentCopy(material) {
   const copy = material.clone();
   copy.transparent = true;
   copy.depthWrite = false;
+  // Composite one ghost surface per pixel. Otherwise 40 cooling fins or
+  // eight servers above the subject would turn even a faint cutaway solid.
+  const gl = renderer.getContext();
+  copy.stencilWrite = true;
+  copy.stencilFunc = gl.EQUAL;
+  copy.stencilRef = 0;
+  copy.stencilZPass = gl.INCR;
   return copy;
 }
 function setOpacity(material, original, factor) {
@@ -523,6 +597,23 @@ function updateCutaway(dt) {
       for (const m of ceilingMeshes) required.add(m);
     }
   }
+  // Exploded layers sit in the clear aisle in front of U20–23. From
+  // behind the rack the entire fixed stack is between us and those layers.
+  if (spread && chassis.position.x < 300 && target.z > 380 && camera.position.z < 380) {
+    const k = (380 - target.z) / delta.z;
+    if (Math.abs(target.x + k * delta.x) < 320 && Math.abs(target.y + k * delta.y - 90) < 1040) fade(rack);
+  }
+  if (frame && (target.y < 750 || spread) && currentView !== 'rack' && chassis.position.x < 300) {
+    cabinetRay.origin.copy(camera.position);
+    cabinetRay.direction.copy(delta).normalize().negate();
+    for (const {node, box} of neighbours) {
+      if (spread && node.userData.u >= 24 ||
+          (cabinetRay.intersectBox(box, point) && point.distanceToSquared(camera.position) < distance * distance)) fade(node);
+    }
+    if (camera.position.y > 900 && target.y < 660) {
+      for (const m of routes) if (identifiers.get(m) === 'dac-1') required.add(m);
+    }
+  }
   if (frame && projected > 0) {
     for (const [key, node] of columns) {
       const [x, z] = key.split('/').map(Number);
@@ -533,22 +624,27 @@ function updateCutaway(dt) {
       if (depth > 0 && depth < projected && lateral < Math.min(233, distance * .34)) fade(node);
     }
   }
-  if (focusId && distance < 950) {
-    if (target.z < chassis.position.z - 255 || /^(lc|sfp|ac|dac|lan)-/.test(focusId)) {
-      // route stores the live polyline. The cable identity is the stable
-      // binding shared by its two ends and both strands of a duplex cord.
-      for (const m of routes) if (identifiers.get(m) !== focusId && !actionFrame?.activeRoutes.has(m)) required.add(m);
-    }
+  if (focusId && distance < 950 && !actionFrame) {
     const local = target.clone().sub(chassis.position);
     if (Math.abs(local.x) < 223 && Math.abs(local.z) < 359 && delta.y > 0 && local.y < 164) {
-      if (!focusId.startsWith('cover-')) fade(parts.get('cover-1'));
-      if (/^(wire|gpu|bridge|dimm|sink|daughter|cpu|main)-/.test(focusId)) fade(parts.get('brace-1'));
+      if (!focusId.startsWith('cover-') && !out(previous?.[1]['cover-1'])) fade(parts.get('cover-1'));
+      if (/^(wire|gpu|bridge|dimm|sink|daughter|cpu|main)-/.test(focusId) &&
+          !out(previous?.[1]['brace-1'])) fade(parts.get('brace-1'));
     }
   }
-  const deltaFade = motion.matches || (actionFrame && !flight) ? 1 : Math.min(1, dt / .24);
+  // This filter is last by design. A moving part can be attached to a
+  // faded support, or rebound from a tray to another compatible opening.
+  const keep = revealShot?.solids || manualSolids;
+  if (actionFrame) {
+    for (const id of actionFrame.moving) bindings.get(id)?.traverseVisible(m => {
+      if (m.isMesh) keep.add(m);
+    });
+  }
+  for (const mesh of required) if (keep.has(mesh) || manualSolids.has(mesh)) required.delete(mesh);
+  const deltaFade = motion.matches ? 1 : Math.min(1, dt / .19);
   for (const mesh of new Set([...required, ...fadeLevel.keys()])) {
     const amount = fadeLevel.get(mesh) || 0;
-    const next = required.has(mesh) ? Math.min(1, amount + deltaFade) : Math.max(0, amount - deltaFade);
+    const next = keep.has(mesh) || manualSolids.has(mesh) ? 0 : required.has(mesh) ? Math.min(1, amount + deltaFade) : Math.max(0, amount - deltaFade);
     if (!next) {
       if (ghosts.has(mesh)) mesh.material = ghosts.get(mesh);
       ghosts.delete(mesh);
@@ -565,9 +661,7 @@ function updateCutaway(dt) {
       faded.set(mesh, copy);
     }
     mesh.material = copy.material;
-    let opacity = ceilingMeshes.has(mesh) ? .018 : .18;
-    if (feed) opacity = feedStrands.has(mesh) ? .32 : .03;
-    if (revealShot?.blockers.has(mesh)) opacity = revealShot.strands.has(mesh) ? .62 : .025;
+    const opacity = feed && feedStrands.has(mesh) ? .37 : ceilingMeshes.has(mesh) ? .21 : .26;
     setOpacity(copy.material, source, fs(1, opacity, Ze(next, 0, 1)));
     if (next < 1) mark();
   }
@@ -593,7 +687,7 @@ function repaint() {
     m.material = mat;
   };
   if (actionFrame) {
-    for (const { id } of actionFrame.entries) bindings.get(occupied.get(id) || id)?.traverseVisible(tint);
+    for (const id of actionFrame.moving) bindings.get(id)?.traverseVisible(tint);
   } else if (highlightId && highlightId !== 'rack') bindings.get(highlightId)?.traverseVisible(tint);
   mark();
 }
@@ -713,9 +807,41 @@ function dispose() {
   scene.environment?.dispose();
   renderer.dispose();
 }
+// A manual slide may skip frameAction, or the whole animation under
+// reduced motion. Never let the exploded aisle offset replace a detent.
+function foldForSlide(next) {
+  if (spread && previous && previous[1].chassis !== next.chassis) {
+    spread = false;
+    setView(currentView);
+  }
+}
 return {
-  render(world) { place(world, world, null, 1); },
-  transition(a, b, id, t) { place(a, b, id, t); trackStroke(t); },
+  render(world) {
+    foldForSlide(world);
+    manualSolids.clear();
+    place(world, world, null, 1);
+  },
+  transition(a, b, id, t) {
+    if (id === 'chassis') foldForSlide(b);
+    place(a, b, id, t);
+    protectManual(a, b);
+    trackStroke(t);
+  },
+  cabinetLabels() {
+    if (focusId || flight || actionFrame || spread || aimed.size || highlightId || closeup) return [];
+    const overview = currentView === 'rack';
+    const occupiedBay = chassis.position.x < 300 && chassis.position.z <= 740;
+    if (!overview && (!occupiedBay || !['iso','front','rear'].includes(currentView))) return [];
+    const labels = overview ? [...installation.labels] : [];
+    const rear = camera.position.z < 0, side = rear ? -1 : 1;
+    labels.push({id:'bay', title: occupiedBay ? 'U20–23 · 实训节点' : 'U20–23 · 空机位',
+      detail: occupiedBay ? '其余 8 台为固定节点' : '实训节点已下架', color: '#246bef',
+      point: [side * 229, 88, (occupiedBay ? chassis.position.z : 0) + side * 365] });
+    return labels.flatMap(label => {
+      const p = projectPoint(new I(...label.point));
+      return p && p.x > 0 && p.y > 0 && p.x < width && p.y < height ? [{...label, ...p, overview}] : [];
+    });
+  },
   anchor, focus, view, dispose,
   aimTargets, targetPoint, frameAction, suspendAction,
   endAction(keepView) { playbackShot = null; endAction(keepView); },

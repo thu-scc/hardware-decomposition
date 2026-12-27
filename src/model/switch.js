@@ -1,7 +1,7 @@
 // The two Aristas face the rear. U42 is an MQM9700-NS2R with C2P
 // airflow. Rotate the complete unit, rails, cages and power bay together.
 // https://networking-docs.nvidia.com/qm97x0hw
-function switchStack(parent){
+function switchStack(parent,dense=false){
  const rack=Xe(parent),ports={},dies=new Map(),pitch=44.45;
  rack.name='U40–42 • Network switches';
  const zinc=kt(0xb9c1c4,.58,.39),nickel=kt(0x878e94,.58,.39),bright=kt(0xdee2e1,.58,.39);
@@ -348,10 +348,14 @@ function switchStack(parent){
      for(const s of xe){
       const y=s*7.8,n=2*j+(s>0?1:2);
       if(lan){
-       jack(x,y,s,s===1&&j<2);
+       const fitted=dense&&j>=2&&j<=9;
+       jack(x,y,s,s===1&&j<2||fitted);
+       if(fitted)locate('lanPort'+n,x,y,front);
        if(s===1&&j<2)locate(j?'lan2':'lan1',x,y,front);
       }else{
-       bay(x,y,sfp,s,s===1&&j>=22);
+       const fitted=dense&&j>=14&&j<=21;
+       bay(x,y,sfp,s,s===1&&j>=22||fitted);
+       if(fitted)locate('lcPort'+n,x,y,-18);
        if(s===1&&j>=22){optics(g,x,y);locate(j===22?'lc1':'lc2',x,y,-18)}
        for(let a=-3;a<=3;a++)bar(x+1.75*a,y+s*5.32,1.1,.67,'#626e76');
       }
@@ -362,7 +366,9 @@ function switchStack(parent){
     for(let j=0;j<4;j++){
      const x=(1.5-j)*19.56;
      for(const s of xe){
-      bay(x,7.8*s,qsfp,s);
+      const uplink=dense&&s===1&&j===(lan?0:3);
+      bay(x,7.8*s,qsfp,s,uplink);
+      if(uplink)locate(kind+'Uplink',x,7.8*s,front);
       arrow(x+s*4.33,lan?16.15:0,49+j*2+(s<0?1:0),s);
       for(let k=0;k<4;k++){
        const a=x+(k-1.5)*3.27,b=lan?-16.55:s*15.96;
@@ -382,6 +388,10 @@ function switchStack(parent){
      for(const s of xe){
       bay(x,10*s,osfp,s);
       if(i===0&&s===1)locate('ib',x,10,front);
+      if(dense&&s===1){
+       if(i>=1&&i<=4)locate('ibPort'+(2*i+1),x,10,front);
+       if(i===12)locate('ibUplink',x,10,front);
+      }
       text(x+4.97*s,.05,2*i+(s>0?1:2),2.96,pale);
       text(x+1.41*s,.05,s>0?'▲':'▼',2.39,pale);
       for(const d of xe){

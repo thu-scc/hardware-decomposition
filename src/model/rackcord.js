@@ -208,7 +208,7 @@ function rackLinksPanel(s){
 }
 // Cubic uniform splines keep jacket tangents parallel to the strain relief.
 // The arc normals are parallel-transported so a shallow S bend cannot flip.
-function patchTube(root,colour,r,key,preformed=false){
+function patchTube(root,colour,r,key,preformed=false,dense=false){
  // Keep the free vertical run at its cut length when a connector is
  // released. Both ends and the straight lead-ins stay on their own axis.
  const nominal={'patch/lan1/near':1342,'patch/lan2/near':1388,
@@ -223,7 +223,9 @@ function patchTube(root,colour,r,key,preformed=false){
     samples.push(p);fall.push(p.y>160&&p.y<802?Math.sin(Math.PI*(p.y-160)/642)**2:0);
    }
   }
-  let lo=0,hi=146;
+  // The enclosed raceway has a fixed depth. A freed copper patch
+  // can bow farther than the fibres sharing the IB side of the frame.
+  let lo=0,hi=dense?(r===1?14:42):146;
   for(let i=0;i<13;i++){
    const a=(lo+hi)*.5;let length=0;
    for(let j=1;j<samples.length;j++){
@@ -291,26 +293,46 @@ function patchTube(root,colour,r,key,preformed=false){
 // Both legs climb behind the rack, rest over its rear roof beam and
 // turn down into the cold-aisle OSFP. Sliding a return bend by half
 // the plug displacement pays out the same cable length on both tangents.
-function overheadDac([x,y,z],[u,v,w],spare,pull,move,end){
- const back=spare?-823:-692-(89*pull+55*move)/2;
- const lane=spare?-144:-101,front=510+79*end/2;
+function overheadDac([x,y,z],[u,v,w],spare,pull,move,end,dense=false){
+ const slack=spare?0:(89*pull+55*move)/2;
+ const back=spare?(dense?-795:-823):dense?-613:-692-slack;
+ const lane=dense?(spare?-204:-163):spare?-144:-101;
+ // Keep the rear riser in its channel. The cold-aisle return provides
+ // the slack needed to withdraw the live node's end of the DAC.
+ const front=510+79*end/2+(dense?slack:0);
  const lower=105,upper=118,r=100,roof=Yr+38.5;
  const points=[new I(x,y,z),new I(x,y,back+lower)];
  function sweep(count,point){
   for(let j=1;j<=count;j++)points.push(point(j/count));
  }
- sweep(14,t=>{
-  const a=t*Math.PI/2;
-  return new I(x,y+lower*(1-Math.cos(a)),back+lower*(1-Math.sin(a)));
- });
- sweep(31,t=>new I(fs(x,lane,Ze(t,0,1)),fs(y+lower,roof-upper,t),back));
+ if(dense&&!spare){
+  // A horizontal sweep above the I/O panel meets the side channel.
+  // Use two tangent quarter circles to keep the exhaust field clear.
+  const side=-214,bend=(x-side)*.5;
+  points[1].z=back+bend;
+  sweep(14,t=>{
+   const a=t*Math.PI/2;
+   return new I(x-bend*(1-Math.cos(a)),y,back+bend*(1-Math.sin(a)));
+  });
+  sweep(14,t=>{
+   const a=t*Math.PI/2;
+   return new I(side+bend*(1-Math.sin(a)),y+bend*(1-Math.cos(a)),back);
+  });
+  sweep(27,t=>new I(fs(side,lane,Ze(t,.64,.98)),fs(y+bend,roof-upper,t),back));
+ }else{
+  sweep(14,t=>{
+   const a=t*Math.PI/2;
+   return new I(x,y+lower*(1-Math.cos(a)),back+lower*(1-Math.sin(a)));
+  });
+  sweep(31,t=>new I(fs(x,lane,Ze(t,0,1)),fs(y+lower,roof-upper,t),back));
+ }
  sweep(14,t=>{
   const a=t*Math.PI/2;
   return new I(lane,roof-upper*(1-Math.sin(a)),back+upper*(1-Math.cos(a)));
  });
  sweep(44,t=>{
   const depth=fs(back+upper,front,t);
-  return new I(fs(lane,u,Ze(t,0,1)),fs(roof,v+2*r,Ze(depth,-271,433)),depth);
+  return new I(fs(lane,u,Ze(t,0,dense&&!spare ? .3 : 1)),fs(roof,v+2*r,Ze(depth,-271,433)),depth);
  });
  sweep(28,t=>new I(u,v+r*(1+Math.cos(t*Math.PI)),front+r*Math.sin(t*Math.PI)));
  points.push(new I(u,v,w));
@@ -349,7 +371,14 @@ function switchPowerCords(frame,ports){
   // Leave strain reliefs straight. The Arista pair drops below U40
   // before crossing the side rails. The C2P unit exits into the hot aisle.
   const lane=d*(u===40?326:349),h=u===40?688:744,front=u===40?175:240,loop=u===40?-764:-712;
-  const path=u===42?
+  // With U39 populated no cable can cross below U40. Run along the
+  // outside of the slides at switch height, then turn behind the PDUs.
+  const rim=Tn+u*Mh;
+  const path=ports.outletA1?(u===42?
+    [[x,y,end],[x,y,end-35],[x,y,-515],[x,y,-655],[a,y,-674],[a,b,-674],[a,b,c-99]]:
+    [[x,y,end],[x,y,end+17],[x,rim,front-41],[x,rim,front],[d*198,rim,front],
+     [d*270,rim,front],[lane,rim,front],[lane,rim,front-68],
+     [lane,rim,-448],[lane,rim,-603],[lane,b,-659],[a,b,-659],[a,b,c-94]]):u===42?
     [[x,y,end],[x,y,end-21],[x,y,-492],[x,y,-658],[x,y-61,-739],
      [x,756,-739],[x,636,-739],[a,563,-739],[a,b,-722],[a,b,c-130]]:
     [[x,y,end],[x,y,end+18],[x,y,front],[x,y-68,front+25],[x,h,front+25],
@@ -377,7 +406,7 @@ function switchPowerCords(frame,ports){
  return cords;
 }
 function cableHarness(frame,host,ports){
- const rack=Xe(frame),items=[],power=switchPowerCords(frame,ports);
+ const rack=Xe(frame),items=[],power=switchPowerCords(frame,ports),dense=!!ports.outletA1;
  for(const item of rackLinks){
   const {id,type,n,nearKey,farKey}=item,j=joints.get(nearKey);
   const nose=j.g,origin=nose.getWorldPosition(new I()),axis=nose.rotation.z;
@@ -395,7 +424,7 @@ function cableHarness(frame,host,ports){
    far.rotation.y=Math.PI;
    const q=rackIbPlug(far);farTabs=[q.tab];ends=q.ends;
    // Park B above the server outlets, with a clear vertical path to U42.
-   spare=Xe(rack,-211,-71+6*Mh,-528);spare.name='IB B / parking clip';
+   spare=Xe(rack,-211,dense?137:-71+6*Mh,-528);spare.name='IB B / capped branch';
    const capped=Xe(spare);cloneCordHead(nose,capped,'patch/ib/far');capped.rotation.z=Math.PI/2;
    const secondStamp=hi(23,10,12,c=>{
     c.fillStyle='#edece8';c.fillRect(0,0,23,10);c.fillStyle='#292827';c.textAlign='center';
@@ -411,7 +440,8 @@ function cableHarness(frame,host,ports){
    C(capped,0x3b4650,0,0,1.21,13.25,25.66,3.1,.35);
    C(capped,0x90a4b2,0,0,27,12.34,24.84,5,.63);
    // Clip the protected unused branch to the side rail, clear of the PDU.
-   const support=Xe(spare,0,0,27),rubber=kt(0x2e363b,.12,.68);
+   const support=Xe(rack,spare.position.x,spare.position.y,spare.position.z+27),rubber=kt(0x2e363b,.12,.68);
+   support.name='IB B / parking clip';
    // Turn inside the PDU (x >= -241) before reaching across to the
    // inner face of the rear post at x = -268, z = -476.
    C(support,Rs,-8.3,-10,4,43.4,3.1,21,1);
@@ -432,8 +462,8 @@ function cableHarness(frame,host,ports){
   const face=origin.clone();
   targets.set(nearId,{g:near,point:new I(...serverTip),face});
   targets.set(farId,{g:far,point:new I(...supplyTip),face:new I(...ports[id])});
-  const run=patchTube(rack,item.colour,item.r,nearId,type==='ib');
-  const second=type==='lc'||type==='ib'?patchTube(rack,type==='lc'?0x42d1c9:0x36383b,item.r,farId,type==='ib'):null;
+  const run=patchTube(rack,item.colour,item.r,nearId,type==='ib',dense);
+  const second=type==='lc'||type==='ib'?patchTube(rack,type==='lc'?0x42d1c9:0x36383b,item.r,farId,type==='ib',dense):null;
   const prior={};
   const release=(nodes,t,out,tab=0)=>{
     const pressed=Math.max(tab,out?Ze(t,0,.16)*(1-Ze(t,.51,.81)):
@@ -477,6 +507,14 @@ function cableHarness(frame,host,ports){
    const tip=(p,x,y,z)=>new I(x,y,z).applyQuaternion(p.quaternion).add(p.position).toArray();
    if(type==='ac'){
     const [x,y,z]=tip(near,0,0,-48),[u,v,w]=tip(far,0,0,-51),side=Math.sign(u),outer=n===1||n===4;
+    if(dense){
+     // Short return bends keep the training leads within their own 4U
+     // cable manager. Pay out the outer curve as either end is withdrawn.
+     const h=outer?35:6,back=(outer?-671:-704)-22*pull-24*end;
+     run([[x,y,z],[x,y,z-19],[x,y,z-67],[x,h,back+30],[x,h,back],
+       [u-side*62,h,back],[u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
+     return;
+    }
     const drop=[-564,-653,-655,-566][n-1]-34*pull-55*move-2*end,channel=outer?282:214,exit=outer?-692:-752;
     const down=side*(outer?148:69),mid=(down+side*channel)/2;
     run([[x,y,z],[x,y,z-18],[x,y,z-60],[x,y,exit+92],[x+side*4,y-4,exit],[down,y-148,exit],
@@ -485,7 +523,7 @@ function cableHarness(frame,host,ports){
      [side*channel,v-93,w-136],[u,v,w-136],[u,v,w-62],[u,v,w-15],[u,v,w]]);
    }else if(type==='ib'){
     for(const [i,p] of [near,spare].entries()){
-     const points=overheadDac(tip(p,0,0,-38),tip(far,...ends[i]),i,pull,move,end);
+     const points=overheadDac(tip(p,0,0,-38),tip(far,...ends[i]),i,pull,move,end,dense);
      (i?second:run)(points);
     }
    }else{
@@ -495,7 +533,7 @@ function cableHarness(frame,host,ports){
      const [u,v,w]=tip(far,-d*3.125,fibre?-.51:-.7,fibre?-28.6:-27.4);
      const lane=sign*(fibre?231+(n===2?12:0):218+(n===2?10:0)),rear=fibre?-661+n*17:-596-n*18;
      const bottom=Math.min(rear-3*pull-2*move-(fibre?172*Ze(x,255,331):0),fibre?z-97:Infinity);
-     const top=rear-(fibre?25:n===1?8:32)*end;
+     const top=rear-(fibre?(dense?17:25):n===1?8:32)*end;
      const runHeight=(fibre?57:58)+(n-1)*15;
      const offset=d*1.32,farX=u+d*3.125,nearX=x-d*3.125;
      (d===1?second:run)([[x,y,z],[x,y,z-12],[x,y,z-27],[nearX+offset,y,z-61],

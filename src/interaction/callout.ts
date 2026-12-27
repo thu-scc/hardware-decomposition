@@ -32,7 +32,6 @@ export function createCallout(canvas: HTMLCanvasElement) {
   const hintsLayer = document.getElementById('hints')!
   const focus = document.querySelector<HTMLButtonElement>('#focus')!
   const dock = document.querySelector<HTMLElement>('.dock')!
-  const places = document.querySelector<HTMLElement>('.places')!
   const heading = document.querySelector<HTMLElement>('.model-title')!
   let selected = '', lastMenu = '', previousSide = ''
   let lastPoint: Point | null = null
@@ -140,7 +139,7 @@ export function createCallout(canvas: HTMLCanvasElement) {
   function measure() {
     w = canvas.clientWidth
     h = canvas.clientHeight
-    low = Math.max(heading.offsetTop + heading.offsetHeight, places.offsetTop + places.offsetHeight) + 12
+    low = heading.offsetTop + heading.offsetHeight + 12
     high = dock.offsetTop - 12
     if (!selected) return placeHints()
     box.style.maxHeight = Math.max(Math.min(170, h - 20), high - low) + 'px'
@@ -150,7 +149,7 @@ export function createCallout(canvas: HTMLCanvasElement) {
   }
 
   const observer = new ResizeObserver(measure)
-  for (const node of [canvas, box, heading, places, dock]) observer.observe(node)
+  for (const node of [canvas, box, heading, dock]) observer.observe(node)
   measure()
 
   function menu(item: Menu | null) {

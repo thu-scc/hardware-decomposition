@@ -20,6 +20,7 @@ for(const raid of [false,true]){
     const stage={
       frameAction(keys,options){
         assert.equal(progress,1,'上一组未收尾')
+        assert.ok(options?.after,'安装镜头需要就位后的装配来计算实际占用范围')
         shots.push([...keys])
         moving.push([...(options?.moving??[])])
         progress=0

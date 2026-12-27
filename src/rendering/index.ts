@@ -10,14 +10,19 @@ export type VisualItem = {
   slots: string[]
   owner?: string
 }
+export type CabinetLabel = {
+  id: string; title: string; detail: string; color: string
+  x: number; y: number; overview: boolean
+}
 export interface Stage {
+  cabinetLabels(): CabinetLabel[]
   render(world: World): void
   transition(before: World, after: World, key: string, progress: number): void
   anchor(id: string): { x: number; y: number } | null
   aimTargets(ids: readonly string[]): void
   targetPoint(id: string): { x: number; y: number } | null
   focus(id: string): void
-  frameAction(ids: readonly string[], options?: { instant?: boolean; destination?: string; moving?: readonly string[] }): number
+  frameAction(ids: readonly string[], options?: { instant?: boolean; destination?: string; moving?: readonly string[]; after?: World }): number
   suspendAction(): () => number
   endAction(keepView?: boolean): void
   highlight(id: string | null): void

@@ -86,7 +86,9 @@ function place(before, after, action, progress) {
   // Slide to the detent first. Clear the rail mouths with both shoulders,
   // cross the aisle, then lower the chassis onto the centre of the ESD mat.
   const ext = x => +(x !== 'rack/seated' && !!x);
-  const extension = fs(ext(before.chassis), ext(after.chassis), Ze(t, 0, 1));
+  // In a populated cabinet the exploded layers need the clear aisle.
+  // This offset is presentation only, independent of both rail detents.
+  const extension = spread ? 1 : fs(ext(before.chassis), ext(after.chassis), Ze(t, 0, 1));
   const transfer = phase('chassis');
   const cross = Ze(transfer, .35, .88);
   const z = 740 * extension + 441 * Ze(transfer, 0, .34) * (1 - Ze(transfer, .65, 1));
@@ -123,7 +125,19 @@ function place(before, after, action, progress) {
       const turn = normal.clone().setFromAxisAngle(new I(0, 1, 0), Math.PI / 2);
       const at = new I(kind === 'inner' ? -4 : 47, kind === 'inner' ? 19 : -55,
         -1379 + step + slide.position.x + d * (kind === 'inner' ? 221 : 230));
-      toDesk(pivot, at, turn, Ze(loose, .33, 1), 380);
+      if (kind === 'inner') {
+        toDesk(pivot, at, turn, Ze(loose, .33, 1), 380);
+      } else {
+        // Collapse both stages, then slide the free rail out horizontally
+        // through U20–23. Only turn it after the tail passes the handles.
+        // Cross the front aisle before moving back to the rail shelf.
+        const dest = deskPoint(pivot, at);
+        pivot.position.set(
+          dest.x * Ze(loose, .54, .86),
+          156 * Ze(loose, .54, .68) + (dest.y - 156) * Ze(loose, .85, 1),
+          865 * Ze(loose, .305, .54) + (dest.z - 865) * Ze(loose, .73, .96));
+        pivot.quaternion.slerp(turn, Ze(loose, .55, .81));
+      }
     }
     if (kind === 'inner') for (const [j, bolt] of nodes.bolts.entries()) {
       opening(id + '/hole' + (j + 1), nodes.rail, bolt.userData.at, [4, 6.5, 6.5], 1);

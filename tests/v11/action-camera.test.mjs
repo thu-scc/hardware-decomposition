@@ -55,9 +55,148 @@ test('自动取景保留插座和螺钉周围的操作空间，相邻接口共�
   })
   for(const shot of [screw,plug,first,second]){
     assert.equal(shot.visible,1)
-    assert.ok(shot.mm>110&&shot.mm<210,'工作区高度 '+shot.mm+' mm')
+    assert.ok(shot.mm>185&&shot.mm<285,'工作区高度 '+shot.mm+' mm')
   }
   assert.ok(first.pose.every((n,i)=>Math.abs(n-second.pose[i])<.001),'相邻 LC 接口应保持同一机位')
   assert.equal(group.visible,14)
   assert.ok(turns.every(cosine=>cosine>.9),'同一区域的连续操作应从同一侧观察')
+})
+
+async function instrumentAssembly(t){
+  const browser=await chromium.launch({channel:'chrome'})
+  t.after(()=>browser.close())
+  const page=await browser.newPage({viewport:{width:1280,height:768},offline:true,reducedMotion:'reduce'})
+  await page.addInitScript(()=>{
+    let create
+    Object.defineProperty(window,'RackLabVisual',{
+      set(factory){create=(...args)=>{
+        const stage=factory(...args),draw=stage.render
+        stage.render=world=>{window.pose=world;draw(world)}
+        return window.stageUnderTest=stage
+      }},
+      get(){return create}
+    })
+  })
+  await page.goto(new URL('../../dist/index.html?storage=direct',import.meta.url).href)
+  await page.locator('#scope option[value=gpu]').waitFor({state:'attached'})
+  await page.evaluate(()=>{
+    const {Jc,Fg}=RackLabVendor
+    const update=Fg.prototype.update,world=Jc.prototype.updateMatrixWorld
+    Fg.prototype.update=function(...args){window.orbit=this;return update.apply(this,args)}
+    Jc.prototype.updateMatrixWorld=function(...args){
+      if(this.children.length>1)window.room=this
+      return world.apply(this,args)
+    }
+  })
+  return page
+}
+
+test('固定节点各有三组线，整根 DAC 收到工作台时支架留在原位，手动拉出可退出分解',async t=>{
+  const page=await instrumentAssembly(t)
+  await page.locator('#explode').click()
+  await page.waitForFunction(()=>window.room&&window.orbit)
+  const rack=await page.evaluate(()=>{
+    const stage=stageUnderTest,I=RackLabVendor.I
+    const nodes=room.getObjectByName('Fixed compute nodes').children
+    const wiring=room.getObjectByName('Rack patching').children
+    const clip=room.getObjectByName('IB B / parking clip')
+    const spare=room.getObjectByName('IB B / capped branch')
+    const position=node=>node.getWorldPosition(new I())
+    const world=pose
+    const attached={...world,'dac-1/near':'bench'},free={...attached,'dac-1/far':'bench'}
+    const start=position(clip),origin=position(spare)
+    let drift=0
+    for(const t of [0,.4,.58,.75,1]){
+      stage.transition(attached,free,'dac-1/far',t)
+      drift=Math.max(drift,start.distanceTo(position(clip)))
+    }
+    const travel=origin.distanceTo(position(spare))
+    const slide=[]
+    let lid
+    room.traverseVisible(n=>{if(n.userData.partId==='cover-1')lid=n})
+    for(const t of [0,.5,1]){
+      stage.transition(world,{...world,chassis:'rack/extended'},'chassis',t)
+      slide.push(position(lid).z)
+    }
+    return {
+      u:nodes.map(n=>n.userData.u).sort((a,b)=>a-b),
+      branches:nodes.map(n=>wiring.filter(w=>w.userData.u===n.userData.u&&w.children.length).length),
+      drift,travel,slide
+    }
+  })
+  assert.deepEqual(rack.u,[4,8,12,16,24,28,32,36])
+  assert.deepEqual(rack.branches,Array(8).fill(3))
+  assert.equal(rack.drift,0)
+  assert.ok(rack.travel>2000)
+  assert.deepEqual(rack.slide.map(z=>Math.round(z-rack.slide[0])),[0,370,740])
+  assert.equal(await page.locator('#explode').getAttribute('aria-pressed'),'false')
+})
+
+test('装回用就位实物取景，起始空座不替代整块主板，测温线移动中保持实体',async t=>{
+  const page=await instrumentAssembly(t)
+  await page.locator('[data-command=preset][data-id=full]').click()
+  await page.waitForFunction(()=>window.orbit&&window.room&&window.pose['main-1']==='bench')
+  const board=await page.evaluate(async()=>{
+    const stage=stageUnderTest,from=pose,to={...pose,'main-1':'chassis/main'}
+    const slot='chassis/main'
+    stage.frameAction([slot],{destination:slot,moving:['main-1'],after:to,instant:true})
+    let part
+    room.traverseVisible(n=>{if(n.userData.partId==='main-1')part=n})
+    // A synchronous measurement must not move the board before its stroke.
+    const start=part.getWorldPosition(new RackLabVendor.I())
+    stage.transition(from,to,'main-1',1)
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+    const end=part.getWorldPosition(new RackLabVendor.I())
+    const viewport=document.querySelector('#scene').getBoundingClientRect()
+    const top=document.querySelector('.model-title').getBoundingClientRect().bottom
+    const bottom=document.querySelector('.dock').getBoundingClientRect().top
+    const point=new RackLabVendor.I()
+    let corners=0,unframed=0
+    part.traverseVisible(n=>{
+      if(!n.isMesh)return
+      const g=n.geometry
+      if(!g.boundingBox)g.computeBoundingBox()
+      const {min,max}=g.boundingBox
+      for(let i=0;i<8;i++){
+        point.set(i&1?min.x:max.x,i&2?min.y:max.y,i&4?min.z:max.z).applyMatrix4(n.matrixWorld).project(orbit.object)
+        const y=viewport.y+viewport.height*(1-point.y)/2
+        if(Math.abs(point.x)>1||y<top||y>bottom)unframed++
+        corners++
+      }
+    })
+    stage.endAction()
+    return {corners,unframed,travel:start.distanceTo(end)}
+  })
+  assert.ok(board.travel>200,'预测就位姿态后应还原桌面起点')
+  assert.ok(board.corners>100)
+  assert.equal(board.unframed,0)
+  await page.locator('[data-command=preset][data-id=open]').click()
+  const result=await page.evaluate(async()=>{
+    const stage=stageUnderTest,key='inlet-1/plug',to=pose,slot=to[key]
+    const from={...to,[key]:'bench'}
+    stage.render(from)
+    stage.frameAction([slot],{destination:slot,moving:[key],after:to,instant:true})
+    const positions=[]
+    let count=0,faded=0,obstructions=0
+    for(const t of [.56,.76,.965]){
+      stage.transition(from,to,key,t)
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      room.traverseVisible(n=>{
+        if(n.isMesh&&n.material.stencilWrite&&n.material.opacity>=.2)obstructions++
+        if(n.userData.control!==key)return
+        positions.push(n.getWorldPosition(new RackLabVendor.I()))
+        n.traverseVisible(m=>{
+          if(!m.isMesh)return
+          count++
+          if(m.material.stencilWrite||m.material.opacity<.4)faded++
+        })
+      })
+    }
+    return {count,faded,slot,obstructions,travel:positions[0].distanceTo(positions.at(-1))}
+  })
+  assert.equal(result.slot,'main-1/jipmb1')
+  assert.ok(result.count>=3)
+  assert.ok(result.travel>1,'接头应朝插座移动')
+  assert.equal(result.faded,0)
+  assert.ok(result.obstructions>0)
 })

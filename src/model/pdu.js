@@ -27,7 +27,7 @@ function pduPart(g,profile,mat,start,end,bevel=0){
   bevelEnabled:!!bevel,bevelSegments:1,bevelSize:bevel,bevelThickness:bevel});
  return sl(g,geo,mat,0,0,start+bevel);
 }
-function rackPower(parent){
+function rackPower(parent,dense=false){
  const ports={ac1:null,ac2:null,ac3:null,ac4:null},coat=kt(0x292d33,.38,.49),edge=kt(0x393d43,.38,.49),
   shadow=kt(0x090a0e,.07,.51),resin=kt(0x202329,.07,.51),
   core=kt(0x3a3c40,.07,.51),metal=kt(0x94979c,.63,.38),brass=kt(0x986b39,.63,.38);
@@ -55,8 +55,14 @@ function rackPower(parent){
  // The sockets themselves keep the same key orientation in both banks.
  const offset=[0,25.5,76,127,152.5,191,216.5,267,317.5,343,380.5,406];
  const upper=offset.map((k,i)=>({y:506-k,big:i===2||i===7}));
- const slots=upper.concat(upper.slice().reverse().map(({y,big})=>({y:-56-y,big})));
- const face=pduProfile(53.6,1616,0,.85,false,0,135);
+ // A populated rack has three switch feeds, nine pairs of compute feeds
+ // and three spare C13 positions per side. Keep the training outlets at
+ // their original heights. The dense strip is a separate 0U installation.
+ const rows=[904,866,828,762,724,584,546,406,368,228,190,100,
+   -156,-203,-241,-309,-347,-487,-525,-665,-703,-741,-775,-809];
+ const slots=dense?rows.map(y=>({y,big:false})):upper.concat(upper.slice().reverse().map(({y,big})=>({y:-56-y,big})));
+ const middle=dense?56:135,halfHeight=944-middle;
+ const face=pduProfile(53.6,2*halfHeight-2,0,.85,false,0,middle);
  for(const {y,big} of slots)face.holes.push(pduProfile(big?29.5:31.75,big?39:23.54,0,0,true,0,y));
  const faceGeo=new vs(face,{depth:1.24,curveSegments:2,bevelEnabled:false});
  const screw=(g,x,y,z)=>{
@@ -70,9 +76,10 @@ function rackPower(parent){
    mat.polygonOffsetFactor=-1;mat.polygonOffsetUnits=-8;
    return mat;
  };
- const strip=[0,1].map(bank=>print(8,444,7,c=>{
-   c.fillStyle='#34383e';c.fillRect(0,0,8,444);
-   c.fillStyle='#adb4bb';c.fillRect(.45,1,.25,442);
+ const stripHeight=[0,1].map(i=>slots[12*i].y-slots[12*i+11].y+38);
+ const strip=[0,1].map(bank=>print(8,stripHeight[bank],dense?4:7,c=>{
+   c.fillStyle='#34383e';c.fillRect(0,0,8,stripHeight[bank]);
+   c.fillStyle='#adb4bb';c.fillRect(.45,1,.25,stripHeight[bank]-2);
    c.font='bold 3.85px sans-serif';c.textAlign='center';c.textBaseline='middle';
    const group=slots.slice(bank*12,bank*12+12);
    group.forEach((slot,i)=>{
@@ -81,14 +88,21 @@ function rackPower(parent){
     c.fillStyle='#889399';c.fillRect(.7,y-5.1,5.9,.23);
    });
  }));
- const nameplate=print(47,74,7,c=>{
+ const nameplate=dense?print(47,74,7,c=>{
+  c.fillStyle='#272f37';c.fillRect(0,0,47,74);c.textAlign='center';
+  c.fillStyle='#eef4f6';c.font='bold 12px Arial';c.fillText('PDU',23.5,18);
+  c.font='bold 5px Arial';c.fillText('3 PHASE',23.5,30);c.fillText('24 × C13',23.5,39);
+  for(let i=0;i<3;i++){
+   c.fillStyle='#8ed19e';c.fillRect(7+i*12,50,8,4);c.fillStyle='#d7e0e8';c.fillText('L'+(i+1),11+i*12,63);
+  }
+ }):print(47,74,7,c=>{
   c.fillStyle='#292c31';c.fillRect(0,0,47,74);
   c.textAlign='center';c.translate(23.5,37);c.rotate(Math.PI/2);
   c.font='900 18px Arial';c.fillStyle='#eb4351';c.fillText('APC',0,-5);
   c.font='4px Arial';c.fillStyle='#d2d5d8';c.fillText('by Schneider Electric',0,1.6);
   c.font='bold 5px Arial';c.fillText('Basic Rack PDU',0,12.3);
  });
- const rating=print(42,76,7,c=>{
+ const rating=!dense&&print(42,76,7,c=>{
    c.fillStyle='#292c31';c.fillRect(0,0,42,76);
    c.translate(21,38);c.rotate(Math.PI/2);c.textAlign='left';c.fillStyle='#e4e6e7';
    c.font='bold 6.8px Arial';c.fillText('AP7553',-33,-10);
@@ -96,7 +110,7 @@ function rackPower(parent){
    c.fillText('20 × C13        4 × C19',-33,5);
    c.fillText('32 A MAX TOTAL',-33,12);
  });
- const breakers=print(46,60,7,c=>{
+ const breakers=!dense&&print(46,60,7,c=>{
   c.fillStyle='#22252b';c.fillRect(0,0,46,60);c.fillStyle='#eceded';c.textAlign='center';
   c.font='bold 5px Arial';
   for(const i of [0,1]){c.fillText('I',13+20*i,9);c.fillText('O',13+20*i,47);c.fillText('16 A',13+20*i,55)}
@@ -105,29 +119,30 @@ function rackPower(parent){
   const x=side*272,g=Xe(parent,x,0,-544),a=side<0,feed=a?'A':'B';
   const tape=a?'#266394':'#bf651e';
   const wireNums=a?[1,2]:[4,3];
-  g.name='AP7553 / '+feed;
+  g.name=(dense?'0U 3P / ':'AP7553 / ')+feed;
   // Folded case, end caps, channel seams and rear mounting buttons.
   sl(g,faceGeo,coat,0,0,3);
-  C(g,coat,0,135,46.25,55.8,1618,1.5);
+  C(g,coat,0,middle,46.25,55.8,2*halfHeight,1.5);
   for(const d of xe){
-   C(g,coat,d*27.25,135,25,1.5,1617,43.9,.48);
-   C(g,edge,d*26.56,135,3.8,1.15,1616,1.38,.29);
-   C(g,shadow,d*27.98,135,40,.14,1614,.89);
-   C(g,edge,0,135+d*808.75,25,55.94,1.5,44,.32);
-   for(const y of [-645,914])screw(g,d*19,y,2.6);
+   C(g,coat,d*27.25,middle,25,1.5,2*halfHeight-1,43.9,.48);
+   C(g,edge,d*26.56,middle,3.8,1.15,2*halfHeight-2,1.38,.29);
+   C(g,shadow,d*27.98,middle,40,.14,2*halfHeight-4,.89);
+   C(g,edge,0,middle+d*(halfHeight-.25),25,55.94,1.5,44,.32);
+   for(const y of [middle-halfHeight+29,914])screw(g,d*19,y,2.6);
    for(const y of [-594,-132,76,538])yt(g,shadow,d*14.5,y,2.97,1.62,.2,'z',10);
-   const py=135+692*d;
+   const py=middle+(halfHeight-117)*d;
    C(g,edge,side*10,py,47.72,31,48,1.52,.45);
    yt(g,metal,side*10,py,48.84,5.2,4,'z',12);
   }
   // Dedicated C13 outlets for the switch feeds. Take the positions from
   // the actual socket list, leaving slots 12 and 13 for the server.
-  for(const [u,number] of [[42,1],[41,4],[40,6]]){
+  for(const [u,number] of (dense?[[42,1],[41,2],[40,3]]:[[42,1],[41,4],[40,6]])){
    const {y,big}=slots[number-1];
    if(big)throw Error('交换机电源线需要 C13 插座');
    ports['pdu'+u+feed]={point:[x,y,-544],number};
   }
   for(const [i,{y,big}] of slots.entries()){
+   if(dense)ports['outlet'+feed+(i+1)]=[x,y,-544];
    const block=outlets[+big].clone();block.position.y=y;g.add(block);
    if(i===11||i===12){
     const id=wireNums[i-11];
@@ -143,20 +158,22 @@ function rackPower(parent){
     Le(g,marker,0,yy,2.86,43,16,'rear');
    }
   }
-  for(const i of [0,1])Le(g,strip[i],21.35,slots[12*i].y-203,2.915,8,444,'rear');
+  for(const i of [0,1])Le(g,strip[i],21.35,slots[12*i].y+19-stripHeight[i]/2,2.915,8,stripHeight[i],'rear');
   Le(g,nameplate,0,-28,2.905,47,74,'rear');
-  Le(g,rating,0,687,2.905,42,76,'rear');
-  // The two branch protectors sit on a raised enclosure at the head.
-  C(g,coat,0,848,-16.7,55,104,39.5,1.32);
-  C(g,edge,0,848,-36.9,54.6,103.6,1.2,.45);
-  Le(g,breakers,0,839,-37.62,46,60,'rear');
-  for(const d of xe){
-   const cx=d*10;
-   C(g,shadow,cx,841,-39.1,18.8,28,3.6,.75);
-   C(g,resin,cx,841,-41.1,15.65,24,2.5,.65);
-   C(g,edge,cx,841,-44.5,13.8,19,7.8,1.1).rotation.x=-.22;
-   C(g,metal,cx,844.8,-49.4,7.9,1.32,.38);
-   for(const y of [803,893])screw(g,d*19.5,y,-38);
+  if(!dense){
+   Le(g,rating,0,687,2.905,42,76,'rear');
+   // The two branch protectors sit on a raised enclosure at the head.
+   C(g,coat,0,848,-16.7,55,104,39.5,1.32);
+   C(g,edge,0,848,-36.9,54.6,103.6,1.2,.45);
+   Le(g,breakers,0,839,-37.62,46,60,'rear');
+   for(const d of xe){
+    const cx=d*10;
+    C(g,shadow,cx,841,-39.1,18.8,28,3.6,.75);
+    C(g,resin,cx,841,-41.1,15.65,24,2.5,.65);
+    C(g,edge,cx,841,-44.5,13.8,19,7.8,1.1).rotation.x=-.22;
+    C(g,metal,cx,844.8,-49.4,7.9,1.32,.38);
+    for(const y of [803,893])screw(g,d*19.5,y,-38);
+   }
   }
   // The input cord is shown only up to its grommet at the overhead tray.
   yt(g,resin,0,948,25,14.6,7,'y',8);

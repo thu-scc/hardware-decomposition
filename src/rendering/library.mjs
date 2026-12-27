@@ -48,7 +48,7 @@ export function visualLibrary(read) {
     model('hood'), model('trim', null, 'for(const [id,side,name]'),
     model('trim', 'function buildEarTrim', 'function trimSurface'),
     model('front', null, 'function intakeOps'),
-    model('inner'), model('outer'), model('pdu'), model('switch'), model('plug'),
+    model('inner'), model('outer'), model('pdu'), model('switch'), model('plug'), model('racknodes'),
     model('driver', 'function driverMesh', 'function driverPassTime'),
     model('rackcord', null, 'function rackItem'),
     model('rackcord', 'function patchTube', '  const pose=(s,ext,moving)=>'),

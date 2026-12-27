@@ -92,16 +92,22 @@ function routePatchCords(phase, mounted) {
       near.position.lerp(origin, move);
     }
     near.position.z += pull * patchTravel.get(p.a);
-    near.position.y += ({ ib: 55, ac: -110, lc: -29, lan: 41 })[type] * move;
-    if (type === 'ac') near.position.x += (n <= 2 ? -1 : 1) * move * 13;
+    near.position.y += ({ ib: 55, ac: -78, lc: -29, lan: 41 })[type] * move;
+    // Clear the vertical cable guides before lowering the plugs.
+    if (type === 'ac') near.position.x += (n <= 2 ? 1 : -1) * Ze(a, .62, .88) * 18;
     far.position.set(...(remote.get(remoteSlot) || ports[item.id]));
     far.position.z += end * patchTravel.get(p.b);
     p.release(p.nearTabs, a, p.j.target);
     p.release(p.farTabs, b, joints.get(item.farKey).target);
-    if (p.spare) p.spare.position.copy(p.peg);
+    // The capped leg slides axially out of its fixed clip before the
+    // disconnected harness crosses the aisle. Keep its jacket attached.
+    if (p.spare) {
+      p.spare.position.copy(p.peg);
+      p.spare.position.z -= 52 * Ze(free, .32, .58);
+    }
     // Solve the rack route before moving the plugs. The same transform
     // then carries the two ferrules and every point of the jacket.
-    const pose = [...near.position.toArray(), ...far.position.toArray(), pull, move, end, across];
+    const pose = [...near.position.toArray(), ...far.position.toArray(), pull, move, end, across, p.spare?.position.z];
     if (!p.pose || pose.some((v, i) => v !== p.pose[i])) {
       p.pose = pose;
       p.across = across;
@@ -126,13 +132,15 @@ function coil(p, leg) {
   const b = ib ? tip(1, p.far, ...p.ends[leg]) :
     tip(1, p.far, -d, ac ? 0 : lc ? -.51 : -.7, ac ? -51 : lc ? -28.6 : -27.4);
   const knots = [a, a.clone().add(new I(0, 0, -26))];
-  const turns = ib ? 5 : ac ? 3.5 : 2.5;
+  // The short AC leads make a U or one extra turn depending on
+  // which of the two PDU outlets they reach from the installed PSU.
+  const turns = ib ? 5 : ac ? (n === 1 || n === 4 ? .5 : 1.5) : 2.5;
   // Mean winding radii in mm, allowing for the two straight boots and
   // the extra length of the overhead DAC and the longer LC / LAN runs.
-  const radius = ib ? 80.5 + leg : ac ? 72 : lc ? (n === 1 ? 81 : 78) : (n === 1 ? 73 : 76);
+  const radius = ib ? 80.5 + leg : ac ? [86, 53, 56, 92.5][n - 1] : lc ? (n === 1 ? 81 : 78) : (n === 1 ? 73 : 76);
   for (let j = 0; j <= turns * 16; j++) {
     const theta = j * Math.PI / 8, t = j / (turns * 16);
-    const r = radius + (ac ? 38 : ib ? 45 : 19) * (t - .5);
+    const r = radius + (ib ? 45 : 19) * (t - .5);
     knots.push(pad.clone().add(new I(-r * Math.cos(theta), -7 + leg * (ib ? 10 : 3) + 3 * t, -10 - r * Math.sin(theta))));
   }
   knots.push(b.clone().add(new I(0, 0, ib ? 26 : -26)), b);

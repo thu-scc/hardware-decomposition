@@ -26,8 +26,8 @@ function insert(id: string, html: string) {
 }
 
 const cameras: [string, Icon, string][] = [
-  ['iso', 'cube', '立体视角'], ['front', 'front', '正面视角'], ['rear', 'rear', '背面视角'],
-  ['top', 'top', '俯视视角'], ['rack', 'rack', '机架视角'], ['table', 'tools', '工作台视角']
+  ['iso', 'server', '服务器视角'], ['rack', 'rack', '机架视角'], ['table', 'tools', '工作台视角'],
+  ['front', 'front', '正面视角'], ['rear', 'rear', '背面视角'], ['top', 'top', '俯视视角']
 ]
 
 function buttonFor(command: string, item: Option) {
@@ -139,6 +139,7 @@ export function createView(callback: Command) {
   for (const [id, symbol, label] of cameras) {
     const button = buttonFor('camera', {id, label})
     button.insertAdjacentHTML('afterbegin', icon(symbol))
+    button.insertAdjacentHTML('beforeend', icon('check'))
     el('views').append(button)
   }
   for (const speed of ['0.25', '0.5', '1', '2']) {
@@ -158,9 +159,11 @@ export function createView(callback: Command) {
     }
   }
 
-  document.addEventListener('pointerdown', event => {
+  function closeOutside(event: Event) {
     if (activePopup && !activePopup.parentElement!.contains(event.target as Node)) toggle(null)
-  })
+  }
+  document.addEventListener('pointerdown', closeOutside)
+  document.addEventListener('focusin', closeOutside)
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && activePopup) {
       event.stopImmediatePropagation()
@@ -182,7 +185,10 @@ export function createView(callback: Command) {
     const dialog = button.closest('dialog')
     if (button.hasAttribute('data-close')) return dialog?.close()
     if (button.id === 'speed' || button.id === 'view') return toggle(button)
-    if (activePopup) toggle(null)
+    if (activePopup) {
+      if (activePopup.parentElement!.contains(button)) activePopup.focus({preventScroll: true})
+      toggle(null)
+    }
     const command = button.dataset.command
     if (command) {
       if (dialog?.id === 'directory') dialog.close()
@@ -251,10 +257,9 @@ export function createView(callback: Command) {
     selectedCamera = id
     const [, symbol, label] = cameras.find(row => row[0] === id) ?? cameras[0]
     insert('view', icon(symbol) + '<span>' + label + '</span>' + icon('down'))
-    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command="camera"]')) {
-      const view = button.dataset.id!
-      if (view === 'fit' || view === 'explode' || view.startsWith('zoom-')) continue
-      pressed(button, button.id === 'server' ? id !== 'rack' && id !== 'table' : id === view)
+    el('view').setAttribute('aria-description', '当前为' + label)
+    for (const button of el('views').querySelectorAll('button')) {
+      pressed(button, button.dataset.id === id)
     }
   }
 
