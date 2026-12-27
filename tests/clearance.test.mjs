@@ -14,8 +14,6 @@ before(async()=>{
   const app=join(assets,readdirSync(assets).find(f=>/^app\..+\.js$/.test(f)));
   // Expose the production solver and its clock only in the offline test copy.
   writeFileSync(app,readFileSync(app,'utf8')
-    .replace('return { root: n, chassis:t,','return { root: n, chassis:t, rackVisual,')
-    .replace('return {set,table,tray,fast,covers,','return {set,table,tray,fast,covers,sideCart,')
     .replace('  function W() {',`
       window.lab={scene:l,read:()=>re,Ah,joints,deskBatch,jumpToStop,cutGroups,I,inletSeat,
         box(id,axes){

@@ -5,7 +5,8 @@ const deskW=2520,deskD=2560,serviceDeskX=1604,serviceDeskZ=740;
 // to the suspended workbench session. Stand the mat beside the rails.
 function rackWorkbench(s){
  return !!s?.rack&&s.step===null&&!s.railLab&&!s.fastRails&&!s.exploded&&!s.solo&&
-  !!(s.extended||s.table||s.removed.size>0||s.batchMotion?.single||s.playing?.move);
+  !!(s.extended||s.table||s.removed.size>0||s.batchMotion?.single||s.playing?.move||
+    s.flags['ocp-1/optic1']||s.flags['ocp-1/optic2']);
 }
 function fixtureBoard(root,parts){
  const table=Xe(root),top=Xe(table),tray=Xe(table),trayBody=Xe(tray),hardware=Xe(tray),loose=Xe(table);
@@ -212,7 +213,11 @@ function fixtureBoard(root,parts){
  C(sideCart,al,0,-685,0,926,12,293,2);
  Fo(sideCart);sideCart.visible=false;
  Fo(stand);Fo(trayBody);stand.visible=false;
- for(const g of [stand,trayBody,sideCart])g.traverse(v=>{v.userData.workSurface=true;v.receiveShadow=true});
+ // The plates park aft of the chassis, separate from the card trolley.
+ const plateCart=sideCart.clone();
+ plateCart.position.set(-929,0,-651);plateCart.scale.set(.56,1,.62);
+ sideCart.parent.add(plateCart);
+ for(const g of [stand,trayBody,sideCart,plateCart])g.traverse(v=>{v.userData.workSurface=true;v.receiveShadow=true});
  function copy(src,parent){
   const mesh=src.clone(true);mesh.traverse(v=>{v.userData={deskLoose:true};v.castShadow=v.receiveShadow=true});
   mesh.visible=true;mesh.position.set(0,0,0);mesh.rotation.set(0,0,0);parent.add(mesh);return mesh;
@@ -245,7 +250,7 @@ function fixtureBoard(root,parts){
  // A selection lifts the existing model slightly above its own footprint.
  // Project the offset from an absolute base, including interrupted changes.
  const optics=[],raised=new Map();
- function height(id){return (id===batteryId?5:12)*Ze(raised.get(id)?.t??0,0,1)}
+ function height(id){return (id===batteryId||sfpUnit(id)?5:12)*Ze(raised.get(id)?.t??0,0,1)}
  function tick(dt){
   let moved=false;
   for(const [id,r] of raised){
@@ -259,8 +264,8 @@ function fixtureBoard(root,parts){
  function lift(s,choice){
   if(choice&&!raised.has(choice))raised.set(choice,{t:0});
   for(const [id,r] of raised){
-   const node=parts.get(id);
-   if(!visible||!onMat(s,id)||!node?.visible||!(node.userData.parked||id.startsWith('blank-'))){
+   const unit=sfpUnit(id),node=unit?joints.get(unit.optic).g:parts.get(id);
+   if(!visible||!(unit?s.flags[unit.optic]:onMat(s,id))||!node?.visible||!(node.userData.parked||id.startsWith('blank-'))){
     raised.delete(id);continue;
    }
    r.target=+(id===choice);
@@ -407,17 +412,28 @@ function fixtureBoard(root,parts){
   const base=rackBin?parts.get(batteryId).parent:table;
   if(tray.parent!==base)base.add(tray);
   stand.visible=!!rackBin;
+  plateCart.visible=showRackPlates(state);
   const rackCards=state.rack&&(state.rackCards||currentOp(state)?.demo?.kind==='gpuCaps');
   const benchGpu=state.selected?.startsWith('gpu-')&&onMat(state,state.selected)&&!layer;
   const benchFan=(state.rackLooms||state.selected===fanFrameId||fanFrameContents.includes(state.selected))&&
     (state.removed.has(fanFrameId)||all.find(p=>p.id===fanFrameId).t>0);
-  sideCart.position.set(benchFan?73:-734,0,benchFan?956:1156);
+  // Use the same two rows for the static example, the first carrier
+  // and the remaining 23. Keep each handle over the cart on both passes.
+  const carriers=state.rack&&(state.rackDrives||currentOp(state)?.demo?.kind==='drive');
+  sideCart.position.set(carriers?0:benchFan?73:-734,0,carriers?775:benchFan?956:1156);
   sideCart.visible=state.rack&&!adjacent&&!state.solo&&!state.railLab&&!state.exploded&&
-   (rackCards||benchFan||benchGpu||(state.selected===frontFrameId||state.selected===frontBoardId)&&
+   (carriers||rackCards||benchFan||benchGpu||state.rackFront||(state.selected===frontFrameId||state.selected===frontBoardId)&&
     (state.removed.has(frontFrameId)||all.find(p=>p.id===frontFrameId).t>0));
   // Use the two free strips beside the cage. Keep the same socket order
   // through the crossover from the side close-up to the overhead view.
-  if(sideCart.visible&&benchFan){
+  if(sideCart.visible&&carriers){
+   for(const part of all){
+    if(part.kind!=='drive'||part.t!==1||!state.removed.has(part.id)||!state.flags[part.id+'/bench'])continue;
+    const i=Number(part.id.slice(6))-1;
+    const center=sideCart.localToWorld(new I((i%12-5.5)*82,0,i<12?-85:85));
+    storePart(part,center.x,center.z);
+   }
+  }else if(sideCart.visible&&benchFan){
    // The socket bank is already fitted when we bring in the cartridges.
    // Share the two strips beside the frame, clear of the blind connectors.
    if(state.rackFans||currentOp(state)?.demo?.kind==='fan')for(const part of all){
@@ -433,16 +449,15 @@ function fixtureBoard(root,parts){
     const center=sideCart.localToWorld(new I(x,0,0));
     storePart(lead,center.x,center.z);
    }
-  }else if(sideCart.visible&&rackCards){
+  }else if(sideCart.visible&&(rackCards||benchGpu)){
+   // A single close-up and the eight-card example share physical slots.
+   // Changing the lesson selection must never re-centre a parked card.
    for(const card of all){
     if(card.kind!=='gpu'||card.t!==1||!state.removed.has(card.id))continue;
     const slot=Number(card.id.slice(4))-4.5;
     const center=sideCart.localToWorld(new I(slot*123,0,0));
     parkGpu(card,center.x,center.z);
    }
-  }else if(sideCart.visible&&benchGpu){
-   const card=all.find(p=>p.id===state.selected),center=sideCart.localToWorld(new I(-248,0,0));
-   if(card.t===1)parkGpu(card,center.x,center.z);
   }
   const short=visible&&(state.table||state.removed.size>1&&bridgeSet.some(id=>state.removed.has(id)));
   for(const update of deskCordEnds)update(short);
@@ -525,5 +540,5 @@ function fixtureBoard(root,parts){
   for(const {key,q} of covers)q.visible=!state.flags[key]&&joints.get(key).t===0;
   lift(state,choice);
  };
- return {set,table,tray,fast,covers,restore,tick,height,clear:()=>raised.clear(),display};
+ return {set,table,sideCart,tray,fast,covers,plateCart,restore,tick,height,clear:()=>raised.clear(),display};
 }

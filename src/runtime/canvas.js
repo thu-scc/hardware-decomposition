@@ -150,7 +150,35 @@ function frameGlide(from,to,fraction){
  const a=Math.sinh((1-u)*arc)/viewHeight(from),b=Math.sinh(u*arc)/viewHeight(to);
  pose.center.copy(from.center).lerp(to.center,b/(a+b));
  pose.distance=Math.sinh(arc)/((a+b)*2*Math.tan(on(pose.fov)/2));
+ // An underside inspection is useful at either end, never during
+ // the crossing between the chassis and a distant part of the mat.
+ const span=from.center.distanceTo(to.center);
+ if(span>410&&Math.min(from.tilt,to.tilt)<on(14)){
+  const over=Ze(span,410,1020)*Math.sin(Math.PI*u)**2;
+  pose.tilt=fs(pose.tilt,Math.max(pose.tilt,on(27)),over);
+ }
  return pose;
+}
+// The overhead network shelf starts just below U40. When a guided
+// close-up sweeps from the side trolley to the chassis, backing straight
+// up can put the lens inside that shelf. Shorten the working distance
+// along the same ray and preserve the framing at the work plane.
+function rackClearance(pose){
+ const {center,yaw,tilt,distance}=pose,sin=Math.sin(tilt);
+ if(sin<=0||center.y>635)return pose;
+ const rise=sin*distance;
+ if(rise<530-center.y)return pose;
+ const run=(964-center.y)*Math.cos(tilt)/sin;
+ const x=center.x+Math.sin(yaw)*run,z=center.z+Math.cos(yaw)*run;
+ const margin=Math.max(0,Math.abs(x)-356,Math.abs(z)-560);
+ const headroom=818-center.y+margin*1.5;
+ if(rise<=headroom*.74)return pose;
+ const reference=Math.max(rise,sin*viewHeight(pose)/(2*Math.tan(on(12.5))));
+ const reach=headroom*(1-.26*Math.exp(-(reference/headroom-.74)/.26));
+ if(rise<=reach)return pose;
+ const near=reach/sin;
+ const angle=2*Math.atan(viewHeight(pose)/(2*near));
+ return {...pose,distance:near,fov:Math.min(83,angle*180/Math.PI)};
 }
 function viewHeight(view){return 2*view.distance*Math.tan(on(view.fov)*.5)}
 function glideSpan(from,to){
@@ -230,6 +258,8 @@ function n_(n, t, e, renderer) {
     if(re.table&&!re.rack&&!re.solo)l.push(new ln(new I(-deskW/2-4,-75,-deskD/2-7),new I(deskW/2+4,210,deskD/2+7)));
   }
   function u(v) {
+    const module=benchOptic(re);
+    if(module&&v===module.id)return {box:new ln().setFromObject(joints.get(module.optic).g,true),extension:0};
     const T = r.get(v).clone().applyMatrix4(t.get(v).parent.matrixWorld),
       A = s.get(v);
     return v === "cover-1"&&!browsingMat(re) || A.isEmpty()

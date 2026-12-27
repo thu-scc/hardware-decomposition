@@ -70,8 +70,13 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  if(state.rack&&waves.some(w=>w.id.startsWith('gpu-')&&
     (w.stages?.has('gpuCaps')||w.stages?.has('gpu'))))loose.rackCards=true;
  if(state.rack&&waves.some(w=>fanFrameContents.includes(w.id)||w.id===fanFrameId))loose.rackLooms=true;
+ if(state.rack&&waves.some(w=>w.stages?.has('gpuBlank')||w.stages?.has('nicBlank')||w.stages?.has('raidBlank')||w.stages?.has('blank')))loose.rackPlates=true;
+ if(state.rack&&state.batchMotion.guided&&single){
+   if([frontFrameId,frontBoardId].includes(single))loose.rackFront=true;
+ }
  const {example,bankPass}=state.batchMotion;
  if(state.rack&&example==='fan')loose.rackFans=true;
+ if(state.rack&&example==='drive')loose.rackDrives=true;
  solve(seated);
  const {steps,duration}=batchTimeline(waves,levels,install,bankPass??example,single,step=>{
   if(example&&!bankPass)step.role=state.batchMotion.lessonRole;
@@ -299,7 +304,13 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   else if(folded)moveFoldedLead(t.id,at,part.wireCarry);
   else if(aiom)at.y+=183*part.wireCarry;
   const initialY=at.y;
-  if(drive){
+  if(drive&&loose.rackDrives){
+   // The rack cart stands just beyond the slides. Give the two banks
+   // their full depth before turning and spreading within each row.
+   const z=fs(at.z,part.home.z+174,smooth(u,.012,.27));
+   at.z=fs(z,off.c.z,smooth(u,.27,.49));
+   at.x=fs(at.x,off.c.x,smooth(u,.49,.72));
+  }else if(drive){
    // Withdraw clear of the cage, then carry the bank toward the centre of
    // the mat. Separate rows above the chassis before folding into columns.
    const z=fs(at.z,part.home.z+174,smooth(u,.012,.27));

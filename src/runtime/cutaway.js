@@ -1,3 +1,64 @@
+// Between two guided rack shots, the old table or carrier may lie
+// outside the next cutaway. Retain that solid pose while the lens
+// starts to move. Restore the real picking scene before projecting UI.
+function lessonTransition(assembly){
+ const sources=[assembly.workbench.sideCart,assembly.workbench.plateCart,assembly.rackVisual,...assembly.parts.values()];
+ const paints=new WeakMap();
+ let held=[];
+ function keep(){
+  return sources.filter(n=>n.visible).map(node=>({
+   node,at:node.position.clone(),turn:node.quaternion.clone()
+  }));
+ }
+ function begin(previous){
+  held=previous?.filter(({node})=>!node.visible)??[];
+ }
+ function fading(base){
+  let paint=paints.get(base);
+  if(!paint){
+   paint=base.clone();paint.transparent=true;paint.forceSinglePass=true;
+   paint.depthWrite=false;paints.set(base,paint);
+  }
+  return paint;
+ }
+ function show(item,alpha){
+  const {node,at,turn}=item;
+  item.here??=new I();item.here.copy(node.position);
+  item.rotation??=turn.clone();item.rotation.copy(node.quaternion);
+  node.position.copy(at);node.quaternion.copy(turn);node.visible=true;
+  if(alpha>=1)return;
+  if(!item.meshes){
+   item.meshes=[];item.materials=new Map();
+   const get=base=>{
+    const paint=fading(base);
+    item.materials.set(paint,base);return paint;
+   };
+   node.traverseVisible(mesh=>{
+    if(!mesh.isMesh)return;
+    const base=mesh.material;
+    item.meshes.push({mesh,base,shadow:mesh.castShadow,fade:Array.isArray(base)?base.map(get):get(base)});
+   });
+  }
+  for(const [paint,base] of item.materials)paint.opacity=base.opacity*alpha;
+  for(const m of item.meshes){m.mesh.material=m.fade;m.mesh.castShadow=false}
+ }
+ function hide(item){
+  const {node}=item;
+  node.position.copy(item.here);node.quaternion.copy(item.rotation);node.visible=false;
+  if(item.meshes)for(const m of item.meshes){m.mesh.material=m.base;m.mesh.castShadow=m.shadow}
+ }
+ function draw(progress,render){
+  if(progress>=.74)held=[];
+  if(!held.length)return render();
+  for(let i=held.length-1;i>=0;i--)if(held[i].node.visible)held.splice(i,1);
+  const alpha=1-Ze(progress,.14,.74);
+  // Use the real meshes, with no second set of vertex or texture buffers.
+  for(const item of held)show(item,alpha);
+  try{return render()}finally{for(const item of held)hide(item)}
+ }
+ return {keep,begin,draw};
+}
+
 // This pass covers fixed sheet metal. Real panels remain in the original
 // hierarchy for service and selection. A translucent pass reuses their meshes
 // without adding a second copy of the vertex buffers or changing shared paint.

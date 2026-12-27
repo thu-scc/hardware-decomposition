@@ -91,8 +91,13 @@ function operationStage(op){
  return group;
 }
 const operationGraphs=new Map();
-function operationGraph(install){
- if(operationGraphs.has(install))return operationGraphs.get(install);
+function operationGraph(install,state){
+ // Four independent rear bays determine which header strokes can
+ // follow the guide. No other hardware state changes this branch.
+ const exposed=install&&state?fanLoomIds.filter(w=>fanHeaderAccessible(state,w)):[];
+ const onBench=exposed.length&&state.removed.has(fanFrameId);
+ const cacheKey=exposed.length?exposed.join()+':'+onBench:install;
+ if(operationGraphs.has(cacheKey))return operationGraphs.get(cacheKey);
  const groups=deskGroups(),nodes=new Map(),owners=new Map(),stages=new Map(),ports=new Map();
  const graph={nodes,owners,stages,ports,install};
  const add=(map,key,value)=>{
@@ -172,7 +177,12 @@ function operationGraph(install){
    for(const wire of fanLoomIds){
     const head=step(wire,'a');
     head.accessViaFan=carry(fanAccessFan(wire));
-    chain(install?[grip,head,lift]:[lift,head,grip]);
+    if(exposed.includes(wire)){
+     edge(grip,head);edge(grip,lift);
+     // A cartridge can still be installed on the mat. In the chassis
+     // its first alignment closes the opening to both headers.
+     if(!onBench)edge(head,step(fanAccessFan(wire),'seat'));
+    }else chain(install?[grip,head,lift]:[lift,head,grip]);
    }
    continue;
   }
@@ -194,7 +204,12 @@ function operationGraph(install){
     const port=ports.get(e.flag);
     if(!port)continue;
     const optic=id==='ocp-1'?list.filter(n=>n.stage==='optics'&&n.op.key.endsWith(e.flag.at(-1))):[];
-    chain(install?[join,...optic,...port]:[...port,...optic,join]);
+    // A loose transceiver can be latched on the mat. It needs the
+    // secured adapter only at the point of insertion into its cage.
+    if(install&&optic.length){
+     chain([...optic,...port]);
+     edge(join,optic.find(n=>n.op.key.includes('/cage')));
+    }else chain(install?[join,...port]:[...port,...optic,join]);
    }
    continue;
   }
@@ -382,6 +397,6 @@ function operationGraph(install){
   if(!pending.get(end))order.push(end);
  }
  if(order.length!==nodes.size)throw Error('操作前置成环 '+[...nodes.values()].filter(n=>pending.get(n)).slice(0,6).map(n=>n.key).join('、'));
- graph.order=order;operationGraphs.set(install,graph);
+ graph.order=order;operationGraphs.set(cacheKey,graph);
  return graph;
 }

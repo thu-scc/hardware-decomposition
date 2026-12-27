@@ -254,7 +254,7 @@ function nv(stage,select){
    }
    tip.hidden=!hit;
    if(!hit)return;
-   tip.textContent=Dn(id);
+   tip.textContent=hit.title||Dn(id);
    const x=fi.clamp(hit.x+14,8,stage.clientWidth-tip.offsetWidth-8);
    tip.style.transform='translate('+x+'px,'+(hit.y>48?hit.y-42:hit.y+14)+'px)';
   }

@@ -14,8 +14,8 @@ test('三台交换机各接两路 PDU，U42 朝向冷通道，双股 DAC 绕过�
   const app=join(assets,readdirSync(assets).find(n=>/^app\..+\.js$/.test(n)));
   writeFileSync(app,readFileSync(app,'utf8').replace('  function W() {',`
     window.fixture={I,ln,Ah,links:l.patchwork,camera:o,targets,joints,state:()=>re,pan:()=>P,frame:W};
-    function W() {`).replace(' return {set,table,tray,fast,covers',`
-    window.carts=[stand,sideCart];return {set,table,tray,fast,covers`).replace(' return {pose,inner,outer};',`
+    function W() {`).replace(' return {set,table,sideCart,tray,fast,covers',`
+    window.carts=[stand,sideCart];return {set,table,sideCart,tray,fast,covers`).replace(' return {pose,inner,outer};',`
     window.liftTable=support;return {pose,inner,outer};`));
   const browser=await chromium.launch({channel:'chrome'});
   t.after(()=>browser.close());

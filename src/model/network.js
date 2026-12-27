@@ -996,7 +996,8 @@ function sfpVisibility(state,k,visible){
   const id='ocp-1/',lc=joints.get(id+'plug'+n),mod=joints.get(id+'optic'+n);
   const active=visible&&!state.solo;
   lc.g.visible=active&&(lc.t<1||!state.exploded&&k===id+'jack'+n)||lc.t===1&&looseCordVisible(state);
-  mod.g.visible=active&&(mod.t<1||!state.exploded&&(k===id+'cage'+n||k===id+'bail'+n));
+  mod.g.visible=active&&(mod.t<1||!state.exploded&&sfpUnit(state.cableEnd)?.n!==n&&
+    (k===id+'cage'+n||k===id+'bail'+n));
   mod.dust.visible=lc.t===1&&k!==id+'jack'+n;
  }
 }

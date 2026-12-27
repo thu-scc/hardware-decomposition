@@ -14,7 +14,7 @@ before(async()=>{
   const file=join(assets,readdirSync(assets).find(name=>/^app\..+\.js$/.test(name)));
   writeFileSync(file,readFileSync(file,'utf8').replace('  function W() {',`
   window.lab={Ah,deskBatch,jumpToStop,cablePick,deskLinks,deskGroups,resolveBatch,An,lessons,ov,
-    state:()=>re,op:()=>currentOp(re),distance:()=>a.getDistance(),walk:()=>walkKeys.size,
+    state:()=>re,op:()=>currentOp(re),pass:()=>pending?.pass,distance:()=>a.getDistance(),walk:()=>walkKeys.size,
     go(lesson,phase,key){
       Ah.training(true,lesson,phase);
       for(let steps=0;currentOp(re)?.key!==key;steps++){
@@ -24,6 +24,24 @@ before(async()=>{
       }
     },
     ray(x,y){const q=Ot({clientX:x,clientY:y});return [p.pick(q.x,q.y,_,m),p.surfaceKey()]},
+    port(jack){
+      const [id,side]=jack.split('/'),item=rackLinkById(id);
+      const flag=side==='near'?item.nearKey:item.farKey;
+      const entry=side==='near'&&item.type!=='ac'&&cableByCode.get(flag).insert;
+      const mark=targets.get(entry?entry.key:'patch/'+jack);
+      const v=(entry?mark.g.localToWorld(mark.point.clone()):mark.face.clone()).project(o);
+      const box=e.getBoundingClientRect();
+      return {xy:[box.x+(1+v.x)*_/2,box.y+(1-v.y)*m/2],name:item.name,
+        flags:rackLinks.flatMap(c=>[c.nearKey,c.farKey]).filter(k=>re.flags[k]),flag};
+    },
+    optical(n=1){
+      const part=joints.get('ocp-1/optic'+n).g,bounds=new ln().setFromObject(part,true);
+      const v=bounds.getCenter(new I()).project(o),rect=e.getBoundingClientRect();
+      const xy=[rect.x+(1+v.x)*_/2,rect.y+(1-v.y)*m/2];
+      const ports=[1,2].map(n=>['plug','bail','optic'].map(k=>+!!re.flags['ocp-1/'+k+n]).join(''));
+      return {xy,ports,y:bounds.min.y,camera:[...o.position.toArray(),...a.target.toArray()],
+        surface:this.ray(...xy)[1],key:currentOp(re)?.key};
+    },
     point(key=currentOp(re).key){
       const target=targets.get(key);
       const v=target.g.localToWorld(target.point.clone()).project(o);
@@ -150,6 +168,175 @@ async function hitSurface(page,key,surfaces=[key],ring=false){
   await page.mouse.click(...xy);
   await frame(page);
 }
+
+test('关闭标注时，机架 18 个空插口能按实际落点逐一接回',async t=>{
+  const page=await open(t);
+  const ids=['ac1','ac4','ac2','ac3','lan2','lan1','lc2','lc1','ib'];
+  await page.evaluate(ids=>{
+    lab.Ah.toggleRack();
+    if(lab.state().labels)lab.Ah.toggleLabels();
+    for(const side of ['far','near'])for(const id of ids){
+      const jack=id+'/'+side;
+      lab.Ah.patch(jack);
+      const {flags,flag}=lab.port(jack);
+      if(!flags.includes(flag))lab.Ah.togglePart();
+    }
+  },ids);
+  let count=18;
+  for(const id of ids)for(const side of ['near','far']){
+    const jack=id+'/'+side;
+    await page.evaluate(jack=>lab.Ah.patch(jack),jack);
+    await frame(page);
+    const before=await page.evaluate(jack=>lab.port(jack),jack);
+    assert.equal(before.flags.length,count--,jack);
+    await page.mouse.move(...before.xy);
+    await frame(page);
+    const title=await page.locator('#hover-name').textContent();
+    assert.ok(title.includes(before.name),jack+' 误标为 '+title);
+    await page.waitForTimeout(305);
+    await page.mouse.click(...before.xy);
+    await frame(page);
+    const after=await page.evaluate(jack=>lab.port(jack),jack);
+    assert.deepEqual(after.flags,before.flags.filter(key=>key!==before.flag),jack);
+  }
+});
+
+test('合并操作中退课会松开弹片，保留已拔端、已翻开的拉环与盘托把手',async t=>{
+  const page=await open(t);
+  for(const [lesson,entry,pass,resume] of [
+    ['ocp','ocp-1/tab1',6,'ocp-1/tab2'],
+    ['lid','lid/release',2,'lid/release'],
+    ['fan','fan-1/release',2,'fan-1/release'],
+    ['u2','drive-1/release',2,'drive-1/handle']
+  ]){
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.evaluate(([lesson,entry])=>{lab.Ah.reset();lab.go(lesson,'both',entry)},[lesson,entry]);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.locator('#toggle').click();
+    await page.waitForFunction(pass=>lab.pass()===pass,pass);
+    const result=await page.evaluate(()=>{
+      document.querySelector('#exit').click();
+      const {selected,flags,busy,step,blocked}=lab.state();
+      const stem=selected==='cover-1'?'lid':selected;
+      const held=Object.keys(flags).filter(k=>flags[k]&&k.startsWith(stem+'/')&&/\/(release2?|tab[12]?)$/.test(k));
+      return [busy,step,blocked,held,lab.op()?.key,lab.optical().ports,!!flags['drive-1/handle']];
+    });
+    assert.deepEqual(result.slice(0,5),[false,null,null,[],resume]);
+    if(lesson==='ocp')assert.deepEqual(result[5],['111','000']);
+    if(lesson==='u2')assert.ok(result[6]);
+  }
+});
+
+test('低倍后视下 P1 操作环覆盖 P2 时，按实际拉环、LC 空口和网线弹片切换',async t=>{
+  const page=await open(t);
+  for(const action of ['bail','optic','jack']){
+    await page.evaluate(action=>{
+      const {Ah,cablePick}=lab;Ah.reset();
+      for(const n of [1,2]){
+        cablePick('ocp-1/plug'+n,true);
+        Ah.togglePart();Ah.togglePart();
+      }
+      cablePick(action==='jack'?'ocp-1/plug1':'ocp-1/optic1',true);
+      if(action==='optic')Ah.togglePart();
+      Ah.view('rear');
+    },action);
+    for(let i=0;i<3;i++){await frame(page);await page.evaluate(()=>lab.Ah.zoom(-1))}
+    await hitSurface(page,'ocp-1/bail2',['ocp-1/bail2'],true);
+    const state=await page.evaluate(()=>[lab.state().cableEnd,lab.optical().ports]);
+    assert.deepEqual(state,['ocp-1/bail2',[action==='optic'?'110':'100','100']],action);
+  }
+  await page.evaluate(()=>{
+    const {Ah}=lab;Ah.reset();Ah.toggleRack();
+    for(const n of [2,1]){Ah.patch('lc'+n+'/near');Ah.togglePart()}
+    Ah.view('rear');
+  });
+  await hitSurface(page,'ocp-1/jack2',['ocp-1/jack2'],true);
+  assert.deepEqual(await page.evaluate(()=>[lab.state().patch,lab.optical().ports]),['lc2/near',['100','100']]);
+  for(const [id,second] of [['ocp-1','lc2/near'],['riser-1','lan2/near']]){
+    await page.evaluate(id=>{
+      const {Ah,state}=lab;Ah.reset();if(!state().rack)Ah.toggleRack();
+      if(state().labels)Ah.toggleLabels();
+      Ah.select(id);Ah.togglePart();Ah.view('rear');
+    },id);
+    assert.equal(await page.evaluate(id=>lab.state().flags[id+'/tab1'],id),1);
+    await hitSurface(page,id+'/tab2',['patch/'+second]);
+    assert.deepEqual(await page.evaluate(id=>{
+      const s=lab.state();return [s.patch,...['tab1','plug1','tab2','plug2'].map(key=>!!s.flags[id+'/'+key])];
+    },id),[second,false,false,false,false]);
+  }
+});
+
+test('网卡离机时定位仍指向桌上单只模块，归还主板后保留这只模块的插回方向',async t=>{
+  const page=await open(t);
+  for(const n of [1,2]){
+    await page.evaluate(n=>{
+      const {Ah,cablePick,deskBatch,state}=lab;Ah.reset();
+      if(state().labels)Ah.toggleLabels();
+      for(const key of ['plug','optic']){
+        cablePick('ocp-1/'+key+n,true);Ah.togglePart();Ah.togglePart();
+      }
+      Ah.select(null);deskBatch('out','main');Ah.tableView(true);
+    },n);
+    await frame(page);
+    const module=()=>page.evaluate(n=>lab.optical(n),n);
+    await page.mouse.click(...(await module()).xy);
+    if(n===1)await page.keyboard.press('f');
+    else await page.locator('#focus').click();
+    await frame(page);
+    const pose=await module();
+    assert.equal(pose.key,'ocp-1/bail'+n);
+    assert.equal(pose.surface,'ocp-1/optic'+n);
+    const box=await page.locator('#stage canvas').first().boundingBox();
+    assert.ok(Math.abs(pose.xy[0]-box.x-box.width/2)<box.width*.12);
+    await page.mouse.click(...pose.xy);
+    await frame(page);
+    assert.equal((await module()).ports[n-1],'101');
+    const resume=await page.evaluate(()=>{
+      const {Ah,deskBatch}=lab;
+      Ah.select(null);deskBatch('back','main');Ah.select('ocp-1');
+      return lab.op().key;
+    });
+    assert.equal(resume,'ocp-1/cage'+n);
+  }
+});
+
+test('桌上两只 SFP28 分别抬起、合环和入笼，点错空笼的 LC 不切走镜头',async t=>{
+  const page=await open(t);
+  await page.evaluate(()=>{
+    const {Ah,cablePick}=lab;
+    for(const n of [1,2])for(const end of ['plug','optic']){
+      cablePick('ocp-1/'+end+n,true);
+      Ah.togglePart();Ah.togglePart();
+    }
+    Ah.tableView(true);
+    if(lab.state().labels)Ah.toggleLabels();
+  });
+  await frame(page);
+  const inspect=()=>page.evaluate(()=>lab.optical());
+  const table=await inspect();
+  assert.deepEqual(table.ports,['111','111']);
+  assert.equal(table.surface,'ocp-1/optic1');
+  for(const [i,next] of ['bail1','cage1','jack1'].entries()){
+    await page.mouse.click(...table.xy);
+    await frame(page);
+    const current=await inspect();
+    assert.equal(current.key,'ocp-1/'+next);
+    assert.deepEqual(current.ports,[['111','101','100'][i],'111']);
+    if(i<2){
+      assert.deepEqual(current.camera,table.camera);
+      assert.ok(Math.abs(current.y-table.y-5)<.2);
+    }
+  }
+  const ready=await inspect();
+  await hitSurface(page,'ocp-1/plug2',['ocp-1/plug2','lead/lc2']);
+  const denied=await inspect();
+  assert.equal(denied.key,ready.key);
+  assert.deepEqual(denied.ports,ready.ports);
+  assert.deepEqual(denied.camera,ready.camera);
+  await hitSurface(page,'ocp-1/plug1',['ocp-1/plug1','lead/lc1']);
+  await frame(page);
+  assert.deepEqual((await inspect()).ports,['000','111']);
+});
 
 test('从桌面点托架和背板螺钉仅操作原孔，换点同盘位的另一件不会装回整托',async t=>{
   const page=await open(t,'direct');

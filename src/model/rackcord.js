@@ -31,7 +31,17 @@ function plugOnly(s,item){
  const id=item.owner,f=s.flags;
  if(item.type==='ac'||s.removed.has(id))return false;
  if(item.type==='lc')return ![1,2].some(n=>f[id+'/bail'+n]||f[id+'/optic'+n])&&!f[id+'/bolt']&&!f[id+'/release'];
+ if(item.type==='lan'&&(f[id+'/com']||f[id+'/vga']))return false;
  return (s.cursor[id]||0)<=(item.type==='lan'?4:2);
+}
+// An empty cage accepts its module only after the carrier is secure.
+// The OSFP card also needs the temporary slot filler out of its way.
+function rearSecured(s,id){
+ const f=s.flags;
+ if(s.removed.has(id))return false;
+ if(id==='ocp-1')return !f[id+'/bolt']&&!f[id+'/release'];
+ if(id==='nic-1')return !f[id+'/bolt']&&!f[id+'/lift']&&!f[id+'/blank'];
+ return id==='riser-1';
 }
 // The other optical cage and the two internal D-sub jumpers do not
 // occupy this mouth. Test only the selected port and its actual mount.
@@ -41,10 +51,8 @@ function outletBlock(s,item){
  if(type==='lc'){
   if(f[id+'/optic'+n])return '请先将 P'+n+' 的光模块插入笼中。';
   if(f[id+'/bail'+n])return '请先合上 P'+n+' 光模块的拉环。';
-  if(!f[id+'/bolt']&&!f[id+'/release'])return;
- }else if(type==='lan')return;
- else if(type==='ib'&&!f[id+'/bolt']&&!f[id+'/lift']&&!f[id+'/blank'])return;
- else if(type==='ac'&&!s.cursor[id])return;
+ }
+ if(rearSecured(s,id)||type==='ac'&&!s.cursor[id])return;
  return '该部件尚在拆装中。请先在部件面板复原接口。';
 }
 function rackBlock(s){
@@ -71,14 +79,15 @@ function nextRearStep(pr,flags,index){
  while(index<pr.ops.length){
   const a=pr.ops[index];
   if(!rearStroke(a))break;
-  const unplugged=a.remove&&a.key.includes('/tab')&&flags[a.key.replace('/tab','/plug')];
-  if(!unplugged&&!Object.entries(a.flags).every(([k,value])=>(flags[k]||0)===value))break;
+  const clear=a.remove&&(a.key.includes('/tab')&&flags[a.key.replace('/tab','/plug')]||
+   a.key.includes('/bail')&&flags[a.key.replace('/bail','/optic')]);
+  if(!clear&&!Object.entries(a.flags).every(([k,value])=>(flags[k]||0)===value))break;
   index++;
  }
  return index%pr.ops.length;
 }
-function rearProgress(s,id,flags){
- const pr=procedures.get(id),back=s.cursor[id]>=pr.split;
+function rearProgress(s,id,flags,back=s.cursor[id]>=procedures.get(id).split){
+ const pr=procedures.get(id);
  return nextRearStep(pr,flags,back?pr.ops.findLastIndex(a=>!rearStroke(a))+1:0);
 }
 function serviceOperation(s,pr){
@@ -87,12 +96,61 @@ function serviceOperation(s,pr){
  return pr.ops[rearHost(id)?nextRearStep(pr,s.flags,i):i];
 }
 function freeRackAdvance(state,next,id){
- if(!state.rack||!(state.extended||state.railStage)||state.step!==null||state.patch||!['nic-1','riser-1','ocp-1'].includes(id))return;
+ if(!state.rack||!(state.extended||state.railStage)||state.step!==null||state.patch||!rearHost(id))return;
  const pr=procedures.get(id);
  for(let index=next.cursor[id];index>=pr.split;index=next.cursor[id]){
   const a=pr.ops[index];
   if(!/\/(jack[12]|port)$/.test(a.key))break;
-  next.cursor[id]=(index+1)%pr.ops.length;
+  next.cursor[id]=nextRearStep(pr,next.flags,index+1);
+ }
+}
+// On extension every server plug is parked. On return resume the
+// external connections unless the user had started stripping the card.
+// Separate workbench sessions own their own flags and rail position.
+function resumeRackPorts(before,next){
+ if(!before.rack||before.step!==null||next.step!==null||before.railLab||next.railLab||
+    before.removed!==next.removed||before.flags!==next.flags)return;
+ const out=next.rack&&!!(next.extended||next.railStage);
+ if(out===!!(before.extended||before.railStage))return;
+ for(const id of ['riser-1','ocp-1','nic-1']){
+  const i=next.cursor[id]||0,refit=i>=procedures.get(id).split;
+  if(out){
+   if(refit){
+    if(next.cursor===before.cursor)next.cursor={...next.cursor};
+    freeRackAdvance(next,next,id);
+   }
+   continue;
+  }
+  if(!rearSecured(next,id))continue;
+  if(i&&!refit&&(!next.rack||!plugOnly(next,rackLinks.find(item=>item.owner===id))))continue;
+  const at=rearProgress(next,id,next.flags,true);
+  if(at!==i)next.cursor={...next.cursor,[id]:at};
+ }
+}
+// The receptacle stays in the cabinet when its lead is withdrawn.
+// Intersect its aperture on the installed face, not the plug's moving
+// bounding box. U42 faces into the cold aisle, opposite U40 and U41.
+function rackSocket(s,pick){
+ if(!s.rack||s.step!==null||s.solo||s.exploded||s.busy||s.railLab||s.fastRails)return;
+ const ray=pick.hitRay();
+ for(const item of rackLinks){
+  const {id,farKey,nearKey,type}=item;
+  if(s.flags[farKey]){
+   const face=targets.get(farKey).face;
+   const ib=type==='ib',ac=type==='ac',lc=type==='lc';
+   if(inside(face,ib?-1:1,ib?10.4:ac?11.9:5.82,ib?6.74:ac?7.7:lc?2.94:5.92))return id+'/far';
+  }
+  if(type!=='ac'||!s.flags[nearKey]||s.extended||s.railStage||outletBlock(s,item))continue;
+  // A service check on a PSU also points at the inlet.
+  if(!s.patch&&s.selected===item.owner)continue;
+  if(inside(targets.get('patch/'+id+'/near').face,1,11.4,7.36))return id+'/near';
+ }
+ function inside(face,sign,width,height){
+  if(ray.direction.z*sign<.12)return false;
+  const t=(face.z-ray.origin.z)/ray.direction.z;
+  if(t<0||t>pick.hitDistance()+.6)return false;
+  return Math.abs(ray.origin.x+ray.direction.x*t-face.x)<width&&
+         Math.abs(ray.origin.y+ray.direction.y*t-face.y)<height;
  }
 }
 function rackLinkCamera(s,box){
@@ -108,6 +166,7 @@ function rackLinkCamera(s,box){
  if(!near&&ib){yaw=29;tilt=-13}
  if(near&&ac&&item.n>2)yaw=204;
  if(near&&off&&ac){tilt=5;yaw=180}
+ if(near&&off&&ib){tilt=27;yaw=199}
  if(near&&off&&item.type==='lan'){yaw=item.n===1?175:185;tilt=5}
  if(!near&&ac&&item.n>2)yaw=156;
  if(!near&&ac&&(item.n===2||item.n===3)){yaw=item.n===2?158:202;tilt=19}

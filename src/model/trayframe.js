@@ -24,6 +24,9 @@ function fanFrameUnfixed(state){
  return !state.removed.has(fanFrameId)&&(state.flags[fanGuide]||fanFrameScrews.some((_,i)=>state.flags[fanFrameKey(i)]));
 }
 const steadyFanFrame='请先将风扇架放稳在工作台上，或接好主板端、沿定位销落到底并固定两侧螺钉。';
+// Each rear opening exposes two headers. A cartridge being aligned
+// already occupies its bay, even before the blind connector seats.
+function fanHeaderAccessible(state,wire){return onMat(state,fanAccessFan(wire))}
 function fanFrameBlock(state,id){
  const op=currentOp(state);
  if(op?.inspection)return null;
@@ -34,7 +37,10 @@ function fanFrameBlock(state,id){
   const line=fanLoomIds.find(n=>state.removed.has(n)||state.flags[n+'/pull']||state.flags[n+'/lock/b']);
   if(line)return '先在工作台装回 '+line.slice(5)+' 号风扇延长线和盲插座，锁紧压片。';
   if(op?.move===1&&fanLoomIds.some(n=>!state.flags[n+'/lift']))return '托稳整架，先拔下 FAN1–8 的全部主板端插头。';
-  if(op?.key===fanGuide&&!op.remove&&fanLoomIds.some(n=>state.flags[n+'/lift']))return '保持风扇架悬空，先接好 FAN1–8 主板端，再落到定位销上。';
+  if(op?.key===fanGuide&&!op.remove){
+   const hidden=fanLoomIds.find(w=>state.flags[w+'/lift']&&!fanHeaderAccessible(state,w));
+   if(hidden)return '风扇 '+fanAccessFan(hidden).slice(4)+' 仍在架内，先接好 '+hidden.slice(5)+' 号线的主板端，再落到定位销上。';
+  }
  }
  // A helper can reach the headers from below while the assembly is held.
  // Cartridge and socket work still needs a stable frame on the mat or in the chassis.
@@ -58,14 +64,21 @@ const fanFrameOps=define(fanFrameId,[
 ],[
  act('托回整架，保持微抬','核对各盲插座与压片。让 FRONT 朝向硬盘，黄色箭头朝向机尾。托住架底余线，对正两侧导槽，在定位销上方停住，留出接线空间。',fanFrameId+'/grip',{},-1),
  fanPlugOp(false),
- act('将开口槽落到定位销上','从左端剖面查看槽口，右侧同步。复查主板端均已接好，再将整架水平落下。确认定位销进入槽顶，护线圈完整，底部没有夹线。',fanGuide,{[fanGuide]:0}),
+ act('将开口槽落到定位销上','从左端剖面查看槽口，右侧同步。确认已接好落架后会被挡住的主板端。将空位下方尚未连接的插头理开，避开架脚。水平落架，检查定位销进入槽顶、护线圈完整、底部没有夹线。',fanGuide,{[fanGuide]:0}),
  ...[3,2,1,0].map(i=>fanFrameBoltOp(i,false))
 ]);
 const fanUnplug=fanFrameOps.find(op=>op.fanPlugs&&op.remove);
 const fanReconnect=fanFrameOps.find(op=>op.fanPlugs&&!op.remove);
-function fanFrameOperation(s,op){
+function fanFrameOperation(s,op,openPorts){
  if(!op?.fanPlugs)return op;
- const pending=fanLoomIds.filter(id=>!!s.flags[id+'/lift']!==op.remove);
+ let pending=fanLoomIds.filter(id=>!!s.flags[id+'/lift']!==op.remove);
+ if(!op.remove){
+  // Borrowed assemblies retain exactly the user's accessible loose
+  // headers. In free service, leave the final choice to the empty bay.
+  const keep=openPorts??s.openPorts;
+  if(keep?.size)pending=pending.filter(w=>!keep.get(w+'/lift')?.fanBay||!fanHeaderAccessible(s,w));
+  if(!openPorts&&s.step===null&&pending.every(w=>fanHeaderAccessible(s,w)))pending=[];
+ }
  if(!pending.length)return fanFrameOps[op.index+1];
  if(pending.length===fanLoomIds.length)return op;
  const label=(op.remove?'拔下':'接回')+'剩余 '+pending.length+' 个风扇主板端插头';
@@ -73,8 +86,8 @@ function fanFrameOperation(s,op){
 }
 // Reversing a partial stroke never needs a detour via the workbench.
 // Header progress is independent of the number of loosened side screws.
-function fanFrameResume(s,install){
- if(s.flags[fanGuide])return fanFrameOperation(s,install?fanReconnect:fanUnplug).index;
+function fanFrameResume(s,install,openPorts){
+ if(s.flags[fanGuide])return fanFrameOperation(s,install?fanReconnect:fanUnplug,openPorts).index;
  const loose=fanFrameScrews.filter((_,i)=>s.flags[fanFrameKey(i)]).length;
  return install&&loose?fanFrameOps.length-loose:loose;
 }

@@ -21,6 +21,33 @@ before(async () => {
     window.readJoints = names => names.map(key => joints.get(key).t);
     window.readCords = () => [1,2,3,4].map(i => joints.get('ac/'+i).t);
     window.example = () => ({step:re.step, busy:re.busy, kind:pending?.demo?.kind, pass:pending?.pass});
+  `).replace('  function W() {', `
+    window.carriers = {
+      rackView(target,eye){
+        const center=new I(...target),delta=new I(...eye).sub(center);
+        const shot={center,yaw:Math.atan2(delta.x,delta.z),tilt:Math.asin(delta.y/delta.length()),distance:delta.length(),fov:25};
+        const pan=rackClearance(shot);
+        return {same:pan===shot,height:center.y+Math.sin(pan.tilt)*pan.distance,scale:viewHeight(pan)/viewHeight(shot)};
+      },
+      start(phase){
+        Ah.reset();
+        Ah.training(true,'backplane',phase);
+        for(let n=0;currentOp(re)?.demo?.kind!=='drive';n++){
+          if(n>40||re.blocked)throw Error('盘托示范未出现 '+re.blocked);
+          Ah.togglePart();
+        }
+        if(!re.rack)Ah.toggleRack();
+      },
+      centers(){
+        return Array.from({length:24},(_,i)=>{
+          const g=joints.get('drive-'+(i+1)+'/face').g;
+          return g.getWorldPosition(new I()).toArray();
+        });
+      },
+      status:()=>({part:re.selected,op:currentOp(re)?.key,step:re.step,blocked:re.blocked,
+        rack:re.rack,busy:re.busy,removed:[...re.removed].filter(id=>id.startsWith('drive-'))}),
+    };
+  function W() {
   `).replace('function followService(batch){', `function followService(batch){
     window.frameProbe = key => {
       const mark=targets.get(key), p=mark.g.localToWorld(mark.point.clone()).project(o);
@@ -367,6 +394,59 @@ test('NVLink 和 GPU 供电分两段示范，示范中仍可退出', async t => 
   await page.locator('#exit').click();
   assert.equal(await page.locator('#exit').count(), 0);
   assert.equal(await page.evaluate(() => example().busy), false);
+});
+
+test('机架盘托首件不跳位，示范中退出只保留已完成的拆装',async t=>{
+  const page=await openScene(t);
+  for(const phase of ['out','back'])for(const pass of [1,2]){
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const initial=await page.evaluate(phase=>{
+      carriers.start(phase);
+      return carriers.status();
+    },phase);
+    const out=phase==='out';
+    assert.equal(initial.rack,true);
+    assert.equal(initial.removed.length,out?0:24);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    const jump=await page.evaluate(()=>{
+      const before=carriers.centers();
+      document.querySelector('#toggle').click();
+      motion.seek(0);
+      return Math.max(...carriers.centers().map((p,i)=>Math.hypot(...p.map((a,j)=>a-before[i][j]))));
+    });
+    assert.ok(jump<1,'静止到起步的位移为 '+jump+' mm');
+    if(pass===2){
+      await page.evaluate(()=>motion.seek(motion.duration));
+      await page.waitForFunction(()=>example().pass===2);
+    }
+    const stopped=await page.evaluate(()=>{
+      motion.seek(motion.duration*.42);
+      document.querySelector('#exit').click();
+      return carriers.status();
+    });
+    assert.equal(stopped.busy,false);
+    assert.equal(stopped.step,null);
+    assert.equal(stopped.blocked,null);
+    assert.equal(stopped.removed.length,out?pass-1:25-pass);
+    const first=out?'drive-1':'drive-24';
+    assert.equal(stopped.removed.includes(first),out===(pass===2));
+    assert.equal(stopped.part,out?'drive-'+pass:'drive-'+(25-pass));
+    assert.ok(stopped.op.startsWith(stopped.part+'/'));
+  }
+});
+
+test('机架转场绕开上方交换机，入镜时不改变目标投影大小',async t=>{
+  const page=await openScene(t);
+  const result=await page.evaluate(()=>{
+    // From the eight-card trolley to the rear PCIe fasteners. This ray
+    // used to enter U40 before the server itself came into view.
+    const view=carriers.rackView([162,162,407],[-177,1109,75]);
+    const close=carriers.rackView([185,165,373],[210,346,275]);
+    return {view,close};
+  });
+  assert.ok(result.view.height<845);
+  assert.ok(Math.abs(result.view.scale-1)<.001);
+  assert.equal(result.close.same,true);
 });
 
 test('横梁四颗螺钉只占一步，先演示一颗再处理另外三颗', async t => {

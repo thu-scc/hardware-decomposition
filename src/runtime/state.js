@@ -74,6 +74,7 @@ function ov(state=re) {
    return onMat(state,n)?null:'请先将 H100 放在防静电垫上。';
   if(r==='riser'&&/\/(edge|bracket|bolt[123])$/.test(key))
    return onMat(state,n)?null:'请先将后置 I/O 转接板放在防静电垫上。';
+  if(op?.sfpLoose)return null;
   const boardIssue=mainBlock(state,n);if(boardIssue)return boardIssue;
   const wireIssue=cableBlock(state,n);if(wireIssue)return wireIssue;
   if(rearPort)return null;
@@ -144,6 +145,8 @@ function rn(n, t = !1,reset=false) {
   if(n.benchChoice===undefined&&(n.selected!==undefined&&n.selected!==re.selected||
      n.table===false||n.rack||n.exploded||n.busy||n.fastKey||n.cableEnd||n.step!=null))n={...n,benchChoice:null};
   ((re = { ...re, ...n }),
+    resumeRackPorts(before,re),
+    settleBorrowedPorts(re),
     releaseGrip(before,re),
     (re.blocked = ov()),
     t && re.selected && (re.view = !browsingMat(re)&&re.blocked&&!re.solo&&!re.exploded&&!re.removed.has('cover-1')&&re.step===null&&!re.patch&&!re.railLab?'iso':'free'),
@@ -176,8 +179,9 @@ function trainingRackBlocked(s){
 // a compact example. Animate its transfer on the same guides and mat as
 // free exploration, then resume that cursor (never the group controls).
 function guidedTransfer(before,after,op){
- if(before.step===null||before.rack||before.railLab||isH100Lab(before)||!op?.part)return;
+ if(before.step===null||before.railLab||isH100Lab(before)||!op?.part)return;
  const id=op.part,kind=id.split('-')[0];
+ if(before.rack&&!['bpframe','backplane','fanframe','battery','gpu'].includes(kind))return;
  if(kind==='drive'){
   const tray=op.key===id+'/bench',disk=op.key===id+'/ssd'||op.key===id+'/inspect';
   if((tray||disk)&&onMat(before,id)&&onMat(after,id)){
@@ -199,6 +203,10 @@ function guidedTransfer(before,after,op){
 function playExample(){
  const {demo}=pending,pass=pending.pass++;
  const ops=demo.passes[pass],native=demo.kind==='sequence',log=native?null:new Map();
+ // A combined lesson row is only a presentation unit. Keep the last
+ // completed pass, not the row's precomputed final pose, for early exit.
+ pending.checkpoint=re;
+ pending.resume=ops[0];
  const q={...re,batchMotion:null};
  for(const op of ops)applyBatchAction(q,op,log);
  const heading=document.querySelector('.course-step h3');
@@ -217,7 +225,12 @@ function playExample(){
 }
 // Selecting a stored part is a presentation change only. The procedure
 // still knows the next real operation and checks the original prerequisites.
+function benchOptic(s){
+ const unit=s.step===null&&s.selected==='ocp-1'&&sfpUnit(s.cableEnd);
+ return unit&&s.benchChoice===unit.optic&&s.flags[unit.optic]?unit:null;
+}
 function browsingMat(s){
+ if(benchOptic(s))return !s.busy&&!s.solo&&!s.exploded&&(!s.rack||rackWorkbench(s));
  const browsing=s.step===null?s.benchChoice===s.selected:s.phase==='out'&&!An[s.step];
  return browsing&&!!s.selected&&onMat(s,s.selected)&&!s.solo&&!s.exploded&&(!s.rack||rackWorkbench(s))&&!s.busy;
 }
@@ -260,10 +273,15 @@ function exitServiceChoice(lesson,s){
  return {};
 }
 function pieceAction(s){
+ if(sfpUnit(s.cableEnd))return;
  if(!s.selected||s.step!==null||s.rack&&!rackWorkbench(s)||s.exploded||s.solo||s.fastRails||s.patch||activeCord(s))return;
  const pr=procedures.get(s.selected);
  if(!pr?.ops.some(a=>a.move===1))return;
  if(s.trayTurn&&s.fastKey===s.trayTurn||intactCarrier(s,s.selected,pr))return 'back';
+ // The sleeve can offer a lone unplugged end back while the path
+ // to the other end is covered. A selected socket keeps its own action.
+ const body=s.selected.startsWith('wire-')&&cableOperation({...s,cableEnd:null});
+ if(body?.cableDirect&&!body.remove)return 'back';
  return pr.ops[s.cursor[s.selected]||0]?.remove?'out':'back';
 }
 // Moving a part out of the chassis and finishing its removal are separate
@@ -299,7 +317,7 @@ function piecePlan(s){
  if(!mode)return;
  const id=s.selected,pr=procedures.get(id),install=mode==='back';
  const finish=install?undefined:remainingPieceWork(s,id);
- const q={...s,fastKey:s.trayTurn||null,cableEnd:null,benchChoice:null},log=new Map();
+ const q={...s,fastKey:s.trayTurn||null,cableEnd:null,benchChoice:null,planningRemoval:!install},log=new Map();
  if(intactCarrier(s,id,pr)){
   const at=s.flags[id+'/face']?'face':s.flags[id+'/bench']?'bench':'bay';
   q.cursor={...q.cursor,[id]:pr.ops.findLastIndex(a=>a.key===id+'/'+at)};
@@ -311,7 +329,7 @@ function piecePlan(s){
    // another component. Stop at the reachable state without moving its peer.
    const gpuWaiting=id.startsWith('gpu-')&&(nvCapInfo(pr.ops[q.cursor[id]-1]?.key)||op?.key===id+'/seat');
    const waitForRefit=install&&op&&(gpuRefitBolt(op)||op.key===inletKey||gpuWaiting||op.key==='riser-1/seat'||
-    withRaid&&raidLeads.includes(id)&&op.key===id+'/a');
+    bpEnds.has(id)&&op.key===id+'/b'||withRaid&&raidLeads.includes(id)&&op.key===id+'/a');
    if((id==='daughter-1'||yLeads.includes(id)||fanLoomIds.includes(id)||waitForRefit)&&i&&(log.size||q.removed!==s.removed))
     return {next:q,log,install,finish:{message:reason}};
    return {install,finish,reason};
@@ -326,7 +344,8 @@ function piecePlan(s){
  }
  return {install,finish,reason:'请先完成当前步骤，再操作这件部件。'};
 }
-function settlePiece(id,install,{stepOnly,message,restoreFocus}={}){
+function settlePiece(id,install,{stepOnly,message,restoreFocus,module}={}){
+ if(module&&!install)we.notify('P'+module.n+' SFP28 光模块已放到桌面。');
  if(stepOnly){
   rn({busy:false,batchMotion:null,table:false},true,true);
   restoreStepFocus(restoreFocus&&re.selected===id);
@@ -347,13 +366,24 @@ function takeMount(s,id){
  mounts.delete(id);
  return mounts;
 }
+// A group can borrow a socket or parking position without taking the
+// entire lead. A manual stroke claims that joint but not its neighbours.
+function takePart(s,next,id){
+ const parts=new Set(s.autoParts);
+ parts.delete(id);
+ if(id.startsWith('wire-')){
+  const moved=s.removed.has(id)!==next.removed.has(id);
+  for(const token of parts)if(token.startsWith(id+'/')&&(moved||!!s.flags[token]!==!!next.flags[token]))
+   parts.delete(token);
+ }
+ if(next.flags[inletKey]!==s.flags[inletKey]||next.flags[inletRouteKey]!==s.flags[inletRouteKey])parts.delete(inletId);
+ return parts;
+}
 function movePiece(next,log,install,finish){
- const id=re.selected,autoParts=new Set(re.autoParts);
- autoParts.delete(id);
- if(bpEnds.has(id))autoParts.delete(bpEnds.get(id).flag);
- if(next.flags[inletKey]!==re.flags[inletKey]||next.flags[inletRouteKey]!==re.flags[inletRouteKey])autoParts.delete(inletId);
+ const id=re.selected,autoParts=takePart(re,next,id);
  const change={cursor:next.cursor,flags:next.flags,removed:next.removed,autoParts,borrowedMounts:takeMount(re,id),
-  fastKey:null,cableEnd:null,benchChoice:null,tailsOut:id.startsWith('sink-')?false:re.tailsOut};
+  patch:finish?.module?next.patch??null:null,
+  fastKey:null,cableEnd:finish?.module?next.cableEnd:null,benchChoice:null,tailsOut:id.startsWith('sink-')?false:re.tailsOut};
  const animate=we.stage.dataset.webgl!=='unavailable'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
  if(!animate){
   re={...re,...change};
@@ -388,7 +418,7 @@ function finishMove(wide=false){
    re={...re,...next};
    settlePiece(id,pendingEnd==='back',{...finish,restoreFocus});return;
   }
-  rn({...next,busy:false},true);
+  rn({...next,busy:false},!benchOptic({...re,...next}));
   restoreStepFocus(restoreFocus&&re.selected===id);
   if(orderFeedback)we.notify(orderFeedback);
   return;
@@ -431,6 +461,9 @@ const Ah = {
         return;
       }
       if(re.fastRails){if(!n)fastRailExit();else if(t&&n===re.selected)rn({},true);return}
+      // F and the locate button refocus the current loose module even
+      // when the carrier itself is also on the bench.
+      if(t&&n===re.selected&&benchOptic(re))return rn({},true);
       if(n!==re.selected)we.notify('');
       if(re.railLab&&n&&n!==re.selected)return;
       if(!n&&re.step===null&&(re.benchChoice||re.table||activeCord(re)||re.cableEnd&&!re.patch)){
@@ -454,10 +487,26 @@ const Ah = {
     },
     // Only a second hit on the same loose object accepts the bench
     // action. A hit on its neighbour still just selects that neighbour.
+    hitOptic(code){
+      const unit=sfpUnit(code);
+      if(!unit||re.busy||re.step!==null||re.solo||re.exploded)return;
+      if(benchOptic(re)===unit){
+        if(code===unit.bail&&re.cableEnd!==unit.bail&&!re.flags[unit.bail]){
+          rn({cableEnd:code,benchChoice:unit.optic});
+          return;
+        }
+        if(re.blocked)return we.notify(re.blocked);
+        return Ah.togglePart();
+      }
+      we.notify('');
+      rn({selected:unit.id,benchChoice:unit.optic,benchMember:null,cableEnd:code,
+        fastKey:null,patch:null,solo:false});
+      if(re.blocked)we.notify(re.blocked);
+    },
     hitPiece(id,focus=false,member=null){
       // The parked SSD and its empty tray are distinct objects even
       // though both belong to one bay in the service procedure.
-      if(!id||id!==re.selected||!browsingMat(re)||re.step!==null||member&&member!==(re.benchMember??id))
+      if(!id||id!==re.selected||!browsingMat(re)||benchOptic(re)||re.step!==null||member&&member!==(re.benchMember??id))
        return Ah.select(id,focus,member!==id?member:null);
       const plan=piecePlan(re);
       if(plan&&!plan.reason)return Ah.singlePart();
@@ -491,22 +540,28 @@ const Ah = {
       if (e) return we.notify(e);
       const a=currentOp(re)??{part:n,remove:!re.removed.has(n)};
       const next=operate(re,a);next.fastKey=null;next.trayTurn=null;
+      if(a.park)next.openPorts=takeParking(re,a);
       if(captiveFanIds.includes(n)||n.startsWith('sink-'))next.tailsOut=false;
       freeRackAdvance(re,next,n);
       // Once handled individually, a previously automatic part belongs
       // to the user and must not be returned by an unrelated group.
-      const end=n===inletId?inletId:bpEnds.get(n)?.flag;
-      if ((re.autoParts.has(n)||re.autoParts.has(end))&&!a.inspection) {
-        next.autoParts=new Set(re.autoParts);next.autoParts.delete(n);
+      if(re.autoParts.size&&!a.inspection&&!a.sfpLoose){
+        next.autoParts=takePart(re,next,n);
         next.borrowedMounts=takeMount(re,n);
-        if(end&&(end===inletId||a.flags?.[end]!==undefined))next.autoParts.delete(end);
+      }
+      const module=a.sfpDirect&&sfpUnits[a.sfpDirect-1];
+      if(module&&a.flags[module.optic]!==undefined){
+        // Transfer only the selected paddle, never the card or its peer.
+        const log=new Map();
+        logBatchAction(re,a,log);
+        return movePiece(next,log,!a.remove,{module,stepOnly:true,restoreFocus:event?.detail===0});
       }
       const mode=pieceAction(re),pr=procedures.get(n);
       const pendingEnd=mode&&!a.inspection&&!a.cableDirect&&
         next.cursor[n]===(mode==='out'?pr.split:0)&&
         (mode==='out'?onMat(next,n):!next.removed.has(n))?mode:null;
       const finish=pendingEnd==='out'?remainingPieceWork(re,n):undefined;
-      const returning=browsingMat(re)&&!onMat(next,n)&&!a.remove;
+      const returning=browsingMat(re)&&!a.sfpLoose&&!onMat(next,n)&&!a.remove;
       // At the first manual cap, leave the mat overview and frame the
       // actual board before its first cover starts to move.
       const capOnDesk=browsingMat(re)&&nvCapInfo(a.key);
@@ -519,9 +574,9 @@ const Ah = {
         ...finish,label:capOnDesk?a.label:finish?.label,stepOnly:!pendingEnd,restoreFocus
        });
       }
-      next.benchChoice=null;
+      next.benchChoice=a.sfpLoose&&benchOptic(re)?re.benchChoice:null;
       if(n===inletId&&a.key===inletRouteKey)next.cableEnd=inletKey;
-      pending={next,step:t,id:n,pendingEnd,finish,restoreFocus,orderFeedback:a.orderFeedback};
+      pending={next,step:t,id:n,pendingEnd,finish,restoreFocus,orderFeedback:a.orderFeedback,checkpoint:re,resume:a};
       if(a.demo){
        if(matchMedia('(prefers-reduced-motion: reduce)').matches||we.stage.dataset.webgl==='unavailable')return finishMove();
        pending.demo=a.demo;pending.pass=0;
@@ -533,10 +588,10 @@ const Ah = {
       }
       // Socket flags describe the destination. Keep showing the plug in
       // hand until its joint settles, even when the next socket is loose.
-      const playing=t===null&&n.startsWith('wire-')?a:null;
+      const playing=t===null&&(n.startsWith('wire-')||a.sfpLoose)?a:null;
       if(playing)next.playing=null;
       const batchMotion=guidedTransfer(re,next,a)??null;
-      re={...re,benchChoice:null,removed:next.removed,flags:next.flags,playing,busy:true,exploded:false,batchMotion};
+      re={...re,benchChoice:next.benchChoice,removed:next.removed,flags:next.flags,playing,busy:true,exploded:false,batchMotion};
       const button=document.getElementById('toggle');
       if(button)button.disabled=true;
       const labEntry=document.getElementById('h100-lab');
@@ -584,7 +639,7 @@ const Ah = {
       }
       const n = !re.rack, t = !n || looseLid;
       // Enter the rack with a chassis view when leaving the parts mat.
-      (rn({ patch:null,view:re.table?'iso':re.view,selected:re.patch?null:re.selected,solo:false,table:false,rack:n,railStage:t?2:0,extended:t,exploded:!1 },!!re.selected&&!re.patch),
+      (rn({ patch:null,view:re.table?'iso':re.view,selected:re.patch?null:re.selected,solo:false,table:false,rack:n,railStage:t?2:0,extended:t,exploded:!1 },!!re.selected&&!re.patch,re.step!==null),
         we.notify(
           n
             ? t
@@ -676,19 +731,28 @@ const Ah = {
       }
       // A lesson may show an extended rack without having trained cable
       // removal. Exit to the bench before the rack's parking rules run.
-      const change=inFlight?{...inFlight.next,busy:false,batchMotion:null,playing:null}:{};
+      const resume=inFlight?.resume??Th();
+      const change=inFlight?{...inFlight.checkpoint,selected:resume.part,step:null,busy:false,batchMotion:null,playing:null}:{};
+      if(inFlight){
+        // During a pull the renderer already holds the released end pose.
+        // Let go of spring catches in the last completed pose, including
+        // each member of a repeated pass. Latched handles stay where left.
+        const pass=inFlight.demo?.passes[inFlight.pass-1]??[resume];
+        for(const selected of new Set(pass.map(op=>op.part)))
+          releaseGrip({...inFlight.checkpoint,selected},change);
+      }
       const flags=change.flags??re.flags;
       const toBench=re.rack&&(re.extended||re.railStage)&&rackLinks.some(d=>!flags[d.nearKey]);
       if(toBench)Object.assign(change,{rack:false,extended:true,railStage:null,transition:false,busy:false});
       const mat=!inFlight&&browsingMat({...re,...change});
-      const choice=exitServiceChoice(inFlight?An[re.step+1]:Th(),{...re,...change});
+      const choice=exitServiceChoice(resume,{...re,...change});
       rn({...change,...choice,step:null,benchChoice:mat?re.selected:null},!!(inFlight||toBench),!!(inFlight||toBench));
       we.notify((toBench?'外线仍连接，已返回工作台并保留接线。':'已退出训练，保留部件状态。')+'重新选课将从第一步开始。');
     },
   },
   we = rv(Ah),
   rs = X_(we.stage, {
-    patch: Ah.patch, select: Ah.select, hitPiece: Ah.hitPiece,
+    patch: Ah.patch, select: Ah.select, hitPiece: Ah.hitPiece, hitOptic: Ah.hitOptic,
     perform: performTarget,
     settled: finishMove,
     interrupted(){

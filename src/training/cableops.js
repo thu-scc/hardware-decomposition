@@ -41,6 +41,44 @@ for(const d of rackLinks)if(d.type!=='ac'){
 for(const key of ['com','vga'])addCableEnd('riser-1',key.toUpperCase()+' 短线','riser-1/'+key);
 addCableEnd(inletId,'主板端 · JIPMB1',inletKey);
 
+// Each SFP occupies one cage. Its bail travels with the module, so a
+// detached bail can move while the OCP card itself is still on the mat.
+const sfpUnits=[1,2].map(n=>{
+ const id='ocp-1',optic=id+'/optic'+n,bail=id+'/bail'+n,plug=id+'/plug'+n;
+ const step=(key,value)=>procedures.get(id).ops.find(a=>a.flags[key]===value);
+ return {id,n,optic,bail,plug,open:step(bail,1),close:step(bail,0),pull:step(optic,1),insert:step(optic,0)};
+});
+function sfpUnit(code){return sfpUnits.find(e=>e.optic===code||e.bail===code)}
+function sfpOperation(s,e){
+ const off=s.flags[e.optic],open=s.flags[e.bail],handle=s.cableEnd===e.bail;
+ const turn=handle||(off?open:!open);
+ const a=turn?(open?e.close:e.open):(off?e.insert:e.pull);
+ const text=off&&a===e.open?'托稳模块外壳，翻开金属拉环，避开镀金触点。':
+  !off&&a===e.close?'托住笼中的光模块，合上拉环，确认锁舌扣入卡槽。':a.text;
+ return {...a,text,sfpDirect:e.n,sfpLoose:!!(off&&turn),cableDirect:true};
+}
+function sfpBlock(s,a){
+ if(a.sfpLoose)return;
+ const {id,n,plug}=sfpUnits[a.sfpDirect-1];
+ if(!rearSecured(s,id))return '请先装回 OCP 网卡并锁紧 AIOM 手拧螺钉。';
+ if(!s.flags[plug])return '请先拔下 P'+n+' 双工 LC 光纤。';
+}
+function sfpChoice(s,a,flags){
+ const {id,optic,bail,plug,n,insert}=sfpUnits[a.sfpDirect-1];
+ if(a.sfpLoose&&s.autoParts?.has(id)){
+  // A mat-side bail is independent of the group borrowing the OCP
+  // card. Preserve only this module when the card returns.
+  const openPorts=new Map(s.openPorts),prior=openPorts.get(plug);
+  // After a manual bail stroke, resume refitting this module. A prior
+  // removal cursor would otherwise direct the next tap to the other LC.
+  openPorts.delete(plug);
+  openPorts.set(plug,{...prior,index:insert.index,module:{off:true,open:!!flags[bail]}});
+  return {cableEnd:optic,openPorts};
+ }
+ if(!a.remove&&!flags[optic])return s.rack?{cableEnd:null,patch:'lc'+n+'/near'}:{cableEnd:plug};
+ return {cableEnd:optic};
+}
+
 // The five patch leads and two D-sub jumpers are separate pick targets.
 // Their terminal operations share the actual port's joint and cursor.
 const deskCords=new Map();
@@ -61,7 +99,8 @@ function activeCord(s){
 // hit a latch, another cable or a nearer housing must stay with that part.
 const rearOutlets=[...deskCords.values()].filter(c=>c.end.link);
 function openOutlet(s,pick){
- if(s.step!==null||!looseCordVisible(s)||s.busy)return;
+ const rack=s.rack&&!s.extended&&!s.railStage&&!s.solo&&!s.exploded&&!s.fastRails&&!s.railLab;
+ if(s.step!==null||s.busy||(!rack&&!looseCordVisible(s)))return;
  const ray=pick.hitRay();
  if(ray.direction.z<=.12)return;
  const hit=pick.surfaceKey();
@@ -181,7 +220,7 @@ function cableProgress(s,op,cursor,flags,removed){
   cursor[id]=1;return;
  }
  if(s.step===null&&rearHost(id)&&op.index!=null&&!op.cableDirect){
-  if(rearStroke(op))cursor[id]=nextRearStep(procedures.get(id),flags,cursor[id]);
+  cursor[id]=nextRearStep(procedures.get(id),flags,cursor[id]);
   return;
  }
  const unplug=wire&&s.step===null&&op.remove&&!op.move&&op.index!=null;
@@ -215,8 +254,10 @@ function cableProgress(s,op,cursor,flags,removed){
  }else{
   // A direct terminal action cannot turn a partly completed refit
   // back into a removal. A short jumper may be the sole loose plug.
-  const vga=op.key==='riser-1/com'&&!op.remove&&flags[id+'/vga'];
-  cursor[id]=vga?18:rearProgress(s,id,flags);
+  const jumper=id==='riser-1'&&!op.remove&&/\/(com|vga)$/.test(op.key)&&ends.find(e=>!e.link&&flags[e.flag]);
+  // Folding a loose bail cannot advance a card fastener or guide.
+  if(op.sfpLoose&&!rearStroke(p.ops[s.cursor[id]||0]))cursor[id]=s.cursor[id];
+  else cursor[id]=jumper?jumper.insert.index:rearProgress(s,id,flags,s.cursor[id]>=p.split||!!op.sfpDirect&&!op.remove);
  }
 }
 // Batch resolution may start with a non-standard subset already unplugged.
@@ -241,6 +282,8 @@ function cableOperation(s){
  const id=s.selected,ends=cableByPart.get(id);
  if(!ends||s.step!==null||s.solo||s.patch)return;
  const p=procedures.get(id),f=s.flags,i=s.cursor[id]||0;
+ const module=id==='ocp-1'&&sfpUnit(s.cableEnd);
+ if(module)return sfpOperation(s,module);
  const stow=parkJob(s.cableEnd);
  if(stow?.id===id&&!s.removed.has(id))return (f[stow.flag]?stow.back:stow.out)[0];
  if(id===inletId&&s.cableEnd===inletRouteKey&&f[inletKey])return p.ops[f[inletRouteKey]?2:1];
@@ -257,20 +300,31 @@ function cableOperation(s){
   return {...a,cableDirect:true};
  }
  if(!id.startsWith('wire-'))return;
+ // The board plug can be seated while the backplane bracket is still
+ // on the mat or resting on its feet without an anchor.
+ if(!s.cableEnd&&bpEnds.has(id)&&i>p.split&&f[id+'/lift']&&f[id+'/pull']&&
+    (s.removed.has(frontFrameId)||frontFrameLoose(s)))
+  return {...ends.find(e=>e.flag===id+'/lift').insert,cableDirect:true};
  // If SlimSAS still crosses JF1, JP1 is the only accessible loose
  // head. Picking its jacket should allow that one connection back.
- if(!s.cableEnd&&!withRaid&&id===panelLead.id&&f[id+'/pull']&&!f[id+'/lift']&&!onMat(s,'wire-41'))
+ if(!s.planningRemoval&&!s.cableEnd&&!withRaid&&id===panelLead.id&&f[id+'/pull']&&!f[id+'/lift']&&!onMat(s,'wire-41'))
   return {...ends.find(e=>e.flag===id+'/pull').insert,cableDirect:true};
- // The fan bank can stay in place for an S8 swap. With its backplane
- // ends still attached, the useful action on the sleeve is the card end.
- if(!s.cableEnd&&withRaid&&raidLeads.includes(id)&&f[id+'/lift']&&!f[id+'/park']&&
-    !s.removed.has(raidId)&&!s.cursor[raidId]&&!s.removed.has(fanFrameId)&&
-    ends.every(e=>e.flag===id+'/lift'||!f[e.flag]&&!f[e.catchKey]))
-  return {...ends.find(e=>e.flag===id+'/lift').insert,cableDirect:true};
- // After one end was serviced out of order, skip returns for already seated
- // heads. Preserve the normal procedural checks and every training step.
- if(p.ops[i]?.move===1&&!ends.every(port=>f[port.flag])){
-  return {...cableBatchOp(s,p.ops[i],false),cableDirect:true};
+ // A nonstandard unplug can leave the cursor on the carry step
+ // even though one or more other ends are still seated.
+ const step=p.ops[i];
+ if(step?.remove){
+  const next=step.move&&!ends.every(e=>f[e.flag])?{...cableBatchOp(s,step,false),cableDirect:true}:step;
+  if(i&&!s.planningRemoval&&!s.cableEnd&&ends.length>1){
+   const loose=ends.filter(e=>f[e.flag]);
+   if(loose.length&&loose.length<ends.length&&ov({...s,busy:true,playing:next})){
+    // Keep the normal removal when reachable. With one blocked head,
+    // offer a return only if each loose head can go back independently.
+    // Pin the stroke so ov cannot reselect the sleeve.
+    const clear=e=>!ov({...s,busy:true,playing:{...e.insert,cableDirect:true},cableEnd:e.flag});
+    if(loose.every(clear))return {...p.ops[cableReturnIndex(loose,f)],cableDirect:true};
+   }
+  }
+  if(next!==step)return next;
  }
  if(i>p.split&&p.ops[i]?.flags){
   const op=p.ops[i],port=ends.find(e=>e.insert===op||e.lock===op);
@@ -285,6 +339,7 @@ function cableBlock(s,id){
     (s.flags['riser-1/com']||s.flags['riser-1/vga']))
   return '请先接回后置 I/O 转接板的 COM 和 VGA 短线，避免上方组件挡住插头。';
  const a=currentOp(s);
+ if(a?.sfpDirect)return sfpBlock(s,a);
  if(!a?.cableDirect)return;
  const f=s.flags,i=s.cursor[id]||0,e=cableByCode.get(s.cableEnd);
  if(!e)return;
@@ -308,9 +363,13 @@ function cablePick(code,fromScene=false){
   if(re.blocked)we.notify(re.blocked);
   return true;
  }
- const e=cableByCode.get(code),id=e?.id??re.selected;
- if(!id||!cableByPart.has(id)||code&&!e)return false;
+ const module=sfpUnit(code),e=cableByCode.get(code),id=module?.id??e?.id??re.selected;
+ if(!id||!cableByPart.has(id)||code&&!e&&!module)return false;
  if(re.rack&&e?.link){Ah.patch(e.link.id+'/near');return true}
+ // A loose lead cannot be reinserted into a missing module. Keep the
+ // working port and its close-up when a neighbouring plug is blocked.
+ const wait=fromScene&&e?.link&&re.flags[e.flag]&&outletBlock(re,e.link);
+ if(wait){we.notify(wait);return true}
  we.notify('');
  rn({selected:id,cableEnd:code||null,leadFocus:fromScene&&e?.lead?.id||null,fastKey:null,patch:null,table:false,solo:false},true);
  if(re.blocked)we.notify(re.blocked);
@@ -356,8 +415,22 @@ function cablePanel(s,id){
   const on=cableBySurface.get(active?.key)===e;
   const screw=e.lock&&active?.key===e.catchKey&&s.cableEnd===e.catchKey;
   const state=f[e.flag]?'已拔 · 接回':e.lock&&f[e.catchKey]&&s.cursor[id]===e.lock.index?'已接 · 固定压片':e.release&&f[e.catchKey]?'已解锁 · 拔下':pullStrap(id,e.catchKey?.split('/')[1])?'已接 · 拉带解锁':raidLeads.includes(id)?'已接 · 压片解锁':'已接 · 拔下';
-  choice(e.flag,e.name,state,on&&!screw);
+  const module=e.link?.type==='lc'&&sfpUnits[e.link.n-1];
+  const wait=module&&(f[module.optic]?'先插入光模块':f[module.bail]?'先合上拉环':'');
+  choice(e.flag,e.name,wait||state,on&&!screw);
   if(e.lock)choice(e.catchKey,'线座压片螺钉',f[e.flag]?'先装回盲插座':f[e.catchKey]?'已松 · 拧紧':'已紧 · 松开',!!screw,!!f[e.flag]);
+ }
+ if(id==='ocp-1'){
+  // Keep P1 and P2 in the same columns as their LC ends.
+  for(const {n,optic,bail,plug} of sfpUnits){
+   const detached=f[bail]?'已取出 · 合上拉环':rearSecured(s,id)?'已取出 · 推入笼中':'先装回并锁紧网卡';
+   const mounted=!f[plug]?'先拔下本端光纤':f[bail]?'已解锁 · 抽出':'在位 · 翻开拉环';
+   choice(optic,'P'+n+' · SFP28 模块',f[optic]?detached:mounted,s.cableEnd===optic);
+  }
+  if(sfpUnits.some(e=>f[e.plug]))for(const {n,bail,plug} of sfpUnits){
+   const state=!f[plug]?'先拔下本端光纤':f[bail]?'已打开 · 合上':'已合上 · 打开';
+   choice(bail,'P'+n+' · 拉环',state,s.cableEnd===bail,!f[plug]);
+  }
  }
  if(id===inletId){
   if(f[inletKey])choice(inletRouteKey,f[inletRouteKey]?'沿侧壁布线':'沿侧壁收线',f[inletRouteKey]?'已收回支架':'已脱开主板',active?.key===inletRouteKey);
@@ -370,7 +443,7 @@ function cablePanel(s,id){
   else if(removed||ends.every(e=>f[e.flag])&&s.cursor[id]===procedures.get(id).split-1){
    choice('',removed?'取回整根线':'取出整根线',removed?'已在桌面':'所有端点已拔',!!active?.move);
   }else if(s.cableEnd)choice('','按顺序操作','返回整线步骤',false);
- }else if(s.cableEnd&&ends.length&&!removed)choice('','部件拆装','返回部件步骤',false);
+ }else if(s.cableEnd&&ends.length&&(!removed||id==='ocp-1'))choice('','部件拆装','返回部件步骤',false);
  if(s.rack)for(const d of rackLinks.filter(x=>x.owner===id)){
   for(const [side,name,key] of [['near',d.port,d.nearKey],['far',d.far,d.farKey]]){
    items.push(`<button type="button" data-plug="${d.id}/${side}"><small>${d.name} · ${f[key]?'已拔':'已接'}</small><b>${name}</b></button>`);

@@ -270,7 +270,8 @@ function V_() {
      // A neighbouring carrier left in its guides can screen the selected release or handle.
      const otherGuide=kind==='drive'&&state.selected?.startsWith('drive-')&&state.flags[id+'/seat'];
      const onTray=fanOnFrame(state,id);
-     const benchPair=(id===frontFrameId&&state.selected===frontBoardId||id===frontBoardId&&state.selected===frontFrameId)&&state.removed.has(frontFrameId)||
+     const benchPair=state.rackFront&&(id===frontFrameId||id===frontBoardId)||
+       (id===frontFrameId&&state.selected===frontBoardId||id===frontBoardId&&state.selected===frontFrameId)&&state.removed.has(frontFrameId)||
        (id===fanFrameId||onTray)&&(state.rackLooms||state.selected===fanFrameId||fanFrameContents.includes(state.selected));
      const carried=id===frontBoardId&&state.removed.has(frontFrameId)&&!state.removed.has(frontBoardId);
      const setAside=onTray?fanTray.t===1:carried?frontPair.t===1:state.removed.has(id)&&(part.t===1||otherGuide);
@@ -344,7 +345,7 @@ function V_() {
   const parked=[];
   function spaceTrays(){
     const state=inspectState;
-    if(state.solo||state.selected&&!state.exploded||state.removed.size<2)return;
+    if(state.solo||state.rackDrives||state.selected&&!state.exploded||state.removed.size<2)return;
     parked.length=0;
     for(const part of s)if(part.kind==='drive'&&state.removed.has(part.id)&&joints.get(part.id+'/bench').t===1)parked.push(part);
     if(parked.length<2)return;
@@ -592,7 +593,7 @@ function V_() {
         (!cutaway(f)||f.selected.startsWith('wire-')||f.selected.startsWith('psu-')||
          currentOp(f)?.demo?.kind==='fan'));
     const stored=guided||browsingMat(f);
-    choice=stored&&f.step===null?f.selected:null;
+    choice=benchOptic(f)?.optic??(stored&&f.step===null?f.selected:null);
     inspectState=stored?{...f,selected:null}:f;
     setJoints(f,!p);drivers.start(f);
     ((h = f.rack), (lever.target=Number(h&&f.railStage===3)),(c.target = h&&!f.railLab?([0,.5,1,1,.5][f.railStage]??Number(f.extended)):0), (u = f.exploded));
@@ -643,7 +644,7 @@ function V_() {
     }
     v=Rr(lever,lever.target,f/.36)||v;v=tickJoints(f)||v;if(v){g();drivers.draw()}const fading=tickFades(f);return workbench.tick(gestureDt)||fading||v;
   }
-  return { root: n, chassis:t, parts: i, update: _, tick: m,workbench,patchwork,drivers };
+  return { root: n, rackVisual, chassis:t, parts: i, update: _, tick: m,workbench,patchwork,drivers };
 }
 function G_(n) {
   const t = new Jc();
@@ -803,7 +804,7 @@ function X_(n, t) {
     (a.touches.TWO = Ti.DOLLY_PAN),
     (a.minDistance = 10),
     (a.maxDistance = 25e3));
-  const l = V_();
+  const l = V_(),handoff=lessonTransition(l);
   r.add(l.root);
   // Budget multisample storage before reducing display resolution. A sample
   // of the HDR color and depth pair costs up to 12 bytes per pixel.
@@ -877,6 +878,7 @@ function X_(n, t) {
     };
   }
   function Z(ut) {
+    if(d?.rack&&d.step!==null&&!d.railLab&&(P||w))ut=rackClearance(ut);
     ((y = !0),
       a.target.copy(ut.center),o.fov=ut.fov,
       // Leave room to frame a 268 mm card after rotating an end view.
@@ -890,7 +892,8 @@ function X_(n, t) {
   }
   function G() {
     ((z = null),
-      U && ((U = null), t.hover(null), (T = !0), k()),
+      t.hover(null),
+      U && ((U = null), (T = !0), k()),
       (e.style.cursor = V.size ? "grabbing" : "grab"));
   }
   function st(ut, H) {
@@ -1280,11 +1283,12 @@ function X_(n, t) {
     ) {
       const { x: Jt, y: D } = z;
       z = null;
-      const et = t.pin(Jt,D)??surfaceOwner(p.pick(Jt, D, _, m));
+      const tag=t.pin(Jt,D),et=tag??surfaceOwner(p.pick(Jt,D,_,m));
+      const title=!tag&&!d.busy&&!d.solo&&!d.exploded&&d.step===null&&contactTitle();
       (et !== U && (T = !0),
         (U = et),
-        (e.style.cursor = et ? "pointer" : "grab"),
-        t.hover(et ? { id: et, x: Jt, y: D } : null));
+        (e.style.cursor = et||title ? "pointer" : "grab"),
+        t.hover(et||title ? { id: et, title, x: Jt, y: D } : null));
     }
     // Motion keeps native pixels. Only low-density displays need an extra
     // supersampled pass at rest, and only when the additional pixels fit.
@@ -1304,7 +1308,11 @@ function X_(n, t) {
       s.setViewport(0, 0, e.width / ratio, e.height / ratio);
       v = true;
     }
-    (v || T) && (u(d.solo||d.step!==null||cutaway(d)==="latch"||currentOp(d)&&!browsingMat(d)&&!d.blocked&&!d.exploded?null:d.selected,d.solo?null:U,v), (v = T = !1), (f = !0));
+    if(v||T){
+      const outline=d.solo||d.step!==null||cutaway(d)==="latch"||currentOp(d)&&!browsingMat(d)&&!d.blocked&&!d.exploded?null:d.selected;
+      handoff.draw(P?(ut-P.start)/P.duration:1,()=>u(outline,d.solo?null:U,v));
+      v=T=false;f=true;
+    }
     if(A || refineAnchors && !moving){
       const hide=!d.batchMotion&&!browsingMat(d)&&currentOp(d)?.key&&!d.blocked&&!d.exploded;
       t.project(hide?[]:p.anchors(d, _, m, moving));
@@ -1344,6 +1352,20 @@ function X_(n, t) {
       }
     }
   }
+  function contactTitle(){
+    const key=p.surfaceKey();
+    if(d.rack){
+      const outlet=key.startsWith('patch/')?key.slice(6):null;
+      const mouth=!outlet&&openOutlet(d,p);
+      const jack=outlet||(mouth?mouth.end.link.id+'/near':rackSocket(d,p));
+      if(jack){
+        const [id,side]=jack.split('/'),link=rackLinkById(id);
+        if(link)return link.name+' · '+(side==='near'?link.port:link.far);
+      }
+    }
+    const module=sfpUnit(key);
+    if(module)return 'P'+module.n+' SFP28 光模块'+(key===module.bail?'拉环':'');
+  }
   function surfaceOwner(id){
     if(inletSocket(id))return inletId;
     const socket=socketOwner(id);
@@ -1365,6 +1387,31 @@ function X_(n, t) {
   }
   // A finger can hit a neighbouring handle inside the projected ring.
   // Check the physical point, including the original touch before click snapping.
+  function pickRackLead(jack){
+    // Do not drop the current port when a neighbour lacks its module.
+    const link=rackLinkById(jack.split('/')[0]);
+    const wait=link?.type==='lc'&&jack.endsWith('/near')&&d.flags[link.nearKey]&&outletBlock(d,link);
+    if(wait)we.notify(wait);
+    else t.patch(jack);
+  }
+  // A projected ring can cover both SFP cages. Give the neighbouring
+  // socket, patch lead or bail the same priority it has on bare canvas.
+  function otherRearPort(ev,active){
+    const key=p.surfaceKey(),mouth=openOutlet(d,p);
+    const jack=key.startsWith('patch/')?key.slice(6):d.rack&&rackSocket(d,p);
+    const lead=mouth||lineSurface(key);
+    const module=sfpUnit(key);
+    const target=jack?jack.split('/')[0]:lead?.end.link?.id??(module?'lc'+module.n:null);
+    if(!target||target===active)return false;
+    ev.stopImmediatePropagation();
+    if(d.step===null){
+      if(jack)pickRackLead(jack);
+      else if(lead)cablePick(lead.flag,true);
+      else if(joints.get(module.optic).g.userData.parked)t.hitOptic(key);
+      else cablePick(key,true);
+    }
+    return true;
+  }
   const ring=document.getElementById('hotspot');
   let pressed=null,matContact=null;
   ring.addEventListener('pointerdown',ev=>{pressed=ev});
@@ -1374,11 +1421,10 @@ function X_(n, t) {
     if(ev.detail&&d?.patch){
       // A neighboring plug can lie inside the selected ring on a small screen.
       const q=Ot(source);p.pick(q.x,q.y,_,m);
+      const [id]=d.patch.split('/');
+      if(otherRearPort(ev,id))return;
       const key=p.surfaceKey();
-      if(key.startsWith('patch/')&&key!=='patch/'+d.patch){
-        ev.stopImmediatePropagation();
-        if(key.split('/')[1]!==d.patch.split('/')[0])t.patch(key.slice(6));
-      }
+      if(key.startsWith('patch/')&&key!=='patch/'+d.patch)ev.stopImmediatePropagation();
       return;
     }
     if(!ev.detail||!d?.selected)return;
@@ -1403,6 +1449,8 @@ function X_(n, t) {
     // Two sockets can fit in a single ring. The frontmost plug (or the
     // mouth of an open jack) determines which port the user actually hit.
     const selectedEnd=cableBySurface.get(key);
+    const port=selectedEnd?.link?.id??(sfpUnit(key)?'lc'+key.at(-1):null);
+    if(port&&otherRearPort(ev,port))return;
     if(selectedEnd?.lead){
       const otherEnd=lineSurface(surface)??openOutlet(d,p);
       if(otherEnd&&otherEnd.flag!==selectedEnd.flag){
@@ -1534,15 +1582,50 @@ function X_(n, t) {
           /\/(tab|plug|jack)[12]$/.test(key)){
          const target=key.replace(/\/(tab|jack)/,'/plug');
          const surface=p.panelKey();
-         if(link.nearKey===target&&(surface===key||key.includes('/jack')&&surface===target))t.perform(ut);
+         if(link.nearKey!==target)pickRackLead(jack);
+         else if(surface===key||key.includes('/jack')&&surface===target)t.perform(ut);
          $t=null;return;
        }
        if(d.patch===jack&&!d.blocked&&p.hitPoint().distanceTo(targets.get('patch/'+jack).g.localToWorld(targets.get('patch/'+jack).point.clone()))<29)t.perform(ut);
-       else t.patch(jack);
+       else pickRackLead(jack);
        $t=null;return;
       }
       // When the mat is visible, picking a loose piece must not activate
       // the next chassis-side socket, fastener or switch under the cursor.
+      // In a rack, choosing the empty RJ45, LC or OSFP receptacle is
+      // equivalent to choosing that cable's near plug, never its far end.
+      const near=d.rack&&openOutlet(d,p);
+      const jack=near?near.end.link.id+'/near':rackSocket(d,p);
+      if(jack){
+       $t=null;
+       if(!d.blocked&&d.patch===jack)t.perform(ut);
+       else pickRackLead(jack);
+       return;
+      }
+      // Optical modules remain serviceable with the chassis latched in
+      // the rack. Its patch selection must yield to a hit on the bail.
+      if(!d.busy&&d.step===null&&!d.exploded&&!d.solo&&!d.fastRails&&!d.railLab){
+       const surface=p.surfaceKey(),module=sfpUnit(surface);
+       if(module){
+        const carrier=joints.get(module.optic).g;
+        if(carrier.userData.parked){
+          const point=p.hitPoint();
+          $t=null;t.hitOptic(surface);
+          if(benchOptic(d)===module)matContact={id:module.id,point,module};
+          return;
+        }
+        // A duplex LC is inserted into the face of the optic. Preserve
+        // the active socket stroke before offering a different module.
+        const aligned=d.selected===module.id&&key?.endsWith(String(module.n))&&
+          sfpSurface(key,surface,pt===module.id,p.hitPoint());
+        if(!aligned){
+          $t=null;
+          if(d.selected===module.id&&d.cableEnd===module.optic&&key===module.bail&&surface===module.optic&&!d.blocked)t.perform(ut);
+          else cablePick(surface,true);
+          return;
+        }
+       }
+      }
       if(!d.busy&&d.step===null&&!d.exploded&&(!d.rack||rackWorkbench(d))&&!d.solo&&!d.fastRails){
        const item=deskOwner(d,pt);
        const capStep=item===d.selected&&nvCapInfo(key)&&!browsingMat(d);
@@ -1552,7 +1635,10 @@ function X_(n, t) {
        if(matContact&&!pt&&!surface&&d.selected===matContact.id&&browsingMat(d)){
         const q=matContact.point.clone().project(o);
         if(Math.abs(q.z)<1&&Math.hypot(H.x-(1+q.x)*_*.5,H.y-(1-q.y)*m*.5)<3){
-         $t=null;t.hitPiece(matContact.id);return;
+         $t=null;
+         if(matContact.module)t.hitOptic(matContact.module.optic);
+         else t.hitPiece(matContact.id);
+         return;
         }
        }
        // A mounted screw or captive plug on a parked assembly still has
@@ -1580,7 +1666,7 @@ function X_(n, t) {
       if(socket&&(socket!==d.selected||browsingMat(d))){
         $t=null;t.hitPiece(socket,false,socket);return;
       }
-      const mouth=openOutlet(d,p);
+      const mouth=!d.rack&&openOutlet(d,p);
       if(mouth){
        $t=null;
        if(!d.blocked&&d.selected===mouth.host&&key===mouth.end.insert.key)t.perform(ut);
@@ -1615,9 +1701,9 @@ function X_(n, t) {
       // visible hardware must pass the same geometric checks either way.
       if(key&&!browsingMat(d)&&!d.solo&&!d.busy&&!d.blocked&&!d.exploded){
        if(op.patch){
-        const q=targets.get(key);
-        if(q&&p.surfaceKey()===key&&q.g.localToWorld(q.point.clone()).distanceTo(p.hitPoint())<29)t.perform(ut);
-        $t=null;return;
+        // Patch surfaces have already been handled above. Allow another
+        // component, or the background, to end the connector selection.
+        $t=null;t.select(surfaceOwner(pt));return;
        }
        if(op.rails){
         const q=targets.get(key);
@@ -1704,7 +1790,7 @@ function X_(n, t) {
       render(ut,reset) {
         const H = d;
         d=ut;
-        if(reset||!browsingMat(d)||d.selected!==matContact?.id)matContact=null;
+        if(reset||!browsingMat(d)||d.selected!==matContact?.id||matContact.module&&matContact.module!==benchOptic(d))matContact=null;
         if(reset||d.busy||H?.rack!==d.rack||H?.step!==d.step||H?.exploded!==d.exploded)stopWalk();
         nextPan=H&&!reset&&!d.solo&&!d.blocked&&changingEnds(currentOp(H),currentOp(d));
         if(!H?.selected&&d.selected&&d.step===null&&(!d.rack||rackWorkbench(d))&&!d.exploded&&!d.fastRails)
@@ -1724,7 +1810,27 @@ function X_(n, t) {
            H.selected!==d.selected||H.benchChoice!==d.benchChoice||H.step!==d.step||H.cursor!==d.cursor||
            H.busy!==d.busy||H.transition!==d.transition||H.blocked!==d.blocked||
            H.railLab!==d.railLab||H.lesson!==d.lesson||H.phase!==d.phase){
+          // A rack/bench toggle inside a lesson swaps presentation space.
+          // Carry the lens with the actual socket, including parked items.
+          // Rail training uses its own continuous travel and stops.
+          const transfer=reset&&H?.step!=null&&!H.railLab&&H.rack!==d.rack&&
+             H.lesson===d.lesson;
+          const nextMark=transfer&&targets.get(currentOp(H)?.key);
+          // Halfway through a pan the incoming part may still be metres
+          // outside the picture. Move with the chassis until the close-up
+          // has reached that part, or the old view can start below the desk.
+          const following=nextMark&&!H.busy&&(!P||visibleAction(H,o,_,m,p));
+          const anchor=transfer&&(following?nextMark:{g:l.chassis,point:new I()});
+          const mark=anchor&&anchor.g.localToWorld(anchor.point.clone());
+          const carry=!reset&&!c.matches&&H?.rack&&d.rack&&H.step!=null&&d.step===H.step+1&&
+            !d.railLab&&d.selected&&handoff.keep();
           l.update(d,reset);G();S=A=true;
+          handoff.begin(carry||null);
+          if(mark){
+            const pose=W();
+            pose.center.add(anchor.g.localToWorld(anchor.point.clone()).sub(mark));
+            Z(pose);
+          }
         }
         const Et = w && typeof w != "string" && "focus" in w ? w.focus : null;
         if(d.batchMotion){

@@ -96,9 +96,9 @@ function openFlow(s){
  let motion=s.batchMotion;
  const op=currentOp(s);
  let install=motion?.install??(op?!op.remove:s.selected?onMat(s,s.selected):s.removed.size>0);
- const source=operationGraph(install).lookup(op);
+ const source=operationGraph(install,s).lookup(op);
  const opKey=(source.find(n=>!!s.flags[n.id+'/lift']===install)||source[0])?.key;
- let focus=motion?null:operationGraph(install).nodes.get(opKey)?.stage??
+ let focus=motion?null:operationGraph(install,s).nodes.get(opKey)?.stage??
   (s.selected?deskNode(s.selected):s.batchKind!=='all'&&s.batchKind!=='wire'?s.batchKind:null);
  const dialog=document.createElement('dialog');
  dialog.id='flow-dialog';dialog.setAttribute('aria-labelledby','flow-title');
@@ -124,7 +124,7 @@ function openFlow(s){
  function draw(){
   toggles.forEach((b,i)=>b.setAttribute('aria-pressed',String(!!i===install)));
   const {rows,edges}=flowData(motion,install,s.selected?.startsWith('blank-')||s.batchKind==='blank');
-  let graph=operationGraph(install);
+  let graph=operationGraph(install,s);
   const details=dialog.querySelector('.flow-actions');
   const active=motion?.log?.steps,allowed=active&&new Set();
   // A temporary park before refitting S8's carrier runs in the opposite

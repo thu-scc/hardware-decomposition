@@ -70,6 +70,7 @@ function operate(s,a){
   for(const gpu of bridgeCards(+id.slice(7)))resumeSeatedGpu(gpu,cursor,flags);
  syncFanPlugs(a,cursor,flags,removed);
  cableProgress(s,a,cursor,flags,removed);
+ if(a.sfpDirect)return {removed,cursor,flags,exploded:false,...sfpChoice(s,a,flags)};
  return {removed,cursor,flags,exploded:false};
 }
 // A cutaway can expose the socket on a different part. Constrain the hit
@@ -318,11 +319,11 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
  }
  return false;
 }
-function projectAction(s,camera,width,height,picker,bar){
- const btn=document.getElementById('hotspot'),a=currentOp(s),mark=targets.get(a?.key);
- btn.hidden=true;
- const second=btn.querySelector('.lid-pair');if(second)second.hidden=true;
- if(!mark||s.busy||s.solo||s.blocked||s.exploded||!s.labels||browsingMat(s))return;
+// The same line of sight determines both the clickable ring and which
+// point stays framed if a rack shot is interrupted with labels turned off.
+function visibleAction(s,camera,width,height,picker){
+ const a=currentOp(s),mark=targets.get(a?.key);
+ if(!mark||s.busy||s.solo||s.blocked||s.exploded||browsingMat(s))return;
  const anchor=mark.g.localToWorld(mark.point.clone()),distance=anchor.distanceTo(camera.position);
  const pos=anchor.project(camera);
  const x=(1+pos.x)*width*.5,y=(1-pos.y)*height*.5;
@@ -335,6 +336,15 @@ function projectAction(s,camera,width,height,picker,bar){
  if(a.key.endsWith('/rail')&&s.selected?.startsWith('cpu-')&&action!==a.key)return;
  const depth=drive?1.6:/\/(?:bolt-?\d*|front|rear|clip|tab[12]?)$/.test(a.key)?3:6;
  if(distance-picker.hitDistance()>depth&&!(a.patch&&action===a.key))return;
+ return {a,mark,pos,x,y,drive};
+}
+function projectAction(s,camera,width,height,picker,bar){
+ const btn=document.getElementById('hotspot');
+ btn.hidden=true;
+ const second=btn.querySelector('.lid-pair');if(second)second.hidden=true;
+ const view=s.labels&&visibleAction(s,camera,width,height,picker);
+ if(!view)return;
+ const {a,mark,pos,x,y,drive}=view;
  // Keep the two screws on one ear independently hittable even after zooming out.
  const pair=a.key.startsWith('brace-1/bolt')&&targets.get(a.key.replace(/(front|rear)$/,v=>v==='front'?'rear':'front'));
  let diameter='';

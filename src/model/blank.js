@@ -122,9 +122,14 @@ function installBlanks(frame,parts){
   for(const key of [plate,insert,fasten,bolt])blankControls.set(key,b);
  }
 }
+function showRackPlates(s){
+ if(!s.rack||s.step===null||s.solo||s.exploded||s.railLab)return false;
+ const key=currentOp(s)?.key;
+ return !!(s.rackPlates||key&&(key.includes('/blank')||key.startsWith('blank-')));
+}
 function blankVisibility(state,layer){
  const adjacent=rackWorkbench(state);
- const overview=(!state.rack||adjacent)&&!state.solo&&!layer&&!state.exploded&&!state.railLab&&!state.transition;
+ const overview=(!state.rack||adjacent||showRackPlates(state))&&!state.solo&&!layer&&!state.exploded&&!state.railLab&&!state.transition;
  for(const b of blankPieces){
   const joint=joints.get(b.plate),parked=joint.t===(b.resident?1:0);
   const solo=state.solo&&b.resident&&state.selected===b.id;
