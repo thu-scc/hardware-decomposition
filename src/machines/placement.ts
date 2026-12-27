@@ -1,5 +1,6 @@
 import type {Blueprint,World} from '../core/blueprint.js'
 import {hasFreeSupplyRoute} from '../hardware/gpu-power.js'
+import {railOwner} from '../hardware/rails.js'
 import type {Choice} from './menu.js'
 
 type Command = {id:string;label:string;auto?:boolean}
@@ -29,6 +30,7 @@ const insertNames:Record<string,string>={
 // blocked attempts. Only a physical move into a slot opens the scene picker.
 export function menuCommands(b:Blueprint,s:World,id:string,raw:Choice[]):MenuCommand[]{
   const menu:MenuCommand[]=[],groups=new Map<string,Choice[]>()
+  id=railOwner(b,id)
   const cable=b.cables.get(id)
   for(const c of raw){
     if(c.blocked)continue

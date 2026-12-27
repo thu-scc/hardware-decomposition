@@ -3,7 +3,7 @@
 export type World = Readonly<Record<string,string>>
 export type Level = 'physical'|'safety'|'procedure'
 export type Action = Readonly<{key:string;to:string}>
-export type PartOptions = {group?:string;batch?:string;description?:string;mesh?:string;fixed?:boolean;accessory?:boolean;transit?:boolean;releaseFrom?:string}
+export type PartOptions = {group?:string;batch?:string;description?:string;mesh?:string;fixed?:boolean;accessory?:boolean;transit?:boolean;travel?:(from:string,to:string)=>string;releaseFrom?:string}
 export type Part = PartOptions & {id:string;name:string;kind:string;owner?:string;slots:string[]}
 // A nearby cable endpoint is a routing preference, not an electrical
 // pairing. It never changes which connections the user can make.

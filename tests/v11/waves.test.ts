@@ -61,7 +61,14 @@ for(const raid of [false,true]){
       ['ac-1/near'],['ac-2/near','ac-3/near','ac-4/near'],
     ])
     series(keys(/^blank-/),raid?[1,1,2,2]:[1,1,3,3])
-    series(keys(/^(inner|outer)-/),[2,1,1,2,1,1])
+    const rails=groups.filter(group=>group.some(keys(/^(inner|outer)-/)))
+    assert.ok(rails.every(group=>group.length===1))
+    const sides=[1,2]
+    assert.deepEqual(rails.map(row=>row[0].action.key),[
+      ...sides.flatMap(i=>['/lock','/middle'].map(post=>'outer-'+i+post)),
+      ...sides.flatMap(i=>['/rear','/reach','/front',''].map(post=>'outer-'+i+post)),
+      ...sides.flatMap(i=>['/bolt2','/bolt1','/slide',''].map(post=>'inner-'+i+post))
+    ])
     const memory=series(keys(/^dimm-/),[2,1,46,23])
     series(keys(/^drive-\d+(\/handle)?$/),[1,1,23,23])
     series(s=>keys(/^drive-\d+\/bolt/)(s)||kinds('sata')(s),raid?[4,1,84,21]:[4,1,4,1])

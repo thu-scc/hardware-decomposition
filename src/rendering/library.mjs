@@ -49,7 +49,7 @@ export function visualLibrary(read) {
     model('trim', 'function buildEarTrim', 'function trimSurface'),
     model('front', null, 'function intakeOps'),
     model('inner'), model('outer'), model('pdu'), model('switch'), model('plug'), model('racknodes'),
-    model('driver', 'function driverMesh', 'function driverPassTime'),
+    model('driver', 'function driverSeat', 'function driverPassTime'),
     model('rackcord', null, 'function rackItem'),
     model('rackcord', 'function patchTube', '  const pose=(s,ext,moving)=>'),
     '  function route(pull,move,end){',
@@ -94,6 +94,7 @@ export function visualLibrary(read) {
     src('rendering/poses'),
     src('rendering/action-camera'),
     src('rendering/navigation'),
+    src('interaction/motion-guide'),
     src('rendering/viewport'),
     '}; })();',
   ].join('\n');

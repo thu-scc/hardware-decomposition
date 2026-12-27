@@ -4,11 +4,26 @@ import type {Step} from './planner.js'
 type Operation = [family:string, unit:string, stage:number]
 type Block = {stages:number[][]; prerequisites:number[]}
 
+// Work along one rail at a time. Jumping across the chassis between
+// every hook or screw would hide the relationship between the strokes.
+function railOperation(key:string,install:boolean):Operation|undefined{
+  const [side,op]=key.split('/')
+  if(/^inner-\d+$/.test(side)){
+    const stage=op==='slide'?1:op?.startsWith('bolt')?Number(op.slice(-1))+1:0
+    return ['inner',side,install?stage:3-stage]
+  }
+  if(/^outer-\d+$/.test(side)&&(!op||op==='front'||op==='reach'||op==='rear')){
+    const stage=op==='rear'?3:op==='reach'?2:op==='front'?1:0
+    return ['outer',side,install?stage:3-stage]
+  }
+}
+
 // A unit is the assembly being demonstrated. Read the occupied socket at
 // the instant of removal, never an interchangeable part's serial number.
 function operation(b:Blueprint,steps:readonly Step[],i:number):Operation|undefined{
   const {action:{key,to},from,needs}=steps[i]
   if(to!=='bench'&&to!=='open')return
+  if(/^(inner|outer)-/.test(key))return railOperation(key,false)
   const part=b.parts.get(key),kind=part?.kind,loom=part?.owner
   const socket=from?.split('/')[0]
   if(kind==='pcie-top'||kind==='pcie-root'){
@@ -62,9 +77,8 @@ function operation(b:Blueprint,steps:readonly Step[],i:number):Operation|undefin
   const spring=key.match(/^sink-\d+\/bolt(\d+)$/)
   if(spring)return [owner,owner,7-Number(spring[1])]
   if(kind==='sink')return [key,key,7]
-  if(kind?.startsWith('screw-inner-')||kind?.startsWith('screw-jumper-'))return [kind.split('-')[1],owner,0]
-  if(kind?.startsWith('inner-')||kind?.endsWith('-flange'))return [owner.split('-')[0],owner,1]
-  if(kind?.startsWith('outer-'))return ['inner',owner.replace('outer-','inner-'),2]
+  if(kind?.startsWith('screw-jumper-'))return [kind.split('-')[1],owner,0]
+  if(kind?.endsWith('-flange'))return [owner.split('-')[0],owner,1]
 }
 
 // On the way in the destination determines the unit. Closing catches
@@ -72,6 +86,7 @@ function operation(b:Blueprint,steps:readonly Step[],i:number):Operation|undefin
 function installation(b:Blueprint,steps:readonly Step[],i:number):Operation|undefined{
   const {key,to}=steps[i].action
   if(to==='bench'||to==='open')return
+  if(/^(inner|outer)-/.test(key))return railOperation(key,true)
   const part=b.parts.get(key),kind=part?.kind
   const owner=key.split('/')[0],seat=to.split('/')[0]
   if(kind==='pcie-top'||kind==='pcie-root'){

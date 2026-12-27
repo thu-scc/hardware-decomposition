@@ -40,7 +40,7 @@ const presets=[
 function attach(){
   const {b}=m
   const items:VisualItem[]=[...b.parts.values(),
-    ...[...b.levers.values()].map(x=>({id:x.id,name:x.open,owner:x.owner,kind:'lever',slots:[]})),
+    ...[...b.levers.values()].map(x=>({id:x.id,name:b.name(x.id),owner:x.owner,kind:'lever',slots:[]})),
     ...[...b.cables.values()].map(x=>({id:x.id,name:x.name,kind:'cable',slots:[],group:x.group}))]
   if(stage)stage.dispose()
   stage=createStage(ui.canvas,items,raid,id=>{
@@ -106,7 +106,7 @@ function select(id:string|null){
   const detail=describePart(b,s,id)
   if(id==='chassis'){
     const power=supply(b,s)
-    detail.status=labels[power.mode]+' · '+power.feeds+' 路供电'
+    detail.status=labels[power.mode]+' · '+power.feeds+' 路供电 · '+b.name(s.chassis)
   }
   ui.hardware({...detail,thumbnail:thumbnail(id)})
   const raw=choices(b,s,id,!!lesson&&!demo)
@@ -118,11 +118,14 @@ function select(id:string|null){
         available.push({id,label,auto:true,run:{id,label,goals,auto:true,intent:lesson!.phase==='assemble'?'assemble':'remove'}})
       }
       offer('sample','演示此动作 · '+next.label,[next.action])
-      const kind=b.parts.get(next.action.key)?.kind
-      if(kind){
+      const subject=b.parts.get(next.action.key)
+      // Consecutive stops of one server are mutually exclusive positions.
+      // Only independent copies can be completed as one repeated action.
+      if(subject&&!subject.transit){
+        const kind=subject.kind
         const run:Goal[]=[]
         for(const step of recommended){
-          if(b.parts.get(step.action.key)?.kind!==kind)break
+          if(b.parts.get(step.action.key)?.kind!==kind||run.some(g=>g.key===step.action.key))break
           run.push(step.action)
         }
         if(run.length>1)offer('repeat','同样完成本组 '+run.length+' 件',run)
@@ -212,7 +215,10 @@ async function perform(goals:Goal[],intent:Intent,automatic:boolean){
     const far=original&&source[original]!==session.world[original]&&session.world[original]==='bench'
     const point=far?stage.anchor(original!):null
     const outside=!point||point.x<0||point.y<0||point.x>ui.canvas.clientWidth||point.y>ui.canvas.clientHeight
-    refresh(far&&outside?null:original)
+    // A filled rail aperture no longer exists as a pickable hole.
+    // Keep the actual runner selected for the next slide/hook operation.
+    const seated=original&&/^(rail|rack)\//.test(original)?m.b.occupancy(session.world).get(original):null
+    refresh(far&&outside?null:seated??original)
   }
 }
 function startTask(id:string){

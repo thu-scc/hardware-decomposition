@@ -4,6 +4,44 @@
 // shot without ending the stroke, including just before the Pause click.
 let playbackShot = null, actionFrame = null, closeup = null;
 const sp5Frame = /^cpu-(\d+)\/(?:force|rail)$/;
+// The same menu can operate a rail metres away from the last selection.
+// Keep a manual composition when it already includes the work. Do not
+// leave the user looking at the empty mat while the server rolls away.
+function guideOutOfView(id, to) {
+  if (!/^(chassis($|\/(support|release)$)|(outer|inner)-\d+)/.test(id)) return false;
+  const bounds = canvas.getBoundingClientRect(), workspace = canvas.closest('.workspace');
+  const top = (workspace?.querySelector('.model-title')?.getBoundingClientRect().bottom ?? bounds.top) - bounds.top;
+  const bottom = (workspace?.querySelector('.dock')?.getBoundingClientRect().top ?? bounds.bottom) - bounds.top;
+  const clipped = v => {
+    const p = v && projectPoint(v.clone());
+    return !p || p.x < 52 || p.x > width - 52 || p.y < top + 18 || p.y > bottom - 32;
+  };
+  const side = camera.position.x < chassis.position.x ? -1 : 1;
+  if (id === 'chassis') {
+    if (to === 'bench' || chassis.position.x > 300) return true;
+    // After a transfer the whole room fits, but the bearing cage is
+    // just a few pixels wide. Frame the mouth before the rails engage.
+    const mouth = new I(side * 220, 89, 740);
+    if (camera.position.distanceTo(mouth) * 2 * Math.tan(on(camera.fov) / 2) > 1350) return true;
+    // Check both ends of the stroke, including the mouth of the race.
+    return [chassis.position.z, slideZ[to]].some(z =>
+      clipped(new I(0, 90, z + 380)) || clipped(new I(side * 220, 89, z - 309)));
+  }
+  if (id === 'chassis/support') return clipped(new I(0, -320, 2181)) || clipped(new I(0, 0, 1061));
+  // A latch close-up can exclude the next screw or even the centre of
+  // the loose rail. Check the mounted end of the stroke in both directions.
+  const mounting = allSlots.has(to);
+  if (/^(inner|outer)-\d+$/.test(id)) {
+    const rail = !mounting && targetBox(id);
+    return !rail || clipped(rail.min) || clipped(rail.max);
+  }
+  const grip = mounting ? placementSeat(to)?.box.getCenter(new I()) :
+    contactPoint(id, id === 'chassis/release' ? side : 0);
+  if (!grip || clipped(grip)) return true;
+  const span = camera.position.distanceTo(grip) * 2 * Math.tan(on(camera.fov) / 2);
+  if (id.endsWith('/middle')) return clipped(grip.clone().add(new I(0, 0, to === 'open' ? 370 : -370)));
+  return span > 620 || (id === 'chassis/release' && Math.abs(camera.position.x - chassis.position.x) < 232);
+}
 function frameAction(ids, { instant = false, destination, moving = ids, after } = {}) {
   if (spread) { spread = false; refresh(); }
   playbackShot = closeup = null;
@@ -47,19 +85,34 @@ function frameAction(ids, { instant = false, destination, moving = ids, after } 
   // H100 pad are the lesson. Keep both contact surfaces in the same shot.
   if (lab?.visible && /^h100\/(back|spring|pcb|cooler)$/.test(moving[0]))
     boxes.push(targetBox('gpu-1').clone());
-  if (/^outer-/.test(moving[0])) {
-    const d = moving[0] === 'outer-1' ? -1 : 1;
-    boxes.push(new ln().setFromCenterAndSize(new I(d * 142, 92, 798), new I(41, 75, 699)));
+  // Keep the fixed post and the moving catch in the same shot. The
+  // opposite end of a telescoping rail is nearly a metre away.
+  const rail = /^outer-([12])(?:\/(front|lock|middle|rear|reach))?$/.exec(moving[0]);
+  if (rail) {
+    const d = rail[1] === '1' ? -1 : 1, pts = outer.points(d);
+    const at = ([x, y, z], size) => new ln().setFromCenterAndSize(new I(x, y, z), new I(...size));
+    const post = rail[2] === 'rear' || rail[2] === 'reach' ? pts.rearPost : pts.frontPost;
+    const [x, , z] = post[0];
+    const focus = !rail[2] ? at([d * 145, 89, 707], [206, 203, 1100]) :
+      rail[2] === 'lock' ? at(pts.lock, [45, 60, 86]) :
+      rail[2] === 'middle' ? at([d * 222, 89, 514], [78, 135, 492]) :
+      rail[2] === 'reach' ? at([x, 89, z + 78], [75, 112, 226]) :
+      at([x, 89, z], [75, 112, 76]);
+    boxes[0] = entries[0].box = focus;
+    entries[0].point = focus.getCenter(new I());
   }
-  if (first === 'chassis') {
-    // Two distinct strokes. Frame the detent or the entire lifted crossing,
-    // including the aisle in front of the rack, in either direction.
-    const transfer = destination === 'bench' || chassis.position.x > 300;
+  if (moving[0] === 'chassis' || moving[0] === 'chassis/support') {
     const body = (x, y, z) => new ln().setFromCenterAndSize(new I(x, y + 89, z), new I(482, 182, 785));
-    boxes.push(body(0, 0, 740));
-    if (transfer) boxes.push(body(0, 135, 1181), body(mat.position.x, 135, 1181),
-      body(mat.position.x, mat.position.y, mat.position.z));
-    else boxes.push(body(0, 0, 0));
+    if (moving[0] === 'chassis/support') {
+      boxes.push(body(0, 0, 740), body(0, -410, 1860));
+    } else if (destination === 'bench' || chassis.position.x > 300) {
+      boxes.push(body(0, 0, 1181), body(0, 135, 1181), body(mat.position.x, 135, 1181),
+        body(mat.position.x, mat.position.y, mat.position.z));
+    } else if (Math.min(chassis.position.z, slideZ[destination]) >= 959) {
+      // During the final handoff the two visible reference edges are
+      // the end of the inner member and the ball cage, not the handles.
+      boxes[0] = body(-80, 0, 756);
+    } else boxes.push(body(0, 0, slideZ[destination] ?? 740));
   }
   // Demonstrate the first captive screw close up. The remaining five have
   // a diagonal release order, which is easier to follow in one fixed view.
@@ -72,6 +125,10 @@ function frameAction(ids, { instant = false, destination, moving = ids, after } 
   const owners = new Set(moving.map(id => definitions.get(id)?.owner).filter(Boolean));
   const solids = new Set(routes.filter(mesh => owners.has(identifiers.get(mesh))));
   const protect = node => node?.traverse(m => { if (m.isMesh) solids.add(m); });
+  if (rail && !['middle', 'lock'].includes(rail[2])) {
+    const end = ['rear', 'reach'].includes(rail[2]) ? -1 : 1;
+    protect(columns.get((rail[1] === '1' ? -1 : 1) + '/' + end));
+  }
   for (const { part, node } of entries) {
     protect(node);
     protect(bindings.get(part));
@@ -141,7 +198,12 @@ function actionAngles(entries, group, view, destination, subject) {
   // On insertion the target is the empty seat. Use the operation's
   // physical object for the approach side on both legs of a repair.
   const work = definitions.get(subject)?.kind ?? kind;
-  if (id === 'chassis') return destination === 'bench' || chassis.position.x > 300 ? [-12, 36] : [-56, 23];
+  if (id === 'chassis') {
+    if (destination === 'bench' || chassis.position.x > 300) return [-12, 36];
+    return [chassis.position.z >= 740 && slideZ[destination] >= 740 ? -69 : -53, 18];
+  }
+  if (id === 'chassis/support') return [-55, 16];
+  if (id === 'chassis/release') return [-78, 13];
   if (id === 'system') return [9, 8];
   if (/^h100\/(back|spring|pcb|cooler)$/.test(subject)) return [0, 70];
   if (subject === 'h100/bracket') return [66, 25];
@@ -151,10 +213,8 @@ function actionAngles(entries, group, view, destination, subject) {
   if (/^wire-\d+\/lock\/b$/.test(id) || kind === 'fan-socket' || /^fanframe-1\/socket/.test(id))
     return multiple ? [-5, -78] : [axis?.z < 0 ? -142 : -38, -26];
   if (axis) {
-    // Look obliquely along the bit. At normal incidence its grip would
-    // completely cover a screw. Opposed sidewalls need one common view.
-    // The handles of adjacent drivers need separate silhouettes even
-    // when the entire bank of SATA carriers is turned in parallel.
+    // Keep the head and its threaded travel visible together. Opposed
+    // sidewalls and parallel rows of carriers need a common view.
     if (/^drive-/.test(id)) return [30, 70];
     if (entries.some(other => other.axis && axis.dot(other.axis) < .9)) return [0, 59];
     if (Math.abs(axis.x) > .9) return [Math.sign(axis.x) * 66, 25];
@@ -168,8 +228,16 @@ function actionAngles(entries, group, view, destination, subject) {
   }
   if (/^jumper-\d+\/flange$/.test(id)) return [140, 44];
   if (/^drive-\d+\/(left|right)$/.test(id)) return [-71, 36];
-  if (/^outer-/.test(id)) return [id.endsWith('-1') ? -69 : 69, 12];
-  if (/^inner-/.test(id)) return [id.endsWith('-1') ? -77 : 77, 26];
+  if (/^outer-/.test(id)) {
+    const side = id.startsWith('outer-1') ? -1 : 1;
+    if (/^outer-\d+$/.test(id)) return [-35, 16];
+    if (id.endsWith('/lock')) return [-side * 80, 11];
+    if (id.endsWith('/middle')) return [-side * 40, 18];
+    if (id.endsWith('/rear')) return [-side * 147, 6];
+    if (id.endsWith('/reach')) return [side * 66, 7];
+    return [-side * 26, 6];
+  }
+  if (/^inner-/.test(id)) return [id.startsWith('inner-1') ? -77 : 77, 19];
   // Keep the bench oriented through all the neighbouring strokes.
   // In particular don't orbit to the opposite end between the rear
   // screws, three bridges and card, or each time a PWM lead is touched.
@@ -209,7 +277,7 @@ function actionBounds({ id: slot, part, box, axis, seated }, server) {
   const id = seated ? part : slot;
   const centre = box.getCenter(new I());
   if (axis) {
-    // Include the approach and the first few centimetres of the shank.
+    // Leave room for the head to clear the seat and for its direction cue.
     const reach = id.includes('/lock/b') ? 12 : 32;
     return box.clone().expandByPoint(centre.addScaledVector(axis, reach)).expandByScalar(9);
   }
@@ -281,7 +349,8 @@ function fitAction(instant) {
   // visible even for a 4 mm head. Use a consistent scale across a row.
   const first = entries[0].part;
   const precision = entries[0].axis || definitions.get(first)?.kind === 'pcie-bottom' || /\/(bail|left|right)$|^h100\//.test(first);
-  const field = first === 'system' ? 177 : precision ? 184 : actionFrame.server ? 234 : 214;
+  const field = /^(chassis\/release|outer-\d+\/(lock|rear|front)|inner-\d+\/slide)$/.test(first) ? 135 :
+    first === 'system' ? 177 : precision ? 184 : actionFrame.server ? 234 : 214;
   const context = field / Math.min(2 * horizontal, upper + lower);
   let distance = Math.max(fit * (first === 'chassis' ? 1 : 1.12), context);
   const delta = camera.position.clone().sub(orbit.target), d = delta.length();
@@ -353,7 +422,7 @@ function trackStroke(progress) {
 // can enclose both the connector and a large empty space above its socket.
 // Accumulate blockers for the stroke so a moving lead never flickers in and out.
 function actionBlockers(entries, eye, right, up, blockers) {
-  if (entries[0].id === 'chassis' || entries[0].id === 'system') return;
+  if (/^(chassis|chassis\/support|system)$/.test(entries[0].id)) return;
   if (dirtyPick) rebuildPickList();
   const protectedMeshes = new Set(actionFrame.solids);
   const first = entries[0].id;

@@ -44,7 +44,8 @@ export class Player{
       }
       // Camera travel uses real time. Speed changes only advance the
       // mechanism once the complete group is framed and unobstructed.
-      const travel=auto?frameShot():0
+      const reframe=auto||this.stage.guideOutOfView?.(key,destination)
+      const travel=reframe?frameShot():0
       let last=performance.now(),arrive=last+travel
       let elapsed=auto?-(travel?120:65):0,drawn=0
       await new Promise<void>(resolve=>{
@@ -81,6 +82,7 @@ export class Player{
         }
         requestAnimationFrame(frame)
       })
+      if(reframe&&!auto)this.stage.endAction(true)
     }
   }
 }

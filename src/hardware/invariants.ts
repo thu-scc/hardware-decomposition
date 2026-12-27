@@ -122,8 +122,25 @@ export function invariants(b: Blueprint): void {
         requireFact(sataBay(b.parts.has('raid-1'),s[tray]),'所选盘位没有 SATA 数据通道 · '+s[tray])
       if (present(tray)) requireFact(present(carrier) && present(backplane), '盘托在机内时需要背板和支架')
     }
-    if (present('chassis')) for (const side of rails) {
-      requireFact(present('inner-' + side) && present('outer-' + side), '仍在导轨上的机箱缺少内轨或外轨')
+    const atStop = s.chassis === 'rack/extended'
+    const onLift = ['rack/entry','rack/aligned'].includes(s.chassis)
+    if (!atStop) {
+      requireFact(!open('chassis/release'), '越过检修止挡后两侧释放杆应回弹')
+      requireFact(open('chassis/support') === onLift, '升降台承托状态与机箱位置不符')
+    }
+    for (const side of rails) {
+      const inner = 'inner-' + side, outer = 'outer-' + side
+      const nested = !open(outer + '/middle'), hooked = !open(outer + '/rear')
+      if (open(inner + '/slide')) requireFact(!at(hole(inner,1)) && !at(hole(inner,2)), '内轨退到挂钩宽孔前应先卸螺钉')
+      if (!open(outer + '/front')) requireFact(present(outer), '离架外轨不能挂在前柱')
+      if (!open(outer + '/reach')) requireFact(!open(outer + '/front'), '外轨伸长前应先挂牢前柱')
+      if (hooked) requireFact(present(outer) && !open(outer + '/reach'), '外轨后钩未到达立柱')
+      if (!nested) requireFact(hooked, '中轨伸出时前后钩必须均已落座')
+      if (nested) requireFact(!open(outer + '/lock'), '中轨收回时锁片应已回弹')
+      if (present('chassis')) {
+        requireFact(present(inner) && !open(inner + '/slide') && hooked, '机箱上架需要两侧内轨和外轨可靠固定')
+        requireFact(nested === (s.chassis === 'rack/seated'), '机箱与中轨行程不符')
+      }
     }
 
     if (selectedCard) {

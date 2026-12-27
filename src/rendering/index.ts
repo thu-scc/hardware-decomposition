@@ -22,6 +22,7 @@ export interface Stage {
   aimTargets(ids: readonly string[]): void
   targetPoint(id: string): { x: number; y: number } | null
   focus(id: string): void
+  guideOutOfView?(id: string, destination: string): boolean
   frameAction(ids: readonly string[], options?: { instant?: boolean; destination?: string; moving?: readonly string[]; after?: World }): number
   suspendAction(): () => number
   endAction(keepView?: boolean): void

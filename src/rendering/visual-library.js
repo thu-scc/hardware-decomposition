@@ -57,6 +57,7 @@ if (lab) {
   Fo(legs);
 }
 const inner = buildInnerSlides(cutGroups.get('shell')), outer = buildOuterSlides(rack);
+const liftCart = buildLiftCart(root);
 for (const d of xe) {
   Fo(inner.nodes[d].base);
   Fo(outer.nodes[d].base);
@@ -104,6 +105,7 @@ function assign(key, node) {
   }
 }
 bind('chassis', shell);
+bind('chassis/support', liftCart.deck);
 identifiers.set(plunger, 'system');
 bind('system', button);
 for (const [key, node] of parts) assign(key, node);
@@ -237,6 +239,19 @@ for (const d of xe) {
     const id = kind + '-' + i, nodes = assembly.nodes[d], node = nodes.base;
     const moving = kind === 'inner' ? nodes.rail : node;
     bind(id, moving);
+    if (kind === 'inner') {
+      // Both paddles select the same two-handed operation. Keep the left
+      // paddle as the shot anchor without taking over the entire slide.
+      if (d > 0) identifiers.set(nodes.lever, 'chassis/release');
+      else bind('chassis/release', nodes.lever);
+      bind(id + '/slide', nodes.retainer);
+    } else {
+      bind(id + '/front', nodes.frontShoe);
+      bind(id + '/lock', nodes.lever);
+      bind(id + '/middle', nodes.middle);
+      bind(id + '/rear', nodes.rearShoe);
+      bind(id + '/reach', nodes.tail);
+    }
     // The manufacturer-supplied bases keep their own assembly coordinates.
     // A separate parent carries the whole rail when it is off the rack.
     const pivot = Xe(moving.parent);

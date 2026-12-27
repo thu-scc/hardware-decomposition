@@ -1,3 +1,35 @@
+// A bowed return spring with a fixed length. The eye stays on the rivet and
+// the free end follows the lever pin. Solve the circular arc from its chord.
+function slideLeaf(parent,material,x,y,z,length,width,thickness,bow) {
+  const geometry=new Ni(thickness,width,length,1,1,22);
+  const p=geometry.attributes.position,rest=p.clone();
+  // Keep the undeformed coordinates on this mesh, outside static batching.
+  geometry.setAttribute('rest',rest);
+  const leaf=sl(parent,geometry,material,x,y,z);
+  let lastY,lastZ;
+  function flex(endY,endZ) {
+    if(lastY===endY&&lastZ===endZ)return;
+    lastY=endY;lastZ=endZ;
+    const dy=endY-y,dz=endZ-z,chord=Math.hypot(dy,dz);
+    let low=0,high=Math.PI;
+    for(let i=0;i<18;i++){
+      const a=(low+high)/2;
+      if(length*Math.sin(a)>chord*a)low=a;else high=a;
+    }
+    const radius=length/(2*high),sag=Math.cos(high);
+    for(let i=0;i<p.count;i++){
+      const a=rest.getZ(i)/radius,h=rest.getY(i);
+      const u=chord/2+(radius+bow*h)*Math.sin(a);
+      const v=(bow*radius+h)*Math.cos(a)-bow*radius*sag;
+      p.setXYZ(i,rest.getX(i),(u*dy+v*dz)/chord,(u*dz-v*dy)/chord);
+    }
+    p.needsUpdate=true;
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();geometry.computeBoundingSphere();
+  }
+  return {leaf,flex};
+}
+
 // AS-4125GS-TNRT included 4U kit MCP-290-00057-0N. Figs. 2-1, 2-2, 2-5 in MNL-2614.
 // Distances are illustrative, in mm. The server front is +Z. L/R are read from the front.
 function buildInnerSlides(parent) {
@@ -189,16 +221,18 @@ function buildInnerSlides(parent) {
     Wr(rail,mark,d*220.55,0,270.5,52,7).rotation.y=d*Math.PI/2;
     Wr(rail,decal(d),d*220.545,0,118,88,33).rotation.y=d*Math.PI/2;
     // Front retainer with two pressed reinforcing beads. Leave the hook windows free.
+    const retainer=moving(rail,0,0,0);
+    retainer.name=base.name+'/retainer';
     const plate=outline(new Zs(),[[186,-6.18],[193,-6.18],[193,-10.92],[230.05,-10.92],[231.6,-9.3],
       [231.6,9.3],[230.05,10.92],[193,10.92],[193,6.18],[186,6.18]]);
     bore(plate,225,0,4.54);
-    sl(rail,new vs(plate,{depth:.86,bevelEnabled:false,curveSegments:6}),satin,d*220.91+.43,0,0).rotation.y=-Math.PI/2;
-    C(rail,spring,d*220.93,0,233.1,.86,5.32,3.02,.36);
+    sl(retainer,new vs(plate,{depth:.86,bevelEnabled:false,curveSegments:6}),satin,d*220.91+.43,0,0).rotation.y=-Math.PI/2;
+    C(retainer,spring,d*220.93,0,233.1,.86,5.32,3.02,.36);
     for(const k of sides){
-      C(rail,shadow,d*221.35,k*7.34,205.78,.12,1.83,23.18,.055);
-      C(rail,zinc,d*221.62,k*7.34,205.78,.54,1.46,22.92,.26);
-      ring(rail,d,shadow,221.34,k*7.09,224.1,2.31,1.46,.35);
-      yt(rail,zinc,d*221.62,k*7.09,224.1,1.47,.53,'x',14);
+      C(retainer,shadow,d*221.35,k*7.34,205.78,.12,1.83,23.18,.055);
+      C(retainer,zinc,d*221.62,k*7.34,205.78,.54,1.46,22.92,.26);
+      ring(retainer,d,shadow,221.34,k*7.09,224.1,2.31,1.46,.35);
+      yt(retainer,zinc,d*221.62,k*7.09,224.1,1.47,.53,'x',14);
     }
     // Recesses match the head at both sheet thicknesses.
     const bolts = holes.map((z,j)=>{
@@ -225,18 +259,27 @@ function buildInnerSlides(parent) {
     ring(rail,d,zinc,222.1,hingeY,hingeZ,4.15,2.58,.55);
     yt(rail,shadow,d*222.27,hingeY,hingeZ,2.6,.33,'x',22);
     yt(rail,zinc,d*222.35,hingeY,hingeZ,1.4,.43,'x',18);
-    // Profile of the return spring behind the lever.
-    const strip=[[-67,-14.86],[-47.6,-14.56],[-32.2,-12.58],[-20.3,-9.53],[-12.6,-6.69],
-      [-10.28,-5.13],[-10.82,-4.42],[-13.25,-5.81],[-20.96,-8.65],[-32.4,-11.6],[-47.8,-13.63],[-67,-13.92]];
-    netSheet(rail,shadow,d*220.85,0,0,strip,[],[],.54,'x');
-    bySide[d]={base,rail,lever,bolts};
+    // The two raised shoulders straddle the middle-rail strike at full draw.
+    // Both shoulders clear its underside when the front of the lever drops.
+    const lug=[[11.5,1.8],[12.4,4.8],[17.9,8.1],[20.3,8.1],[20.3,2.6],
+      [27.5,3.7],[27.5,9.35],[30.5,9.35],[36.8,5.1],[36.8,3.35]];
+    netSheet(lever,satin,d*222.39,0,0,lug,[],[],.64,'x');
+    for(const [u,v] of [[19.96,6.5],[27.82,7.2]])
+      C(lever,edge,d*222.73,v,u,.07,2.8,.56);
+    const {leaf:returnSpring,flex}=slideLeaf(rail,shadow,d*220.82,-12.1,-61.5,51.9,.84,.52,-1);
+    returnSpring.name=base.name+'/return-spring';
+    yt(rail,zinc,d*220.97,-12.1,-61.5,1.22,.95,'x',14);
+    yt(lever,zinc,d*221.13,3.67,40.5,.71,.98,'x',14);
+    bySide[d]={base,rail,lever,bolts,retainer,spring:returnSpring,flex};
     Fo(base);
   }
   function pose(side,align,slide,bolt1,bolt2,release) {
-    const {rail,lever,bolts}=bySide[side];
+    const {rail,lever,bolts,flex}=bySide[side];
     const unit=t=>Math.min(1,Math.max(0,t||0));
     rail.position.set(side*offset*(1-unit(align)),0,travel*(unit(slide)-1));
     lever.rotation.x=throwAngle*unit(release);
+    const a=lever.rotation.x,c=Math.cos(a),s=Math.sin(a);
+    flex(hingeY+3.67*c-40.5*s,hingeZ+3.67*s+40.5*c);
     for(let j=0;j<2;j++){
       const t=unit(j?bolt2:bolt1), b=bolts[j];
       b.visible=t>0;
@@ -253,7 +296,7 @@ function buildInnerSlides(parent) {
     const screwPoint=j=>point(bolts[j].visible?Math.abs(bolts[j].position.x):faces[j],0,holes[j]);
     const a=lever.rotation.x,c=Math.cos(a),s=Math.sin(a);
     return {
-      align:point(220.54,11.5,63.4),slide:point(220.54,0,118),center:point(220.54,0,16),
+      align:point(220.54,11.5,63.4),slide:point(221.89,7.34,205.78),center:point(220.54,0,16),
       front:point(222.58,0,348),rear:point(220.48,0,-316),engraving:point(220.56,0,270.5),
       bolt1:screwPoint(0),bolt2:screwPoint(1),pivot:point(222.65,hingeY,hingeZ),
       release:point(222.46,hingeY+8.4*c-61*s,hingeZ+8.4*s+61*c),

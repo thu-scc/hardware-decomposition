@@ -1,5 +1,6 @@
 import type {Blueprint,Context,World} from '../core/blueprint.js'
-import {boardFixed,numbers,screws,freeHoles,secureHoles} from './server-parts.js'
+import {rails} from './rails.js'
+import {boardFixed,numbers,screws,freeHoles} from './server-parts.js'
 
 export const inputs=numbers(4).map(n=>'psu-'+n+'/ac')
 // Rack outlet order follows the physical A/B strips, seen from the rear.
@@ -22,7 +23,7 @@ export const supply=(b:Blueprint,s:World)=>{
 }
 export function enclosure(b:Blueprint){
   const extend=(c:Context)=>{
-    if(c.s.chassis==='rack/seated')c.need('chassis','rack/extended','先沿导轨拉出机箱，等待中轨锁定')
+    if(c.s.chassis!=='bench'&&c.s.chassis!=='rack/extended')c.need('chassis','rack/extended','先沿导轨拉出机箱，等待中轨锁定')
   }
   b.policy('isolate',c=>{
     c.need('system','open','先关闭系统，避免带载操作','safety')
@@ -49,49 +50,7 @@ export function enclosure(b:Blueprint){
       }
     }
   })
-  b.slot('rack/seated','机柜锁定位','chassis')
-  b.slot('rack/extended','中轨检修位','chassis')
-  b.part('chassis','4U 服务器','chassis','rack/seated',{group:'body',transit:true,releaseFrom:'rack/seated',description:'在检修位可以打开上盖。完全脱轨前需断开外线，以升降台支撑机箱。'})
-  b.rule('chassis',c=>{
-    if(c.from==='rack/seated'&&c.to==='bench'||c.from==='bench'&&c.to==='rack/seated')
-      c.need('chassis','rack/extended','先到达中轨锁定的检修位置')
-    if(c.out){
-      c.isolate()
-      for(const {ends} of b.cables.values()){
-        const near=ends.find(k=>k.endsWith('/near'))
-        const far=ends.find(k=>k.endsWith('/far'))
-        if(!near||!far||b.parts.get(near)?.kind==='ac-near'||c.s[near]==='bench'||c.s[far]==='bench')continue
-        // Follow the *current* hosts. A patch plugged into a loose transceiver
-        // or an OCP already on the mat does not tether the chassis.
-        let host=b.slots.get(c.s[near])?.owner
-        while(host&&host!=='chassis'&&c.s[host]!=='bench')host=b.slots.get(c.s[host])?.owner
-        if(host==='chassis')c.need(near,'bench','搬到工作台前先断开外线，避免拉伤接头')
-      }
-    }
-    if(c.to==='rack/seated')c.present('cover-1','先盖好机箱上盖')
-    if(c.from==='bench'){
-      for(const side of [1,2]){
-        c.present('inner-'+side,'先在机身装上内轨')
-        c.present('outer-'+side,'请先挂装外轨')
-        secureHoles(c,'inner-'+side,2)
-      }
-    }
-  })
-  for(const [side,label] of [[1,'左'],[2,'右']] as const){
-    for(const [type,suffix] of [['inner','内轨'],['outer','外轨']] as const){
-      const id=type+'-'+side
-      b.slot('rail/'+id,label+suffix+'固定位置',id,type==='inner'?'chassis':undefined)
-      b.part(id,label+suffix,id,'rail/'+id,{group:'rails'})
-      b.rule(id,c=>{
-        c.need('chassis','bench','用升降台托住机箱，释放两侧止挡后脱轨')
-        if(c.out&&type==='inner')freeHoles(c,id,2)
-      })
-      if(type==='inner')screws(b,id,label+suffix,2,c=>{
-        c.need('chassis','bench','内轨需脱轨后再处理')
-        c.present(id,'先将内轨滑入机箱挂钩')
-      })
-    }
-  }
+  rails(b)
   b.slot('chassis/cover','机箱上盖导向槽','cover','chassis')
   b.part('cover-1','机箱上盖','cover','chassis/cover',{group:'body',description:'左右各一颗固定螺钉。按住两只释放按钮，沿导向槽滑开后抬起。'})
   b.rule('cover',c=>{

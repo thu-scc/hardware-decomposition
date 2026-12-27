@@ -287,3 +287,31 @@ test('背板供电线换插后线签不漂移，桌上张开的托架把手避�
   assert.deepEqual(result.drift,[0,0])
   assert.ok(result.left>=209&&result.right<=216&&result.left<result.right,'背板供电线应留在右侧线槽内')
 })
+
+test('左右立柱方孔和机身挂钩分别命中，放入导轨后继续操作同一件',async t=>{
+  const page=await instrumentAssembly(t)
+  await page.locator('[data-command=preset][data-id=full]').click()
+  for(const side of [1,2])for(const kind of ['outer','inner']){
+    const id=kind+'-'+side,slot='rail/'+id
+    const point=await page.evaluate(async slot=>{
+      const stage=stageUnderTest
+      stage.focus(slot)
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+      const at=stage.anchor(slot),rect=document.querySelector('#scene').getBoundingClientRect()
+      return [at.x+rect.left,at.y+rect.top]
+    },slot)
+    await page.mouse.click(...point)
+    const subject=()=>page.locator('#work-action').getAttribute('data-part')
+    assert.equal(await subject(),slot)
+    const act=key=>page.locator('#work-choices [data-action="direct|'+key+'"]').click({timeout:3000})
+    await act(id+'='+slot)
+    assert.equal(await subject(),id)
+    await act(id+(kind==='outer'?'/front':'/slide')+'=closed')
+    if(kind==='outer'){
+      await act(id+'/reach=closed')
+      await act(id+'/rear=closed')
+      await act(id+'/middle=open')
+    }
+    await page.keyboard.press('Escape')
+  }
+})

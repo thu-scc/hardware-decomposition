@@ -11,7 +11,7 @@ export const groupNames:Record<string,string>={
 // targets only. The planner still derives every prerequisite from the
 // current hardware, including for an individual repair.
 const order = [
-  'inner','screw-inner','outer',
+  'inner','inner-slide','screw-inner','outer','outer-front','outer-reach','outer-rear',
   'main','screw-main',
   // Front cage, its carrier and the runs under the fan wall.
   'cage','screw-cage','intake','trim','screw-trim',
@@ -76,6 +76,8 @@ function priority(b:Blueprint,s:World,p:Part,put:boolean){
 }
 
 function mechanism(key:string){
+  if(key.startsWith('inner-'))return 'inner-slide'
+  if(key.startsWith('outer-'))return 'outer-'+key.split('/')[1]
   if(key.startsWith('drive-'))return key.endsWith('/handle')?'handle':'disk-latch'
   if(key.startsWith('dimm-'))return 'dimm-lock'
   if(key.startsWith('cpu-'))return 'cpu-frame'
@@ -96,7 +98,7 @@ export function targets(b:Blueprint,s:World,intent:Intent,group='all'):Goal[]{
   // A server teardown leaves every infrastructure plug where it is.
   // Explicit cable operations can still remove an entire run.
   const list=[...b.parts.values()].filter(p=>!p.fixed&&(
-    all ? put||!p.kind.endsWith('-far') : p.group===group||group==='wire'&&p.owner
+    all ? put||!p.kind.endsWith('-far') : p.group===group||group==='wire'&&p.owner||group==='rails'&&p.kind.startsWith('screw-inner-')
   ))
   const goals:Goal[]=[]
   // An empty window is the goal, not the identity of a particular spare plate.
@@ -106,7 +108,10 @@ export function targets(b:Blueprint,s:World,intent:Intent,group='all'):Goal[]{
   if(!put&&all){
     add('system','open')
     for(const p of list.filter(p=>p.kind.endsWith('-near')))add(p.id,'bench')
+  }
+  if(!put&&(all||group==='rails')){
     add('chassis','bench')
+    for(const i of [1,2])if(s['outer-'+i]!=='bench')add('outer-'+i+'/middle','closed')
   }
   const scores=new Map(list.map(p=>[p.id,priority(b,s,p,put)]))
   if(!put)list.sort((a,z)=>scores.get(z.id)!-scores.get(a.id)!)
@@ -124,7 +129,12 @@ export function targets(b:Blueprint,s:World,intent:Intent,group='all'):Goal[]{
   }
   if(put){
     if(all||group==='body')for(const key of blankSlots)add(key,'filled')
-    for(const lever of b.levers.values())if(lever.id!=='system'&&(all||selected.has(lever.owner)||selected.has(lever.id.split('/')[0])))add(lever.id,'closed')
+    for(const lever of b.levers.values()){
+      // The detent and the service lift reset as the server passes the
+      // stop. Manually stowing a loaded slide would force a second unload.
+      if(/^(system|chassis\/(release|support)|outer-\d+\/(lock|middle))$/.test(lever.id))continue
+      if(all||selected.has(lever.owner)||selected.has(lever.id.split('/')[0]))add(lever.id,'closed')
+    }
     if(all){add('chassis','rack/seated');add('system','closed')}
   }
   const unique=[...new Map(goals.map(g=>[g.key,g])).values()]

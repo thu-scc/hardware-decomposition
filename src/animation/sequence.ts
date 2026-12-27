@@ -68,7 +68,10 @@ export function shotTitle(b:Blueprint,from:World,group:readonly Step[]){
 
 export function strokeDuration(b:Blueprint,group:readonly Step[]){
   const {key}=group[0].action,part=b.parts.get(key)
-  if(key==='chassis')return 1780
+  if(key==='chassis')return group[0].action.to==='bench'||group[0].from==='bench'?1980:1420
+  if(key==='chassis/support')return 1680
+  if(/^(inner|outer)-\d+$/.test(key))return 1910
+  if(/^outer-\d+\/(middle|front|reach|rear)$/.test(key)||key.endsWith('/slide'))return 1350
   if(part?.group==='fasteners'||/bolt|screw|hole|\/lock\/b/.test(key))return 1280
   if(part?.owner)return 1210
   if(b.levers.has(key))return 820

@@ -70,6 +70,7 @@ function tick(now) {
     camera.updateMatrixWorld();
     updateCutaway(dt);
     renderer.render(scene, camera);
+    projectGuide();
     canvas.dispatchEvent(new Event('racklab-view'));
   }
   if (pickQueue && !pointer) {
@@ -221,7 +222,12 @@ function focus(id) {
   const front = /^(drive|intake|trim)-|\/bay\d/.test(id);
   const bolt = /bolt|hole/.test(id);
   let yaw = on(-14), tilt = on(64);
-  if (onTable && !inServer) { yaw = 0; tilt = on(73); }
+  if (/^rail\/(inner|outer)-/.test(id)) [yaw, tilt] = placementAngles([id], box, false).map(on);
+  else if (onTable && !inServer) { yaw = 0; tilt = on(73); }
+  else if (id === 'chassis/release' || /^outer-\d+\//.test(id) || /^inner-\d+\/slide$/.test(id)) {
+    [yaw, tilt] = actionAngles([{ id }], box, 'rack', undefined, id).map(on);
+    box.expandByScalar(24);
+  }
   else if (ibFront.test(id)) [yaw, tilt] = ibAngles.map(on);
   else if (inServer && chassis.position.x < 300 && id === 'cover-1') { yaw = on(-9); tilt = on(33); }
   else if (bolt && Math.abs(local.x) > 212) { yaw = Math.sign(local.x) * on(83); tilt = on(15); }
@@ -249,7 +255,10 @@ function focus(id) {
     obstructions.clear();
     const rail = id.replace('inner-', 'outer-');
     if (previous[1][rail] !== 'bench') obstructions.add(bindings.get(rail));
-    return fitBox(box, on(side * 84), on(8), 1.21);
+    // Frame the web behind the paddle. The latch itself is a separate
+    // pick target and must not steal a click aimed at the runner body.
+    box.min.z -= 118;
+    return fitBox(box, on(side * 84), on(8), 1.12);
   }
   if (inServer && (/^cpu-\d+$/.test(id) || id === 'battery-1')) {
     const tilt = on(77), distance = 390;
@@ -273,6 +282,10 @@ function inspectTip(id, point) {
 function anchor(id) {
   const box = targetBox(id);
   if (!box) return null;
+  if (id === 'chassis/release') {
+    const side = camera.position.x < chassis.position.x ? -1 : 1;
+    return projectPoint(contactPoint(id, side));
+  }
   const p = box.getCenter(new I());
   if (/^drive-\d+\/(left|right)$/.test(id)) inspectTip(id, p);
   const local = p.clone().sub(chassis.position);
@@ -309,7 +322,8 @@ function placementAngles(ids, box, loose) {
   if (all(/^riser-1\/hole/)) return [-90, 16];
   if (all(/^riser-1\/mount/)) return [90, 18];
   if (all(/^gpu-\d+\/power$/)) return [0, 57];
-  if (all(/^rack\/|^rail\/outer-/)) return [-18, 19];
+  if (all(/^rail\/outer-/)) return [ids[0].endsWith('1') ? 21 : -21, 9];
+  if (all(/^rack\//)) return [-18, 19];
   if (all(ibFront)) return ibAngles;
   if (all(/^chassis\/trim|^trim-\d+\/hole|^cage-1\/(bay|intake)/)) return [0, 8];
   if (all(/^(switch|pdu)\/|^chassis\/(psu|com|vga)|^jumper-\d+\/hole|\/aiom$|\/(ac|lc|osfp|lan\d|port\d)$/)) return [180, 9];
@@ -793,6 +807,7 @@ function dispose() {
   input.abort();
   cancelAnimationFrame(frame);
   resizeObserver.disconnect();
+  clearGuide();
   orbit.dispose();
   const resources = new Set([...paints.values(), ...actionPaints.values(), ...Array.from(faded.values(), entry => entry.material), ...painted.values(), ...ghosts.values()].flat());
   scene.traverse(n => {
@@ -817,12 +832,14 @@ function foldForSlide(next) {
 }
 return {
   render(world) {
+    clearGuide();
     foldForSlide(world);
     manualSolids.clear();
     place(world, world, null, 1);
   },
   transition(a, b, id, t) {
     if (id === 'chassis') foldForSlide(b);
+    beginGuide(a, b, id, t);
     place(a, b, id, t);
     protectManual(a, b);
     trackStroke(t);
@@ -830,7 +847,8 @@ return {
   cabinetLabels() {
     if (focusId || flight || actionFrame || spread || aimed.size || highlightId || closeup) return [];
     const overview = currentView === 'rack';
-    const occupiedBay = chassis.position.x < 300 && chassis.position.z <= 740;
+    // The inner members are still running on the bearings at entry.
+    const occupiedBay = chassis.position.x < 300 && chassis.position.z < 1080;
     if (!overview && (!occupiedBay || !['iso','front','rear'].includes(currentView))) return [];
     const labels = overview ? [...installation.labels] : [];
     const rear = camera.position.z < 0, side = rear ? -1 : 1;
@@ -843,7 +861,7 @@ return {
     });
   },
   anchor, focus, view, dispose,
-  aimTargets, targetPoint, frameAction, suspendAction,
-  endAction(keepView) { playbackShot = null; endAction(keepView); },
+  aimTargets, targetPoint, frameAction, guideOutOfView, suspendAction,
+  endAction(keepView) { clearGuide(); playbackShot = null; endAction(keepView); },
   highlight(id) { if (id !== highlightId) { highlightId = id; repaint(); } },
 };

@@ -182,12 +182,16 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
   for(let pass=0;pass<10;pass++){
     const missing=goals.filter(g=>!satisfied(b,s,g))
     if(!missing.length){
-      const removals=new Map<string,string>()
+      const removals=new Map<string,string>(),furthest=new Map<string,string>()
       if(intent==='assemble')for(const {action:{key,to}} of trials){
         const part=b.parts.get(key)
         if(part&&start[key]!=='bench'&&to!==start[key]&&(to==='bench'||part.releaseFrom===start[key])){
           const origin=b.name(start[key])
-          if(!removals.has(key)||to==='bench'){
+          // A release can span several intermediate slide positions.
+          // Confirm the furthest displacement, even if we later slide back.
+          const farther=part.transit&&part.slots.indexOf(to)>part.slots.indexOf(furthest.get(key)??'')
+          if(!removals.has(key)||to==='bench'||farther&&furthest.get(key)!=='bench'){
+            if(part.transit)furthest.set(key,to)
             const path=part.transit?origin+' → '+b.name(to):origin
             removals.set(key,b.name(key)+' · '+path)
           }

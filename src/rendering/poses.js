@@ -1,5 +1,7 @@
 // Each pose is solved from the two world snapshots and a normalized clock.
 // Animation never changes a connection and never moves the camera.
+const slideZ = { 'rack/seated': 0, 'rack/middle': 370, 'rack/extended': 740,
+  'rack/entry': 959, 'rack/aligned': 1181, bench: 1181 };
 let version = 0, spread = false, previous;
 // A shared PCIe slot has a second aperture at the rear when fitting a blank.
 // Layered seats may also coincide (a cooler lies directly over a CPU).
@@ -83,23 +85,33 @@ function place(before, after, action, progress) {
     if (at && at !== 'bench' && item.slots.length) occupied.set(at, item.id);
   }
 
-  // Slide to the detent first. Clear the rail mouths with both shoulders,
-  // cross the aisle, then lower the chassis onto the centre of the ESD mat.
-  const ext = x => +(x !== 'rack/seated' && !!x);
-  // In a populated cabinet the exploded layers need the clear aisle.
-  // This offset is presentation only, independent of both rail detents.
-  const extension = spread ? 1 : fs(ext(before.chassis), ext(after.chassis), Ze(t, 0, 1));
+  // The slide mouths stay at z=713 while the inner members clear them.
+  // Only move sideways after BOTH members are completely outside the rack.
   const transfer = phase('chassis');
-  const cross = Ze(transfer, .35, .88);
-  const z = 740 * extension + 441 * Ze(transfer, 0, .34) * (1 - Ze(transfer, .65, 1));
-  chassis.position.set(mat.position.x * cross,
-    mat.position.y * Ze(transfer, .88, 1) + 135 * around(transfer, .25, .46, .74, 1), z);
-  const pull = Kg(z, 0, 1140);
+  const pull = Math.max(spread ? 740 : 0, fs(slideZ[before.chassis], slideZ[after.chassis], Ze(t, 0, 1)));
+  const cross = Ze(transfer, .16, .85);
+  const height = 135 * around(transfer, 0, .16, .7, 1);
+  chassis.position.set(mat.position.x * cross, mat.position.y * Ze(transfer, .85, 1) + height,
+    fs(pull, mat.position.z, Ze(transfer, .65, 1)));
+
+  // Roll the low deck underneath first. The lift supports the server from
+  // the service stop to the handoff; the team carries it across the aisle.
+  const support = transfer ? 1 - Ze(transfer, .43, .89) : phase('chassis/support');
+  const cartZ = transfer ? slideZ['rack/aligned'] : Math.max(pull, 740);
+  liftCart.pose(fs(1860, cartZ, Ze(support, 0, .66)), fs(-320, height, Ze(support, .66, 1)));
+  const detent = Math.abs(pull - 740);
+  const pressed = phase('chassis/release');
+  const released = before.chassis === 'rack/extended' && after.chassis !== before.chassis;
+  const paddle = released ? 1 - Ze(detent, 18, 34) : Math.max(Ze(pressed, 0, 1),
+    pull < 740 ? around(pull, 718, 727, 739, 740) : around(pull, 740, 741, 749, 757));
   for (const { id, d, i, kind, nodes, pivot } of railSet) {
     const loose = phase(id);
     pivot.position.set(0, 0, 0);
     pivot.quaternion.identity();
     if (kind === 'inner') {
+      // A detached inner rail still has its paddle, but cannot release a
+      // chassis in the rack. Click it as part of that actual rail instead.
+      identifiers.set(nodes.lever, loose || transfer ? id : 'chassis/release');
       const bolt = n => {
         const hole = id + '/hole' + n, screw = occupied.get(hole);
         const bolthead = nodes.bolts[n - 1];
@@ -109,24 +121,33 @@ function place(before, after, action, progress) {
         if (screw) bind(screw, nodes.bolts[n - 1]);
         return weight;
       };
-      inner(d, 1 - Ze(loose, .11, .26), 1 - Ze(loose, 0, .14), bolt(1), bolt(2), around(transfer, 0, .04, .16, .26));
+      inner(d, 1 - Ze(loose, 0, .29), 1 - Ze(phase(id + '/slide'), 0, 1), bolt(1), bolt(2), paddle);
       for (const n of [1, 2]) {
         const slot = id + '/hole' + n, key = occupied.get(slot), bin = tray.get(key);
-        if (bin && phase(key) > unthreaded) toDesk(nodes.bolts[n - 1], bin.position, bin.quaternion, Ze(phase(key), unthreaded, 1), 158);
+        if (bin && phase(key) > unthreaded) {
+          // First clear the side lip vertically. A diagonal flight from
+          // the left wall to the screw bin would cross the closed lid.
+          const u = (phase(key) - unthreaded) / (1 - unthreaded), head = nodes.bolts[n - 1];
+          head.position.y += 133 * Ze(u, 0, .27);
+          toDesk(head, bin.position, bin.quaternion, Ze(u, .27, 1), 201);
+        }
       }
     } else {
-      const reach = 1 - Ze(loose, .12, .21);
-      outer(d, around(loose, 0, .05, .11, .17), 1, 1 - Ze(loose, .18, .32), reach,
-        1 - Ze(loose, .06, .17), Math.min(1, pull / 370) * (1 - Ze(loose, 0, .1)), pull);
+      const extend = transfer === 1 ? Ze(phase(id + '/middle'), 0, 1) : Math.min(1, pull / 370);
+      outer(d, Ze(phase(id + '/lock'), 0, 1), 1,
+        1 - .68 * Ze(phase(id + '/front'), 0, 1) - .32 * Ze(loose, 0, .16),
+        1 - Ze(phase(id + '/reach'), 0, 1), 1 - Ze(phase(id + '/rear'), 0, 1),
+        extend, pull >= 1080 ? null : pull);
     }
     if (loose) {
       const slide = kind === 'inner' ? nodes.rail : nodes.base;
       const step = (i - 1) * 40 + (kind === 'inner' ? -61 : 18);
       const turn = normal.clone().setFromAxisAngle(new I(0, 1, 0), Math.PI / 2);
-      const at = new I(kind === 'inner' ? -4 : 47, kind === 'inner' ? 19 : -55,
+      const at = new I(kind === 'inner' ? -4 : 47, kind === 'inner' ? 19 : -49.7,
         -1379 + step + slide.position.x + d * (kind === 'inner' ? 221 : 230));
       if (kind === 'inner') {
-        toDesk(pivot, at, turn, Ze(loose, .33, 1), 380);
+        pivot.position.y = 158 * Ze(loose, .29, .47);
+        toDesk(pivot, at, turn, Ze(loose, .47, 1), 215);
       } else {
         // Collapse both stages, then slide the free rail out horizontally
         // through U20–23. Only turn it after the tail passes the handles.
@@ -135,7 +156,7 @@ function place(before, after, action, progress) {
         pivot.position.set(
           dest.x * Ze(loose, .54, .86),
           156 * Ze(loose, .54, .68) + (dest.y - 156) * Ze(loose, .85, 1),
-          865 * Ze(loose, .305, .54) + (dest.z - 865) * Ze(loose, .73, .96));
+          865 * Ze(loose, .16, .54) + (dest.z - 865) * Ze(loose, .73, .96));
         pivot.quaternion.slerp(turn, Ze(loose, .55, .81));
       }
     }
@@ -313,7 +334,6 @@ function place(before, after, action, progress) {
   solveAccessories(phase, mounted);
   solveCables(phase, mounted);
   if (lab) solveCard(id => cardPhase(id, phase(id)), mounted);
-  solveDrivers(before, after, phase);
   solveSockets();
   changed();
 }
@@ -467,8 +487,9 @@ function solveSockets() {
   // assembly would intercept rays aimed at other parts inside the opening.
   const main = parts.get(mainId), riser = parts.get('riser-1'), cage = parts.get(cageId);
   opening('rack/seated', rack, [0, 87, 344], [404, 27, 6]);
-  const slide = outer.points(1);
-  opening('rack/extended', rack, occupied.has('rail/outer-2') ? slide.mouth : slide.frontPost[1], [20, 30, 36]);
+  // A bare post is a mounting point for its rail, not a server stop.
+  if (occupied.has('rail/outer-1') && occupied.has('rail/outer-2') && outer.nodes[1].middle.position.z > 369)
+    opening('rack/extended', rack, outer.points(1).mouth, [20, 30, 36]);
   opening('chassis/cover', shell, [0, 176, 231], [390, 6, 9]);
   opening('chassis/brace', shell, [215, 164, -128], [10, 6, 30]);
   opening('chassis/main', shell, [0, 8, -38], [305, 7, 135]);

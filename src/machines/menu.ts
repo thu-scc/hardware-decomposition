@@ -1,5 +1,6 @@
 import type {Blueprint,Action,World} from '../core/blueprint.js'
 import {describe,inspect,actions} from '../core/action.js'
+import {slideDirection,railOwner} from '../hardware/rails.js'
 import type {Intent,Goal} from '../core/planner.js'
 
 export type Choice={id:string;label:string;goals:Goal[];auto:boolean;intent:Intent;blocked?:string}
@@ -16,6 +17,9 @@ export function describePart(b:Blueprint,s:World,id:string){
 
 export function choices(b:Blueprint,s:World,id:string,practice=false):Choice[]{
   const results=new Map<string,Choice>(),occupancy=b.occupancy(s)
+  // A pick on the handle and a pick on the rail expose the same next
+  // steps, including moving the server while holding both releases.
+  id=railOwner(b,id)
   const entity=b.parts.get(id),cable=b.cables.get(id),position=s[id]
   function push(goals:Goal[],label:string,auto:boolean,intent:Intent,blocked?:string){
     const code=(auto?'auto':'direct')+'|'+goals.map(a=>a.key+'='+a.to).join('|')
@@ -24,7 +28,9 @@ export function choices(b:Blueprint,s:World,id:string,practice=false):Choice[]{
   function offer(a:Action,auto=true,label?:string){
     const issues=inspect(b,s,a).issues
     const name=label??describe(b,s,a)
-    const mode=a.to==='bench'||a.to==='open'||b.parts.get(a.key)?.releaseFrom===s[a.key]?'remove':'assemble'
+    const outward=a.key==='chassis'?slideDirection(s.chassis,a.to)>0:
+      a.to==='bench'||a.to==='open'||b.parts.get(a.key)?.releaseFrom===s[a.key]
+    const mode=outward?'remove':'assemble'
     push([a],name,false,mode,issues[0]?.reason)
     if(!practice&&auto&&issues.length&&issues.every(p=>p.choices.length))
       push([a],'自动完成 · '+name,true,mode)
@@ -37,9 +43,10 @@ export function choices(b:Blueprint,s:World,id:string,practice=false):Choice[]{
   }
   if(id==='chassis'){
     offer(actions(b,s,'system')[0])
+    mechanisms(id)
     for(const action of actions(b,s,id)){
-      offer(action,true,action.to==='bench'?'释放内轨并搬到工作台':action.to==='rack/seated'?'释放中轨止挡并推回机柜':
-        s.chassis==='bench'?'对准内轨，推入至检修止挡':'沿导轨拉出至检修止挡')
+      const adjacent=Math.abs(slideDirection(s.chassis,action.to))===1
+      if(adjacent||['bench','rack/seated','rack/extended'].includes(action.to))offer(action)
     }
   }else{
     for(const a of actions(b,s,id))offer(a)
