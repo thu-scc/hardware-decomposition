@@ -211,9 +211,14 @@ function gpuRibbon(owner,h,index){
   if(index===17)return 9*Ze(x,183,197)*Ze(z,-145,-138)*(1-Ze(z,-120,-112))*pass;
   return 0;
  }
- let previous=0;
+ // Park the loose ends in front of the tray before it rises. The
+ // turn starts at the diagonal, so neither the motherboard plug nor
+ // the nested return moves. The inner B run bends a little later.
+ let previous=0,park=0,headY=0,headZ=0;
+ const bendAt=k=>park*Ze(k,B?1.5:0,B?6.5:4.75);
  h.follow=(t=0)=>{
   const rise=foldedRise(t);
+  park=1.74*withdrawn*Ze(joints.get(daughterKey+'lock').pose,0,1)*(1-Ze(t,0,.11));
   h.relief=Ze(t,0,.11)*(1-Ze(rise,134,169));
   slip=Ze(t,.11,.31)*(1-Ze(t,.75,1));
   forward=slip*(1-Ze(rise,26,45));
@@ -237,6 +242,12 @@ function gpuRibbon(owner,h,index){
   }
   previous=t;
   nearFlex(t);farFlex(t);
+  tail.rotation.x=park;
+  if(park){
+   const dz=tail.position.z;
+   tail.position.y=headY-Math.sin(park)*dz;
+   tail.position.z=headZ+Math.cos(park)*dz;
+  }
  };
  function skin(points){
   const rear=points[0][2]!==z,p=[],ix=[],n=[],uv=[],distance=[0];
@@ -322,24 +333,38 @@ function gpuRibbon(owner,h,index){
    }
    return .5*(low+high);
   }
-  let last=0,carry=0,drawn=0;
+  let last=0,carry=0,drawn=0,angleBefore=0;
   return motion=>{
    const t=rear?tail.position.z/travel:(g.position.y-raise)/stroke;
-   if(t===last&&carry===motion&&drawn===retrieve)return;
-   last=t;carry=motion;drawn=retrieve;
+   if(t===last&&carry===motion&&drawn===retrieve&&(!rear||angleBefore===park))return;
+   last=t;carry=motion;drawn=retrieve;angleBefore=park;
    const stored=rear?takeUp(t):0;
+   let prevY,prevZ,bentY,bentZ;
    for(let k=0,j=0;k<distance.length;k++){
     if(rear){
      const u=turn[k],q=points[k],a=Math.max(k-1,0),b=Math.min(k+1,turn.length-1);
      const den=turn[a].z-turn[b].z,dy=points[b][1]-points[a][1];
      // Tilt the profile and its normals together, including the flat label.
-     const angle=Math.atan2(dy+stored*(turn[b].mode-turn[a].mode),den)-Math.atan2(dy,den);
+     const angle=Math.atan2(dy+stored*(turn[b].mode-turn[a].mode),den)-Math.atan2(dy,den)+bendAt(k);
      const c=Math.cos(angle),s=Math.sin(angle);
+     const y0=q[1]+stored*u.mode,z0=u.z;
+     // Rotate each chord without stretching it, then keep the rigid
+     // insert and pull strap in the frame of the final section.
+     if(park&&k){
+      const arc=bendAt(k-.5),cos=Math.cos(arc),sin=Math.sin(arc);
+      bentY+=cos*(y0-prevY)-sin*(z0-prevZ);
+      bentZ+=sin*(y0-prevY)+cos*(z0-prevZ);
+      if(k===turn.length-1){
+       headY=bentY-Math.cos(park)*y0+Math.sin(park)*z0;
+       headZ=bentZ-Math.sin(park)*y0-Math.cos(park)*z0;
+      }
+     }else{bentY=y0;bentZ=z0}
+     prevY=y0;prevZ=z0;
      for(let i=0;i<per;i++,j+=3){
       const x=attr.array[j]=home[j]+u.dx;
       const y=home[j+1]-q[1],z=home[j+2]-q[2];
-      attr.array[j+1]=q[1]+c*y-s*z+stored*u.mode+roll(x,home[j+2]+u.dz);
-      attr.array[j+2]=u.z+c*z+s*y;
+      attr.array[j+1]=bentY+c*y-s*z+roll(x,home[j+2]+u.dz);
+      attr.array[j+2]=bentZ+c*z+s*y;
       normals.array[j+1]=c*original[j+1]-s*original[j+2];
       normals.array[j+2]=s*original[j+1]+c*original[j+2];
      }
@@ -792,6 +817,7 @@ function signalRoute(cpu,pair,leg,slot){
  }
  lead(aiom?'aiom':'signal',mcioName(cpu,pair,leg),aiom?'JMCIO-RA1':'子板 S'+slot+' · '+'AB'[raid?0:leg],points,
  aiom?'AIOM 输入示例。MCIO ×8 接入主板后部的 JMCIO-RA1，RA2 留空。复接前查验原线签。':raid?'P1-PCIe5B 接到子板底面 J8A，为 S8 阵列卡提供 PCIe ×8 通道。按原机线签核对。':'这根 MCIO ×8 与同组另一根配对，为'+(slot===6?' CX-7':' GPU '+(slot<5?slot:slot-4))+' 提供 PCIe 5.0 ×16。A / B 为本例的分支标记。');
+ harness.at(-1).slot=slot;
  harness.at(-1).below=slot===6||raid;
 }
 for(const cpu of [2,1])for(let k=1;k<=5;k++)for(let j=0;j<2;j++)signalRoute(cpu,k,j,k<5?k+(cpu===2?0:8):cpu===2?6:j?8:null);

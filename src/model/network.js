@@ -803,6 +803,7 @@ function sfpTransceiver(frame,ocp,j){
  const m=joint(frame,id+'optic'+n,pos.x+x,pos.y+y,pos.z+z,(g,t)=>{
   // First disengage the edge completely. Keep the connector on the cage
   // axis until the 43 mm paddle is fully outside the shield.
+  g.position.set(pos.x+x,pos.y+y,pos.z+z);
   g.position.z-=62*Ze(t,0,.91);
   g.position.x+=sign*5*Ze(t,.71,1);
   flexLatch();
@@ -900,26 +901,43 @@ function sfpTransceiver(frame,ocp,j){
 // latches and keyed bodies come out as a pair under the one release bridge.
 function sfpDuplex(frame,ocp,j){
  const [x,y,z]=sfpPorts[j],n=j+1,sign=j?-1:1,id='ocp-1/',pos=ocp.position;
+ const module=joints.get(id+'optic'+n).g;
  const aqua=kt(0x1fbcbb,.055,.49),grip=kt(0x1e9e9e,.065,.54);
  const ivory=kt(0xe3d9bb,.08,.54),cream=kt(0xf5efdb,.12,.43),ferrule=kt(0xf5f4ee,.09,.29);
  const tails=[];
- let pressed=0;
- const p=joint(frame,id+'plug'+n,pos.x+x,pos.y+y,pos.z+z+sfpFace,(g,t)=>{
-  const withdrawal=27*Ze(t,0,.54),drift=Ze(t,.54,1);
-  g.position.z-=withdrawal;
+ let pressed=0,withdrawal=0,drift=0,lastFlat,lastPull;
+ function follow(g){
+  // LC is keyed to the moving transceiver, including a loose paddle
+  // being carried to the card. Only the last part of the pull belongs
+  // to the cable well, which stays with the workstation.
+  g.position.copy(module.position);
+  g.position.z+=sfpFace-withdrawal;
+  const across=Ze(Math.hypot(g.position.x-(j?-32:-5),g.position.z+426),65,180);
   restCord(g,drift,j?-32:-5,-8.33,-426);
+  g.position.y+=245*across*Ze(drift,0,.22)*(1-Ze(drift,.78,1));
+  // A lead resting beside a loose module cannot sag through the mat.
+  // Only re-tessellate when the bend actually changes.
+  const flat=Math.max(drift,across*(1-Ze(g.position.y,8,16)));
+  if(lastFlat!==flat||lastPull!==withdrawal){
+   lastFlat=flat;lastPull=withdrawal;
+   for(const tail of tails)tail(withdrawal,flat);
+  }
+ }
+ const p=joint(frame,id+'plug'+n,pos.x+x,pos.y+y,pos.z+z+sfpFace,(g,t)=>{
+  withdrawal=27*Ze(t,0,.54);drift=Ze(t,.54,1);
+  follow(g);
   const eject=joints.get(id+'plug'+n).target;
   pressed=eject?1-Ze(withdrawal,8.1,13):Ze(withdrawal,.63,1.56)*(1-Ze(withdrawal,6.14,8.31));
   if(!t)pressed=0;
   joints.get(id+'tab'+n)?.apply();
-  for(const tail of tails)tail(withdrawal,drift);
  },[sign*3.1,2.385,-12.45]);
+ joints.get(id+'plug'+n).follow=()=>follow(p);
  joints.get(id+'plug'+n).duration=.84;
  const tab=joint(p,id+'tab'+n,0,1.53,5.31,(g,t)=>{
   g.rotation.x=.217-.133*Math.max(t,pressed);
  },[0,.295,-13.8]);
- // Separate boots and optical fibres are intentionally not controls.
- const boots=Xe(p);boots.userData.joint=true;boots.userData.control='';
+ // Picking the boot selects this lead without actuating its release tab.
+ const boots=Xe(p);boots.userData.joint=true;boots.userData.control='lead/'+id+'plug'+n;
  for(const d of xe){
   const u=3.125*d;
   C(p,ivory,u,-.505,.93,4.52,4.42,10.84,.13);
@@ -951,7 +969,7 @@ function sfpDuplex(frame,ocp,j){
  C(tab,cream,0,.03,-14.05,5.38,.67,2.71,.21);
  for(let k=0;k<3;k++)C(tab,ivory,0,.393,-12.83-k*.86,4.51,.16,.32,.079);
  // Duplex zipcord cuff, outside the strain-relief. The two leads remain
- // separate through the bend, and neither cable jacket acts as a handle.
+ // separate through the bend and share the same selectable lead.
  const marker=Xe(boots,0,-.51,-43.76);
  C(marker,0xe8ebde,0,0,0,8.72,2.68,9.41,.62);
  Nn(marker,'P'+n,'#184253',0,1.361,1.85,6.55,3.91,'top').rotation.z=Math.PI;
@@ -986,11 +1004,16 @@ function sfpFiber(parent,j,d){
  };
 }
 
-// The module follows the carrier. A disconnected patch lead stays put.
-// Keep a removed module in its mat pocket through the bail operation.
-// Only a rack lesson without a worktop stages it in front of the cage.
-function sfpCarrier(leads){
- for(const n of [1,2])leads.add(joints.get('ocp-1/optic'+n).g);
+// The carrier, module and lead have separate pick roots. Resolve them in
+// that order after the guides, workbench and transfer paths have moved.
+function followSfp(card){
+ for(const {optic,plug} of sfpUnits){
+  const mod=joints.get(optic),lc=joints.get(plug);
+  if(!mod.g.userData.parked)mod.apply();
+  if(card.userData.parked&&mod.t<1)mod.g.visible=true;
+  lc.follow();
+  if(lc.t<1&&mod.g.visible)lc.g.visible=true;
+ }
 }
 function sfpVisibility(state,k,visible){
  for(const n of [1,2]){
@@ -999,7 +1022,7 @@ function sfpVisibility(state,k,visible){
   lc.g.visible=active&&(lc.t<1||!state.exploded&&k===id+'jack'+n)||lc.t===1&&looseCordVisible(state);
   mod.g.visible=active&&(mod.t<1||state.rack&&!rackWorkbench(state)&&!state.exploded&&sfpUnit(state.cableEnd)?.n!==n&&
     (k===id+'cage'+n||k===id+'bail'+n));
-  mod.dust.visible=lc.t===1&&k!==id+'jack'+n;
+  mod.dust.visible=lc.t===1&&k!==id+'jack'+n&&state.cableEnd!==id+'plug'+n&&state.patch!=='lc'+n+'/near';
  }
 }
 // Map the two staged items and the visible receptacle independently. A
@@ -1098,7 +1121,8 @@ function networkCamera(k,c,box,extension){
   if(module.t>.5){c.z+=21;c.y-=1;return focus(yaw(53),re.rack&&n==='1'?47:34,37,21,62)}
   c.z+=1;c.y-=3;return focus(yaw(29),22,31,19,24);
  }
- c.copy(cage.g.localToWorld(cage.point.clone()));c.y-=4.7;
+ if(op==='tab'||op==='plug'||op==='jack')module.g.getWorldPosition(c);
+ else{c.copy(cage.g.localToWorld(cage.point.clone()));c.y-=4.7}
  if(op==='tab'){c.z-=21;c.y+=1;return focus(yaw(26),37,39,21,42)}
  if(op==='plug'||op==='jack'){c.z-=42;c.y-=10;return focus(yaw(30),42,53,49,101)}
  if(op==='optic'||op==='cage'){

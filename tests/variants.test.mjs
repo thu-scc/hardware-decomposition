@@ -189,7 +189,7 @@ test('两种机型的盘位、线束、拉带和螺钉各自匹配，全拆后�
     await page.evaluate(()=>lab.Ah.reset());
     await click('#desk-out');
     const tray=page.locator('.tray-count span');
-    assert.deepEqual(await tray.allTextContents(),['螺丝盘 '+(raid?131:51)+' 颗','补位挡板 '+(raid?18:17)+' 颗','随件保留 23 颗']);
+    assert.deepEqual(await tray.allTextContents(),['螺丝盘 '+(raid?153:72)+' 颗','随件保留 23 颗']);
     const original=await page.evaluate(()=>lab.deskSignature(lab.read()));
     await click('#rack');
     assert.deepEqual(await page.evaluate(()=>[lab.read().rack,lab.read().removed.size,lab.read().extended,

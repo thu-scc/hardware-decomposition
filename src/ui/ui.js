@@ -1,5 +1,6 @@
 function yh(kind,id=''){
  let key=kind==='backplane'&&withRaid?'raidBackplane':kind;
+ if(kind==='jumper')key=id==='jumper-2'?'vga':'com';
  if(kind==='wire'&&id){
   const h=harness[+id.split('-')[1]-1];
   key=({array:h.branch?'raidSas':'raidNvme',storage:'storage',standby:'standby',control:'panel',power:'power',fan:'cooling'})[h.type]??'wire';
@@ -131,7 +132,7 @@ function bh(n) {
   const shared=reason===n.blocked;
   const mainWarning=plan?warning(reason,shared?'':'整件操作 · '):warning(n.blocked);
   const stepWarning=plan&&!shared?warning(n.blocked,'逐步操作 · '):'';
-  const title=finish?.label?finish.label+' · '+Dn(t):'只'+(install?'装回':'拆下')+Dn(t)+'，按顺序完成本件操作';
+  const title=finish?.label?finish.label+' · '+selectedPartName(n,t):'只'+(install?'装回':'拆下')+Dn(t)+'，按顺序完成本件操作';
   const single=plan?`<button id="single-part" class="primary" ${reason||n.busy?"disabled":""}
     title="${title}">${Te(finish?.icon??(install?'install':'remove'))}${finish?.label??(install?'装回原位':'拆下此件')}</button>`:'';
   return `<div class="actions">${mainWarning}
@@ -174,10 +175,12 @@ function pendingMount(n,id){
  }
  if(/^(sink|gpu)-/.test(id)&&f[id+'/plug'])return '待接线';
  if(f[id+'/clip']||f[id+'/tab']||f[id+'/tab1']||f[id+'/tab2'])return '已解锁';
+ if(id==='ocp-1'&&(f[id+'/optic1']||f[id+'/optic2']))return '待装光模块';
  if(/^(riser|nic|ocp)-/.test(id)&&(f[id+'/plug']||f[id+'/plug1']||f[id+'/plug2']||f[id+'/com']||f[id+'/vga']))return '待接线';
  return '';
 }
 function partStatus(n,id){
+ if(looseSSD(n,id))return onMat(n,id)?'盘架分离':n.flags[id+'/handle']?'空架待锁定':'空架在位';
  if(fanOnFrame(n,id))return '随架取出';
  if(id===frontBoardId&&n.removed.has(frontFrameId)&&!n.removed.has(id))return '随架取出';
  if(n.removed.has(id))return onMat(n,id)?remainingPieceWork(n,id)?.status??'已拆下':'待就位';
@@ -188,6 +191,17 @@ function partStatus(n,id){
 function operationText(op,state){
  // Grouped lessons copy the first action but supply their own instructions.
  return op.demo?op.text:op.liveText?.(state)??op.text;
+}
+function choiceButtons(s){
+ return partChoices(s).map(a=>'<button type="button" class="secondary" data-part-choice="'+a.code+'">'+a.label+'</button>').join('');
+}
+function choicePanel(s){
+ const html=choiceButtons(s);
+ return html?'<section class="part-choices" aria-label="其他可选操作">'+html+'</section>':'';
+}
+function selectedPartName(s,id){
+ if(id==='riser-1'&&s.benchChoice===id&&s.benchMember===id+'/bracket'&&s.flags[s.benchMember])return '后置 I/O 转接板支架';
+ return driveName(s,id);
 }
 function K_(n, t) {
   if(n.batchMotion?.single)n={...n.batchMotion.before,batchMotion:n.batchMotion,busy:true};
@@ -202,7 +216,7 @@ function K_(n, t) {
       .map((r, o) => {
         const a=partStatus(n,r);
         return `${e.kind==="dimm"&&o%12===0?'<b class="bank">CPU '+(o/12+1)+'</b>':""}<button data-part="${r}" title="${Dn(r)}" aria-pressed="${t === r}" aria-label="${Dn(r)}，${a}"
-      class="${a==="已安装"?"":"vacant"}">${e.kind==="intake"?intakeNames[o][0]:e.kind==="dimm"?slotNames[o%12]:e.kind==="blank"?"S"+blankHomes[o][2]:e.kind==="bridge"?((1+Math.floor(o/3))+"·"+bridgeKey[o%3]):Sh(e.kind==="drive"?o:+r.split("-")[1])+(e.kind==="drive"&&!driveLoaded(o)?" 空":"")}</button>`;
+      class="${a==="已安装"?"":"vacant"}">${e.kind==="jumper"?jumperPort(r):e.kind==="intake"?intakeNames[o][0]:e.kind==="dimm"?slotNames[o%12]:e.kind==="blank"?"S"+blankHomes[o][2]:e.kind==="bridge"?((1+Math.floor(o/3))+"·"+bridgeKey[o%3]):Sh(e.kind==="drive"?o:+r.split("-")[1])+(e.kind==="drive"&&(!driveLoaded(o)||looseSSD(n,r))?" 空":"")}</button>`;
       })
       .join("");
   return `<div class="panel-head">
@@ -212,16 +226,17 @@ function K_(n, t) {
     <div class="panel-scroll">
       <div class="detail-heading">
         <button class="part-art" id="inspect-model" title="单独旋转查看部件" aria-pressed="${n.solo}">${yh(e.kind,t)}<span>${n.solo?"返回整机":"单件细看"}${Te("right")}</span></button>
-        <div><h2>${Dn(t)}</h2><span class="spec">${e.spec}</span></div>
+        <div><h2>${selectedPartName(n,t)}</h2><span class="spec">${e.kind==='jumper'?(t==='jumper-1'?'CBL-0010L · DE-9':'CBL-OTHR-1062A-10 · VGA'):e.spec}</span></div>
       </div>
       ${e.kind==='gpu'?'<button class="card-lab-entry" id="h100-lab"'+(n.busy?' disabled':'')+'>H100 本体拆装'+Te('right')+'</button>':''}
+      ${choicePanel(n)}
       ${detailBatch(n,e.kind)}
       ${cablePanel(n,t)}
       ${fastPanel(n,t)}
       ${
         e.count > 1
           ? `<div class="selection">
-        <h3>${e.kind==="intake"?"面向机头选择位置":e.kind==="wire"?"选择线号":e.kind==="dimm"?"按主板丝印选槽":e.kind==="bridge"?"选择卡对与桥位":"选择编号"}</h3><div class="numbers ${e.kind}">${s}</div>
+        <h3>${e.kind==="jumper"?"选择接口":e.kind==="intake"?"面向机头选择位置":e.kind==="wire"?"选择线号":e.kind==="dimm"?"按主板丝印选槽":e.kind==="bridge"?"选择卡对与桥位":"选择编号"}</h3><div class="numbers ${e.kind}">${s}</div>
       </div>`
           : ""
       }
@@ -621,6 +636,8 @@ function workCommands(s){
  const box=document.getElementById('work-action'),step=document.getElementById('work-step'),piece=document.getElementById('work-piece');
  // Power-down and ESD checks have no physical hit target. Keep the
  // same explicit confirmation in the stage, even with labels hidden.
+ const choices=document.getElementById('work-choices');
+ choices.innerHTML=choiceButtons(s);
  const check=s.step!==null&&An[s.step];
  if(check?.safety&&!check.key){
   const resume=check.part!==s.selected;
@@ -632,7 +649,7 @@ function workCommands(s){
   step.textContent=resume?check.returnLabel:check.button??check.label;
   return;
  }
- box.hidden=!s.selected||s.busy||s.solo||s.rack&&(!rackWorkbench(s)||s.patch)||s.exploded||s.step!==null||!!s.fastRails;
+ box.hidden=!s.selected||s.busy||s.solo||s.rack&&(!rackWorkbench(s)&&s.selected!=='ocp-1'||s.patch)||s.exploded||s.step!==null||!!s.fastRails;
  if(box.hidden)return;
  const op=currentOp(s),plan=s.fastKey||s.cableEnd?null:piecePlan(s);
  const whole=plan&&!plan.reason;
@@ -647,15 +664,15 @@ function workCommands(s){
  const stow=parkingChoice(s),under=undersideChoice(s);
  member.hidden=!stow&&!under&&!inlet&&!wire&&(!browsingMat(s)||!s.benchMember||deskOwner(s,s.benchMember)!==s.selected);
  if(!member.hidden)member.textContent=under?under.label:stow?(s.flags[stow.flag]?'取回 ':'理开 ')+stow.port+' 插头':inlet?(op.key===inletRouteKey?'切到主板插头':'切到沿侧壁收线'):wire?'整线操作':'单独操作'+Dn(s.benchMember);
- const warning=!whole&&step.hidden&&member.hidden&&(s.blocked||plan?.reason);
+ const warning=!whole&&step.hidden&&member.hidden&&!choices.childElementCount&&(s.blocked||plan?.reason);
  box.toggleAttribute('data-blocked',!!warning);
  const optic=sfpUnit(s.cableEnd),plate=blankControls.get(op?.key);
  const grip=browsingMat(s)&&s.benchMember?.startsWith('plug/')&&cableByCode.get(s.benchMember.slice(5));
  box.firstElementChild.textContent=warning||s.blocked||activeCord(s)?.name||
   (grip&&grip.id===s.selected?'已选插头 · '+grip.name:'')||
-  (plate&&op.key.startsWith(s.selected+'/blank')?slotName(plate):optic?'P'+optic.n+' SFP28 光模块':Dn(s.selected));
- box.hidden=piece.hidden&&step.hidden&&member.hidden&&!warning;
- if(whole)piece.title=browsingMat(s)?'再次点击桌面上的'+Dn(s.selected)+'也可执行此操作':'按顺序完成本件操作';
+  (plate&&op.key.startsWith(s.selected+'/blank')?slotName(plate):optic?'P'+optic.n+' SFP28 光模块':selectedPartName(s,s.selected));
+ box.hidden=piece.hidden&&step.hidden&&member.hidden&&!warning&&!choices.childElementCount;
+ if(whole)piece.title=browsingMat(s)?'再次点击桌面上的'+selectedPartName(s,s.selected)+'也可执行此操作':'按顺序完成本件操作';
 }
 function rv(n) {
   const t = (_) => document.getElementById(_),
@@ -821,7 +838,7 @@ ${sv}`));
     }
     ((!m ||
       m.batchMotion!==l.batchMotion||m.fastKey!==l.fastKey||m.leadFocus!==l.leadFocus||m.cableEnd!==l.cableEnd||m.patch!==l.patch||m.flags!==l.flags||m.table!==l.table||m.nearWork!==l.nearWork||m.batchKind!==l.batchKind||m.rack!==l.rack||m.step !== l.step || m.lesson!==l.lesson || m.phase!==l.phase || m.transition!==l.transition ||
-      m.selected !== l.selected ||
+      m.selected !== l.selected || m.benchMember!==l.benchMember || m.benchChoice!==l.benchChoice ||
       m.removed !== l.removed || m.cursor!==l.cursor ||
       m.solo!==l.solo || m.exploded !== l.exploded || m.blocked !== l.blocked) &&
       Q_(l, n),

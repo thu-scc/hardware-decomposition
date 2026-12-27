@@ -6,7 +6,7 @@ const blankHomes=rearWindows.filter(([,,slot])=>!withRaid||slot!==8);
 const blankControls=new Map(),blankPieces=[];
 Nr.splice(Nr.findIndex(v=>v.kind==='nic')+1,0,{
  kind:'blank',name:'PCIe 空槽挡板',count:blankHomes.length,spec:blankHomes.map(([,,slot])=>'S'+slot).join('、')+' · 全高单槽',
- description:'每个空槽都预装一块带三个通风长孔的金属挡板。整机拆解时保留这些挡板，也可以单独选择槽位拆装。每取下一张双宽 H100，用两块备用挡板补位。每张单宽卡拆下后用一块。',
+ description:'每个空槽都预装一块带三个通风长孔的金属挡板。整机拆解时保留这些挡板，也可以单独选择槽位拆装。如需封住空槽，一张双宽 H100 对应两块备用挡板，单宽卡对应一块。',
  tip:'先扶住挡板，卸下折耳螺钉，再沿导槽向上提。装回时先插入下舌，确认折耳平贴后再锁紧。切勿用螺钉强行拉入。'
 });
 function slotFiller(g,b){
@@ -220,6 +220,10 @@ function blankOps(){
   out.splice(out.findIndex(a=>a.move===1)+1,0,...add);
   // Prepare the H100 on the mat before opening its rear windows.
   back.splice(back.findIndex(a=>!nvCapInfo(a.key)),0,...take);
-  define(id,out,back);
+  const ops=define(id,out,back);
+  // These actions share physical screws with the card but have their own
+  // goals. A lift ends at the mat, never at a newly filled rear window.
+  for(const op of ops)if(op.key.includes('/blank')||nvCapInfo(op.key))op.accessory=true;
+  ops.find(op=>op.move===1).nextIndex=out.length;
  }
 }

@@ -1,7 +1,7 @@
 const intakeNames=['左侧','中间','右侧'];
 const Nr = [
   {kind:"main",name:"CPU 主板",count:1,spec:"H13DSG-O-CPU · Motherboard",description:"从机头朝机尾看，左侧是 CPU2，右侧是 CPU1。两颗 SP5 处理器各连 12 个 DDR5 插槽。后缘两排 8 针接口为 GPU 供电，PCIe 信号经黑色竖装 MCIO 插座和带金属罩的直角插座传输。",tip:"选中 CPU 主板后，在局部剖视中找到向机尾伸出的窄段。AIOM 与 JMCIO-RA1、RA2 位于这里。拆板前移开所有线束、风扇架、散热器、处理器、内存和插接件。十处孔位按主板手册图 2-1 标出，移动行程为教学示意。"},
-  {kind:"daughter",name:"PCIe 扩展子板",count:1,spec:"AOM-PCIE5-418N-1-P · Daughterboard",description:!withRaid?"机尾上层子板承载 8 张 H100 和 S6 的 CX-7。S8 保留空槽挡板。两路 ×8 分别直连前置 00–01、02–03 号盘。":"机尾上层的独立子板承载 GPU、PCIe 网卡和阵列卡。直连型子板有 13 个物理槽位。1–4 接 CPU2，9–12 接 CPU1，本例 S6 接 CX-7，S8 接阵列卡，前置 NVMe 改由阵列卡接管。物理槽数不代表可同时使用的通道数。",tip:"移开板面线束，卸下四颗螺钉，扳起机尾中央锁柄。保持整板水平，沿前缘四根直柱垂直上提。托稳后拔下底面的 "+(withRaid?"20、09、10":"09")+" 号线。移走子板后才能操作下方的 19 号排线和 GPU 主板端供电线。"},
+  {kind:"daughter",name:"PCIe 扩展子板",count:1,spec:"AOM-PCIE5-418N-1-P · Daughterboard",description:!withRaid?"机尾上层子板承载 8 张 H100 和 S6 的 CX-7。S8 保留空槽挡板。两路 ×8 分别直连前置 00–01、02–03 号盘。":"机尾上层的独立子板承载 GPU、PCIe 网卡和阵列卡。直连型子板有 13 个物理槽位。1–4 接 CPU2，9–12 接 CPU1，本例 S6 接 CX-7，S8 接阵列卡，前置 NVMe 改由阵列卡接管。物理槽数不代表可同时使用的通道数。",tip:"拔下 16 根 GPU 排线和 43 号待机线的子板端，主板端保持连接。理开插头，卸下四颗螺钉，扳起机尾中央锁柄。保持整板水平，沿前缘四根直柱垂直上提。托稳后拔下底面的 "+(withRaid?"20、09、10":"09")+" 号线的子板端。移走子板后可取放下方的 19 号整线和 GPU 供电线。"},
 
   {kind:"battery",name:"主板纽扣电池",count:1,spec:"BT1 · CR2032 · 3 V",description:"卧装在 CPU 主板机尾侧的 BT1 电池座内。拆下上方的 PCIe 扩展子板后，才能拨动金属弹片。",tip:"先断开所有电源并做好防静电防护。捏住电池边缘，单独放入螺丝盘中标有 BT1 的格内。安装时正极朝上，右缘先入固定唇，再压下弹片侧。"},
   {
@@ -80,7 +80,7 @@ const Nr = [
   {kind:"raid",name:"三模阵列卡",count:1,spec:"MegaRAID 9560-16i · S8 · PCIe 4.0 ×8",
    description:"教学改线方案。原厂默认提供 4 路前置 NVMe 和 2 路 SATA。这里把直连 NVMe 的两组 ×8 改接 S6 B 和 S8 A，分别用 10、20 号线。19 号 AIOM 排线保持不变。J17 接 00、01 两块 U.2，J18 以两路 ×4 上联 SAS 扩展器，接入 02–23 共 22 块 SATA。主板 SATA 口留空。NVMe 和 SATA 分属不同盘组。",
    tip:"仅更换阵列卡时，拔下 J17 和 J18 即可。背板端和风扇架留在原位。核对卡、背板、固件和 U.2 适配线的侧带信号。本例仅演示物理接法，未经整机兼容性验证。"},
-  {kind:"ocp",name:"OCP 双口光纤网卡",count:1,spec:"AOC-A25G-i2SM · 2 × 25GbE SFP28",description:"教学选配。机尾下层中央的 AIOM / OCP 3.0 SFF 网卡采用 Intel E810-XXVAM2，主机接口为 PCIe 4.0 ×8。每个 SFP28 笼内插一只 25GBASE-SR 光模块，连接一对水绿色 OM4 多模光纤。本例 19 号线从 P1-PCIe5A_VPP 接 JMCIO-RA1，RA2 留空。",tip:"按下双联弹片拔出 LC，再翻下金属拉环抽出光模块。两口都清空后，松开蓝色手拧螺钉，沿导轨抽卡。装回先锁卡，再插模块，最后接光纤。不要直视光口。"},
+  {kind:"ocp",name:"OCP 双口光纤网卡",count:1,spec:"AOC-A25G-i2SM · 2 × 25GbE SFP28",description:"教学选配。机尾下层中央的 AIOM / OCP 3.0 SFF 网卡采用 Intel E810-XXVAM2，主机接口为 PCIe 4.0 ×8。每个 SFP28 笼内插一只 25GBASE-SR 光模块，连接一对水绿色 OM4 多模光纤。本例 19 号线从 P1-PCIe5A_VPP 接 JMCIO-RA1，RA2 留空。",tip:"松开蓝色手拧螺钉，沿导轨抽卡。模块和光纤可随卡移动，注意留足线长。单独取模块时，先拔下该口 LC 再翻开拉环。装回时也可先在桌上合好拉环、接上光纤，再将模块推入笼中。不要直视光口。"},
   {
     kind: "psu",
     name: "电源模块",
@@ -104,6 +104,7 @@ function es(n) {
   return Nr.find((t) => n.startsWith(`${t.kind}-`));
 }
 function Dn(n) {
+  if(n.startsWith('jumper-'))return n==='jumper-1'?'COM 串口排线和插座':'VGA 视频短线和插座';
   if(n.startsWith('lead-'))return deskCords.get(n).name;
   if(n.startsWith('intake-'))return intakeNames[Number(n.slice(7))-1]+'前进风网罩';
   if(n.startsWith('trim-'))return n==='trim-1'?'左侧控制面板盖':'右侧标牌盖';

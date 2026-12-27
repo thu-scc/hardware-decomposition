@@ -95,7 +95,7 @@ function k_() {
 }
 const { smoothstep: Ze } = fi,
   wc = {
-    inlet:.58,trim:.45,cage:.98,intake:.62,backplane:.94,bpframe:1.39,battery:1.36,fanframe:.84,blank:.82,riser:.86,brace:.48,wire:.5,dimm:.56, main: .94,daughter: .55,cover: 0.62,
+    inlet:.58,trim:.45,cage:.98,intake:.62,backplane:.94,bpframe:1.39,battery:1.36,fanframe:.84,blank:.82,jumper:.91,riser:.86,brace:.48,wire:.5,dimm:.56, main: .94,daughter: .55,cover: 0.62,
     drive: 0.4,
     psu: 0.52,
     fan: 0.55,
@@ -118,13 +118,12 @@ function V_() {
   const s = Array.from(i, ([f, S]) => {
       (Fo(S), (S.userData.partId = f), t.add(S));
       const E = f.split("-")[0];
-      // Rear plugs start in chassis coordinates. Carry them with the module
-      // while its local joints keep their own insertion and release stroke.
+      // AC plugs share a carrier. Each LC lead has its own removable
+      // transceiver and follows that assembly after both poses are solved.
       let leads;
-      if(E==='ocp'||E==='psu'){
+      if(E==='psu'){
         leads=Xe(e);
-        if(E==='ocp')sfpCarrier(leads);
-        else leads.add(joints.get('ac/'+f.slice(4)).g);
+        leads.add(joints.get('ac/'+f.slice(4)).g);
       }
       return {
         id: f,leads,
@@ -303,7 +302,7 @@ function V_() {
      if((isWire||fanCut)&&['intake','cage','trim'].includes(kind))node.visible=false;
      if((fanCut||shownWire?.to.startsWith('风扇座'))&&(id===frontFrameId||id===frontBoardId))node.visible=false;
      if(layer==='riser'){
-       node.visible=kind==='riser'||kind==='main'&&!/\/(edge|bracket|bolt[123])$/.test(k);continue;
+       node.visible=kind==='riser'||kind==='jumper'&&/\/(com|vga)$/.test(k)||kind==='main'&&!/\/(edge|bracket|bolt[123])$/.test(k);continue;
      }
      if(layer==='bridgeSeat'){
       const pair=Math.floor((Number(state.selected.slice(7))-1)/3);
@@ -373,6 +372,10 @@ function V_() {
       }
     }
   }
+  function syncOptics(){
+    followSfp(i.get('ocp-1'));
+    patchwork.set(inspectState,cutaway(inspectState),!!flight);
+  }
   function g(detail,batch) {
     workbench.restore();slides.pose(inspectState,Ze(c.t,0,1),Ze(lever.t,0,1));
     const f = Ze(l.t, 0, 1),
@@ -440,6 +443,11 @@ function V_() {
         }
         case "dimm": w.y+=(61+98*f)*P+42*f;break;
         case "riser": ptgPose(w,T,f);break;
+        case "jumper":
+          if(!prep.t||inspectState.removed.has(v.userData.partId)){
+            jumperRelease(v.userData.partId,w,T);w.y+=98*Ze(T,.16,.86);
+          }
+          break;
         case "daughter": {
           // Both edges clear the four straight posts at the same height.
           const pre=joints.get(daughterKey+'prelift').pose||0;
@@ -564,7 +572,7 @@ function V_() {
     // the floor, so even a lowered mat cannot pass through them.
     if(phase>0&&phase<.82)rackVisual.visible=false;
     workbench.set(inspectState,cutaway(inspectState),s,choice);
-    patchwork.set(inspectState,cutaway(inspectState),!!flight);
+    syncOptics();
     // A separate pick root keeps probe, cable and white housing out of
     // the bracket's bounds. They share the same mounting datum.
     const sensor=i.get(inletId),rail=i.get(frontFrameId);
@@ -603,7 +611,7 @@ function V_() {
       inspectState=f;setJoints(f,reset);drivers.start(f);return;
     }
     if(f.batchMotion){
-      flight=makeBatchMotion(f,s,state=>_(state,true),g,workbench,drivers);
+      flight=makeBatchMotion(f,s,state=>_(state,true),g,workbench,drivers,syncOptics);
       return;
     }
     // A reset replaces the assembly. Interpolating every independent joint
@@ -670,7 +678,10 @@ function V_() {
           (Rr(A,A.target,f/(A.entry&&A.t<=A.entry&&A.target===0 ? .39/A.entry :
             !u&&inspectState.rack&&/^wire-4[12]$/.test(A.id)?1.08:wc[A.kind]))&&(v=!0));
     }
-    v=Rr(lever,lever.target,f/.36)||v;v=tickJoints(f)||v;if(v){g();drivers.draw()}const fading=tickFades(f);return workbench.tick(gestureDt)||fading||v;
+    v=Rr(lever,lever.target,f/.36)||v;v=tickJoints(f)||v;if(v){g();drivers.draw()}
+    const fading=tickFades(f),lifted=workbench.tick(gestureDt);
+    if(lifted)syncOptics();
+    return lifted||fading||v;
   }
   return { root: n, rackVisual, chassis:t, parts: i, update: _, tick: m,workbench,patchwork,drivers,
     docking:()=>deskLane.t!==deskLane.target };
@@ -1087,6 +1098,7 @@ function X_(n, t) {
   shot('bpframe',159,61,[-231,0,125],[231,207,279]);
   shot('cage',28,46,[-231,0,114],[231,238,395]);
   shot('backplane',10,66,[-1211,0,1047],[-709,176,1260]);
+  shot('jumper',174,18,[-66,0,-373],[25,67,-270]);
   shot('support under daughter power riser',124,46,[-230,0,-374],[230,264,-36]);
   shot('ioPlate',27,45,[-460,0,-778],[-249,134,-562]);
   shot('dimm cooling sink cpu',9,61,[-220,4,-119],[220,168,115]);
@@ -1410,7 +1422,7 @@ function X_(n, t) {
   // The socket mouldings, latches and SP5 guides are physically part
   // of the motherboard. Address the corresponding FRU when servicing it.
   function socketOwner(id){
-    if(id!==mainId||d.step!==null||d.railLab||d.solo||d.exploded||d.patch||d.removed.has(mainId))return;
+    if(id!==mainId||d.step!==null||d.railLab||d.solo||d.exploded||d.patch)return;
     const key=p.surfaceKey();
     if(/^(?:dimm-\d+\/(?:rear|front|slot)|cpu-[12]\/(?:force|rail|socket|bolt))$/.test(key))
       return key.split('/')[0];
@@ -1479,6 +1491,7 @@ function X_(n, t) {
     if(module)return 'P'+module.n+' SFP28 光模块'+(key===module.bail?'拉环':'');
   }
   function surfaceOwner(id){
+    if(jumperIds.includes(id)&&d.removed.has('riser-1'))return id;
     if(inletSocket(id))return inletId;
     const socket=socketOwner(id);
     if(socket)return socket;
@@ -1695,7 +1708,7 @@ function X_(n, t) {
       // the bore. Each seat also checks the first actual surface depth.
       if(key&&d.flags[key]&&!op.remove&&!d.busy&&!d.solo&&!d.exploded&&!d.blocked&&!browsingMat(d)&&
          fastHardware.controls.get(key)?.id===d.selected&&
-         ['riser-1',frontFrameId,frontBoardId,cageId,fanFrameId,mainId,'daughter-1','cover-1','brace-1'].includes(d.selected)&&
+         [...jumperIds,'riser-1',frontFrameId,frontBoardId,cageId,fanFrameId,mainId,'daughter-1','cover-1','brace-1'].includes(d.selected)&&
          fittingSurface(d.selected,key,pt,p.surfaceKey(),p.hitPoint(),l.parts,d.flags,p.hitRay())){
         $t=null;t.perform(ut);return;
       }
@@ -1732,8 +1745,26 @@ function X_(n, t) {
       // the rack. Its patch selection must yield to a hit on the bail.
       if(!d.busy&&d.step===null&&!d.exploded&&!d.solo&&!d.fastRails&&!d.railLab){
        const surface=p.surfaceKey(),module=sfpUnit(surface);
+       // An empty metal cage is part of the carrier mesh. Pick the
+       // actual P1/P2 opening before a mat click can collect the card.
+       if(pt==='ocp-1'){
+        const cage=sfpUnits.find(u=>d.flags[u.optic]&&sfpSurface(u.insert.key,surface,true,p.hitPoint()));
+        if(cage){
+         $t=null;
+         if(key===cage.insert.key&&!d.blocked)t.perform(ut);
+         else cablePick(cage.optic,true);
+         return;
+        }
+       }
        if(module){
         const carrier=joints.get(module.optic).g;
+        const mouth=openOutlet(d,p);
+        if(mouth?.flag===module.plug){
+          $t=null;
+          if(key===mouth.end.insert.key&&!d.blocked)t.perform(ut);
+          else cablePick(mouth.flag,true);
+          return;
+        }
         if(carrier.userData.parked){
           if(d.selected===module.id&&!d.cableEnd&&!d.blocked&&key===module.bail&&surface===key){
             $t=null;t.perform(ut);return;
@@ -1747,6 +1778,9 @@ function X_(n, t) {
         // the active socket stroke before offering a different module.
         const aligned=d.selected===module.id&&key?.endsWith(String(module.n))&&
           sfpSurface(key,surface,pt===module.id,p.hitPoint());
+        if(aligned&&d.cableEnd&&!d.blocked){
+          $t=null;t.perform(ut);return;
+        }
         if(!aligned){
           $t=null;
           if(d.selected===module.id&&d.cableEnd===module.optic&&key===module.bail&&surface===module.optic&&!d.blocked)t.perform(ut);
@@ -1755,6 +1789,9 @@ function X_(n, t) {
         }
        }
       }
+      // Socket handles keep their own identity on a loose motherboard.
+      // A tap on a rail or latch must not confirm a previous board pick.
+      const socket=!d.busy&&socketOwner(pt);
       if(!d.busy&&d.step===null&&!d.exploded&&(!d.rack||rackWorkbench(d))&&!d.solo&&!d.fastRails){
        const item=deskOwner(d,pt),contact=p.surfaceKey();
        const plate=sparePlate(contact);
@@ -1795,11 +1832,17 @@ function X_(n, t) {
           return;
         }
        }
-       if(contact==='riser-1/bracket'&&d.flags[contact]&&onMat(d,'riser-1')){
-        $t=null;
-        if(key===contact&&!d.blocked)t.perform(ut);
-        else if(d.selected==='riser-1'&&op)we.notify(d.blocked||'请先'+op.label+'。',true);
-        else t.select('riser-1',false,contact);
+       const bracket=contact==='riser-1/bracket'&&d.flags[contact]&&onMat(d,'riser-1');
+       if(bracket&&!browsingMat(d)&&key===contact&&!d.blocked){
+        $t=null;t.perform(ut);return;
+       }
+       // A detached disk keeps its own hit target even after the empty
+       // carrier has gone back into the bay.
+       if(looseSSD(d,pt)&&p.isDisk()&&(!onMat(d,pt)||!d.benchPass||d.benchPass!==pt||
+          ![pt+'/connector',pt+'/inspect'].includes(key))){
+        const point=p.hitPoint(),member=pt+'/ssd';
+        $t=null;t.hitPiece(pt,false,member);
+        if(browsingMat(d)&&d.selected===pt)matContact={id:pt,point,member};
         return;
        }
        // A parked part can be mid-procedure when the user leaves a lesson.
@@ -1824,14 +1867,14 @@ function X_(n, t) {
        // A mounted screw or captive plug on a parked assembly still has
        // its own operation. A detached cable is picked up by either end.
        const parkedSocket=item&&harnessSockets.get(surface)?.owner===l.parts.get(pt);
-       const attachedEnd=end&&item!==end.id&&!parkedSocket;
-       if(item&&!serviceStep&&!bolt&&!attachedEnd&&onMat(d,item)&&(l.parts.get(item)?.userData.parked||
+       const attachedEnd=end&&item!==end.id&&!parkedSocket&&!jumperIds.includes(item);
+       if(item&&!socket&&!serviceStep&&!bolt&&!attachedEnd&&onMat(d,item)&&(l.parts.get(item)?.userData.parked||
            item.startsWith('blank-')||item!==pt)){
         const point=p.hitPoint();
         // A loose Y harness has three plugs but one storage pocket.
         // A click on a different end changes the grip, never the wiring.
         const plug=end?.id===item&&item.startsWith('wire-');
-        const member=plug?'plug/'+end.flag:p.isDisk()&&d.flags[pt+'/ssd']?pt+'/ssd':pt;
+        const member=plug?'plug/'+end.flag:bracket?contact:looseSSD(d,pt)?pt+(p.isDisk()?'/ssd':'/carrier'):pt;
         $t=null;t.hitPiece(item,false,member);
         if(browsingMat(d)&&d.selected===item)matContact={id:item,point,member};
         return;
@@ -1846,7 +1889,6 @@ function X_(n, t) {
       }
       const physical=fastPhysical(p.surfaceKey());
       if(physical&&(physical!==fastPhysical(key)||d.step!==null&&!d.labels||browsingMat(d)||d.table&&d.fastKey!==physical)&&fastSelect(physical,p.binScrew())){$t=null;return}
-      const socket=!d.busy&&socketOwner(pt);
       if(socket&&(socket!==d.selected||browsingMat(d))){
         $t=null;chooseSocket(socket,op,ut);return;
       }

@@ -1822,7 +1822,13 @@ function Ac(panel,vga){
   const rim=ioDPath(vga,.24),wall=ioDPath(vga);
   rim.holes.push(ioDPath(vga,-.41,true));wall.holes.push(ioDPath(vga,-.41,true));
   stamp(rim,_e,-5.48,.45);stamp(wall,Qe,-5.03,6.23);
-  C(g,Qe,0,0,1.58,30.81,12.55,.76,.34);
+  const flange=new Zs();
+  flange.moveTo(-15.405,-6.275);flange.lineTo(15.405,-6.275);flange.lineTo(15.405,6.275);
+  flange.lineTo(-15.405,6.275);flange.closePath();
+  for(const d of cn){
+    const hole=new Gs();hole.absarc(d*12.495,0,1.51,0,2*Math.PI,true);flange.holes.push(hole);
+  }
+  stamp(flange,Qe,1.2,.76);
   C(g,We,0,0,5.21,19.3,9.47,6.5,.78);
   const tail=end-rearIO.face;
   C(g,In,0,0,(tail+8.46)/2,vga?13.1:15.5,6.08,tail-8.46,.47);
@@ -1844,9 +1850,17 @@ function Ac(panel,vga){
   for(const d of cn){
     const u=d*12.495;
     const hex=Array.from({length:6},(_,j)=>[2.62*Math.sin(j*Math.PI/3),2.62*Math.cos(j*Math.PI/3)]);
-    netSheet(g,_e,u,0,-2.37,hex,[],[[0,0,1.12]],4.74);
-    yt(g,We,u,0,-2.7,1.1,.41,'z');
-    yt(g,Be,u,0,.6,1.46,1.2,'z');
+    const key=jumperIds[+vga]+'/bolt'+(d>0?1:2);
+    const stud=joint(g,key,u,0,0,(node,t)=>{
+      const turn=Math.min(1,t/.69);
+      node.rotation.z=-6*Math.PI*turn;
+      node.position.z-=2.42*turn+11*Ze(t,.69,1);
+      node.visible=t<.999;
+    });
+    target(g,key,u,0,-4.74);
+    netSheet(stud,_e,0,0,-2.37,hex,[],[[0,0,1.12]],4.74);
+    yt(stud,We,0,0,-2.7,1.1,.41,'z');
+    yt(stud,Be,0,0,1.25,1.41,2.5,'z');
   }
 }
 // AS-4125GS-TNRT WEEE p.12. The photographed PTG riser is vertical,
@@ -1980,11 +1994,11 @@ function ptgAssembly(parent){
 }
 // The 10-position COM plug and the 2 mm-pitch 14-position VGA plug
 // face into the aisle. The exposed cable folds are a fit to this assembly.
-function ptgLeads(frame,riser){
- const face=ptgEdge.x-.8,group=tag=>{const g=Xe(frame);g.name='PTG/'+tag;g.userData.joint=true;return g};
+function ptgLeads(jumpers,riser){
+ const face=ptgEdge.x-.8,group=(i,tag)=>{const g=Xe(jumpers[i]);g.name='PTG/'+tag;g.userData.joint=true;return g};
  const black=kt(0x202227,.054,.58),light=kt(0xb8bab6,.07,.62);
- const com=group('com'),vga=group('vga');
- const ends=group('ends'),videoEnd=group('videoEnd');
+ const com=group(0,'com'),vga=group(1,'vga');
+ const ends=group(0,'ends'),videoEnd=group(1,'videoEnd');
  com.userData.control=ends.userData.control='lead/riser-1/com';
  vga.userData.control=videoEnd.userData.control='lead/riser-1/vga';
  const cY=25.5,cZ=-303.8,vY=14.8,vZ=-291.5;
@@ -2003,7 +2017,7 @@ function ptgLeads(frame,riser){
     C(ends,Ce,face+2.26,v,u,.41,.48,.48);
    }
   }
-  const start=base-2.46,plug=ptgShortPlug(frame,key,loom,plugX,y,z);
+  const start=base-2.46,plug=ptgShortPlug(loom.parent,key,loom,plugX,y,z);
   C(plug,black,(start+plugX)/2,y,z,start-plugX,h-.12,span-.11,.28);
   C(plug,We,plugX+.58,y,z,1.16,h+.35,span+.46,.17);
   for(const d of xe)for(let j=0;j<n;j++)C(plug,0x393a3e,plugX+2.8,y+d*(h/2-.05),z+(j-(n-1)/2)*p,2.37,.14,p*.55);
@@ -2063,7 +2077,7 @@ function ptgLeads(frame,riser){
  const i0=shield.points.findIndex(p=>p.z>=-336.8)*66,i1=shield.points.findIndex(p=>p.z>=-327.4)*66;
  jacket.clearGroups();jacket.addGroup(0,i0,0);jacket.addGroup(i0,i1-i0,1);jacket.addGroup(i1,jacket.index.count-i1,0);
  sl(vga,jacket,[black,Gr],0,0,0);
- const flag=group('tag'),mid=shield.points.findIndex(p=>p.z>-332.45),p=shield.points[mid],t=shield.points[mid+1].clone().sub(shield.points[mid-1]).normalize();
+ const flag=group(1,'tag'),mid=shield.points.findIndex(p=>p.z>-332.45),p=shield.points[mid],t=shield.points[mid+1].clone().sub(shield.points[mid-1]).normalize();
  flag.userData.control='lead/riser-1/vga';
  flag.position.copy(p);flag.rotation.x=Math.atan2(-t.y,t.z);
  const print=hi(14,11,12,c=>{
@@ -2112,7 +2126,6 @@ function L_(frame){
     for(const d of cn){
       const bolt=new Gs();bolt.absarc(x+d*12.495,y,1.64,0,Math.PI*2,true);s.holes.push(bolt);
     }
-    Ac(g,vga);
   }
   for(const [x,y,side,bmc] of [[50.45,34.42,1,false],[35.96,34.42,-1,false],[31.58,15.58,-1,true]]){
     cut(x,y,11.99,15.13,.21);

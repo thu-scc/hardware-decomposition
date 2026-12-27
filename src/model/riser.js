@@ -5,7 +5,36 @@ Nr.splice(Nr.findIndex(v=>v.kind==='ocp'),0,{
  kind:'riser',name:'后置 I/O 转接板',count:1,spec:'AOM-PTG-I2T · JSLOT1 · 双 10GBASE-T',
  description:'这块竖板插在 CPU 主板的 JSLOT1。LAN1、LAN2 是两路万兆以太网口，分别接蓝色、青色双绞线。下排独立的千兆 BMC 管理口用于远程管理，旁边有两个 USB 3.0 口。板上的两组排针通过短线连接机尾的 VGA 和 COM 串口。',
  tip:'先断开两根网线，清空上方空间，再握住插头拔下 COM 排线和 VGA 短线。托住支架两端垂直提板。整板提出后，再卸下固定支架的三颗螺钉。'
+},{
+ kind:'jumper',name:'机尾 COM / VGA 短线',count:2,spec:'CBL-0010L · CBL-OTHR-1062A-10',
+ description:'COM 灰色排线和 VGA 黑色短线各带一只后窗 D-sub 插座。插座背面的模压尾与线身相连，分别通过板端插头接入后置 I/O 转接板。',
+ tip:'拆转接板时只需拔下板端插头。如需更换整线，等转接板移开后，托住插座并从机尾卸下两颗六角螺柱。切勿拉扯线身或拆开模压尾。'
 });
+const jumperIds=['jumper-1','jumper-2'];
+const jumperPort=id=>id==='jumper-1'?'COM':'VGA';
+for(const id of jumperIds){
+ const port=jumperPort(id),grip=id+'/grip';
+ const bolt=(i,out)=>{
+  const key=id+'/bolt'+i,side=i===1?'左侧':'右侧';
+  return act((out?'卸下':'锁紧')+port+' '+side+'六角螺柱',
+   '面向机尾，托稳 '+port+' 插座。'+(out?'将六角套筒套住'+side+'螺柱，逆时针旋出，放入零件盘。':
+    '对准'+side+'固定孔，用六角套筒将螺柱顺时针旋紧，确认法兰平贴后窗。'),key,{[key]:+out});
+ };
+ define(id,[bolt(1,true),bolt(2,true),
+  act('取出 '+port+' 插座和短线','握住插座外壳，向机箱内侧推离后窗。托起短线和已拔开的板端插头，连同插座一起放到工作台。',grip,{},1)
+ ],[
+  act('放回 '+port+' 插座和短线','托住整线，从机箱内侧把 D 形插座送入对应开孔。对齐两侧固定孔，整理好板端插头，待转接板装入后再接线。',grip,{},-1),
+  bolt(2,false),bolt(1,false)
+ ]);
+}
+// The D-sub rim starts at z=-370.68. Clear the shelf at -350 and,
+// for COM, the latch receiver reaching -336.14. After the VGA shell
+// leaves its aperture, skirt the leftmost fold of the grey ribbon.
+function jumperRelease(id,w,t){
+ const video=id==='jumper-2';
+ w.z+=(video?23:37)*Ze(t,0,.16);
+ if(video)w.x-=3.3*Ze(t,.08,.16);
+}
 const ptgLan=[[50.45,34.42,-362.41],[35.96,34.42,-362.41]],ptgBanks=[];
 function ptgPorts(cage){
  // Recess all five mouths behind the fixed rear shield. They leave with the
@@ -42,22 +71,36 @@ function ptgShortPlug(frame,key,loom,x,y,z){
     const attr=m.geometry.attributes.position,rest=attr.array.slice(),run=[];
     for(let i=0;i<attr.count;i++){
      const u=rest[3*i],v=rest[3*i+2];
-     if(u>1&&v>-314.8)run.push([i,u,Ze(u,1,35.8)*Ze(v,-314.8,-310.2)]);
+     // Release the jacket from the top edge of the SFP cage.
+     if(key==='vga'&&u< -24&&v> -326&&v< -315)
+      run.push([i,u,0,rest[3*i+1],.25*Ze(v,-326,-322)*(1-Ze(v,-322,-315))]);
+     else if(u>1&&v>-314.8){
+      // The VGA elbow takes up the plug's retreat above the AIOM
+      // channel. Keep the crimp itself on the header axis.
+      const video=key==='vga',rise=video?6*Ze(u,21,32)*(1-Ze(u,32,36.54)):0;
+      run.push([i,u,Ze(u,video?14:1,35.8)*Ze(v,-314.8,-310.2),rest[3*i+1],rise]);
+     }
     }
     spans.push({attr,run,geo:m.geometry});
    });
   }
   for(const {attr,run,geo} of spans){
-   for(const [i,u,d] of run)attr.setX(i,u+shift*d);
+   for(const [i,u,d,y,rise] of run)attr.setXY(i,u+shift*d,y+t*rise);
    attr.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere();
   }
- },[x+3.41,y+(key==='vga'?2.41:2.99),z+3.7]);
+ },key==='vga'?[x+1.45,y+2.41,z-3.7]:[x+3.41,y+2.99,z+3.7]);
 }
 let ptgTray;
 function riserHardware(frame,parts){
  ptgTray=parts.get("daughter-1");
  const g=makePart(parts,'riser-1');
- ptgAssembly(g);ptgLeads(frame,g);
+ const jumpers=jumperIds.map((id,i)=>{
+  const node=makePart(parts,id),[x,y]=i?rearIO.vga:rearIO.com;
+  Ac(Xe(node,0,0,rearIO.face),!!i);
+  target(node,id+'/grip',x,y,rearIO.face-4.9);
+  return node;
+ });
+ ptgAssembly(g);ptgLeads(jumpers,g);
  for(const [j,[x,y,z]] of ptgLan.entries()){
   ptgLanLead(frame,j,ptgBanks[j]);target(g,'riser-1/jack'+(j+1),x,y,z+.01);
  }
@@ -133,7 +176,7 @@ function ptgCamera(key,c,b){
   return focus(line===1?153:207,36,58,65,100);
  }
  if(op==='com'||op==='vga'){
-  c.x+=re.flags[key]?5:-1;c.y+=.8;c.z-=3.7;
+  c.x+=(re.flags[key]?5:-1)+(op==='vga'?1.96:0);c.y+=.8;c.z+=op==='vga'?3.7:-3.7;
   return focus(op==='com'?-52:-54,op==='com'?32:29,46,28,45);
  }
  if(op.startsWith('bolt'))return focus(op==='bolt1'?-81:-89,7,35,28,52);

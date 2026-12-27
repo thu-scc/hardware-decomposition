@@ -83,7 +83,7 @@ function mainBlock(s,id){
   if(required)return '请先移开'+Dn(required)+'。主板需在上层组件、接线和插接件全部脱开后才能取出。';
   if(!s.flags[inletKey])return '请先从主板 JIPMB1 拔下进风传感器引线，背板支架可留在原位。';
   if(!s.flags[inletRouteKey])return '请先沿侧壁收回进风测温线，避免主板向机头移动时碰到插壳。';
- }else if(!mainSeated(s)&&!bayAccess.has(id)&&!/^(drive|blank|cover|trim|intake)-/.test(id)){
+ }else if(!mainSeated(s)&&!bayAccess.has(id)&&!/^(drive|blank|cover|trim|intake|jumper)-/.test(id)){
   return '先把 CPU 主板放回底盘，对准十个安装孔。';
  }else if(s.cursor[mainId]&&s.removed.has(id)){
   const op=currentOp(s);

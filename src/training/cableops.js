@@ -58,10 +58,33 @@ function sfpOperation(s,e){
  return {...a,text,sfpDirect:e.n,sfpLoose:!!(off&&turn),cableDirect:true};
 }
 function sfpBlock(s,a){
- if(a.sfpLoose)return;
  const {id,n,plug}=sfpUnits[a.sfpDirect-1];
- if(!rearSecured(s,id))return '请先装回 OCP 网卡并锁紧 AIOM 手拧螺钉。';
- if(!s.flags[plug])return '请先拔下 P'+n+' 双工 LC 光纤。';
+ if(a.remove&&!s.flags[plug])return '请先拔下 P'+n+' 双工 LC 光纤。';
+ if(a.sfpLoose)return;
+ if(!onMat(s,id)&&!rearSecured(s,id))return '请先将 OCP 网卡平放到桌面或锁紧手拧螺钉。';
+}
+// Only a complete strip requests the two optics and the LC pairs as
+// additional targets. The carrier itself needs just its screw and guides.
+function resolveOcp(q,install,log,splitPorts){
+ const id='ocp-1',pr=procedures.get(id),out=q.removed.has(id);
+ const body=pr.ops.filter(a=>!rearStroke(a)&&a.remove!==install);
+ const ports=pr.ops.filter(a=>rearStroke(a)&&a.remove!==install);
+ function connectors(){
+  for(const a of ports){
+   const unit=sfpUnits[Number(a.key.at(-1))-1];
+   if(!install&&(a.key.includes('/tab')&&q.flags[unit.plug]||a.key===unit.bail&&q.flags[unit.optic]))continue;
+   if(Object.entries(a.flags).some(([k,v])=>(q.flags[k]||0)!==v))applyBatchAction(q,a,log);
+  }
+ }
+ if(splitPorts&&!install)connectors();
+ for(const a of body){
+  if(!a.move&&Object.keys(a.flags).length){
+   if(Object.entries(a.flags).every(([k,v])=>(q.flags[k]||0)===v))continue;
+  }else if(out!==install)continue;
+  applyBatchAction(q,a,log);
+ }
+ if(splitPorts&&install)connectors();
+ q.cursor={...q.cursor,[id]:install?rearProgress(q,id,q.flags,true):pr.split};
 }
 function sfpChoice(s,a,flags){
  const {id,optic,bail,plug,n,insert}=sfpUnits[a.sfpDirect-1];
@@ -75,6 +98,7 @@ function sfpChoice(s,a,flags){
   openPorts.set(plug,{...prior,index:insert.index,module:{off:true,open:!!flags[bail]}});
   return {cableEnd:optic,openPorts};
  }
+ if(!a.remove&&!flags[optic]&&!flags[plug])return {cableEnd:null,benchChoice:onMat(s,id)?id:null};
  if(!a.remove&&!flags[optic])return s.rack?{cableEnd:null,patch:'lc'+n+'/near'}:{cableEnd:plug};
  return {cableEnd:optic};
 }
@@ -101,14 +125,16 @@ const rearOutlets=[...deskCords.values()].filter(c=>c.end.link);
 function openOutlet(s,pick){
  const rack=s.rack&&!s.extended&&!s.railStage&&!s.solo&&!s.exploded&&!s.fastRails&&!s.railLab;
  if(s.step!==null||s.busy||(!rack&&!looseCordVisible(s)))return;
- const ray=pick.hitRay();
+ const ray=pick.hitRay(),hit=pick.surfaceKey();
+ // A dust cap has a real pick surface even in a top-down view of a
+ // loose transceiver. The projected opening still needs a front ray.
+ const direct=rearOutlets.find(c=>c.end.insert.key===hit);
+ if(direct&&s.flags[direct.flag]&&!outletBlock(s,direct.end.link))return direct;
  if(ray.direction.z<=.12)return;
- const hit=pick.surfaceKey();
  for(const c of rearOutlets){
   if(!s.flags[c.flag]||outletBlock(s,c.end.link))continue;
   const {type}=c.end.link;
   const key=c.end.insert.key;
-  if(hit===key)return c;
   const mark=targets.get(key),center=mark.g.localToWorld(mark.point.clone());
   const t=(center.z-ray.origin.z)/ray.direction.z;
   if(t<0||t>pick.hitDistance()+.6)continue;
@@ -193,7 +219,7 @@ function cableRemovalIndex(id,f){
 function allowLeadRemoval(s){
  const id=s.selected;
  if(s.cableEnd||s.busy||s.removed.has(id)||!s.removed.has('cover-1'))return false;
- if(!lowerLeads.includes(id)&&!yLeads.includes(id)&&id!=='wire-43'&&!bpEnds.has(id)&&!raidLeads.includes(id)&&!sataLeads.includes(id))return false;
+ if(!lowerLeads.includes(id)&&!yLeads.includes(id)&&!upperLeads.includes(id)&&!bpEnds.has(id)&&!raidLeads.includes(id)&&!sataLeads.includes(id))return false;
  const op=currentOp(s);
  return !!op&&!op.remove&&!op.move&&cableByPart.get(id).some(e=>e.insert.key===op.key&&s.flags[e.flag])&&!!ov(s);
 }
@@ -205,7 +231,9 @@ function releaseGrip(prev,next){
  const lesson=next.step!==null;
  if(lesson&&(prev.step!==next.step||prev.lesson!==next.lesson||prev.phase!==next.phase))return;
  const same=prev.step===next.step&&next.selected===id&&prev.rack===next.rack&&!next.solo&&!next.exploded&&!next.patch;
- if(same&&prev.cableEnd===next.cableEnd)return;
+ // An unselected patch lead also has a momentary latch. Taking a
+ // fastener with that hand releases it even if both port IDs are null.
+ if(same&&prev.cableEnd===next.cableEnd&&!next.fastKey)return;
  const shared=id.startsWith('gpu-')?cableByCode.get(id+'/plug'):null;
  for(const e of shared?[shared]:cableByPart.get(id)||[]){
   if(!e.release||e.lock||!prev.flags[e.catchKey]||!next.flags[e.catchKey])continue;
@@ -224,7 +252,7 @@ function releaseGrip(prev,next){
    if(host.startsWith('gpu-')&&next.cursor[host]===1)next.cursor={...next.cursor,[host]:0};
    if((next.cursor[e.id]||0)<=procedures.get(e.id).split)
     next.cursor={...next.cursor,[e.id]:cableRemovalIndex(e.id,next.flags)};
-  }else if(rearHost(id))next.cursor={...next.cursor,[id]:rearProgress(next,id,next.flags)};
+  }else if(rearHost(id)&&!next.removed.has(id))next.cursor={...next.cursor,[id]:rearProgress(next,id,next.flags)};
  }
  if(same||lesson)return;
  // Only these releases require continued pressure. The drive handle
@@ -248,10 +276,10 @@ function parkedSession(s){
  return {...next,selected:s.selected};
 }
 // The tray's underside sockets are reachable while it is supported.
-// The side socket for STBY PWR needs the tray seated and locked.
+// Upper PCIe and STBY PWR sockets need the tray seated and locked.
 function retainedDaughterLead(id,flags,removed){
  if(!flags[id+'/pull']||flags[id+'/lift'])return false;
- return id==='wire-43'?!daughterAnchored({flags,removed}):lowerLeads.includes(id)&&removed.has('daughter-1');
+ return upperLeads.includes(id)?!daughterAnchored({flags,removed}):lowerLeads.includes(id)&&removed.has('daughter-1');
 }
 function cableProgress(s,op,cursor,flags,removed){
  const id=op.part,wire=id?.startsWith('wire-');
@@ -296,9 +324,10 @@ function cableProgress(s,op,cursor,flags,removed){
      ends.some(e=>e.catchKey===op.key&&!e.lock&&flags[e.catchKey])){
    cursor[id]=s.cursor[id];return;
   }
-  // A bracket swap explicitly leaves the board end in place. The next
-  // whole-lead action in that case is to reconnect the backplane plug.
-  const rearOnly=op.bpEndOnly&&flags[bpEnds.get(id).flag]&&!flags[id+'/lift'];
+  // A bracket or tray swap borrows one socket. Keep the next sleeve
+  // action aimed at that socket when the motherboard end stayed put.
+  const rearOnly=(op.bpEndOnly&&flags[bpEnds.get(id).flag]||
+   op.portOnly&&cardLeads.includes(id)&&flags[id+'/pull'])&&!flags[id+'/lift'];
   cursor[id]=op.remove&&!rearOnly?cableRemovalIndex(id,flags):cableReturnIndex(ends,flags);
   if(yLeads.includes(id)&&!op.remove&&op.key.endsWith('/plug')&&!flags[op.key])
    cursor[harness[+id.slice(5)-1].device]=0;
@@ -307,7 +336,7 @@ function cableProgress(s,op,cursor,flags,removed){
   // back into a removal. A short jumper may be the sole loose plug.
   const jumper=id==='riser-1'&&!op.remove&&/\/(com|vga)$/.test(op.key)&&ends.find(e=>!e.link&&flags[e.flag]);
   // Folding a loose bail cannot advance a card fastener or guide.
-  if(op.sfpLoose&&!rearStroke(p.ops[s.cursor[id]||0]))cursor[id]=s.cursor[id];
+  if(id==='ocp-1'&&(!rearSecured(s,id)||s.removed.has(id)))cursor[id]=s.cursor[id];
   else cursor[id]=jumper?jumper.insert.index:rearProgress(s,id,flags,s.cursor[id]>=p.split||!!op.sfpDirect&&!op.remove);
  }
 }
@@ -338,7 +367,7 @@ function cableOperation(s){
  const stow=parkJob(s.cableEnd);
  if(stow?.id===id&&!s.removed.has(id))return (f[stow.flag]?stow.back:stow.out)[0];
  if(id===inletId&&s.cableEnd===inletRouteKey&&f[inletKey])return p.ops[f[inletRouteKey]?2:1];
- if(s.removed.has(id))return;
+ if(s.removed.has(id)&&id!=='ocp-1')return;
  const e=cableByCode.get(s.cableEnd);
  if(e&&e.id===id){
   if(id===inletId&&f[inletRouteKey])return p.ops[p.split];
@@ -431,6 +460,11 @@ function cablePick(code,fromScene=false){
  }
  const module=sfpUnit(code),e=cableByCode.get(code),id=module?.id??e?.id??re.selected;
  if(!id||!cableByPart.has(id)||code&&!e&&!module)return false;
+ if(!code&&id==='ocp-1'){
+  we.notify('');
+  rn({selected:id,cableEnd:null,leadFocus:null,patch:null,fastKey:null,benchChoice:onMat(re,id)?id:null,benchMember:null},true);
+  return true;
+ }
  if(re.rack&&e?.link){Ah.patch(e.link.id+'/near');return true}
  // A loose lead cannot be reinserted into a missing module. Keep the
  // working port and its close-up when a neighbouring plug is blocked.
@@ -443,16 +477,18 @@ function cablePick(code,fromScene=false){
 }
 function cableHit(s,key,hit){
  if(s.step!==null||s.railLab||s.busy||s.solo||s.exploded||s.patch||!key)return false;
+ // With the board out, its loose plug, jacket and D-sub are a single part.
+ if(jumperIds.includes(hit)&&s.removed.has('riser-1'))return false;
  if(key.startsWith('lead/')){
   const lead=lineSurface(key);
   if(!lead||s.rack)return false;
-  if(s.removed.has(lead.host)){we.notify('请先装回'+Dn(lead.host)+'，再接回'+lead.name+'。',true);return true}
+  if(s.removed.has(lead.host)&&lead.host!=='ocp-1'){we.notify('请先装回'+Dn(lead.host)+'，再接回'+lead.name+'。',true);return true}
   // The jacket is selectable but never acts as the release tab.
   return activeCord(s)===lead||cablePick(lead.flag,true);
  }
  const e=cableBySurface.get(key);
  if(!e)return false;
- if(s.removed.has(e.id)){
+ if(s.removed.has(e.id)&&e.id!=='ocp-1'){
   // A free VGA or COM plug belongs to the same independent lead as
   // its jacket. Neither can seat the missing I/O board by itself.
   if(!e.lead)return false;
@@ -484,20 +520,20 @@ function cablePanel(s,id){
   const dom='end-'+key.replaceAll('/','-');
   items.push(`<button type="button" id="${dom}" data-cable-end="${key}" aria-pressed="${pressed}" ${off?'disabled':''}><small>${state}</small><b style="overflow-wrap:anywhere;white-space:normal">${title}</b></button>`);
  };
- if(!removed)for(const e of ends){
+ if(!removed||id==='ocp-1')for(const e of ends){
   if(s.rack&&e.link)continue;
   const on=cableBySurface.get(active?.key)===e;
   const screw=e.lock&&active?.key===e.catchKey&&s.cableEnd===e.catchKey;
   const state=f[e.flag]?'已拔 · 接回':e.lock&&f[e.catchKey]&&s.cursor[id]===e.lock.index?'已接 · 固定压片':e.release&&f[e.catchKey]?'已解锁 · 拔下':pullStrap(id,e.catchKey?.split('/')[1])?'已接 · 拉带解锁':raidLeads.includes(id)?'已接 · 压片解锁':'已接 · 拔下';
   const module=e.link?.type==='lc'&&sfpUnits[e.link.n-1];
-  const wait=module&&(f[module.optic]?'先插入光模块':f[module.bail]?'先合上拉环':'');
+  const wait=module&&(f[module.bail]?'先合上拉环':f[module.optic]&&f[module.plug]?'接到桌上模块':'');
   choice(e.flag,e.name,wait||state,on&&!screw);
   if(e.lock)choice(e.catchKey,'线座压片螺钉',f[e.flag]?'先装回盲插座':f[e.catchKey]?'已松 · 拧紧':'已紧 · 松开',!!screw,!!f[e.flag]);
  }
  if(id==='ocp-1'){
   // Keep P1 and P2 in the same columns as their LC ends.
   for(const {n,optic,bail,plug} of sfpUnits){
-   const detached=f[bail]?'已取出 · 合上拉环':rearSecured(s,id)?'已取出 · 推入笼中':'先装回并锁紧网卡';
+   const detached=f[bail]?'已取出 · 合上拉环':!f[plug]?'带光纤插入笼中':'已取出 · 推入笼中';
    const mounted=!f[plug]?'先拔下本端光纤':f[bail]?'已解锁 · 抽出':'在位 · 翻开拉环';
    choice(optic,'P'+n+' · SFP28 模块',f[optic]?detached:mounted,s.cableEnd===optic);
   }

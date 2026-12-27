@@ -38,7 +38,7 @@ async function open(t) {
   return page;
 }
 
-test('H100 单卡和八卡课程在桌面逐一处理保护盖，全部取下后才开始装卡', async t=>{
+test('拆卡与换电池课程不自动加盖、补空槽，按就位、装桥、锁卡顺序回装', async t=>{
   const page=await open(t);
   const counts=await page.evaluate(()=>{
     const {lessons,operate,Na,onMat,nvCapInfo,gpuCapKeys}=lab;
@@ -46,6 +46,7 @@ test('H100 单卡和八卡课程在桌面逐一处理保护盖，全部取下后
     return ['gpu','all','wiring','battery','riser'].map(id=>{
       const state=Na(),fit=new Set(),take=new Set();
       for(const row of lessons.get(id).steps)for(const op of row.demo?.passes.flat()??[row]){
+        if(op.accessory||op.key?.includes('/blank'))throw Error(id+' 意外执行 '+op.key);
         const cap=nvCapInfo(op.key);
         if(cap){
           if(op.part!==cap.id||!onMat(state,cap.id)||!state.removed.has('bridge-'+cap.i))
@@ -77,19 +78,21 @@ test('H100 单卡和八卡课程在桌面逐一处理保护盖，全部取下后
       return [fit.size,take.size];
     });
   });
-  assert.deepEqual(counts,[[3,3],[3,3],[24,24],[24,24],[24,24]]);
+  assert.deepEqual(counts,Array(5).fill([0,0]));
   await page.evaluate(()=>lab.Ah.training(true,'gpu','back'));
   await page.locator('#hotspot').waitFor({state:'visible'});
-  assert.match(await page.locator('.course-step h3').innerText(),/取下 NVLink 保护盖 × 3/);
+  assert.doesNotMatch(await page.locator('.course-step h3').innerText(),/保护盖|空槽挡板/);
   assert.deepEqual(await page.evaluate(()=>{
     const {Ah,parts,gpuCapKeys}=lab;
-    const read=()=>gpuCapKeys(1).map(k=>lab.s.flags[k]);
+    const read=()=>gpuCapKeys(1).map(k=>lab.s.flags[k]||0);
     const card=parts.get('gpu-1'),start=[card.userData.parked,card.rotation.z,read()];
-    Ah.training(false);Ah.togglePart();
+    Ah.training(false);Ah.select('gpu-1');
+    document.querySelector('#work-choices [data-part-choice="caps-on"]').click();
+    Ah.togglePart();
     const partial=read();
     Ah.singlePart();
     return [...start,partial,read(),lab.s.removed.has('gpu-1'),lab.s.removed.has('gpu-2')];
-  }),[true,Math.PI/2,[1,1,1],[0,1,1],[0,0,0],false,false]);
+  }),[true,Math.PI/2,[0,0,0],[0,1,1],[0,0,0],false,false]);
 });
 
 test('单件回装先停在插槽内，三片桥压到位后才可逐颗锁紧并接回供电',async t=>{
@@ -153,15 +156,26 @@ test('只拆一颗螺钉后可反向回装，批量回装可补齐手工拆下�
   });
 });
 
-test('切换装配状态和成组拆装时，24 只保护盖只在卡片平放后移动',async t=>{
+test('预设不自动加盖，手动加盖后回装八卡会先取下实际装着的保护盖',async t=>{
   const page=await open(t);
   assert.deepEqual(await page.evaluate(()=>{
     const {gpuCapKeys,jumpToStop}=lab;
     const keys=Array.from({length:8},(_,i)=>gpuCapKeys(i+1)).flat();
     return [0,1,2,3,4,5,0].map(i=>{jumpToStop(i);return keys.filter(k=>lab.s.flags[k]).length});
-  }),[0,0,24,24,24,24,0]);
+  }),[0,0,0,0,0,0,0]);
   await page.emulateMedia({reducedMotion:'no-preference'});
   for(const install of [false,true]){
+    if(install){
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await page.evaluate(()=>{
+        for(let n=1;n<=8;n++){
+          lab.Ah.select('gpu-'+n);
+          document.querySelector('#work-choices [data-part-choice="caps-on"]').click();
+          if(!lab.gpuCapKeys(n).every(k=>lab.s.flags[k]))throw Error('加盖失败 '+n);
+        }
+      });
+      await page.emulateMedia({reducedMotion:'no-preference'});
+    }
     const result=await page.evaluate(install=>{
       const {deskBatch,flowData,joints}=lab;
       deskBatch(install?'back':'out','gpu');
@@ -202,7 +216,7 @@ test('切换装配状态和成组拆装时，24 只保护盖只在卡片平放�
       seek(duration);
       return {samples,stages,edges};
     },install);
-    assert.deepEqual(result.samples,['capA','capB','capC']);
+    assert.deepEqual(result.samples,install?['capA','capB','capC']:[]);
     const order=install?result.stages.toReversed():result.stages;
     assert.ok(order.lastIndexOf('bridge')<order.indexOf('gpu'));
     if(install){
@@ -211,8 +225,9 @@ test('切换装配状态和成组拆装时，24 只保护盖只在卡片平放�
       for(const edge of ['gpu,bridge','bridge,gpuBolts','gpuBolts,gpuFeed'])
         assert.ok(result.edges.some(e=>e.join()===edge),edge);
     }
-    assert.ok(order.lastIndexOf('gpu')<order.indexOf('gpuCaps'));
-    assert.ok(result.edges.some(e=>e.join()=== (install?'gpuCaps,gpu':'gpu,gpuCaps')));
+    if(install)assert.ok(order.lastIndexOf('gpu')<order.indexOf('gpuCaps'));
+    else assert.ok(!order.includes('gpuCaps')&&!order.includes('gpuBlank'));
+    assert.equal(result.edges.some(e=>e.join()==='gpuCaps,gpu'),install);
     await page.waitForFunction(()=>!lab.s.busy);
   }
 });

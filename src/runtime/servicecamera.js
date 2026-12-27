@@ -99,7 +99,7 @@ function sampleClock(clock,value,index){
 function serviceFrames(step){
  const {stage,peers,role}=step;
  if(step.bankEnd==='carry')return;
- if(role==='rest'&&!step.bankEnd&&!['fan','fanPlug','loom','aiom','signal','power','bp','gpuCaps','disk','sink'].includes(stage)&&!patchHosts[stage])return;
+ if(role==='rest'&&!step.bankEnd&&!['fan','fanPlug','loom','aiom','signal','power','bp','gpuCaps','disk','sink','jumper'].includes(stage)&&!patchHosts[stage])return;
  const id=patchHosts[stage]?patchHosts[stage]+'-1':peers[0].id.replace(/^cooling-/,'sink-').replace(/^support-/,'daughter-').replace(/^(?:fanPlug|bpRelease)-/,'wire-').replace(/^fanFramePrep-/,'fanframe-');
  const frames=[];
  function at(time,key,size,yaw,tilt,dx=0,dy=0,dz=0){
@@ -307,6 +307,9 @@ function serviceFrames(step){
    at(.85,'lock',[476,290,256],-26,32,0,103,110);break;
   case 'daughter':at(0,[0,199,-215],[456,366,273],-26,28);break;
   case 'main':at(0,[0,53,-135],[456,148,531],12,68);break;
+  case 'jumper':
+   at(.48,'grip',[61,40,57],174,12);
+   at(.62,'grip',[153,163,155],138,34,0,42,39);break;
   case 'riser':
    at(.207,'com',[54,36,52],-52,32,2,1,-3.7);
    at(.212,'vga',[54,36,52],-54,29,2,1,-3.7);

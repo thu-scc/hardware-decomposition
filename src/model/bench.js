@@ -6,7 +6,7 @@ const deskW=2520,deskD=2560,serviceDeskX=1604,serviceDeskZ=740;
 function rackWorkbench(s){
  return !!s?.rack&&s.step===null&&!s.railLab&&!s.fastRails&&!s.exploded&&!s.solo&&
   !!(s.extended||s.table||s.removed.size>0||s.batchMotion?.single||s.playing?.move||
-    s.flags['ocp-1/optic1']||s.flags['ocp-1/optic2']);
+    s.flags['ocp-1/optic1']||s.flags['ocp-1/optic2']||occupiedBays.some(i=>s.flags['drive-'+(i+1)+'/ssd']));
 }
 const driveCartSpec={x:-258,z:1635,w:1152,d:596};
 function fixtureBoard(root,parts){
@@ -57,6 +57,8 @@ function fixtureBoard(root,parts){
   rule(2,-1242,957,201,withRaid?'27    J18  /  SAS    45':'27    MCIO  /  NVMe 02–03    45');
   if(withRaid)rule(974,-1242,238,201,'28    S8  /  RAID');
   rule(-238,-817,476,206,'08    NVLink  /  桥片、护盖与 GPU 固定横梁');
+  rule(-224,-590,134,173,'30    COM');
+  rule(90,-590,134,173,'31    VGA');
   rule(-153,497,393,354,'09    FASTENERS  /  分类紧固件');
   rule(260,-817,450,487,'10    MCIO  /  信号排线');
   rule(260,-312,450,475,'11    CPU  /  散热器与处理器');
@@ -158,7 +160,8 @@ function fixtureBoard(root,parts){
   ...driveBays.slice(5,10),['BT1',[]],driveBays[10],
   ['背板支架',screws(frontFrameId),['左','右','底1','底2','底3','底4']],
   ['硬盘背板',screws(frontBoardId)],['盘笼',screws(cageId),['左后','左前','右后','右前']],
-  ['面板盖',[...screws('trim-1'),...screws('trim-2')],['左','右']]
+  ['面板盖',[...screws('trim-1'),...screws('trim-2')],['左','右']],
+  ['COM / VGA',jumperIds.flatMap(screws),['C1','C2','V1','V2']]
  ];
  // Print the dividers, hole numbers and socket guides on a single liner.
  const bins=kt(0x2c515d,.12,.58);
@@ -251,6 +254,7 @@ function fixtureBoard(root,parts){
   // Side-mounted screws face opposite ways on the left and right walls.
   // The SATA pivot itself carried the rotation, already cleared by copy().
   if(key.startsWith('riser-'))q.rotation.z=-Math.PI/2;
+  else if(key.startsWith('jumper-'))q.rotation.x=Math.PI/2;
   else if(key.startsWith('backplane-')||key.startsWith('trim-'))q.rotation.x=-Math.PI/2;
   else if(/^(lid|brace-1|fanframe-1|cage-1)\//.test(key)||/^bpframe-1\/bolt[12]$/.test(key))q.rotation.z=Math.sign(j.g.position.x)*Math.PI/2;
   const b=new ln().setFromObject(q),c=b.getCenter(new I());
@@ -273,7 +277,7 @@ function fixtureBoard(root,parts){
   // An SSD and a detached I/O support still use their parent joint for
   // assembly. On the mat they have separate absolute resting heights.
   const loose=r.loose;
-  if(loose)loose.g.position.copy(loose.home).addScaledVector(loose.up,12*Ze(loose.t,0,1)-rise);
+  if(loose)loose.g.position.copy(loose.home).addScaledVector(loose.up,12*Ze(loose.t,0,1)-(loose.independent?0:rise));
  }
  function tick(dt){
   let moved=false;
@@ -291,8 +295,9 @@ function fixtureBoard(root,parts){
   for(const [id,r] of raised){
    const unit=sfpUnit(id),cap=nvCapInfo(id),plate=sparePlate(id);
    const node=plate?plate.g:unit?joints.get(unit.optic).g:cap?covers.find(row=>row.key===id).q:parts.get(id);
+   const diskOnly=looseSSD(s,id)&&!node?.userData.parked;
    const loose=unit?s.flags[unit.optic]:cap||plate?!s.flags[id]:onMat(s,id);
-   if(!visible||!loose||!node?.visible||!(cap||plate||node.userData.parked||id.startsWith('blank-'))){
+   if(!visible||!diskOnly&&(!loose||!node?.visible||!(cap||plate||node.userData.parked||id.startsWith('blank-')))){
     raised.delete(id);continue;
    }
    const key=id==='riser-1'?id+'/bracket':id.startsWith('drive-')?id+'/ssd':null;
@@ -301,11 +306,11 @@ function fixtureBoard(root,parts){
    if(detached){
     const g=joints.get(key).g;
     const up=g.parent.getWorldPosition(new I());up.y++;
-    r.loose={g,home:g.position.clone(),up:g.parent.worldToLocal(up),
+    r.loose={g,home:g.position.clone(),up:g.parent.worldToLocal(up),independent:g.parent===table||g.parent===driveCart,
      t:r.loose?.t??0,target:+(id===choice&&individual)};
    }else r.loose=null;
    r.target=+(id===choice&&!individual);
-   const nodes=[node];
+   const nodes=diskOnly?[]:[node];
    if(id===fanFrameId)for(const child of fanFrameContents)if(fanOnFrame(s,child))nodes.push(parts.get(child));
    if(id===frontFrameId&&!s.removed.has(frontBoardId))nodes.push(parts.get(frontBoardId));
    if(id.startsWith('sink-'))nodes.push(parts.get('wire-'+(36+Number(id.slice(5)))));
@@ -344,7 +349,12 @@ function fixtureBoard(root,parts){
   }
   for(const j of optics){j.g.userData.parked=false;j.apply()}
   optics.length=0;
-  for(const j of drives)j.apply();
+  for(const j of drives){
+   j.carrier.add(j.g);
+   j.g.rotation.set(0,0,0);
+   j.g.userData.parked=false;
+   j.apply();
+  }
   drives.length=0;
   moved.length=0;
  }
@@ -358,6 +368,7 @@ function fixtureBoard(root,parts){
    case 'nic':return [-572,-662,Math.PI/2];
    // Keep the PTG upright. Its three screws exit toward −X and the support toward +X.
    case 'riser':return [-374,-670];
+   case 'jumper':return [i===1?-157:157,-493];
    case 'psu':return [-1160+96*ix,615];
    case 'ocp':return [-773,615];
    case 'daughter':return [-955,901];
@@ -437,16 +448,27 @@ function fixtureBoard(root,parts){
   storePart(part,x,z,0,0,!!cartSlot);
   if(!free)return;
   g.visible=true;
-  if(part.separating){disk.apply();return}
-  // Keep the SSD under its own carrier in the scene hierarchy, but give
-  // the detached body its own resting point. Never move the empty tray.
-  g.rotation.set(0,0,0);g.position.set(0,0,0);g.updateWorldMatrix(true,true);
-  const d=preciseBounds(g,new ln()),c=d.getCenter(new I());
-  const order=occupiedBays.indexOf(Number(part.id.slice(6))-1);
-  const slot=cartSlot??new I(772+(order%6)*79,0,
-    (order<12?70:1060)+Math.floor(order%12/6)*106).add(table.position);
-  slot.sub(c);slot.y=.28-d.min.y+(cartSlot?0:table.position.y);
-  g.position.copy(g.parent.worldToLocal(slot.add(g.getWorldPosition(new I()))));
+  if(part.separating)disk.apply();
+ }
+ // A detached SSD belongs to the mat, including while the empty carrier
+ // rolls, travels to the chassis or is clicked again inside the bay.
+ function parkDisk(part){
+  const disk=joints.get(part.id+'/ssd');
+  if(!disk||disk.t!==1||part.separating)return;
+  const g=disk.g,slot=+part.id.slice(6)-1,cart=driveCart.visible;
+  disk.carrier=g.parent;
+  (cart?driveCart:table).add(g);
+  g.visible=g.userData.parked=true;
+  g.rotation.set(0,0,Math.PI/2);
+  if(!disk.matOffset){
+   g.position.set(0,0,0);g.updateWorldMatrix(true,true);
+   const d=preciseBounds(g,new ln()),c=d.getCenter(new I());
+   disk.matOffset=g.getWorldPosition(new I()).sub(new I(c.x,d.min.y-.28,c.z));
+  }
+  const order=occupiedBays.indexOf(slot);
+  if(cart)g.position.set((slot%12-5.5)*96,0,slot<12?111:225);
+  else g.position.set(772+(order%6)*79,0,(order<12?70:1060)+Math.floor(order%12/6)*106);
+  g.position.add(disk.matOffset);
   drives.push(disk);
  }
  function parkGpu(part,x,z){
@@ -502,7 +524,7 @@ function fixtureBoard(root,parts){
     const i=Number(part.id.slice(6))-1;
     const x=(i%12-5.5)*96;
     const center=driveCart.localToWorld(new I(x,0,i<12?-205:-35));
-    parkCarrier(part,center.x,center.z,driveCart.localToWorld(new I(x,0,i<12?111:225)));
+    parkCarrier(part,center.x,center.z,true);
    }
   }else if(sideCart.visible&&bridges){
    // Twelve bridges in GPU-pair order. The next group can start from
@@ -608,6 +630,7 @@ function fixtureBoard(root,parts){
    g.position.set(opticX(n)-c.x,.28-b.min.y,-690-c.z).add(table.position);
    optics.push(j);
   }
+  if(visible||driveCart.visible)for(const part of all)if(part.kind==='drive')parkDisk(part);
   hardware.visible=visible||!!rackBin;loose.visible=visible;
   // Each fastener has its own release travel. Keep either the screw in its
   // bore or its tray copy visible, including the first frame of reinsertion.

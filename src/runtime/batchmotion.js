@@ -40,6 +40,10 @@ function rackPass({on,off,kind}){
   at.z+=sign*(distance-p+side*mid+lastZ*finish);
  };
 }
+function rackOpticPass(from,to,extended){
+ const bounds=v=>({world:v,c:v,depth:51,half:10,rearClearance:835});
+ return rackPass({on:bounds(from),off:bounds(to),kind:extended?'optic':'ocp'});
+}
 // Closed cabinet, rear exit. Lift only after clearing the frame. In
 // the aisle between the unplugged LC/DAC heads and the power branches,
 // cross below the spare DAC clip, then lift past it. The longer trip
@@ -86,7 +90,7 @@ function rearBenchRoute(t,seated,benchLift){
   }
  };
 }
-function makeBatchMotion(state,parts,solve,pose,desk,drivers){
+function makeBatchMotion(state,parts,solve,pose,desk,drivers,syncOptics){
  const {before,install,log,single,heldTray}=state.batchMotion;
  const fromBay=single&&install&&heldCarrier(before);
  const handCap=state.batchMotion.finish?.cap,capLift=handCap?desk.height(handCap):0;
@@ -387,9 +391,9 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   // its socket vertically. Side travel is deliberately shared across a row.
   const bp=bpEnds.has(t.id),upper=t.id==='wire-39';
   const sata=t.id==='wire-41',panel=t.id==='wire-42';
-  const clearVertical=bp||board||sata||['main','dimm','gpu','fan','cpu','sink','riser','nic','raid'].includes(kind);
+  const clearVertical=bp||board||sata||['main','dimm','gpu','fan','cpu','sink','riser','jumper','nic','raid'].includes(kind);
   const run=smooth(u,panel?.52:low?.42:feed||vertical||folded?.38:clearVertical?.406:slide?.35:.295,low?.9:.86);
-  const lift=smooth(u,bp?bpFoldEnd:panel?.21:slide?.26:sata?.09:.015,panel?.51:slide?.51:.405);
+  const lift=smooth(u,kind==='jumper'?.16:bp?bpFoldEnd:panel?.21:slide?.26:sata?.09:.015,panel?.51:slide?.51:.405);
   // Let adjacent GPUs spread before rolling onto their backs. The two
   // banks cross on their way to different rows of the mat, but the rack
   // cart has a single row with the same ordering as the slots.
@@ -399,6 +403,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   const height=bp?(upper?321:255):({cover:394,brace:388,bridge:330,main:252,daughter:298,drive:225,
     fanframe:349,psu:308,dimm:232,sink:332,gpu:gpuHeight,wire:259}[kind]??275)+(index%4)*12;
   const at=tmp.copy(on.c);
+  if(kind==='jumper')jumperRelease(t.id,at,u);
   if(board){
    at.copy(on.offset).add(part.home);
    at.y+=aomServiceRise(joints.get(daughterKey+'prelift').pose);
@@ -628,8 +633,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    if(state.rack&&rackWorkbench(loose)){
     // The module clears the lid lip before going forward. At the back
     // the PDU protrudes beyond the corner post.
-    const bounds=v=>({world:v,c:v,depth:51,half:10,rearClearance:835});
-    item.passage??=rackPass({on:bounds(p.clone()),off:bounds(to),kind:state.extended?'optic':'ocp'});
+    item.passage??=rackOpticPass(p.clone(),to,state.extended);
    }
    if(item.passage)item.passage(p,u,state.extended?.244:.14);
    else p.lerp(to,smooth(u,.115,.885));
@@ -640,6 +644,8 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    optics.offset.addScaledVector(straight.sub(p),-1/modules.length);
    node.visible=true;node.position.copy(node.parent.worldToLocal(p));
   }
+  // Apply the final carrying pose before the fibre and its contact points.
+  if(modules.length||travelling.has('ocp-1'))syncOptics();
   return true;
  }
  return {tick,restore};

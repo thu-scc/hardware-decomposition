@@ -110,7 +110,7 @@ for(const storage of ['direct','raid'])test(storage+' 多组交叉归还保留�
   });
 });
 
-test('S8 原孔松开时保留补位挡板的卸钉，横梁回装不牵动已在桌面的线束',async t=>{
+test('S8 原孔松开时不补挡板、不重新锁钉，横梁回装不牵动已在桌面的线束',async t=>{
   const page=await open(t,'raid');
   await page.evaluate(()=>{
     const {Ah,deskBatch,jumpToStop,cablePick,state,signature,turn,clean}=mounts;
@@ -124,8 +124,8 @@ test('S8 原孔松开时保留补位挡板的卸钉，横梁回装不牵动已�
     if(!state().flags[key])throw Error('S8 螺钉没有松开');
     deskBatch('out','battery');deskBatch('back','battery');clean(home);
     const strokes=mountLog.get(key);
-    if(strokes?.length!==1||strokes[0].op.key!=='raid-1/blankBolt'||mountLog.steps.some(a=>a.key==='raid-1/hole'))
-      throw Error('漏掉卸下临时挡板的动作，或误把 S8 重新锁紧');
+    if(strokes?.length||mountLog.steps.some(a=>a.key==='raid-1/hole'||a.key.startsWith('raid-1/blank')))
+      throw Error('多余的补位动作或误把 S8 重新锁紧');
     deskBatch('out','brace');deskBatch('out','cage');deskBatch('back','brace');
     if(!['wire-44','wire-45','fanframe-1','cage-1'].every(k=>state().removed.has(k))||!state().flags[key])
       throw Error('仅回横梁不应取回两个桌上线束或锁紧 S8');

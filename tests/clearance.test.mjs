@@ -965,13 +965,16 @@ test('关柜从机尾搬运电源和 AIOM，先避开悬挂插头及 PDU，再�
   for(const id of ['psu-1','psu-2','psu-3','psu-4','ocp-1']){
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.evaluate(id=>{
-      const {Ah,read,jumpToStop}=lab;
+      const {Ah,read,jumpToStop,cablePick}=lab;
       if(read().rack)Ah.toggleRack();
       Ah.reset();jumpToStop(0);Ah.toggleRack();
       if(id==='ocp-1'){
         // The two LC plugs and both modules remain by the bench.
-        Ah.select(id);
-        for(let i=0;i<8;i++)Ah.togglePart();
+        for(const n of [1,2]){
+          Ah.patch('lc'+n+'/near');Ah.togglePart();
+          cablePick(id+'/optic'+n,true);Ah.togglePart();Ah.togglePart();
+          if(!read().flags[id+'/optic'+n])throw Error('本轮需要先取下光模块 P'+n);
+        }
       }else{
         Ah.select('drive-24');
         for(let i=0;i<5;i++)Ah.togglePart();
@@ -1050,21 +1053,33 @@ test('单独拔下和放回两只 SFP28，金属笼和桌面之间有连续的�
   }
 });
 
-test('双口 OCP 整件通过柜后转角时，两只光模块不交换左右也不互穿',async t=>{
+test('整组拆下双口 OCP 时光模块不互穿，单独回装卡体时两只模块留在原格',async t=>{
   const page=await open(t,'raid','reduce');
   await page.evaluate(()=>{
-    const {Ah,jumpToStop}=lab;
-    jumpToStop(1);Ah.toggleRack();Ah.select('ocp-1');
+    lab.jumpToStop(1);
   });
   await page.emulateMedia({reducedMotion:'no-preference'});
   for(const install of [false,true]){
     await page.evaluate(install=>{
-      const {Ah,joints,I,read}=lab;
+      const {Ah,joints,I,read,deskBatch}=lab;
       if(install)Ah.select('ocp-1');
-      window.motion=null;Ah.singlePart();
+      window.motion=null;
+      if(install)Ah.singlePart();else deskBatch('out','ocp');
       if(!window.motion||motion.install!==install)throw Error('OCP 未开始移动 '+read().blocked);
       const {duration,seek,steps}=motion;
       const pass=steps.find(step=>step.stage==='optics');
+      if(install){
+        if(pass)throw Error('装回裸卡时擅自带回光模块');
+        const modules=[1,2].map(n=>joints.get('ocp-1/optic'+n).g);
+        const home=modules.map(g=>g.getWorldPosition(new I()));
+        for(let i=0;i<201;i++){
+          seek(duration*i/201);
+          for(const [k,g] of modules.entries())
+            if(!g.visible||g.getWorldPosition(new I()).distanceTo(home[k])>.01)
+              throw Error('裸卡回装带动光模块 '+[i,k]);
+        }
+        seek(duration);return;
+      }
       if(!pass)throw Error('缺少光模块行程');
       const samples=[];
       for(let i=0;i<=200;i++){
@@ -1163,7 +1178,7 @@ for(const storage of ['direct','raid'])test(storage+' 19 号整线越过前后�
   },storage==='raid');
 });
 
-test('机尾仅拔出 P2 后整卡拆装，机柜 LC 插头连续退出和入座，不跳到终点',async t=>{
+test('机尾仅拔出 P2 后拆装网卡，P1 光纤跟随卡体往返，P2 留在原位',async t=>{
   const page=await open(t,'direct','reduce');
   await page.evaluate(()=>{
     const {Ah,cablePick}=lab;
@@ -1182,8 +1197,8 @@ test('机尾仅拔出 P2 后整卡拆装，机柜 LC 插头连续退出和入座
       window.motion=null;Ah.singlePart();
       if(!window.motion||motion.install!==install)throw Error('未进入 OCP 搬运 '+read().blocked);
       const {duration,seek}=motion;
-      for(let i=0;i<401;i++){
-        seek(duration*i/401);
+      for(let i=0;i<1201;i++){
+        seek(duration*i/1201);
         tips.forEach((g,n)=>{
           const d=last[n].distanceTo(g.position);
           if(d>13)throw Error('LC 入座跳帧 '+[install,n,i,d]);
@@ -1191,7 +1206,7 @@ test('机尾仅拔出 P2 后整卡拆装，机柜 LC 插头连续退出和入座
           last[n].copy(g.position);
         });
       }
-      if(moves[0]<7||(install?moves[1]<7:moves[1]!==0))throw Error('LC 单端时序不符 '+moves);
+      if(moves[0]<7||moves[1]!==0)throw Error('LC 单端时序不符 '+moves);
       seek(duration);
     },install);
     await page.waitForFunction(()=>!lab.read().busy);

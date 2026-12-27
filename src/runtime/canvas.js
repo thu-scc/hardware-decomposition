@@ -270,7 +270,7 @@ function n_(n, t, e, renderer, rack) {
       if(!(P.min.x<=P.max.x&&P.min.y<=P.max.y&&P.min.z<=P.max.z))return;
       // Original S5/S7/S13 covers are independent selectable parts.
       ((!w.userData.deskLoose||w.userData.coverSlot||w.userData.slotPlate&&(re.step===null||activeInsert===w.userData.slotPlate)||re.table&&w.userData.binScrew||A?.startsWith('blank-'))&&c.push(T),
-        A && s.get(A).union(P),
+        A && !(diskCodes.has(w)&&looseSSD(re,A)) && s.get(A).union(P),
         (re.rack||!T.rack)&&!w.userData.rackTail&&(re.table||!w.userData.parked&&(A!=="cover-1"||re.solo)&&!w.userData.deskLoose&&!t.get(A)?.userData.parked) && l.push(P));
     });
     for(let j=0;j<c.length;){
@@ -283,6 +283,7 @@ function n_(n, t, e, renderer, rack) {
     if(re.table&&!re.rack&&!re.solo)l.push(new ln(new I(-deskW/2-4,-75,-deskD/2-7),new I(deskW/2+4,210,deskD/2+7)));
   }
   function u(v) {
+    if(diskPicked(re,v)&&browsingMat(re))return {box:new ln().setFromObject(joints.get(v+'/ssd').g,true),extension:0};
     const module=benchOptic(re);
     if(module&&v===module.id)return {box:new ln().setFromObject(joints.get(module.optic).g,true),extension:0};
     const T = r.get(v).clone().applyMatrix4(t.get(v).parent.matrixWorld),

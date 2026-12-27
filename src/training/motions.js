@@ -58,7 +58,7 @@ function operate(s,a){
  if(a.patch){
   const link=rackItem(s);
   // The next card operation follows the live sockets, in either patch order.
-  if(link?.near&&link.item.type!=='ac')cursor[id]=rearProgress(s,id,flags);
+  if(link?.near&&link.item.type!=='ac'&&!s.removed.has(id))cursor[id]=rearProgress(s,id,flags);
  }
  if(a.index!=null&&/^sink-[12]\/plug$/.test(a.key)){
   const sid=a.key.split('/')[0],wid=harness.find(h=>h.device===sid).id;
@@ -76,7 +76,8 @@ function operate(s,a){
  }
  if(a.move===-1&&id.startsWith('bridge-'))
   for(const gpu of bridgeCards(+id.slice(7)))resumeSeatedGpu(gpu,cursor,flags);
- if(a.index!=null&&id.startsWith('gpu-')&&removed.has(id))cursor[id]=skipDoneCaps(id,cursor[id],flags);
+ // Optional covers and rear plates never advance the card's mounting path.
+ if(a.accessory)cursor[id]=s.cursor[id]??procedures.get(id).split;
  syncFanPlugs(a,cursor,flags,removed);
  cableProgress(s,a,cursor,flags,removed);
  if(a.sfpDirect)return {removed,cursor,flags,exploded:false,...sfpChoice(s,a,flags)};
@@ -103,6 +104,7 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
   const q=r.at(t,new I()).sub(mark.point);
   return abs(axis==='x'?q.z:q.x)<w&&abs(axis==='y'?q.z:q.y)<h;
  }
+ if(jumperIds.includes(id))return op==='grip'?item:flags[key]?opening('z',2.1,2.1,2):action===key;
  if(id==='cover-1'){
   if(key==='lid/home')return item||opening('y',213,213,3);
   if(key.startsWith('lid/bolt')&&flags[key])
@@ -573,6 +575,11 @@ function cameraAtStep(id,box,extension){
  if(fanLoomIds.includes(id))return fanLoomCamera(id,action,center,box);
  if(id===batteryId)return batteryCamera(k,center,box);
  if(id==='daughter-1')return daughterCamera(k,center,box);
+ if(jumperIds.includes(id)){
+  const bolt=k.includes('/bolt');
+  box.setFromCenterAndSize(center,bolt?new I(43,31,35):new I(78,53,64));
+  return {yaw:on(174),tilt:on(bolt?10:17)};
+ }
  if(id==='riser-1')return ptgCamera(k,center,box);
  if(id==='nic-1'||id==='ocp-1')return networkCamera(k,center,box,extension);
  let width=130,height=78,depth=88,yaw=18,tilt=64;
@@ -799,7 +806,7 @@ function splitOps(id,remove=true){
 
 function portrait(id,box){
  const kind=es(id).kind;
- const [yaw,tilt]=({trim:[24,11],intake:[24,15],bpframe:re.flags[inletKey]?[12,18]:[-44,32],backplane:[14,21],cage:[32,26],blank:[214,22],riser:[-104,13],main:[3,76],battery:[-12,56],daughter:[-7,73],gpu:[-57,26],raid:[-65,16],nic:[-139,-14],dimm:[78,10],wire:[17,53],ocp:[215,36],bridge:[96,-69],fanframe:[21,23],fan:[22,17],drive:[53,20],psu:[212,22],cover:[34,46]})[kind]??[32,36];
+ const [yaw,tilt]=({trim:[24,11],intake:[24,15],bpframe:re.flags[inletKey]?[12,18]:[-44,32],backplane:[14,21],cage:[32,26],blank:[214,22],jumper:[162,32],riser:[-104,13],main:[3,76],battery:[-12,56],daughter:[-7,73],gpu:[-57,26],raid:[-65,16],nic:[-139,-14],dimm:[78,10],wire:[17,53],ocp:[215,36],bridge:[96,-69],fanframe:[21,23],fan:[22,17],drive:[53,20],psu:[212,22],cover:[34,46]})[kind]??[32,36];
  box.expandByScalar(1.7);
  return {yaw:on(yaw),tilt:on(tilt)};
 }

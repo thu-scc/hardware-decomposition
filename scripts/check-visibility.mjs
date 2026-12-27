@@ -14,10 +14,20 @@ const probe = `
     const op=currentOp(re),mark=targets.get(op.key);
     if(!op.key)return; // Safety instructions with no physical target.
     if(!mark)return '没有操作标记 '+op.key;
-    Z(Qg({focus:op.part},o,_,m,p.bodies,g,p.partBounds,toolbarClearance));
+    // Picking a spare cap uses its physical slot, not the destination
+    // marker on the GPU. Verify that the same object wins the raycast.
+    const loose=chosenCap(re)&&!re.flags[op.key];
+    const box=loose&&new ln().setFromObject(l.workbench.covers.find(c=>c.key===op.key).q,true);
+    Z(Qg({focus:op.part},o,_,m,p.bodies,g,loose?()=>({box:box.clone().expandByScalar(9),extension:0}):p.partBounds,toolbarClearance));
     o.near=Math.max(.3,a.getDistance()*.025,o.fov<6?a.getDistance()-800:0);
     o.far=a.getDistance()+6000;
     o.updateProjectionMatrix();o.updateMatrixWorld();l.workbench.display(o);
+    if(loose){
+      const center=box.getCenter(new I()).project(o);
+      p.pick((center.x+1)*_*.5,(1-center.y)*m*.5,_,m);
+      if(p.surfaceKey()!==op.key)return '盖片未命中 '+op.key+' '+p.surfaceKey();
+      return;
+    }
     projectAction(re,o,_,m,p,barBounds);
     if(!document.getElementById('hotspot').hidden)return;
     const point=mark.g.localToWorld(mark.point.clone()),distance=point.distanceTo(o.position);
@@ -55,20 +65,15 @@ window.visibilityAudit=()=>{
     if(captiveFanIds.includes(id))needs.add('cover-1');
     // Reach the supported position without assuming the underside looms
     // have already been removed from both ends.
-    if(id==='daughter-1'||lowerLeads.includes(id)){
-      needs.delete('daughter-1');
-      for(const peer of lowerLeads){needs.delete(peer);needs.delete(peer+'/pull')}
-    }
+    if(id==='daughter-1')for(const peer of lowerLeads){needs.delete(peer);needs.delete(peer+'/pull')}
     if(yLeads.includes(id)){needs.clear();needs.add('cover-1')}
     // The rear opening gives hand access to the motherboard header.
     // Its cartridge can be different from the one above the blind end.
     resolveBatch(q,fanLoomIds.includes(id)?new Set(['cover-1',fanAccessFan(id)]):needs,false,groups,links);
     // The raised tray, its plugs, and the parked fan frame have intermediate
     // states. Reach them by applying the same physical operations as the UI.
-    if(lowerLeads.includes(id)){
-      apply(q,procedures.get('daughter-1').ops.slice(0,6));
-      for(const peer of lowerLeads.slice(0,lowerLeads.indexOf(id)))apply(q,splitOps(peer));
-    }
+    if(lowerLeads.includes(id)&&(!q.flags['daughter-1/prelift']||q.removed.has('daughter-1')))
+      throw Error(id+' 未处于托板工位');
     re={...q,selected:id,view:'free'};
     let cardEnd;
     for(let i=0;i<procedure.ops.length;i++){
@@ -91,6 +96,15 @@ window.visibilityAudit=()=>{
         resolveBatch(re,extendBatch(new Set(['daughter-1',...crossingBraids(id)]),links,false),false,groups,links);
       }
       if(yLeads.includes(id)&&i===10)re=cardEnd;
+      // Storage actions are explicit branches on the parked card.
+      // Exercise them via the actual cover, plate and screw selectors.
+      const choice=procedure.ops[i];
+      re.benchChoice=re.benchMember=re.fastKey=null;
+      if(choice.accessory&&choice.remove){
+        const plate=blankControls.get(choice.key);
+        if(plate)re.fastKey=choice.key===plate.fasten?plate.bolt:plate.plate;
+        else {re.benchChoice=id;re.benchMember=choice.key}
+      }
       const op=currentOp(re);
       if(op?.index!==i)throw Error('自由操作顺序错误 '+id+' '+i+' → '+op?.index);
       re.blocked=ov();

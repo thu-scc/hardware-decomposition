@@ -87,6 +87,109 @@ function driveAnchors(deck,ssd,id,nvme){
  target(ssd,id+'/inspect',lid,19,-1);
  target(ssd,id+'/connector',-3.39,14.65,-50.9);
 }
+// An SSD can be on the mat while its original carrier is in the chassis.
+// The /ssd joint describes the disk. Only the carrier owns the bay cursor.
+function looseSSD(s,id=s.selected){
+ return !!id?.startsWith('drive-')&&!!s.flags[id+'/ssd'];
+}
+function diskPicked(s,id=s.selected){
+ return looseSSD(s,id)&&s.selected===id&&s.benchMember===id+'/ssd';
+}
+function driveName(s,id){
+ if(!looseSSD(s,id))return Dn(id);
+ const slot=Number(id.slice(6))-1;
+ return '盘位 '+String(slot).padStart(2,'0')+' · '+(isNvmeBay(slot)?'U.2':'SATA')+
+  (diskPicked(s,id)?' SSD':' 空托架');
+}
+// Reuse the release, slide, fold and handle joints in their original order.
+// With the disk absent there is nothing for a SATA screw to engage.
+function emptyTrayStep(s,id,pr,i){
+ const {ops,split}=pr,find=k=>ops.findIndex(a=>a.key===id+'/'+k);
+ const back=k=>ops.findLastIndex(a=>a.key===id+'/'+k);
+ const nvme=isNvmeBay(+id.slice(6)-1),bay=String(+id.slice(6)-1).padStart(2,'0');
+ const lift=back('bench'),face=back('face');
+ if(i===split||i===split+1)i=nvme?back('retainer-1'):face;
+ if(!nvme&&i>find('bench')&&i<find('face'))i=find('face');
+ if(!nvme&&i>face&&i<lift)i=lift;
+ const op=ops[i],key=op.key.slice(id.length+1);
+ const describe=(label,text,nextIndex)=>({...op,label,title:label,text,liveText:undefined,nextIndex});
+ if(key==='number')return describe('核对 '+bay+' 号空托架','盘体留在防静电垫上，按编号找到原托架。');
+ if(key==='release')return op;
+ if(key==='handle')return describe(op.move?'抽出 '+bay+' 号空托架':op.label,
+  op.move?'握住把手，沿导轨抽出空架，盘体留在桌面。':op.remove?'转开把手，让空架沿导轨退出少许。':'压合把手，确认空架锁定。盘体仍在防静电垫上。');
+ if(key==='bench')return describe(op.remove?'平放空托架':'竖起空托架',
+  op.remove?'将空托架放在操作垫上，盘体留在原处。':'转回竖直方向，释放钮朝下，把手保持打开。',
+  op.remove?find('face'):undefined);
+ if(key==='face')return describe(op.remove?'翻转空托架':'翻回空托架',
+  '握住两侧金属导轨翻转空架，不移动桌上的硬盘。',op.remove?(nvme?i+1:split):lift);
+ if(key.startsWith('retainer'))return describe(op.label,
+  op.remove?'向外打开蓝色卡扣，为盘体留出空间。':'把蓝色卡扣收至与导轨贴合，防止推入时碰到相邻托架。',
+  op.remove&&i+1===find('ssd')?split:undefined);
+ if(key==='bay')return describe('对准 '+bay+' 号盘位','空架两侧同时对齐导轨，不要带入盘体或松散的螺钉。');
+ return op;
+}
+function driveStep(s,id,pr,i){
+ if(!looseSSD(s,id))return pr.ops[i];
+ if((i===pr.split||i===pr.split+1)&&s.benchMember!==id+'/carrier')return pr.ops[i];
+ return emptyTrayStep(s,id,pr,i);
+}
+// A direct disk action ends at the fastened carrier on the mat. A
+// second, explicit action on that assembly can take it to the bay.
+function drivePiecePlan(s){
+ const id=s.selected;
+ if(!looseSSD(s,id))return;
+ const pr=procedures.get(id),{ops,split}=pr,i=s.cursor[id]||0;
+ const ready=i===split||i===split+1,disk=diskPicked(s);
+ const fit=disk&&ready,withdraw=i<split;
+ const bay=String(+id.slice(6)-1).padStart(2,'0');
+ const finish=fit?{label:'将 SSD 装入托架',message:bay+' 号 SSD 已固定在托架内，整架留在桌面。'}:
+  withdraw?{label:'取出 '+bay+' 号空托架',message:'空托架已放到桌面。点击对应的 SSD 装入托架。'}:
+  {label:'装回空托架',message:bay+' 号空托架已锁定，SSD 留在桌面。'};
+ const q={...s,fastKey:null,benchChoice:null,benchMember:id+(fit?'/ssd':'/carrier')},log=new Map();
+ const install=!withdraw;
+ const turn=ops.findLastIndex(a=>a.key===id+'/bench');
+ // A tilted tray or one already inside the guides must finish its current
+ // motion before it can receive a disk on the mat.
+ for(let n=0;n<ops.length;n++){
+  const op=currentOp(q),reason=ov(q);
+  if(reason)return {install,finish,reason};
+  if(!op||op.part!==id||op.remove===install)break;
+  applyBatchAction(q,op,log);
+  if(fit&&q.cursor[id]===turn){
+   q.cursor[id]=ops.findIndex(a=>a.key===id+'/bench')+1;
+   return {next:q,log,install,finish};
+  }
+  if(!fit&&q.cursor[id]===(withdraw?split:0))return {next:q,log,install,finish};
+ }
+ return {install,finish,reason:'请先完成托架当前的动作。'};
+}
+function retrieveEmptyTrays(start,kind,ids){
+ const q={...start},log=new Map();
+ let changed=false;
+ for(const id of ids){
+  if(!looseSSD(q,id))continue;
+  const pr=procedures.get(id),at=q.cursor[id]||0;
+  if(at===pr.split||at===pr.split+1)continue;
+  // If the handle is already opening, start at the next real stroke.
+  // Reversing a partly returned empty carrier only needs the guide.
+  if(!q.removed.has(id)){
+   const lift=pr.ops.findIndex(a=>a.move===1);
+   for(let i=at>pr.split?2:at;i<lift;i++)applyBatchAction(q,emptyTrayStep(q,id,pr,i),log);
+  }
+  restoreBenchPart(q,id,pr,log);
+  changed=true;
+ }
+ if(!changed)return false;
+ const next={cursor:q.cursor,flags:q.flags,removed:q.removed,selected:null,fastKey:null,cableEnd:null,
+   patch:null,exploded:false,solo:false,table:true,batchKind:kind};
+ if(we.stage.dataset.webgl!=='unavailable'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  rn({...next,busy:true,batchMotion:{before:re,install:false,log,table:true,refitDrives:kind}},false,true);
+ }else{
+  rn(next,false,true);
+  deskBatch('back',kind);
+ }
+ return true;
+}
 function stagedCarrier(s){
  return s.step===null&&s.selected?.startsWith('drive-')&&s.benchPass===s.selected&&
   !s.driveCart&&onMat(s,s.selected);
@@ -124,7 +227,7 @@ function storageCamera(id,box,extension){
         return fit(center,116,66,148,26,51);
       return fit(pos('slide').add(new I(side*21.5,2,78)),154,116,364,36,41);
     }
-    if(key==='inspect'&&(benchStroke(re)||re.rack&&re.flags[id+'/bench'])&&re.flags[id+'/ssd']){
+    if(key==='inspect'&&looseSSD(re,id)){
       // The replacement is in its own mat pocket, sometimes a metre
       // away from the empty carrier. Frame the same body as the marker.
       return fit(pos('ssd'),108,51,140,isNvmeBay(Number(id.slice(6))-1)?-96:22,57);

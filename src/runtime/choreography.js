@@ -60,6 +60,7 @@ const batchPrograms={
  support:{ms:1840,at:{lock:[.43,.63],prelift:[.64,1]}},
  daughter:{ms:1340,travel:[0,1]},
  dimm:{ms:1950,travel:[.4,1],at:{rear:[.01,.166],front:[.18,.345]}},
+ jumper:{ms:1840,travel:[.5,1]},
  riser:{stages:[['riser',.60,1920],['ioPlate',1,1220]],travel:[.31,.60],at:{
   com:[.125,.207],vga:[.212,.30],bracket:[.836,1]}},
  cooling:{ms:830,at:{plug:[.08,.93]}},
@@ -184,6 +185,7 @@ const batchCues={
  sataDisk:[[.685,'卸下底部螺钉','装回底部螺钉'],[.805,'托住盘体翻至标签朝上','托稳盘体翻至底面'],[1,'垂直提离托架','对准底部四孔，垂直放入']],
  optics:[[.25,'打开拉环','核对模块就位'],[.56,'沿轴线取下光模块','对正并插入光模块']],
  cpu:[[.18,'松开压框螺钉','锁紧压框螺钉'],[.37,'打开压框','合上压框'],[.56,'竖起导轨','放平导轨'],[1,'沿导轨取出载架','沿导轨插入载架']],
+ jumper:[[.5,'卸下后窗六角螺柱','锁紧后窗六角螺柱'],[1,'向内退出插座，托起整线','从内侧推入后窗插座']],
  sink:[[.12,'拔出风扇线','接回风扇线'],[.607,'依次松开 6 → 1 号螺钉','依次锁紧 1 → 6 号螺钉'],[.90,'垂直抬离插座','对准固定孔落座'],[1,'清除旧导热材料','更新导热材料']],
  fanPlug:[[1,'握住插壳，垂直拔出','按线签对正，垂直按到底']],
  fanFramePrep:[[.71,'卸下两侧四颗螺钉','装回两侧四颗螺钉'],[1,'托稳两端，微抬整架','确认接好主板端，沿定位销落到底']],
@@ -202,10 +204,13 @@ function batchCaption(step,install){
  if(stage==='bpRelease')return '临时拔下 39 号背板端 · 托住线束，让出 40 号线的回装通道';
  if(stage==='stow'||stage==='unstow'||stage==='prepark')return ((stage!=='stow')!==install?'沿原路取回 ':'向机头理开 ')+(id.endsWith('44')?'J17':'J18')+' 插头 · 背板端保持连接';
  if(step.bankEnd){
-  const number=stage==='signal'&&step.bankEnd!=='b'?signalLabel(peers.map(row=>row.id)):id.slice(5).padStart(2,'0')+' 号线';
+  const number=id.slice(5).padStart(2,'0')+' 号线';
   const title=stageName(stage,install);
-  if(step.bankEnd==='carry')return title+' · '+(install?'按原路径放回':'移至工作台')+' · '+(stage==='signal'||peers.length===1?number:peers.length+' 根');
-  const label=step.role==='rest'&&!(stage==='signal'&&step.bankEnd==='a')?'其余 '+peers.length+' 路':(step.role==='sample'?'示范 · ':'')+number;
+  const label=stage==='signal'?signalLabel(step):step.role==='rest'?'其余 '+peers.length+' 路':(step.role==='sample'?'示范 · ':'')+number;
+  if(step.bankEnd==='carry'){
+   if(stage==='signal')return label+' · '+title+' · '+(install?'按线签成组放回':'成组移至工作台');
+   return title+' · '+(install?'按原路径放回':'移至工作台')+' · '+(peers.length===1?number:peers.length+' 根');
+  }
   const verb=install?'压入并确认锁止':stage==='under'||stage==='signal'?'拉带解锁，握壳拔出':'按住锁舌，握壳拔出';
   return label+' · '+title+' · '+cableBanks[stage][step.bankEnd]+' · '+verb;
  }
@@ -216,6 +221,11 @@ function batchCaption(step,install){
  }
  const disk=stage==='disk'&&pinFamily(id),list=batchCues[disk||stage];
  const row=list?.find(([end])=>peers[0].u<=end);
+ if(stage==='jumper')return (step.role==='sample'?'示范 · ':step.role==='rest'?'其余 '+peers.length+' 根 · ':'')+Dn(id)+' · '+row[install?2:1];
+ if(disk&&re.batchMotion&&looseSSD(re.batchMotion.before,id)&&looseSSD(re,id)){
+  const clip=controls.some(c=>c.key?.startsWith('retainer')&&peers[0].u>=c.at&&peers[0].u<=c.until);
+  return '空托架 · '+(clip?(install?'扣回蓝色卡扣':'打开蓝色卡扣'):'翻转托架，SSD 留在桌面');
+ }
  const title=disk?pinTitles[disk]:stageName(stage,install);
  const index=stage==='fanPlug'?harness[+id.split('-')[1]-1].from:id.startsWith('cooling-')?'FAN'+(8+Number(id.slice(8))):step.role==='sample'?pinIndex(id):'';
  const label=step.role==='sample'?'示范 · '+title+' '+index:

@@ -23,28 +23,7 @@ function capOperation(s){
  if(!cap)return;
  const key=cap.key,fit=!s.flags[key],pr=procedures.get(cap.id);
  const op=pr.ops.find(a=>a.key===key&&a.remove===fit);
- // Preserve progress at the rear bracket. Moving one cover never moves
- // another cover or changes a screw's state, even in the reverse direction.
- let nextIndex=s.cursor[cap.id]??0;
- // Recheck this row from A if a hand undoes an earlier cap. Stop at
- // the phase boundary even though the reverse row uses the same keys.
- const floor=nextIndex<pr.split?0:pr.split;
- if(nvCapInfo(pr.ops[nextIndex]?.key))
-  while(nextIndex>floor&&nvCapInfo(pr.ops[nextIndex-1].key))nextIndex--;
- return {...op,capDirect:true,nextIndex};
-}
-function pendingCap(s,op){
- if(!op?.part?.startsWith('gpu-')||op.remove||!onMat(s,op.part)||nvCapInfo(op.key))return;
- // A user can protect a card again after starting on its rear plates.
- // Before the next alignment return to just the remaining fitted cover.
- const cap=procedures.get(op.part).ops.find(a=>!a.remove&&nvCapInfo(a.key)&&s.flags[a.key]);
- if(cap)return {...cap,nextIndex:op.index};
-}
-function skipDoneCaps(id,index,flags){
- const {ops,split}=procedures.get(id);
- const boundary=index<split?split:ops.length;
- while(index<boundary&&nvCapInfo(ops[index].key)&&!!flags[ops[index].key]===ops[index].remove)index++;
- return index;
+ return {...op,capDirect:true};
 }
 function nvWindows(points,base,corner=.39){
  const top=points[0][1],a=nvPocket.half;

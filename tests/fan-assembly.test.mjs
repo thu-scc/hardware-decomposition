@@ -147,7 +147,9 @@ for(const storage of ['direct','raid'])test(storage+' 背板和主板只移开�
     Ah.select(wires[0]);check(!state().blocked,'已提离的风扇仍挡住线座');Ah.singlePart();
     check(children.filter(k=>state().removed.has(k)).sort().join()==='fan-4,wire-29','错拆其他模块');
     Ah.select('fan-4');check(state().blocked?.includes('29 号'),'线座缺失仍可插入风扇');
-    Ah.select(id);check(state().blocked?.includes('29 号'),'线座缺失仍可托回整架');
+    Ah.hitPiece(id);Ah.hitPiece(id);
+    check(state().blocked?.includes('29 号')&&[id,'fan-4',wires[0]].every(k=>state().removed.has(k))&&
+      state().flags[wires[0]+'/pull']&&state().flags[wires[0]+'/lock/b'],'复点架体擅自装回已分离的线座或风扇');
     Ah.select(wires[0]);Ah.singlePart();
     for(const single of [false,true]){
       const wire=wires[0];
@@ -170,6 +172,10 @@ for(const storage of ['direct','raid'])test(storage+' 背板和主板只移开�
     Ah.select('fan-4');check(!state().blocked,'在工作台放稳整架应可装风扇');Ah.singlePart();
     deskBatch('back','fanframe');
     check([...state().removed].join()==='cover-1'&&children.every(k=>!state().cursor[k]),'单件检修后未能回装');
+    Ah.select(id);Ah.singlePart();Ah.select('fan-4');Ah.singlePart();
+    Ah.hitPiece(id);Ah.hitPiece(id);
+    check([...state().removed].join()==='cover-1,fan-4'&&state().cursor['fan-4']===assembly.procedures.get('fan-4').split&&
+      !state().cursor[id]&&wires.every(w=>!state().flags[w+'/lift']),'复点架体带回了独立拆下的风扇或遗漏随架插头');
   });
 });
 

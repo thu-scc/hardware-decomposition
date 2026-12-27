@@ -195,7 +195,16 @@ test('仅断开外口时，装回分组只接回离座的插头，不动螺钉�
       cablePick(flag);Ah.togglePart();Ah.togglePart();
       const s=state(),q={...s},groups=deskGroups(),log=new Map();
       if(!q.flags[flag])throw Error('未能拔出 '+flag);
-      resolveBatch(q,new Set([id]),true,groups,deskLinks(groups),false,log);
+      const requested=new Set([id]);
+      if(id==='ocp-1'){
+        // The bare card retains its ports. The group also includes both
+        // optical modules and their LC plugs.
+        const body={...s},cardLog=new Map();
+        resolveBatch(body,new Set([id]),true,groups,deskLinks(groups),false,cardLog);
+        if(cardLog.size||!body.flags[flag])throw Error('操作卡体改变光口 '+flag);
+        requested.add(id+'/optic1');requested.add(id+'/optic2');
+      }
+      resolveBatch(q,new Set([id]),true,groups,deskLinks(groups),false,log,requested);
       if([...log.keys()].join()!==flag||q.cursor[id])throw Error(flag+' 多余动作 '+[...log.keys()]);
       deskBatch('back',id.split('-')[0]);
       if(state().flags[flag]||state().cursor[id]||state().removed.size)throw Error('没有复原 '+flag);
@@ -487,6 +496,14 @@ test('从桌面点托架和背板螺钉仅操作原孔，换点同盘位的另�
     await hitSurface(page,id+'/ssd');
     assert.ok(await page.evaluate(id=>lab.state().removed.has(id)&&lab.state().flags[id+'/ssd'],id));
     await hitSurface(page,id+'/ssd');
+    await page.evaluate(id=>{
+      const s=lab.state();
+      if(!s.removed.has(id)||s.flags[id+'/ssd']||!lab.datum(id).parked||
+         Object.keys(s.flags).some(k=>s.flags[k]&&k.startsWith(id+'/')&&/bolt|retainer/.test(k)))
+       throw Error('只应把盘体装好并固定在桌上的托架内');
+    },id);
+    await hitSurface(page,id+'/handle');
+    await hitSurface(page,id+'/handle');
     assert.ok(await page.evaluate(id=>!lab.state().removed.size&&!lab.state().cursor[id],id));
   }
 });
@@ -527,6 +544,7 @@ test('桌面预备动作只检查或固定附件，载架、散热器、转接�
   await page.evaluate(()=>{
     lab.jumpToStop(5);
     lab.Ah.select('main-1');lab.Ah.singlePart();
+    lab.deskBatch('back','jumper');
   });
   for(const [id,op] of [['cpu-2','guide'],['sink-2','seat'],['riser-1','seat'],['ocp-1','seat']]){
     const initial=await page.evaluate(id=>{
@@ -556,7 +574,10 @@ test('桌面预备动作只检查或固定附件，载架、散热器、转接�
     await page.evaluate(id=>{
       lab.Ah.select(id);
       if(lab.state().cursor[id])lab.Ah.singlePart();
-      if(lab.state().removed.has(id)||lab.state().cursor[id])throw Error(id+' 未完成 '+lab.state().blocked);
+      const next=id==='riser-1'?'vga':id==='ocp-1'?'bail2':null;
+      if(next)lab.Ah.select(id);
+      if(lab.state().removed.has(id)||(next?lab.op()?.key!==id+'/'+next:lab.state().cursor[id]))
+        throw Error(id+' 未完成 '+lab.state().blocked);
     },id);
   }
 });
@@ -646,6 +667,9 @@ test('换手只选中另一只保护盖，卡上和收纳格复点都只移这�
   },caps);
   await page.evaluate(()=>{
     lab.jumpToStop(5);
+    lab.Ah.select('gpu-2');
+    document.querySelector('#work-choices [data-part-choice="caps-on"]').click();
+    lab.Ah.select(null);lab.Ah.tableView(true);
     if(lab.state().labels)lab.Ah.toggleLabels();
   });
   await frame(page);
@@ -671,29 +695,23 @@ test('给离机 H100 补盖时重取 A 或 B，续做只补缺口，不能少盖
   const page=await open(t);
   const keys=['bridge-1/cap1','bridge-2/cap1','bridge-3/cap1'];
   for(const key of keys.slice(0,2)){
-    await page.evaluate(last=>{
+    await page.evaluate(()=>{
       const {Ah}=lab;
       lab.jumpToStop(1);
-      for(const id of ['brace-1','bridge-1','bridge-2','bridge-3']){Ah.select(id);Ah.singlePart()}
+      for(const id of ['brace-1','bridge-1','bridge-2','bridge-3','gpu-1']){Ah.select(id);Ah.singlePart()}
       Ah.select('gpu-1');
-      for(let i=0;lab.op()?.key!==last;i++){
-        if(i>15||lab.state().blocked)throw Error('未到 C 位');
-        Ah.togglePart();
-      }
+      if(!lab.state().removed.has('gpu-1'))throw Error('未能移走 H100');
+      document.querySelector('#work-choices [data-part-choice="caps-on"]').click();
       Ah.tableView(true);
       if(lab.state().labels)Ah.toggleLabels();
-    },keys[2]);
-    await hitSurface(page,key);await hitSurface(page,key);
-    const seen=await page.evaluate(()=>{
-      lab.Ah.select('gpu-1');
-      return lab.op()?.key;
     });
-    assert.equal(seen,key);
-    if(key===keys[0]){
-      await page.evaluate(()=>lab.Ah.togglePart());
-      assert.equal(await page.evaluate(()=>lab.op()?.key),keys[2]);
-    }
-    await page.evaluate(()=>lab.Ah.singlePart());
+    await hitSurface(page,key);await hitSurface(page,key);
+    await page.evaluate(()=>lab.Ah.select('gpu-1'));
+    const buttons=page.locator('#work-choices');
+    assert.match(await buttons.innerText(),/装上 NVLink 保护盖 × 1/);
+    assert.match(await buttons.innerText(),/取下 NVLink 保护盖 × 2/);
+    await buttons.locator('[data-part-choice="caps-on"]').click();
+    assert.ok(await page.evaluate(()=>lab.state().removed.has('gpu-1')));
     assert.deepEqual(await page.evaluate(keys=>keys.map(k=>lab.state().flags[k]),keys),[1,1,1]);
   }
 });
@@ -719,6 +737,29 @@ test('选中处理器或内存后改点压框、导轨和卡扣，不替用户�
       assert.deepEqual(result,['socket/'+key,start],key);
     }
   }
+  // Repeat with the motherboard itself on the mat. Its sockets must
+  // not count as a second pick on the PCB, even after a board selection.
+  const start=await page.evaluate(()=>{
+    lab.jumpToStop(5);lab.Ah.tableView(true);lab.Ah.select('main-1');
+    return lab.deskSignature(lab.state());
+  });
+  for(const key of ['cpu-1/force','cpu-1/rail','cpu-1/rail','dimm-11/rear','dimm-11/slot']){
+    await hitSurface(page,key);
+    const actual=await page.evaluate(start=>{
+      const s=lab.state();
+      return [s.selected,s.benchMember,lab.deskSignature(s)===start];
+    },start);
+    assert.deepEqual(actual,[key.split('/')[0],'socket/'+key,true],key);
+  }
+  for(let i=0;i<2;i++){
+    const xy=await page.evaluate(()=>lab.point('main-1/carry'));
+    assert.equal(await page.evaluate(xy=>lab.ray(...xy)[0],xy),'main-1');
+    await page.mouse.click(...xy);await frame(page);
+  }
+  assert.deepEqual(await page.evaluate(()=>{
+    const s=lab.state();
+    return ['main-1','cpu-1','dimm-11','sink-1'].map(id=>s.removed.has(id));
+  }),[false,true,true,true]);
 });
 
 test('转接板支架可单独贴回，不插板、不转动螺钉或连接相邻短线',async t=>{
@@ -1153,6 +1194,11 @@ for(const storage of ['direct','raid'])test(storage+' 后窗备用挡板能从�
   const [keys,start]=await page.evaluate(()=>{
     const {Ah,blankPieces,jumpToStop,state,deskSignature}=lab;
     jumpToStop(5);
+    for(const id of new Set(blankPieces.filter(b=>!b.resident).map(b=>b.id))){
+      Ah.select(id);
+      document.querySelector('#work-choices [data-part-choice="plates-on"]').click();
+    }
+    Ah.select(null);
     if(state().labels)Ah.toggleLabels();
     Ah.tableView(true);
     return [blankPieces.filter(p=>!p.resident).map(p=>p.plate),deskSignature(state())];
@@ -1186,28 +1232,23 @@ for(const storage of ['direct','raid'])test(storage+' 后窗备用挡板能从�
   }
 });
 
-test('训练从桌面拾取同槽挡板，点其他备用板不能推进步骤',async t=>{
+test('板卡课程不补挡板，桌上单独补位和撤回只用本槽的原螺钉',async t=>{
   const page=await open(t);
-  for(const [lesson,id,key] of [['gpu','gpu-1','blankInA'],['nic','nic-1','blankIn'],['raid','raid-1','blankIn']]){
-    const step=await page.evaluate(([lesson,key])=>{
-      lab.go(lesson,'out',key);
-      if(lab.state().labels)lab.Ah.toggleLabels();
-      return lab.state().step;
-    },[lesson,id+'/'+key]);
-    await frame(page);
-    const {spot,metal,pick,other}=await page.evaluate(key=>{
-      const b=lab.blankControls.get(key),metal=lab.platePoint(key);
-      const neighbour=lab.blankPieces.filter(p=>!p.resident&&p.id!==b.id)
-        .sort((a,c)=>Math.abs(a.baseX-b.baseX)-Math.abs(c.baseX-b.baseX))[0];
-      return {spot:lab.point(),metal,pick:lab.ray(...metal)[1],other:lab.platePoint(neighbour.plate)};
-    },id+'/'+key);
-    assert.ok(Math.hypot(spot[0]-metal[0],spot[1]-metal[1])<65,lesson+' 目标应在台面');
-    assert.equal(pick,id+'/'+key.replace('In',''));
-    assert.notEqual(await page.evaluate(xy=>lab.ray(...xy)[1],other),pick);
-    await page.mouse.click(other[0],other[1]);await frame(page);
-    assert.equal(await page.evaluate(()=>lab.state().step),step);
-    await page.mouse.click(metal[0],metal[1]);await frame(page);
-    assert.equal(await page.evaluate(()=>lab.state().step),step+1);
+  for(const [lesson,id] of [['gpu','gpu-1'],['nic','nic-1'],['raid','raid-1']]){
+    await page.evaluate(([lesson,id])=>{
+      const {Ah,lessons,jumpToStop,blankPieces,state,deskSignature}=lab;
+      const steps=lessons.get(lesson).steps.flatMap(step=>step.demo?.passes.flat()??[step]);
+      if(steps.some(op=>op.accessory||op.key?.includes('/blank')))throw Error('换卡时出现多余动作');
+      jumpToStop(2);Ah.select(id);
+      const start=deskSignature(state());
+      document.querySelector('#work-choices [data-part-choice="plates-on"]').click();
+      for(const b of blankPieces.filter(b=>!b.resident)){
+        const fits=b.id===id;
+        if(!!state().flags[b.plate]!==fits||!!state().flags[b.bolt]===fits)throw Error('后窗误操作 '+b.plate);
+      }
+      document.querySelector('#work-choices [data-part-choice="plates-off"]').click();
+      if(deskSignature(state())!==start)throw Error('取回卡体或丢失邻槽的螺钉');
+    },[lesson,id]);
   }
 });
 
@@ -1560,4 +1601,191 @@ test('切换工作台途中点击盘托，抵达后只执行一次，取消选�
     assert.equal(await page.evaluate(()=>!!lab.state().solo),mode==='inspect');
     assert.deepEqual(result,mode==='step'?[5,true,true]:mode==='install'?[0,false,false]:[4,true,false],mode);
   }
+});
+
+
+test('工作台实点转接板与支架可换选，先在桌面固定三钉，再入座并按需接线',async t=>{
+  const page=await open(t);
+  await page.evaluate(()=>{
+    const {Ah,state,deskBatch}=lab;
+    deskBatch('out','riser');Ah.tableView(true);
+    if(state().labels)Ah.toggleLabels();
+  });
+  const pick=async (id,key)=>{
+    await frame(page);
+    const xy=await page.evaluate(([id,key])=>{
+      const [u,v]=lab.point(key||id+'/grip');
+      for(let r=0;r<24;r+=.5)for(let n=0;n<24;n++){
+        const x=u+r*Math.cos(n*Math.PI/12),y=v+r*Math.sin(n*Math.PI/12);
+        const [hit,surface]=lab.ray(x,y);
+        if(hit===id&&surface===key&&document.elementFromPoint(x,y)?.matches('canvas'))return [x,y];
+      }
+    },[id,key]);
+    assert.ok(xy,'未找到实物 '+(key||id));
+    await page.mouse.click(...xy);await frame(page);
+  };
+  const id='riser-1',key=id+'/bracket',clickBoard=()=>pick(id,''),clickBracket=()=>pick(id,key);
+  const read=()=>page.evaluate(()=>{
+    const s=lab.state(),id='riser-1';
+    return [s.benchMember,s.removed.has(id),...['bracket','bolt1','bolt2','bolt3','seat','com','vga','plug1','plug2'].map(k=>+!!s.flags[id+'/'+k])];
+  });
+  const detached=[true,1,1,1,1,0,1,1,1,1];
+  await clickBoard();
+  assert.deepEqual(await read(),[null,...detached]);
+  await clickBracket();
+  assert.deepEqual(await read(),[key,...detached]);
+  assert.match(await page.locator('#work-action > span').innerText(),/支架/);
+  await clickBoard();assert.deepEqual(await read(),[null,...detached]);
+  await clickBracket();
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await clickBracket();
+  await page.waitForFunction(()=>!lab.state().busy&&!lab.docking(),undefined,{timeout:25_000});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.deepEqual((await read()).slice(1),[true,0,0,0,0,0,1,1,1,1]);
+  await clickBoard();
+  assert.equal(await page.locator('#single-part').innerText(),'装入 JSLOT1');
+  await clickBoard();
+  assert.deepEqual((await read()).slice(1),[false,0,0,0,0,0,1,1,1,1]);
+  await page.evaluate(()=>lab.Ah.select('riser-1'));
+  assert.equal(await page.locator('#single-part').count(),0);
+  await page.locator('#end-riser-1-plug1').click();
+  await page.locator('#toggle').dispatchEvent('click');
+  assert.deepEqual((await read()).slice(-4),[1,1,0,1]);
+});
+
+for(const storage of ['direct','raid'])test(storage+' 单件只回装网卡，已合环的光模块和独立线缆留在原位',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,deskBatch,cablePick,state}=lab;
+    const check=(ok,why)=>{if(!ok)throw Error(why+' '+state().blocked)};
+    const ports=()=>lab.optical().ports.join();
+    deskBatch('out','ocp');Ah.tableView(true);
+    Ah.hitOptic('ocp-1/optic2');Ah.hitOptic('ocp-1/optic2');
+    check(ports()==='111,101','P2 单独合环');
+    Ah.hitPiece('ocp-1',false,'ocp-1');Ah.hitPiece('ocp-1',false,'ocp-1');
+    check(!state().removed.has('ocp-1')&&!state().flags['ocp-1/bolt']&&ports()==='111,101','装裸卡带回光模块或光纤');
+    Ah.select('ocp-1');Ah.singlePart();
+    check(state().removed.has('ocp-1')&&ports()==='111,101','仅抽出网卡误动附件');
+    Ah.select('ocp-1');Ah.singlePart();
+    check(!state().removed.has('ocp-1')&&ports()==='111,101','再次装卡带回附件');
+    cablePick('ocp-1/optic2');Ah.togglePart();
+    check(ports()==='111,100','P2 模块带回 P1 或 LC');
+    Ah.togglePart();check(ports()==='111,000','P2 光纤带回 P1');
+    Ah.select(null);deskBatch('back','ocp');
+    check(ports()==='000,000'&&!state().cursor['ocp-1'],'整组回装未还原');
+    deskBatch('out','nic');Ah.select('nic-1');Ah.singlePart();
+    check(!state().removed.has('nic-1')&&!state().flags['nic-1/bolt']&&state().flags['nic-1/plug'],'回装网卡误接 OSFP');
+    Ah.select('nic-1');Ah.singlePart();
+    check(lab.op()?.key==='nic-1/port'&&state().flags['nic-1/plug'],'重复点卡体误接 OSFP');
+    Ah.togglePart();check(!state().cursor['nic-1']&&!state().flags['nic-1/plug'],'未能独立接回 OSFP');
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' · 空架可先入机，裸盘和螺钉留在桌面，重新取架后分两次装回',async t=>{
+  const page=await open(t,storage);
+  for(const id of ['drive-1','drive-21']){
+    const base=await page.evaluate(id=>{
+      const {Ah,state,datum}=lab;
+      Ah.reset();
+      const sign=lab.deskSignature(state());
+      Ah.select(id);Ah.singlePart();Ah.tableView(true);
+      if(state().labels)Ah.toggleLabels();
+      return {sign,disk:datum(id).drive};
+    },id);
+    const carrier=()=>hitSurface(page,id+'/face',[id+'/face',id+'/handle']);
+    const disk=()=>hitSurface(page,id+'/ssd');
+    const commands=async label=>{
+      for(const b of ['#work-piece','#single-part'])assert.match(await page.locator(b).innerText(),label);
+    };
+    await disk();await commands(/装入托架/);
+    await carrier();await commands(/装回空托架/);
+    await carrier();
+    const checkEmpty=async()=>{
+      const read=await page.evaluate(id=>{
+        const s=lab.state();
+        return [s.removed.has(id),s.flags[id+'/ssd'],lab.datum(id).drive,
+          [1,2,3,4].map(n=>!!s.flags[id+'/bolt'+n]),[1,-1].some(n=>s.flags[id+'/retainer'+n])];
+      },id);
+      assert.deepEqual(read,[false,1,base.disk,Array(4).fill(id==='drive-21'),false]);
+      assert.ok(await page.locator('#desk-back').isEnabled());
+    };
+    await checkEmpty();
+    await disk();await commands(/取出.*空托架/);
+    await page.locator('#work-piece').click();await frame(page);
+    assert.deepEqual(await page.evaluate(id=>[lab.datum(id).drive,!!lab.state().flags[id+'/ssd'],lab.datum(id).parked],id),[base.disk,true,true]);
+    await disk();await disk();
+    assert.deepEqual(await page.evaluate(id=>[lab.datum(id).parked,!!lab.state().flags[id+'/ssd']],id),[true,false]);
+    await hitSurface(page,id+'/handle');await hitSurface(page,id+'/handle');
+    assert.equal(await page.evaluate(()=>lab.deskSignature(lab.state())),base.sign);
+    // Also exercise the global command when there are no carriers left
+    // on the mat, so the regular removed count would otherwise be zero.
+    await page.evaluate(id=>{
+      const {Ah}=lab;Ah.select(id);Ah.singlePart();Ah.tableView(true);
+      Ah.hitPiece(id,false,id+'/carrier');Ah.singlePart();
+    },id);
+    await checkEmpty();
+    await page.evaluate(scope=>lab.deskBatch('back',scope),id==='drive-1'?'drive':'all');
+    assert.equal(await page.evaluate(()=>lab.deskSignature(lab.state())),base.sign);
+  }
+});
+
+for(const storage of ['direct','raid'])test(storage+' 从整机递归取 BT1，单动盖、补位板和螺钉不接管被借走的卡',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop}=lab;
+    jumpToStop(0);Ah.select('battery-1');
+  });
+  await page.locator('#work-choices [data-part-choice="prerequisites"]').click({timeout:4000});
+  await page.evaluate(()=>{
+    const {Ah,state,deskBatch,deskSignature,fastSelect,jumpToStop,blankPieces}=lab;
+    const check=(ok,why)=>{if(!ok)throw Error(why+' '+state().blocked)};
+    const choice=name=>{
+      const b=document.querySelector('#work-choices [data-part-choice="'+name+'"]');
+      check(b,'无可选动作 '+name);b.click();
+    };
+    const id='gpu-1',q=state(),start=deskSignature(q);
+    check(q.removed.has('battery-1')&&q.removed.has('daughter-1'),'未按依赖取出电池');
+    for(const n of [1,2,3,4,5,6,7,8,11,12,13,14,15,16,17,18]){
+      const k='wire-'+n;
+      check(q.flags[k+'/pull']&&!q.flags[k+'/lift']&&!q.removed.has(k),'误取主板端 '+k);
+    }
+    check(!Object.entries(q.flags).some(([k,v])=>v&&/\/(blank|cap)/.test(k)),'取卡后自动加盖或补板');
+    Ah.select(id);choice('caps-on');Ah.togglePart();choice('caps-off');
+    choice('plates-on');
+    const plate=blankPieces.find(p=>p.id===id);
+    fastSelect(plate.bolt);Ah.togglePart();choice('plates-off');
+    check(deskSignature(state())===start&&state().autoParts.has(id),'操作附件改变卡的状态或归属');
+    deskBatch('back','battery');
+    const end=deskSignature(state());
+    check(state().autoParts.size===0,'归还电池后残留临时部件');
+    jumpToStop(0);
+    check(deskSignature(state())===end,'回装后未复位');
+  });
+});
+
+test('OCP 回到卡体入口，已接 LC 的离笼模块在主板借还中保持独立',async t=>{
+  const page=await open(t);
+  await page.evaluate(()=>{
+    const {Ah,cablePick,state,deskBatch,jumpToStop}=lab;
+    const id='ocp-1',p=id+'/plug2',m=id+'/optic2';
+    const check=(ok,why)=>{if(!ok)throw Error(why+' '+state().blocked)};
+    function run(key,n){
+      cablePick(key);
+      for(let i=0;i<n;i++){check(!state().blocked,key);Ah.togglePart()}
+    }
+    jumpToStop(0);
+    for(const key of [p,m]){
+      cablePick(key);
+      document.querySelector('#work-choices [data-part-choice="card"]').click();
+      check(!state().cableEnd&&!state().blocked&&document.querySelector('#work-piece').textContent.includes('抽出网卡'),'未返回网卡');
+    }
+    run(p,2);run(m,3);run(p,1);
+    check(state().flags[m]&&!state().flags[p],'模块在笼外预接 LC 失败');
+    deskBatch('out','main');
+    check(state().autoParts.has(id)&&state().removed.has(id),'网卡未记入自动移出的部件');
+    deskBatch('back','main');
+    check(!state().removed.has(id)&&state().flags[m]&&!state().flags[p],'未能原样归还卡和外接模块');
+    run(m,1);
+    check(!state().flags[m]&&!state().flags[p]&&!state().cursor[id],'预接模块未入笼');
+  });
 });

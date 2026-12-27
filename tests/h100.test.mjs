@@ -167,7 +167,12 @@ test('H100 独立拆装、三组螺钉、翻板与退出复位', async t => {
   }
 
   // Entering from a moving card must not save an unrestorable busy state.
-  await page.evaluate(()=>{const {Ah}=benchTest;Ah.training(true,'gpu','back');Ah.training(false)});
+  await page.evaluate(()=>{
+    const {Ah}=benchTest;
+    Ah.training(true,'gpu','back');Ah.training(false);
+    // Skip the contact inspection. Bare GPUs now start without covers.
+    Ah.togglePart();
+  });
   await page.emulateMedia({reducedMotion:'no-preference'});
   const during=await page.evaluate(()=>{
     document.querySelector('#toggle').click();

@@ -447,8 +447,8 @@ test('批量图只记录真实动过的端点，跳过预先手动拔下的 MCIO
       }else{
         if(!s.flags['wire-8/lift']||steps.some(o=>!o.move&&(o.key==='wire-8/a'||o.key==='wire-8/clipA')))
           throw Error('图中误报接回手动松开的 08 号主板端');
-        if(!steps.some(o=>o.part==='wire-8'&&o.move===-1)||!steps.some(o=>o.key==='wire-8/b'))
-          throw Error('遗漏实际取回线体或接回的 08 号子板端');
+        if(steps.some(o=>o.part==='wire-8'&&o.move)||!steps.some(o=>o.key==='wire-8/b'))
+          throw Error('08 号应只接回子板端，线身始终留在机内');
       }
       frameTrace.seek(frameTrace.duration);
     },fan);

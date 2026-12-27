@@ -103,7 +103,10 @@ for(const item of lessons.values()){
    a.part===(id==='all'?'psu-1':part)&&a.remove===false);
  if(item.split<1)throw Error('Invalid task boundary '+id);
  // Keep the original phase boundary even when a group spans many parts.
- const out=compactLesson(steps.slice(0,item.split)),back=compactLesson(steps.slice(item.split));
+ // Some lessons supply a boundary in the original operation list. Split
+ // first so skipping optional accessories cannot shift refit into removal.
+ const phase=ops=>compactLesson(ops.filter(a=>!a.accessory));
+ const out=phase(steps.slice(0,item.split)),back=phase(steps.slice(item.split));
  item.steps=[...out,...back];item.split=out.length;
 }
 An.push(...lessons.get('all').steps);

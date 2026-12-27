@@ -128,8 +128,10 @@ test('线束特写和批量拆装保留周边线影，淡入淡出不遮挡插�
       if (!(alpha(22) > floor && alpha(22) < 1)) throw Error('批量特写缺少过渡');
       check('gpuFeed','sample',[21],[22]);
       check('fanPlug','rest',[30,36],[29,21]);
-      check('signal','sample',[1,2],[3,21]);
-      check('signal','rest',[2,3,17],[21]);
+      const example = cableBatch.install ? [1,2] : [7,8];
+      // A group waiting on the mat is outside the chassis cutaway.
+      check('signal','sample',example,cableBatch.install ? [21] : [3,21]);
+      check('signal','rest',[3,4,17,18],cableBatch.install ? [1,2,21] : [21]);
       check('power','rest',[22,27],[37]);
       check('bp','carry',[39,40],[21]);
       check('under','sample',[9,10],[21]);

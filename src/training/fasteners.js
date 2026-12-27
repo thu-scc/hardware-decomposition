@@ -70,13 +70,22 @@ function fastAdvance(s,group,chosen){
  return nextIndex===(op.index+1)%group.length?op:{...op,nextIndex};
 }
 function fastBatchOp(s,op){
- const cap=pendingCap(s,op);if(cap)return cap;
+ if(op&&!op.remove&&onMat(s,op.part)&&/^(gpu|nic|raid)-/.test(op.part)){
+  const pr=procedures.get(op.part);
+  const needed=pr.ops.find(a=>a.accessory&&!a.remove&&Object.entries(a.flags).some(([k,v])=>(s.flags[k]||0)!==v));
+  if(needed)return needed;
+  if(op.accessory)op=pr.ops.find(a=>!a.remove&&!a.accessory);
+ }
  const group=op&&fastHardware.parts.get(op.part)?.runs.get(op.index);
  return group?fastAdvance(s,group)||op:op;
 }
 function fastCandidate(s,row,base){
  if(!base||!row||row.id!==base.part)return;
  const {id,key,plate}=row,open=s.flags[key]?0:1;
+ if(looseSSD(s,id))return;
+ // The captive AIOM screw needs the card flush with the chassis. Both
+ // optical ports can travel with the card, whatever their current state.
+ if(id==='ocp-1')return !s.removed.has(id)&&!s.flags[id+'/release']?row.turn[open]:undefined;
  // The plate and its own screw live on the rear rail. Lifting a bolt
  // there cannot skip a protective cap on the card lying on the mat.
  if(plate&&s.removed.has(id))return s.flags[plate]?row.spare[open]:undefined;
@@ -99,19 +108,21 @@ function fastStep(s,base){
  if(s.fastKey){
   const panel=plateSelection(s);
   if(panel){
-   const {pr,runs}=fastHardware.parts.get(panel.id);
+   const {pr}=fastHardware.parts.get(panel.id);
    const key=s.flags[panel.plate]?panel.plate:panel.insert,action=pr.ops.find(op=>op.key===key);
-   return fastAdvance(s,runs.get(action.index),action);
+   return action;
   }
   const row=fastHardware.controls.get(s.fastKey),chosen=fastCandidate(s,row,base);
   if(chosen){
    const {runs}=fastHardware.parts.get(row.id),group=runs.get(chosen.index);
+   // The AIOM screw sets the mechanical direction independently of the
+   // port cursor. Loosening leads to withdrawal, tightening resumes refit.
+   if(group.spare||row.id==='ocp-1')return chosen;
    const turn=fastAdvance(s,group,chosen);
    // Taking a real screw from the tray starts the matching refit run.
    // A numbered control or an empty hole still undoes just one turn.
-   // With both optics and fibres out, deliberately loosening the blue
-   // screw starts withdrawal even if a previous refit was waiting for
-   // its last plug. Advance to the guide instead of undoing the turn.
+   // A disconnected rear card may still be waiting for its last plug
+   // after a previous refit. Allow a fresh withdrawal in that case.
    if(chosen.remove&&rearHost(row.id)&&rearProgress(s,row.id,s.flags,false)===group.start)return turn;
    if(chosen.remove===base.remove||s.trayTurn===row.key&&!chosen.remove&&!group.spare)return turn;
    // Undo just this turn in the active run. The opposite action supplies
@@ -173,6 +184,7 @@ function fastName(id,i){
  if(id===frontBoardId)return '从左 '+n;
  if(id===cageId)return ['左后','左前','右后','右前'][i];
  if(id==='fanframe-1')return ['左侧下孔','左侧上孔','右侧下孔','右侧上孔'][i];
+ if(jumperIds.includes(id))return ['后窗左侧','后窗右侧'][i];
  if(id==='riser-1')return ['机尾端','中部','金手指端'][i];
  if(id==='daughter-1')return ['机尾左侧','机尾右侧','板中左侧','板中右侧'][i];
  if(id===mainId)return mainSites[i];
@@ -194,11 +206,12 @@ function fastPanel(s,id){
   const op=fastCandidate(s,row,base),off=!!s.flags[row.key],chosen=active===row.key;
   const place=fastName(id,i),label=id.startsWith('gpu-')?(i?'B':'A'):String(i+1);
   const state=off?(captive?'已松':'已取下'):row.plate&&s.flags[row.plate]?'锁在挡板':'已锁';
-  const name=label+' 号螺钉 · '+place;
+  const name=label+(jumperIds.includes(id)?' 号六角螺柱 · ':' 号螺钉 · ')+place;
   if(op)any=true;
   // A blocked suggested hole must not disable a different open slot,
   // including tightening the one screw just removed through that slot.
-  const disabled=!op||s.busy||s.exploded||(id==='daughter-1'||id===mainId||id===frontFrameId?ov({...s,fastKey:row.key}):s.blocked);
+  const separate=op?.accessory||id==='daughter-1'||id===mainId||id===frontFrameId||id==='ocp-1';
+  const disabled=!op||s.busy||s.exploded||(separate?ov({...s,fastKey:row.key,cableEnd:null}):s.blocked);
   if(chosen&&op)button='<button type="button" id="fast-turn" class="fast-turn" '+(disabled?'disabled':'')+'>'+
    (off?'锁回':captive?'松开':'卸下')+name+'</button>';
   return '<button type="button" class="'+(off?'loose':'')+'" id="fast-pick-'+(i+1)+'" data-fast-key="'+row.key+
@@ -206,7 +219,7 @@ function fastPanel(s,id){
  }).join('');
  const notes=[];
  if(s.exploded)notes.push('合并视图后可操作螺钉。');
- else if(!s.blocked&&!any&&base)notes.push('请先完成「'+base.label+'」。');
+ else if(!s.blocked&&!any&&base)notes.push('请先完成「'+(current??base).label+'」。');
  else if(!s.blocked&&any&&!button)notes.push('点选编号可单独松开或锁回螺钉。');
  if(id.startsWith('sink-')&&any)notes.push('散热器按 6 → 1 松开，按 1 → 6 锁紧。');
  const reset=s.fastKey&&fastPhysical(fastBatchOp(s,base)?.key)!==active?

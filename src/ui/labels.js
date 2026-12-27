@@ -18,6 +18,7 @@ function pinTitle(family,id,compact){
 }
 function pinIndex(id){
  const [k,v]=id.split('-');
+ if(k==='jumper')return jumperPort(id);
  if(k==='intake')return intakeNames[v-1][0];
  if(k==='drive')return Sh(+v-1);
  if(k==='wire')return Sh(v);

@@ -12,6 +12,7 @@ function stageName(n,install){
 function flowData(motion,install,includeBlanks=false){
  const groups=deskGroups(),order=serviceGraph(groups,deskLinks(groups));
  const levels=motion?.levels||batchSchedule([...groups[0].ids.filter(id=>includeBlanks||servicePart(id)),inletId,...(withRaid?['stow-44']:[]),'support-1','fanFramePrep-1','fanPlug-29','cooling-1','lan-1','fiber-1','dac-1'].map(id=>({id})),install);
+ const separate=k=>k==='gpuCaps'||k.endsWith('Blank')||k==='optics'||k==='ioPlate';
  // On refit the bridge is an intermediate step between inserting and
  // fastening the cards. A bridge-only job keeps its own prerequisites.
  const sequence=levels.flat(),align=install&&sequence.includes('gpuBolts');
@@ -28,11 +29,19 @@ function flowData(motion,install,includeBlanks=false){
   parents.set(name,ancestors);
   if(!present.has(name))continue;
   const row=stages(name);
-  // A card on the mat can be capped independently of the rear blanks.
-  for(let i=1;i<row.length;i++)link(row[i]==='gpuCaps'&&row.includes('gpu')?'gpu':row[i-1],row[i]);
+  // Optional storage operations end on their own branch. Neither the
+  // downstream tray nor the OCP carrier waits for those parts.
+  const body=row.filter(k=>!separate(k));
+  for(let i=1;i<body.length;i++)link(body[i-1],body[i]);
+  for(const k of row.filter(separate)){
+   if(k==='optics')continue;
+   if(row.includes(name))link(name,k);
+  }
   // Omit transitive shortcuts, keeping the same reachability.
   for(const from of ancestors)if(![...ancestors].some(v=>parents.get(v).has(from)))
-   link(from==='drive'?stages(from)[0]:stages(from).filter(k=>k!=='gpuCaps').at(-1)??stages(from)[0],row[0]);
+   if(from==='fiber'&&name==='ocp'){
+    if(!install&&row.includes('optics'))link('fiber','optics');
+   }else link(from==='drive'?stages(from)[0]:stages(from).filter(k=>!separate(k)).at(-1)??stages(from)[0],body[0]??row[0]);
  }
  return {rows:install?levels.slice().reverse():levels,edges};
 }
@@ -118,7 +127,7 @@ function openFlow(s){
  dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
  dialog.onclose=()=>{dialog.remove();if(!document.activeElement||document.activeElement===document.body)document.querySelector('[data-dag]')?.focus({preventScroll:true})};
  const lane={lan:2,dac:4,fiber:9,raid:2,raidBlank:2,nvme:2,sas:2,gpuCaps:6,gpuFeed:5,gpuBlank:5,nicBlank:5,disk:8,optics:9,ioPlate:5,trim:0,intake:8,cage:8,bpframe:7,backplane:7,psu:0,fanFramePrep:1,fanPlug:1,fan:1,loom:1,fanframe:1,dimm:2,sink:3,cpu:3,brace:4,nic:4,standby:4,
-  cover:4.5,unstow:6,prepark:6,stow:6,support:4.5,under:4.5,daughter:4.5,main:4.5,battery:6,power:4,bridge:5,gpu:5,gpuBolts:5,signal:5,riser:5,
+  cover:4.5,unstow:6,prepark:6,stow:6,support:4.5,under:4.5,daughter:4.5,main:4.5,battery:6,power:4,bridge:5,gpu:5,gpuBolts:5,signal:5,riser:5,jumper:5,
   aiom:6,bp:7,sata:7,inlet:6,panel:8,drive:8,blank:8,cooling:9,ocp:9};
  const label=n=>stageName(n,install);
  function draw(){

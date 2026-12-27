@@ -1,5 +1,5 @@
 // In free service, removing the actual loom requires releasing both ends.
-const cardLeads=harness.slice(0,18).filter(w=>!w.to.includes('S6 ·')).map(w=>w.id);
+const cardLeads=harness.filter(w=>w.type==='signal'&&!w.below).map(w=>w.id);
 const lowerLeads=withRaid?['wire-20','wire-9','wire-10']:['wire-9'],upperLeads=[...cardLeads,'wire-43'];
 const standbyPort='wire-43/pull',aiomLeads=['wire-19'];
 for(const id of [...upperLeads,...lowerLeads,...aiomLeads]){
@@ -53,7 +53,7 @@ function cardsOverLead(id,op){
  // The motherboard edge is screened by the next folded return. The GPU
  // over the far receptacle is a separate constraint at the other end.
  if(end==='lift')return [];
- const slot=Number(harness[+id.slice(5)-1].to.match(/S(\d+)/)?.[1]);
+ const slot=harness[+id.slice(5)-1].slot;
  return slot?['gpu-'+(slot>8?slot-4:slot)]:[];
 }
 // A tray-side connector, a motherboard plug and carrying the entire
@@ -65,7 +65,7 @@ function leadAccess(id,op){
   const n=Number(id.slice(5)),rank=n%10;
   const above=end!=='pull'&&rank<8?['wire-'+(n+1)]:[];
   const below=!end&&rank>1?['wire-'+(n-1)+'/lift']:[];
-  return {end,board:end==='lift'?'':'fixed',cards,above,below};
+  return {end,board:end==='pull'?'fixed':'',cards,above,below};
  }
  const layer=lowerLeads.indexOf(id),under=layer>=0&&end!=='lift';
  const board=end==='lift'?'':under?'supported':aiomLeads.includes(id)?'away':end==='pull'&&id==='wire-43'?'fixed':'';
@@ -87,6 +87,7 @@ function leadAccessBlock(s,id,op){
  const {board,cards,above,below,crossing}=leadAccess(id,op);
  const away=s.removed.has('daughter-1');
  if(cardLeads.includes(id)){
+  if(op.move&&!away&&!daughterAnchored(s))return '先将扩展子板放平并锁定，或移至工作台，再取放整根排线。';
   const over=above.find(w=>!onMat(s,w));
   if(over)return '先移开上层 '+over.slice(5).padStart(2,'0')+' 号排线。只拔下插头时，折返段仍挡住主板端。';
   if(!op.remove&&below.length){
@@ -146,15 +147,15 @@ function undersideChoice(s){
  return {id:next,flag,label:'查看 '+next.slice(5).padStart(2,'0')+' 号线子板端'};
 }
 function addBoardLessons(){
- const cards=Array.from({length:8},(_,i)=>'gpu-'+(i+1)),escalation=[...arrayCards,'brace-1',...bridgeSet,...cards,'nic-1',...cardLeads];
+ const cards=Array.from({length:8},(_,i)=>'gpu-'+(i+1)),escalation=[...arrayCards,'brace-1',...bridgeSet,...cards,'nic-1'];
  const out=ids=>ids.flatMap(id=>splitOps(id)),back=ids=>ids.slice().reverse().flatMap(id=>splitOps(id,false));
  const board=procedures.get('daughter-1').ops;
- const host=withRaid?hostPorts:[],power=[socketJobs.get(standbyPort)];
+ const host=withRaid?hostPorts:[],top=upperLeads.map(w=>socketJobs.get(w+'/pull'));
  // Only riser work removes 19 from below the braids. Save the
  // motherboard plugs and routes during a battery replacement.
  const sockets=lowerLeads.map(w=>socketJobs.get(w+'/pull'));
- const off=full=>[...out(['cover-1']),...portSteps(host,true),...out(escalation),...portSteps(power,true),...portSteps(parkJobs,true),...board.slice(0,6),...(full?out(lowerLeads):portSteps(sockets,true)),board[6]];
- const on=full=>[...board.slice(7,9),...(full?back(lowerLeads):portSteps(sockets,false)),...board.slice(9),...portSteps(parkJobs,false),...portSteps(power,false),...back(escalation),...portSteps(host,false),...back(['cover-1'])];
+ const off=full=>[...out(['cover-1']),...portSteps(host,true),...out(escalation),...portSteps(top,true),...portSteps(parkJobs,true),...board.slice(0,6),...(full?out(lowerLeads):portSteps(sockets,true)),board[6]];
+ const on=full=>[...board.slice(7,9),...(full?back(lowerLeads):portSteps(sockets,false)),...board.slice(9),...portSteps(parkJobs,false),...portSteps(top,false),...back(escalation),...portSteps(host,false),...back(['cover-1'])];
  const riser=procedures.get('riser-1').ops;
  lesson('battery','更换主板纽扣电池',batteryId,'移开扩展子板，释放 BT1 弹片，换装 CR2032',
    [...safety,...off(false),...procedures.get(batteryId).ops.map(a=>a.key===batteryKey+'pick'?
@@ -213,7 +214,11 @@ function serviceBlock(state,id){
  if((isMcioLead(id)||id==='wire-43')&&!currentOp(state)?.inspection){
   const issue=leadAccessBlock(state,id,currentOp(state));if(issue)return issue;
  }
+ if(jumperIds.includes(id)&&!onMat(state,'riser-1'))
+  return '先拔下板端插头并提走后置 I/O 转接板，再从机尾拆装整根短线。';
  if(id==='riser-1'&&phase>=4&&phase<20){
+  const loose=jumperIds.find(j=>off(j)||state.cursor[j]);
+  if(k==='riser-1/seat'&&loose)return '先装回 '+jumperPort(loose)+' 插座和短线，锁紧两颗后窗六角螺柱。';
   if(!off('daughter-1'))return '先移走上方的 PCIe 扩展子板，留出竖板上提空间。';
   if(phase>=6&&phase<18&&aiomLeads.some(v=>!off(v)))return '先移开横跨竖板上方的 19 号 MCIO 线。';
  }
@@ -231,7 +236,7 @@ function serviceBlock(state,id){
   if(!off('brace-1'))return '请先拆除 GPU 固定横梁。';
   if(!off('nic-1'))return '请先拆除 S6 的 ConnectX-7 网卡。';
   for(let i=1;i<=8;i++)if(!off('gpu-'+i))return '请先拆除 H100 '+i+' 及其桥片。';
-  for(const w of cardLeads)if(!off(w))return '请先拆下 '+w.slice(5).padStart(2,'0')+' 号线束，复核板面全部插头。';
+  for(const w of cardLeads)if(!off(w)&&!state.flags[w+'/pull'])return '先拔下 '+w.slice(5).padStart(2,'0')+' 号 PCIe 排线的子板端，主板端可留在原位。';
   if(!off('wire-43')&&!state.flags[standbyPort])return '先拔下 43 号线的子板 STBY PWR 插头，主板端可留在原位。';
   if((phase===6||phase===8)&&lowerLeads.some(w=>!off(w)&&!state.flags[w+'/pull']))return '托稳子板，先断开底面的 '+(withRaid?'20、09、10':'09')+' 号线的子板端。';
   if(off(id)&&aiomLeads.some(w=>looseBoardEnd(state,w)))return '先接牢 19 号 AIOM 排线的 JMCIO-RA1 端，再装回上方的子板。';

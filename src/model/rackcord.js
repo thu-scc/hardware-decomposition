@@ -47,11 +47,12 @@ function rearSecured(s,id){
 // occupy this mouth. Test only the selected port and its actual mount.
 function outletBlock(s,item){
  const {owner:id,type,n}=item,f=s.flags;
- if(s.removed.has(id))return '请先装回'+Dn(id)+'。';
  if(type==='lc'){
-  if(f[id+'/optic'+n])return '请先将 P'+n+' 的光模块插入笼中。';
+  // The LC socket is part of the module, including when it is on the mat.
   if(f[id+'/bail'+n])return '请先合上 P'+n+' 光模块的拉环。';
+  if(f[id+'/optic'+n]||onMat(s,id))return;
  }
+ if(s.removed.has(id))return '请先装回'+Dn(id)+'。';
  if(type==='ac'){
   if(!s.cursor[id])return;
   const pr=procedures.get(id);
@@ -100,6 +101,7 @@ function rearProgress(s,id,flags,back=s.cursor[id]>=procedures.get(id).split){
 function serviceOperation(s,pr){
  if(!pr)return;
  const id=s.selected,i=s.cursor[id]||0;
+ if(id.startsWith('drive-')&&s.step===null)return driveStep(s,id,pr,i);
  return pr.ops[rearHost(id)?nextRearStep(pr,s.flags,i):i];
 }
 function freeRackAdvance(state,next,id){
@@ -180,6 +182,9 @@ function rackLinkCamera(s,box){
  if(!near&&off&&ac){yaw=[204,165,190,156][item.n-1];tilt=35}
  if(!near&&off&&lc){yaw=188;tilt=25}
  if(!near&&off&&ib){yaw=55;tilt=-20}
+ // With the transceiver on the cart, frame its empty socket closely
+ // enough to pick. The parked LC head may be across the cabinet.
+ if(lc&&near&&off&&!s.blocked&&face.distanceTo(v)>120)v.copy(face);
  const w=ib?123:ac?96:lc?64:62,h=ib?78:ac?65:43,d=ib?135:ac?98:73;
  const bounds=new ln().setFromCenterAndSize(v,new I(w,h,d));
  if(!s.blocked||!near)bounds.expandByPoint(face);
@@ -420,7 +425,8 @@ function cableHarness(frame,host,ports){
   farJ.duration=type==='ib'?1.15:.79;
   const serverTip=type==='ib'?[-5.01,3.85,-20]:type==='ac'?[0,11,-17]:type==='lc'?[0,2.78,-13]:[0,5.55,-12];
   const supplyTip=type==='ib'?[6,-5.3,-22]:type==='ac'?[0,10.2,-17]:serverTip;
-  targets.set(nearId,{g:near,point:new I(...serverTip),face:origin});
+  const face=origin.clone();
+  targets.set(nearId,{g:near,point:new I(...serverTip),face});
   targets.set(farId,{g:far,point:new I(...supplyTip),face:new I(...ports[id])});
   const run=patchTube(rack,item.colour,item.r,nearId,type==='ib');
   const second=type==='lc'||type==='ib'?patchTube(rack,type==='lc'?0x42d1c9:0x36383b,item.r,farId,type==='ib'):null;
@@ -437,15 +443,29 @@ function cableHarness(frame,host,ports){
   const pose=(s,ext,moving)=>{
    // A batch solves the workbench destination before its first frame.
    // Follow the actual jack joint until the card reaches that destination.
-   const off=ext||s.railLab||!moving&&s.removed.has(item.owner);
+   const off=ext||s.railLab||type!=='lc'&&!moving&&s.removed.has(item.owner);
    const a=off?1:j.t,b=farJ.t;
    const button=joints.get(item.nearKey.replace('/plug','/tab'));
    const tab=off||button===j?0:button?.t??0;
-   if(a===prior.a&&b===prior.b&&tab===prior.tab)return;
+   // The LC receptacle is on the transceiver. It can move independently
+   // of the rail position, the OCP board and the remote switch port.
+   if(type==='lc'){
+    const mod=joints.get('ocp-1/optic'+n).g;
+    rack.worldToLocal(mod.localToWorld(face.set(0,0,sfpFace)));
+   }
+   if(a===prior.a&&b===prior.b&&tab===prior.tab&&prior.face.equals(face))return;
+   (prior.face??=new I()).copy(face);
    prior.tab=tab;
    prior.a=a;prior.b=b;
-   const pull=drive(a),end=drive(b),move=Ze(a,.71,1);
-   near.position.copy(origin);
+   const across=type==='lc'&&face.x>300;
+   const pull=drive(across?2*a:a),end=drive(b),move=Ze(a,across?.38:.71,1);
+   if(across&&move>0&&move<1){
+    // The cart is beside the cabinet. Carry the freed head around
+    // the rear post, along the same route as the detached transceiver.
+    near.position.copy(origin);
+    rackOpticPass(origin,face,false)(near.position,1-move,.08);
+    near.position.y=fs(face.y,origin.y,move)+221*Ze(move,0,.28)*(1-Ze(move,.72,1));
+   }else near.position.copy(face).lerp(origin,move);
    near.position.z-=pull*({ib:89,ac:72,lc:42,lan:45})[type];
    near.position.y+=({ib:55,ac:-110,lc:-29,lan:41})[type]*move;
    if(type==='ac')near.position.x+=(n<=2?-1:1)*move*13;
@@ -470,7 +490,8 @@ function cableHarness(frame,host,ports){
      const [x,y,z]=tip(near,d*3.125,fibre?-.51:-.7,fibre?-28.6:-27.4);
      const [u,v,w]=tip(far,-d*3.125,fibre?-.51:-.7,fibre?-28.6:-27.4);
      const lane=sign*(fibre?231+(n===2?12:0):218+(n===2?10:0)),rear=fibre?-661+n*17:-596-n*18;
-     const bottom=rear-3*pull-2*move,top=rear-(fibre?25:n===1?8:32)*end;
+     const bottom=Math.min(rear-3*pull-2*move-(fibre?172*Ze(x,255,331):0),fibre?z-97:Infinity);
+     const top=rear-(fibre?25:n===1?8:32)*end;
      const runHeight=(fibre?57:58)+(n-1)*15;
      const offset=d*1.32,farX=u+d*3.125,nearX=x-d*3.125;
      (d===1?second:run)([[x,y,z],[x,y,z-12],[x,y,z-27],[nearX+offset,y,z-61],

@@ -6,14 +6,14 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 
-test('按端示范、同端同步、整组换镜，机内布线课和工作台使用同一顺序', async t => {
+test('PCIe 同槽双线示范、其余七槽同步，机内布线课和工作台使用同一顺序', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'racklab-banks-'));
   t.after(() => rmSync(dir, {recursive:true,force:true}));
   cpSync(new URL('../dist/',import.meta.url),dir,{recursive:true});
   const assets=join(dir,'assets');
   const app=join(assets,readdirSync(assets).find(n=>/^app\..+\.js$/.test(n)));
   writeFileSync(app,readFileSync(app,'utf8').replace('  function W() {', `
-    window.bankLab={deskBatch,lessons,Ah,read:()=>re,op:()=>currentOp(re),
+    window.bankLab={deskBatch,lessons,Ah,cablePick,jumpToStop,harness,read:()=>re,op:()=>currentOp(re),
       frameRackPass(step){
         l.tick(.4,.4,true);p.update();followService(re.batchMotion);
         Z(w.pose);o.updateMatrixWorld();o.updateProjectionMatrix();
@@ -34,19 +34,26 @@ test('按端示范、同端同步、整组换镜，机内布线课和工作台�
           return;
         }
         for(const id of re.batchMotion.activeIds){
-          const cap=step.stage==='gpuCaps';
-          const key=cap?gpuCapKeys(+id.slice(4))[1]:id+'/'+(step.stage==='gpuBolts'?'bolt-1':step.bankEnd||'a');
-          const mark=targets.get(key),v=mark.g.localToWorld(mark.point.clone()).project(o);
-          const node=l.parts.get(id);
-          if(!node.visible||cap&&!node.userData.parked||Math.max(Math.abs(v.x),Math.abs(v.y),Math.abs(v.z))>1)
-            throw Error('机架镜头未对准 '+key+' '+v.toArray());
+          if(step.bankEnd==='carry'){
+            const node=l.parts.get(id),v=new ln().setFromObject(node,true).getCenter(new I()).project(o);
+            if(!node.visible||Math.max(Math.abs(v.x),Math.abs(v.y),Math.abs(v.z))>1)
+              throw Error('机架排线移送时离开画面 '+id+' '+v.toArray());
+            continue;
+          }
+          const keys=step.stage==='gpu'?['seat','fingers']:[step.stage==='gpuBolts'?'bolt-1':step.bankEnd||'a'];
+          for(const key of keys){
+            const target=targets.get(id+'/'+key),mark=target.slot??target;
+            const v=mark.g.localToWorld(mark.point.clone()).project(o);
+            if(!l.parts.get(id).visible||Math.max(Math.abs(v.x),Math.abs(v.y),Math.abs(v.z))>1)
+              throw Error('机架镜头未对准 '+id+'/'+key+' '+v.toArray());
+          }
         }
       },
-      visiblePlugs(ids){
+      visiblePlugs(ids,end){
         l.tick(.4,.4,true);p.update();followService(re.batchMotion);
         Z(w.pose);o.updateMatrixWorld();o.updateProjectionMatrix();
         return ids.filter(id=>{
-          const mark=targets.get(id+'/b');
+          const mark=targets.get(id+'/'+end);
           const v=mark.g.localToWorld(mark.point.clone()).project(o);
           return p.pick((1+v.x)*_/2,(1-v.y)*m/2,_,m)!==id;
         });
@@ -75,6 +82,32 @@ test('按端示范、同端同步、整组换镜，机内布线课和工作台�
     }
     assert.equal(await page.evaluate(()=>bankLab.read().removed.size),0);
     await page.emulateMedia({reducedMotion:'reduce'});
+    // An already loose plug drops out of its own stroke only. The other
+    // end and the whole-loom transfer must still run with their slot.
+    await page.evaluate(()=>{
+      const {Ah,read,jumpToStop,cablePick}=bankLab;
+      jumpToStop(2);
+      for(const key of ['wire-8/lift','wire-3/pull']){
+        cablePick(key);Ah.togglePart();Ah.togglePart();Ah.select(null);
+        if(!read().flags[key])throw Error('未拔出 '+key);
+      }
+    });
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(()=>bankLab.deskBatch('out','wire'));
+    await page.waitForFunction(()=>window.bankMotion?.install===false);
+    await page.evaluate(()=>{
+      const rows=bankMotion.steps.filter(s=>s.stage==='signal');
+      if(rows.length!==6||rows.slice(0,3).some(s=>s.peers.length!==2)||
+         rows[0].peers.some(p=>['wire-8','wire-3'].includes(p.id)))throw Error('未优先选取完整示范槽');
+      for(const [id,skip] of [['wire-8','a'],['wire-3','b']]){
+        const group=rows.filter(s=>s.peers.some(p=>p.id===id));
+        if(group.length!==2||group.some(s=>s.bankEnd===skip||s.route?.includes(id)))throw Error('重复操作已拔端 '+id);
+      }
+      bankMotion.finish();
+    });
+    await page.waitForFunction(()=>!bankLab.read().busy);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.evaluate(()=>bankLab.Ah.reset());
     for(const phase of ['out','back']){
       if(storage==='raid')for(const lesson of ['battery','riser']){
         await page.evaluate(([phase,lesson])=>{
@@ -132,11 +165,11 @@ test('按端示范、同端同步、整组换镜，机内布线课和工作台�
   }
   // Switching views mid-lesson extends the chassis on the rails. Socket
   // close-ups, repeats and the mobile service cart must all follow it.
-  for(const group of ['fanPlug','loom','loomBack','power','gpuCaps','gpuBolts']){
+  for(const group of ['fanPlug','loom','loomBack','power','signal','signalBack','gpuBack','gpuBolts']){
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.evaluate(group=>{
       const {Ah,read,op}=bankLab;
-      Ah.reset();Ah.training(true,'wiring',group==='gpuBolts'||group==='loomBack'?'back':'out');
+      Ah.reset();Ah.training(true,'wiring',group==='gpuBolts'||group.endsWith('Back')?'back':'out');
       while(op()?.demo?.kind!==group.replace(/Back$/,'')){
         if(!op()||read().blocked)throw Error(read().blocked??group);
         Ah.togglePart();
@@ -150,12 +183,12 @@ test('按端示范、同端同步、整组换镜，机内布线课和工作台�
       Ah.togglePart();
       let last;
       const roles=[];
-      for(let i=0;read().busy&&i<60;i++){
+      for(let i=0;read().busy&&i<120;i++){
         if(bankMotion!==last){
           last=bankMotion;
           for(const step of last.steps){
-            if(step.bankEnd==='carry')continue;
-            for(const u of step.stage==='loom'?[.41,.58,.62,.88,.9999]:[.5]){
+            if(step.bankEnd==='carry'&&step.stage!=='signal')continue;
+            for(const u of step.stage==='loom'?[.41,.58,.62,.88,.9999]:step.stage==='gpu'?[.02,.10]:[.5]){
               last.seek(step.begin+(step.finish-step.begin)*u);
               frameRackPass(step);
             }
@@ -165,11 +198,12 @@ test('按端示范、同端同步、整组换镜，机内布线课和工作台�
         }
         await new Promise(requestAnimationFrame);
       }
-      if(read().busy)throw Error('成组动作未完成');
+      if(read().busy)throw Error('成组动作未完成 '+last.steps[0]?.stage+' '+roles+' '+read().selected+' '+read().blocked);
       Ah.training(false);
       return roles;
     });
-    assert.deepEqual(roles,group==='power'?['sample','rest','sample','rest']:['sample','rest']);
+    assert.deepEqual(roles,group==='power'?['sample','rest','sample','rest']:
+      group.startsWith('signal')?['sample','sample','sample','rest','rest','rest']:['sample','rest']);
   }
   assert.deepEqual(errors,[]);
 });
@@ -197,19 +231,12 @@ function checkBanks(storage) {
     const carries=Array(stage==='under'?3:1).fill('carry');
     const expected=install?[...carries,...order]:[...order,...carries];
     if(stage==='signal'){
-      expected.length=0;
-      if(!install)expected.push('b','b');
-      for(let rank=0;rank<8;rank++){
-        if(install)expected.push('carry');
-        expected.push('a');
-        if(!rank)expected.push('a');
-        if(!install)expected.push('carry');
-      }
-      if(install)expected.push('b','b');
+      const group=install?['carry','a','b']:['b','a','carry'];
+      expected.splice(0,expected.length,...group,...group);
     }
     check(rows.map(s=>s.bankEnd).join()===expected.join(),stage+' 跨端操作');
-    check(rows.filter(s=>s.route).length===1&&rows.find(s=>s.route).bankEnd===heads[1]&&
-      rows.every(s=>!s.frames?.some(f=>f.route)),stage+' 应整组只换一次镜头');
+    check(rows.filter(s=>s.route).length===(stage==='signal'?2:1)&&rows.filter(s=>s.route).every(s=>s.bankEnd===heads[1])&&
+      rows.every(s=>!s.frames?.some(f=>f.route)),stage+' 每组应只换一次端点镜头');
     const state=new Map(ids.map(id=>[id,{[first]:+install,[second]:+install,carry:+install}]));
     for(const [i,s] of rows.entries()){
       const end=s.bankEnd,carry=end==='carry';
@@ -218,29 +245,28 @@ function checkBanks(storage) {
       check([...new Set(ops.map(op=>op.part))].join()===active.join()&&
         ops.every(op=>carry?!!op.move:!op.move&&[end,end==='a'?'clipA':'clipB'].includes(op.key.split('/')[1])),
         stage+' 课程和工作台顺序不符');
-      if(stage==='signal'&&end!=='b'){
-        const rank=Number(active[0].slice(5))%10;
-        const firstLayer=rank===(install?1:8);
-        if(!carry){
-          const role=firstLayer?(rows.find(r=>r.bankEnd===end)===s?'sample':'rest'):'pair';
-          check(s.role===role&&active.length===(firstLayer?1:2),'折返线须按层示范和分批');
-        }else check(active.length===2,'应仅同步移动左右相同层的两根排线');
+      if(stage==='signal'){
+        const sample=i<3;
+        const slots=new Map();
         for(const id of active){
-          const index=Number(id.slice(5));
-          check(index%10===rank,'不同层的折返段不能同时通过');
-          if(firstLayer)continue;
-          const prior=state.get('wire-'+(index+(install?-1:1)));
-          check(prior.carry===+!install&&prior.a===+!install,'相邻折返段未让出主板端 '+id);
+          const [slot,leg]=bankLab.harness[Number(id.slice(5))-1].to.split(' · ');
+          slots.set(slot,(slots.get(slot)||'')+leg);
         }
+        check(active.length===(sample?2:14)&&slots.size===(sample?1:7)&&[...slots.values()].every(legs=>legs==='AB'),
+          '须按同槽 A、B 配对，先示范一槽再同步操作七槽');
+        check(s.role===(sample?'sample':'rest')&&active.join()===rows[sample?0:3].peers.map(w=>w.id).join(),
+          '两端与移线必须保持同一组');
+        check(end!==heads[1]||s.route.join()===active.join(),'换镜跟踪了其他槽');
+        check(plan.captions[i].includes(sample?'示范 · '+(install?'S1':'S4'):'其余 7 槽'),'课程未标明示范和同步分组');
       }else if(!carry){
         const sample=rows.find(r=>r.bankEnd===end)===s;
         check(s.role===(sample?'sample':'rest')&&active.length===(sample?1:count-1),stage+' 缺少该端示范');
       }
-      if(stage==='signal'&&end==='b'&&s.role==='rest'){
+      if(stage==='signal'&&!carry){
         for(const f of [.01,.32,.55,.7,.95]){
           seek(s.begin+(s.finish-s.begin)*f);
-          const hidden=bankLab.visiblePlugs(active);
-          check(!hidden.length,'子板插头被邻线或板边遮挡 '+hidden.join()+' @ '+f);
+          const hidden=bankLab.visiblePlugs(active,end);
+          check(!hidden.length,end+' 插头被邻线或板边遮挡 '+hidden.join()+' @ '+f);
         }
       }
       const stroke=s.spans.find(x=>x.key===flag[end]);
@@ -256,6 +282,17 @@ function checkBanks(storage) {
       for(const id of active)state.get(id)[end]=+!install;
       if(stage==='under')check(joints.get('daughter-1/prelift').t===1,'子板未保持承托');
     }
+  }
+  for(const lesson of ['wiring','battery','riser']){
+    const course=bankLab.lessons.get(lesson).steps;
+    check(!course.some(a=>a.demo?.kind==='gpuCaps'||(a.demo?.passes.flat()??[a]).some(op=>op.accessory)||
+      a.demo?.kind==='gpu'&&/补位挡板|保护盖/.test(a.text)),lesson+' 临时取卡时出现挡板或护盖操作');
+    if(lesson==='wiring')continue;
+    const signal=course.filter(a=>a.demo?.kind==='signal'&&a.remove!==install);
+    check(signal.length===1&&signal[0].text.includes('主板端保持连接'),lesson+' 临时排线说明错误');
+    const {passes,bankPasses}=signal[0].demo;
+    check(bankPasses.map(p=>p.bankEnd).join()==='b,b'&&passes.every((ops,i)=>
+      new Set(ops.map(op=>op.part)).size===(i?14:2)&&ops.every(op=>op.portOnly&&!op.move)),lesson+' 只应操作子板端');
   }
   for(const a of bankLab.lessons.get('backplane').steps.filter(a=>a.demo?.kind==='bp'))
     check(a.demo.passes.flat().every(op=>op.bpEndOnly&&!op.move),'更换背板不应动主板端');

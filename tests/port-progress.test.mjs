@@ -66,13 +66,15 @@ for(const storage of ['direct','raid']){
       if(openOutlet(state(),ray)?.flag!==end)throw Error('未识别 P2 空接口');
       const rack={...state(),rack:true,extended:false,railStage:0,patch:'lc2/near',cableEnd:null};
       if(rackBlock(rack))throw Error('机架错误拦截 P2');
-      if(!rackBlock({...rack,patch:'lc1/near'})?.includes('P1'))throw Error('未拦截无模块的 P1');
+      const p1={...rack,patch:'lc1/near'};
+      if(!rackBlock(p1)?.includes('拉环'))throw Error('未拦截桌上仍开环的 P1');
+      if(rackBlock({...p1,flags:{...rack.flags,[id+'/bail1']:0}}))throw Error('桌上 P1 合环后仍不允许接光纤');
       if(!rackBlock({...rack,flags:{...rack.flags,[id+'/bail2']:1}})?.includes('拉环'))throw Error('未拦截开环的 P2');
       const home={...rack,...operate(rack,currentOp(rack))};
       check(home,4);check({...home,...operate(home,currentOp(home))},6);
       Ah.togglePart();check(state(),4);
       cablePick(id+'/plug1');
-      if(!state().blocked?.includes('P1'))throw Error('未提示 P1 模块缺失');
+      if(!state().blocked?.includes('P1')||!state().blocked?.includes('拉环'))throw Error('未提示桌上 P1 仍开环');
       Ah.select(null);Ah.select(id);
       if(currentOp(state()).key!==id+'/tab2')throw Error('重播了已拆下的 P1');
       for(const stroke of ['tab2','plug2','bail2','optic2','bolt','release','grip']){
@@ -215,13 +217,16 @@ for(const storage of ['direct','raid']){
         Ah.select(null);select('optic',n);step('cage',n,'100');step('jack',n,'000');
         if(state().cursor[id]||state().removed.has(id))throw Error('模块归位后整卡未复位');
       }
-      // A detached bail can move without an installed cage. The module
-      // cannot be inserted until the OCP card has been fully fastened.
+      // A card resting on the mat can receive a pre-cabled module.
+      // Neither motion should advance a card fastener or guide.
       deskBatch('out','ocp');
       const cursor=state().cursor[id];
       select('optic',1);step('bail',1,'101');
-      if(state().cursor[id]!==cursor||!state().blocked?.includes('网卡'))throw Error('无笼插入或跳过了卡体操作');
-      select('bail',1);step('bail',1,'111');
+      select('plug',1);step('jack',1,'001');
+      select('optic',1);step('cage',1,'000');
+      if(state().cursor[id]!==cursor||!state().removed.has(id))throw Error('预接光纤或插模块推进了卡体操作');
+      select('optic',1);
+      if(!state().blocked?.includes('LC'))throw Error('桌面上允许带着光纤拔模块');
       Ah.select(null);Ah.select(id);
       for(let i=0;i<3;i++)Ah.togglePart();
       select('optic',2);step('bail',2,'101');
@@ -330,7 +335,21 @@ for(const storage of ['direct','raid']){
     await page.evaluate(()=>{
       const {Ah,cablePick,jumpToStop,deskBatch,currentOp,state}=ports,id='ocp-1',head=id+'/';
       for(const n of [1,2]){
-        jumpToStop(0);deskBatch('out','main');
+        jumpToStop(0);
+        // P1 was already detached before the loan. P2 is removed on
+        // the mat, after the carrier has travelled with both links.
+        if(n===2)deskBatch('out','main');
+        for(const key of ['plug','optic']){
+          cablePick(head+key+n);
+          for(let i=0;i<2;i++){
+            if(state().blocked)throw Error('无法拆下 '+key+n+' '+state().blocked);
+            Ah.togglePart();
+          }
+        }
+        Ah.select(null);
+        if(n===1)deskBatch('out','main');
+        for(const key of ['plug','bail','optic'])
+          if(state().flags[head+key+(3-n)])throw Error('借道时误拆了另一口 '+key);
         cablePick(head+'optic'+n);
         if(state().blocked||!currentOp(state())?.sfpLoose)throw Error('离笼拉环被主板阻挡 '+state().blocked);
         Ah.togglePart();
@@ -1057,7 +1076,7 @@ for(const storage of ['direct','raid']){
       for(let n=1;n<=8;n++)fit('gpu-'+n);
       for(let n=1;n<=12;n++)fit('bridge-'+n);
       for(let n=1;n<=8;n++)fit('gpu-'+n);
-      fit('nic-1');
+      fit('nic-1');cablePick('nic-1/plug');Ah.togglePart();Ah.select(null);
       if(raid){
         fit('raid-1');
         for(const end of ['wire-44/lift','wire-45/lift']){

@@ -133,62 +133,86 @@ test('背板支架未固定时，整件复位不受端点选择影响，仍可�
   assert.deepEqual(await pose(p,'wire-29','lift','pull','lock/b'),[false,1,0,0]);
 });
 
-test('阵列卡和散热器取出后，整件按钮、动画与完成反馈只描述剩余动作', async t => {
-  const p = await open(t,'raid');
-  const whole = p.locator('#single-part'), status = p.locator('.status');
-  const progress = p.locator('.detail-batch .batch-range span');
-  for (const [lesson,id,step,total,label,pending,done,keys,from,to] of [
-    ['raid','raid-1',11,1,'装入并固定 S8 空槽挡板','待装补位挡板','已固定补位挡板',['blank','bolt'],[0,1],[1,0]],
-    ['paste','sink-1',10,2,'清除旧导热材料','待清理','已清除旧导热材料',['tim'],[0],[1]],
-  ]) {
-    await exitAt(p,lesson,'out',step,label);
-    assert.equal(await status.innerText(),'已取出，'+pending);
-    if(lesson==='raid'){
-      for(const [width,height] of [[320,568],[390,844],[568,320],[740,360]]) {
-        await p.setViewportSize({width,height});
-        const clear = await status.evaluate(s=>{
-          const a=s.getBoundingClientRect(), b=document.querySelector('#inspect-model').getBoundingClientRect();
-          return a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom;
-        });
-        assert.ok(clear,'单件细看遮挡收尾状态 '+width);
-      }
-      await p.setViewportSize({width:390,height:844});
-      await p.locator('#back').click();
-      const card=p.locator('.part-row[data-part="raid-1"]');
-      assert.ok(await card.evaluate(e=>{
-        const a=e.getBoundingClientRect(),b=e.querySelector('.removed').getBoundingClientRect();
-        return b.width>0&&b.left>=a.left&&b.right<=a.right;
-      }));
-      await p.setViewportSize({width:1366,height:768});
-      await card.click();
-    }
-    assert.equal(await progress.innerText(),'已取出 1 / '+total);
-    assert.equal(await whole.innerText(),label);
-    assert.deepEqual(await pose(p,id,...keys),[true,...from]);
-
-    await p.emulateMedia({reducedMotion:'no-preference'});
-    const heading = await whole.evaluate(button => {
-      button.click();
-      return document.querySelector('.actions .batch-range strong').innerText;
-    });
-    assert.ok(heading.startsWith('正在'+label),heading);
-    await p.locator('#batch-progress').waitFor({state:'detached'});
-    assert.ok((await p.locator('#notice').textContent()).includes(done));
-    await p.emulateMedia({reducedMotion:'reduce'});
-    await select(p,id);
-    assert.deepEqual(await pose(p,id,...keys),[true,...to]);
-    assert.equal(await status.innerText(),'已拆下');
-    assert.equal(await progress.innerText(),'已拆 1 / '+total);
-    assert.equal(await whole.innerText(),'装回原位');
-    if (lesson==='raid') assert.match(await p.locator('#fast-pick-1').innerText(),/锁在挡板/);
-  }
-
-  await exitAt(p,'raid','out',11,'装入并固定 S8 空槽挡板');
+test('阵列卡取出即完成，后窗挡板可单独装卸，进度和动画只描述选中的动作', async t => {
+  const p=await open(t,'raid');
+  const whole=p.locator('#single-part'),status=p.locator('.status');
+  const progress=p.locator('.detail-batch .batch-range span');
+  const choice=code=>p.locator('#work-choices [data-part-choice="'+code+'"]');
+  await exitAt(p,'raid','out',10,'垂直拔出 S8 阵列卡');
   await p.locator('#toggle').click();
-  assert.equal(await status.innerText(),'已取出，待固定补位挡板');
-  assert.equal(await whole.innerText(),'锁紧 S8 挡板螺钉');
-  assert.deepEqual(await pose(p,'raid-1','blank','bolt'),[true,1,1]);
-  await p.locator('#toggle').dispatchEvent('click');
+  await select(p,'raid-1');
+  assert.equal(await status.innerText(),'已拆下');
+  assert.equal(await progress.innerText(),'已拆 1 / 1');
+  assert.equal(await whole.innerText(),'装回原位');
+  assert.deepEqual(await pose(p,'raid-1','blank','bolt'),[true,0,1]);
+  assert.equal(await choice('plates-on').innerText(),'装上后窗挡板 × 1');
+  assert.equal(await choice('plates-off').count(),0);
+  for(const [width,height] of [[320,568],[390,844],[568,320],[740,360]]){
+    await p.setViewportSize({width,height});
+    const clear=await status.evaluate(s=>{
+      const a=s.getBoundingClientRect(),b=document.querySelector('#inspect-model').getBoundingClientRect();
+      return a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom;
+    });
+    assert.ok(clear,'单件细看遮挡拆装状态 '+width);
+  }
+  await p.setViewportSize({width:390,height:844});
+  await p.locator('#back').click();
+  const card=p.locator('.part-row[data-part="raid-1"]');
+  assert.ok(await card.evaluate(e=>{
+    const a=e.getBoundingClientRect(),b=e.querySelector('.removed').getBoundingClientRect();
+    return b.width>0&&b.left>=a.left&&b.right<=a.right;
+  }));
+  await p.setViewportSize({width:1366,height:768});
+  await card.click();
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  const heading=await choice('plates-on').evaluate(button=>{
+    button.click();
+    return document.querySelector('.actions .batch-range strong').innerText;
+  });
+  assert.ok(heading.startsWith('正在装上后窗挡板 × 1'),heading);
+  await p.locator('#batch-progress').waitFor({state:'detached'});
+  assert.match(await p.locator('#notice').textContent(),/装上后窗挡板 × 1 · 已完成/);
+  await p.emulateMedia({reducedMotion:'reduce'});
   assert.deepEqual(await pose(p,'raid-1','blank','bolt'),[true,1,0]);
-  assert.match(await p.locator('#notice').textContent(),/已固定补位挡板/);
+  assert.match(await p.locator('#fast-pick-1').innerText(),/锁在挡板/);
+  assert.equal(await whole.innerText(),'装回原位');
+  assert.equal(await choice('plates-on').count(),0);
+
+  // With only the retaining screw out, the plate can be secured again
+  // or taken away. Neither alternative should pick up the card.
+  await p.locator('#toggle').click();
+  assert.deepEqual(await pose(p,'raid-1','blank','bolt'),[true,1,1]);
+  assert.equal(await status.innerText(),'已拆下');
+  assert.equal(await choice('plates-off').count(),1);
+  await choice('plates-on').click();
+  assert.deepEqual(await pose(p,'raid-1','blank','bolt'),[true,1,0]);
+  await choice('plates-off').click();
+  assert.deepEqual(await pose(p,'raid-1','blank','bolt'),[true,0,1]);
+  assert.match(await p.locator('#notice').textContent(),/取下后窗挡板 × 1 · 已完成/);
+  assert.equal(await progress.innerText(),'已拆 1 / 1');
+});
+
+test('散热器取出后，整件按钮、动画与完成反馈只描述剩余清理动作', async t => {
+  const p=await open(t,'raid');
+  const whole=p.locator('#single-part'),status=p.locator('.status');
+  const progress=p.locator('.detail-batch .batch-range span');
+  await exitAt(p,'paste','out',10,'清除旧导热材料');
+  assert.equal(await status.innerText(),'已取出，待清理');
+  assert.equal(await progress.innerText(),'已取出 1 / 2');
+  assert.equal(await whole.innerText(),'清除旧导热材料');
+  assert.deepEqual(await pose(p,'sink-1','tim'),[true,0]);
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  const heading=await whole.evaluate(button=>{
+    button.click();
+    return document.querySelector('.actions .batch-range strong').innerText;
+  });
+  assert.ok(heading.startsWith('正在清除旧导热材料'),heading);
+  await p.locator('#batch-progress').waitFor({state:'detached'});
+  assert.match(await p.locator('#notice').textContent(),/已清除旧导热材料/);
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await select(p,'sink-1');
+  assert.deepEqual(await pose(p,'sink-1','tim'),[true,1]);
+  assert.equal(await status.innerText(),'已拆下');
+  assert.equal(await progress.innerText(),'已拆 1 / 2');
+  assert.equal(await whole.innerText(),'装回原位');
 });

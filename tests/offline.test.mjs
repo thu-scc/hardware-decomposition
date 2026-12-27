@@ -55,7 +55,7 @@ for (const [device, width, height, mobile] of [
     await activate('#desk-out');
     assert.equal(await state.innerText(), '完全拆开');
     assert.deepEqual(await page.locator('.work-tools [data-desk]').allTextContents(), ['全部拆下', '全部装回']);
-    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 131 颗', '补位挡板 18 颗', '随件保留 23 颗']);
+    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 153 颗', '随件保留 23 颗']);
     await activate('#desk-back');
     assert.equal(await state.innerText(), '完整装机');
     assert.equal(await tray.count(), 0);
@@ -70,11 +70,11 @@ for (const [device, width, height, mobile] of [
       ['drive', 'bpframe', 'backplane'],
       ['drive', 'disk'],
       ['bridge', 'gpuFeed', 'gpuBolts', 'gpu', 'gpuBlank'],
-      ['optics', 'ocp'],
+      ['raid', 'raidBlank'],
       ['cover', 'nic', 'nicBlank'],
       ['intake', 'cage'],
       ['fanFramePrep','fanPlug','fanframe','loom'], ['fan','loom'], ['fanframe', 'nvme', 'sas'], ['bp', 'bpframe', 'cage'],
-      ['sas', 'raid', 'raidBlank', 'stow', 'support'], ['dac', 'nic'], ['fiber', 'optics'], ['lan', 'riser'],
+      ['sas', 'raid', 'stow', 'support'], ['dac', 'nic'], ['fiber', 'optics'], ['lan', 'riser'],
     ];
     for (const chain of chains) {
       for (const [i, from] of chain.slice(0, -1).entries()) {
@@ -83,7 +83,8 @@ for (const [device, width, height, mobile] of [
         assert.equal(await edge.count(), 1, `${from} → ${to}`);
       }
     }
-    assert.equal(await graph.locator('path[data-from="brace"][data-to="nic"]').count(), 0);
+    for(const [from,to] of [['brace','nic'],['optics','ocp'],['raidBlank','stow'],['gpuBlank','support'],['nicBlank','support']])
+      assert.equal(await graph.locator(`path[data-from="${from}"][data-to="${to}"]`).count(),0,`${from} must not gate ${to}`);
     const rowSizes = await graph.locator('[data-node]').evaluateAll(nodes => {
       const rows = new Map();
       for (const { dataset: { row } } of nodes) rows.set(row, (rows.get(row) ?? 0) + 1);
@@ -106,7 +107,7 @@ for (const [device, width, height, mobile] of [
 
     await activate('.part-row[data-part="nic-1"]');
     await activate('#desk-out[data-scope="nic"]');
-    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 2 颗', '补位挡板 1 颗'], '单换 IB 卡只卸上盖，四颗 GPU 横梁螺钉留在机箱上');
+    assert.deepEqual(await tray.allTextContents(), ['螺丝盘 3 颗'], '单换 IB 卡只卸上盖和板卡螺钉，四颗 GPU 横梁螺钉留在机箱上');
     await activate('.part-row[data-part="nic-1"]');
     await activate('#desk-back[data-scope="nic"]');
     assert.equal(await state.innerText(), '完整装机');

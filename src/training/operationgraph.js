@@ -2,6 +2,7 @@
 // original operation objects so a manual stroke, a lesson and a batch
 // all drive the same joints. The opposite end is never implied.
 const socketJobs=new Map();
+const traySupportKey='daughter-1/prelift';
 const panelCarry='wire-42/carry';
 const routeJobs=new Map(['wire-42',...bpEnds.keys()].map(id=>[id+'/carry',id]));
 function socketJob(id,flag,release){
@@ -210,16 +211,27 @@ function operationGraph(install,state){
     const port=ports.get(e.flag);
     if(!port)continue;
     const optic=id==='ocp-1'?list.filter(n=>n.stage==='optics'&&n.op.key.endsWith(e.flag.at(-1))):[];
-    // A loose transceiver can be latched on the mat. It needs the
-    // secured adapter only at the point of insertion into its cage.
-    if(install&&optic.length){
-     chain([...optic,...port]);
-     edge(join,optic.find(n=>n.op.key.includes('/cage')));
-    }else chain(install?[join,...port]:[...port,...optic,join]);
+    // The cage travels with its card. Only opening a bail depends on
+    // unplugging LC. Insertion can also use a preconnected module.
+    if(optic.length){
+     if(install){chain(optic);chain(port);edge(optic[0],port[0])}
+     else chain([...port,...optic]);
+    }else chain(install?[join,...port]:[...port,join]);
    }
    continue;
   }
-  mechanicalPath(id,list);
+  const extra=list.filter(n=>n.op.accessory);
+  if(!extra.length){mechanicalPath(id,list);continue}
+  // The empty rear window and each cap are separate endpoints of a lift.
+  // Neither belongs on the path from card removal to tray access.
+  const body=list.filter(n=>!n.op.accessory);
+  mechanicalPath(id,body);
+  for(const n of extra){
+   const pair=blankControls.get(n.op.key);
+   if(pair&&n.op.key===pair.fasten)continue;
+   const branch=pair?extra.filter(k=>blankControls.get(k.op.key)===pair):[n];
+   chain(install?[...branch,body[0]]:[carry(id),...branch]);
+  }
  }
  // These heads stay connected at the front. Include this branch
  // in tray access only, never as a prerequisite for removing a loom.
@@ -254,7 +266,7 @@ function operationGraph(install,state){
   if(token===inletKey)return [step(inletId,'plug')];
   if(ports.has(token))return [begin?ports.get(token)[0]:ports.get(token).at(-1)];
   if(!ls)return [];
-  return ls.filter(n=>![...(begin?n.prev:n.next)].some(k=>k.id===id));
+  return ls.filter(n=>!n.op.accessory&&![...(begin?n.prev:n.next)].some(k=>k.id===id&&!k.op.accessory));
  };
  const connect=(a,b)=>{for(const x of a)for(const y of b)edge(x,y)};
  const deps=deskLinks(groups);
@@ -270,8 +282,13 @@ function operationGraph(install,state){
    // Only require clearance of a screwdriver above its own bore.
    // All retained leads must be clear before the first board shift.
    task=owners.get(t).filter(n=>mainBoltOwners(n.op)?.includes(p)||n.op.key===t+'/clear');
-   if(p==='riser-1')clear=[install?step(p,'seat'):carry(p)];
+   // The riser bracket, LC cords and SFPs travel with their carriers.
+   // Nothing on those separate branches obstructs the motherboard.
+   if(p==='riser-1'||p==='ocp-1')clear=[install?step(p,'seat'):carry(p)];
   }
+  // The rear leads need the board out of JSLOT1. Its bench bracket
+  // and its three screws are independent of both D-sub flanges.
+  if(jumperIds.includes(t)&&p==='riser-1')clear=[install?step(p,'seat'):carry(p)];
   if(t===board&&lowerLeads.includes(p)){
    // On installation, support precedes routing. Only the inaccessible
    // underside end has to be seated before lowering the tray.
@@ -375,9 +392,10 @@ function operationGraph(install,state){
  // A stored backplane feed needs both ends free. A port-only job
  // follows just the pin and its latch, without absorbing nearby tasks.
  function goals(token){
+  if(token===traySupportKey)return owners.get(board).filter(n=>n.stage==='support');
   if(routeJobs.has(token))return [carry(routeJobs.get(token))];
   if(token===inletKey||token===inletRouteKey)return boundary(token,true);
-  return ports.get(token)??owners.get(token)??[];
+  return ports.get(token)??owners.get(token)?.filter(n=>!n.op.accessory)??[];
  }
  graph.expand=(ids,state)=>{
   const request=token=>{
@@ -412,6 +430,9 @@ function operationGraph(install,state){
    // A held tray needs its own plugs, not the motherboard plugs or
    // entire looms. Restore a complete lead only if it is on the mat.
    if(install&&id===board)for(const w of lowerLeads)request(w+'/pull');
+   // Reaching an underside plug needs the screw, latch and lift phase.
+   // Do not inherit the later movement or the other underside sockets.
+   if(!install&&lowerLeads.includes(id)&&!ids.has(board))ids.add(traySupportKey);
    const steps=goals(id);
    const owner=serviceOwner(id);
    if(install&&state?.removed.has(owner)&&storagePorts.some(p=>p.flag===id))
@@ -423,6 +444,10 @@ function operationGraph(install,state){
      else request(t);
     }
    for(const n of steps)for(const t of n.requires)request(t);
+  }
+  if(ids.has(traySupportKey)){
+   if(ids.has(board))ids.delete(traySupportKey);
+   else ids.add(board); // The partial lift borrows the same physical tray.
   }
   return ids;
  };

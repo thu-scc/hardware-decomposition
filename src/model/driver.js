@@ -31,7 +31,18 @@ function driverMesh(bit){
  }
  vertices.push(0,0,0);
  const flank=new Ye();flank.setAttribute('position',new he(vertices,3));flank.setIndex(index);flank.computeVertexNormals();
- sl(root,flank,black,0,0,0);
+ if(bit==='hex'){
+  // The hollow socket fits over the flats of the rear D-sub jackscrew.
+  const cup=new Zs(),bore=new Gs();
+  cup.absarc(0,0,3.25,0,2*Math.PI,false);
+  for(let i=0;i<6;i++){
+   const a=i*Math.PI/3;
+   bore[i?'lineTo':'moveTo'](2.73*Math.sin(a),2.73*Math.cos(a));
+  }
+  bore.closePath();cup.holes.push(bore);
+  sl(root,new vs(cup,{depth:5.55,bevelEnabled:false}),steel,0,0,0).rotation.x=-Math.PI/2;
+  yt(root,steel,0,5.55,0,3.25,.65,'y',32);
+ }else sl(root,flank,black,0,0,0);
  const tip=bands.at(-1)[0];
  // A compact right-angle head reaches the keeper below the fan shelf.
  // Only the spindle turns. The gearbox and grip stay below the opening.
@@ -90,7 +101,7 @@ function driverMesh(bit){
  lathe(handle,resin,[[0,71.33],[4.48,71.33],[4.68,74.2],[5.4,77.4],[6.8,80.1],[7.25,80.83],
   [7.25,82.56],[6.62,83.19],[4.6,83.75],[0,83.75]]);
  for(const y of [79.8,80.4,81])yt(handle,black,0,y,0,6.97+(y-79.8)*.28,.24,'y',36);
- const mark=torx?'T20':small?'TX':'PH';
+ const mark=bit==='hex'?'HEX':torx?'T20':small?'TX':'PH';
  Nn(handle,mark,'#ffe4ae',0,83.79,0,7.6,3.44,'top');
  for(const sign of xe){
   const label=Xe(handle);label.rotation.y=sign===1?0:Math.PI;
@@ -129,6 +140,7 @@ function driverSeat(j,slides){
  if(kind==='lid')return make(side,0,0,-.19);
  if(kind==='brace')return make(side,0,0,.76);
  if(kind==='riser')return make(-1,0,0,.79);
+ if(kind==='jumper')return make(0,0,-1,.3,'hex');
  if(kind==='trim')return make(0,0,1,.75,'low');
  if(kind==='fanframe'||kind==='cage'||kind==='bpframe'&&/bolt[12]$/.test(key))return make(side,0,0,.89);
  if(kind==='backplane')return make(0,0,1,.89);

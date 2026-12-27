@@ -134,16 +134,19 @@ function sampleBatch(install) {
     check(order.includes(a) && order.lastIndexOf(a) < order.indexOf(b), a + ' → ' + b);
   }
   for (const [index, { stage, level, role, peers, start, end }] of playback.entries()) {
-    if (role === 'sample') {
+    if (stage === 'signal') {
+      const i = playback.slice(0, index).filter(s => s.stage === stage).length;
+      const sequence = install ? ['carry','a','b'] : ['b','a','carry'];
+      check(i < 6 && playback[index].bankEnd === sequence[i % 3], '同槽两端和取放顺序错误');
+      check(role === (i < 3 ? 'sample' : 'rest') && peers.length === (i < 3 ? 2 : 14), '先示范一槽，其余七槽同步');
+      if (playback[index].bankEnd === 'carry') check(playback[index].spans.every(s => !s.key), '移开同槽排线时又动了插头');
+    } else if (role === 'sample') {
       const rest = playback[index + 1];
       check(peers.length === 1 && rest?.role === 'rest' && rest.stage === stage && rest.level === level,
         stage + ' 示范后未在同一批继续');
       check(rest.peers.length && rest.peers.every(p => p.id !== peers[0].id), stage + ' 重复示范件');
     } else if (role === 'rest') {
       check(playback[index - 1]?.role === 'sample', stage + ' 未先示范');
-    } else if (role === 'pair') {
-      check(stage === 'signal' && peers.length === 2 &&
-        Number(peers[1].id.slice(5)) - Number(peers[0].id.slice(5)) === 10, '只同步左右同层的折返线');
     } else if (playback[index].bankEnd === 'carry') {
       check(playback[index].spans.every(s => !s.key), stage + ' 插拔时不应移动整根线');
     } else check(peers.length === 1 && !(stage in counts), stage + ' 未分段');
@@ -226,8 +229,9 @@ function sampleBatch(install) {
         check([...node.position, ...node.quaternion].every(Number.isFinite), stage + ' 位姿异常 ' + id);
       }
       const caption = document.querySelector('#batch-names').textContent;
-      if (stage === 'signal' && playback[index].bankEnd !== 'b') {
-        check(peers.every(p => caption.includes(p.id.slice(5).padStart(2, '0'))), '提示未标明当前折返排线 ' + caption);
+      if (stage === 'signal') {
+        check(role === 'sample' ? caption.includes('示范') && peers.every(p => caption.includes(p.id.slice(5).padStart(2, '0'))) :
+          caption.includes('其余 7 槽') && caption.includes('14 根同步'), '提示未标明当前排线组 ' + caption);
       } else if (role) check(caption.includes(role === 'sample' ? '示范' : '其余 ' + peers.length), stage + ' 提示错误 ' + caption);
       if (stage === 'disk') {
         const other = group === 'U.2' ? 'SATA' : 'U.2';
@@ -283,6 +287,7 @@ test('整机拆装均先示范一件，其余同步开扣、断电、松螺钉�
     for (const stage of ['drive', 'U.2', 'SATA', 'fan', 'gpuFeed', 'gpuBolts', 'gpu', 'bridge', 'dimm']) {
       assert.equal(stages.filter(s => s === stage).length, 2, stage);
     }
+    assert.equal(stages.filter(s => s === 'signal').length, 6);
     if (install) {
       const expected = removal.toReversed().filter(stage => stage !== 'bridge');
       expected.splice(expected.indexOf('gpuBolts'), 0, 'bridge', 'bridge');

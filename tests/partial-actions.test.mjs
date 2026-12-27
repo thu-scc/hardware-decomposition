@@ -39,6 +39,16 @@ test('手选螺钉反向转动只撤销该颗，不跨拆装方向或跳回保�
         const apply = op => Object.assign(q, operate(q, op));
         const first = group.steps.find(a => a.flag.includes('/bolt'));
         for (const op of pr.ops.slice(0, first.op.index)) apply(op);
+        if(group.spare){
+          const i=q.cursor[id];
+          apply(first.op);
+          q.fastKey=first.flag;
+          const undo=currentOp(q);
+          if(undo.flags[first.flag]!==1-first.value)throw Error('挡板未使用原孔');
+          apply(undo);
+          if(q.cursor[id]!==i||!q.removed.has(id))throw Error('挡板螺钉误推卡体');
+          continue;
+        }
         apply(currentOp(q));
         // At the last installation screw the whole procedure is finished.
         if (!group.spare && first.op.index + 2 < pr.ops.length) apply(currentOp(q));
