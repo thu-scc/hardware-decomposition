@@ -80,7 +80,11 @@ function startPlacement(items:Choice[]){
   // Loose ends may be split between a rack and a cart several metres
   // away. Keep the rack legible and name the off-camera coils separately.
   const patch=picking.mode==='part'&&ids.every(id=>/^(ac|lan|lc|dac)-\d+\/(near|far)$/.test(id))
-  const parked=patch?ids.filter(id=>m.b.cables.get(m.b.parts.get(id)!.owner!)!.ends.every(k=>session.world[k]==='bench')):[]
+  // If one transceiver has been taken out, a single overview would
+  // put the other LC target on top of the cabinet, hiding its aperture.
+  const optics=picking.mode==='slot'&&ids.every(id=>/^sfp-\d+\/lc$/.test(id))
+  const parked=patch?ids.filter(id=>m.b.cables.get(m.b.parts.get(id)!.owner!)!.ends.every(k=>session.world[k]==='bench')):
+    optics?ids.filter(id=>session.world[m.b.slots.get(id)!.owner!]==='bench'):[]
   const other=new Set(parked.length<ids.length?parked:[])
   const framed=ids.filter(id=>!other.has(id))
   placing={...picking,restore:placing?.restore??stage.saveView(),socket,framed}
@@ -91,7 +95,8 @@ function startPlacement(items:Choice[]){
       const slot=m.b.slots.get(id)
       const card=slot?.accepts.includes('gpu-power')&&slot.owner
       const label=card?m.b.name(id)+' · '+m.b.name(session.world[card]):m.b.name(id)
-      return {id,label,cart:other.has(id),automatic:picking.targets.get(id)!.every(c=>c.auto)}
+      const offsite=other.has(id)?(optics?'工作台':'理线车'):undefined
+      return {id,label,offsite,automatic:picking.targets.get(id)!.every(c=>c.auto)}
     })
   })
   stage.aimTargets(framed,placing.socket)
@@ -105,6 +110,17 @@ function cancelPlacement(){
   restore?.()
   refreshAnchors()
 }
+function showHardware(id:string,s:World){
+  const {b}=m
+  const detail=describePart(b,s,id)
+  if(id==='system')detail.description='关闭系统后仍可能有待机供电。维护机内硬件前，先关机并断开全部交流输入。'
+  if(id==='chassis'||id==='system'){
+    const power=supply(b,s)
+    detail.status=labels[power.mode]+' · '+power.feeds+' 路供电'+(id==='chassis'?' · '+b.name(s.chassis):'')
+  }
+  ui.hardware({...detail,thumbnail:thumbnail(id)})
+  return detail
+}
 function select(id:string|null,retry?:Choice){
   stopPlacement()
   const {b}=m,s=session.world
@@ -113,13 +129,7 @@ function select(id:string|null,retry?:Choice){
   ui.hover(null)
   available=[]
   if(!id){ui.menu(null);ui.hardware(null);return}
-  const detail=describePart(b,s,id)
-  if(id==='system')detail.description='关闭系统后仍可能有待机供电。维护机内硬件前，先关机并断开全部交流输入。'
-  if(id==='chassis'||id==='system'){
-    const power=supply(b,s)
-    detail.status=labels[power.mode]+' · '+power.feeds+' 路供电'+(id==='chassis'?' · '+b.name(s.chassis):'')
-  }
-  ui.hardware({...detail,thumbnail:thumbnail(id)})
+  const detail=showHardware(id,s)
   const raw=choices(b,s,id,!!lesson&&!demo)
   available=menuCommands(b,s,id,raw)
   if(retry)available.unshift({id:retry.id,label:retry.label,auto:true,run:retry})
@@ -212,7 +222,7 @@ function refreshAnchors(){
 }
 
 async function contactWarning(id:string,key:string,slot:string,level:'procedure'|'safety'|'physical',message:string,live:boolean){
-  contactProjection=()=>stage.contactAnchor(slot)??stage.targetPoint(id)??stage.anchor(key)
+  contactProjection=()=>stage.contactAnchor(slot,key)??stage.targetPoint(id)??stage.anchor(key)
   try{await ui.risk(level,message,contactProjection(),live,illustration?.signal)}
   finally{contactProjection=undefined}
 }
@@ -275,6 +285,9 @@ async function perform(goals:Goal[],intent:Intent,automatic:boolean){
   const animate=player.animate(m.b,automatic)
   const move:typeof animate=(...params)=>{
     ui.menu(null);ui.hints([]);ui.hover(null)
+    // A pause must describe the last completed group, not the state
+    // before the entire repair (in particular, the number of live feeds).
+    if(automatic&&original)showHardware(original,params[0])
     return animate(...params)
   }
   let illustrated=false,retry:Choice|undefined

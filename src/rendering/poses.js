@@ -33,6 +33,7 @@ function edgeContact({ kind, n }) {
   const x = kind === 'gpu' ? Ia[n - 1] + 13.5 : slotsX[kind === 'nic' ? 5 : 7];
   return new I(x, 59, -277);
 }
+const psuInlet = [-16.3, 2.8, -97];
 function opening(id, frame, point, size, tolerance = .25, collection = openings) {
   if (!allSlots.has(id) || occupied.has(id)) return;
   const centre = point.isVector3 ? point : new I(...point);
@@ -553,7 +554,7 @@ function solveSockets() {
   }
   for (const [id, p] of geom) {
     if (p.kind === 'drive') opening(id + '/disk', joints.get(id + '/face').g, [0, 0, -6], [14, 65, 96]);
-    if (p.kind === 'psu') opening(id + '/ac', p.node, [-16.3, 2.8, -97], [28, 22, 3]);
+    if (p.kind === 'psu') opening(id + '/ac', p.node, psuInlet, [28, 22, 3]);
   }
   for (const b of blankPieces) {
     if (b.side > 0 && occupied.get(b.slotId.slice(0, -1))?.startsWith('gpu-')) continue;

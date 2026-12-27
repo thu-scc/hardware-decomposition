@@ -25,7 +25,7 @@ function contactPoint(id, side) {
   const box = targetBox(id);
   if (!box) return null;
   const p = box.getCenter(new I());
-  if (/^drive-\d+\/(left|right)$/.test(id)) inspectTip(id, p);
+  if (hasGrip(id)) inspectTip(id, p);
   if (id === 'chassis' || /^drive-\d+$/.test(id)) p.z = box.max.z - 2;
   if (/^(psu|ocp)-\d+$/.test(id)) p.z = box.min.z + 3;
   return p;
@@ -81,6 +81,19 @@ function guideSymbol(layer, index) {
 function projectGuide() {
   if (!guide) return;
   const { layer, marks, progress } = guide;
+  // A part travelling to storage can pass behind the title or dock
+  // while it is still on the canvas. Return the cue to its mounting
+  // point before it crosses one of those overlays.
+  if (guide.w !== width || guide.h !== height) {
+    guide.w = width; guide.h = height;
+    const origin = canvas.getBoundingClientRect();
+    guide.blocks = [...canvas.closest('.workspace').querySelectorAll('.model-title,.dock')].map(el => {
+      const r = el.getBoundingClientRect();
+      return [r.left - origin.left, r.top - origin.top, r.right - origin.left, r.bottom - origin.top];
+    });
+  }
+  const clear = (p, r) => p && guide.blocks.every(([x, y, x1, y1]) =>
+    p.x < x - r || p.y < y - r || p.x > x1 + r || p.y > y1 + r);
   const shown = [], compact = marks.length > 2 || width < 520;
   const project = p => projectPoint(p.clone());
   const visible = (p, margin = 18) => p && p.x > margin && p.y > margin &&
@@ -104,9 +117,12 @@ function projectGuide() {
     let at = away ? null : start;
     // An outgoing part can leave the shot in a single frame. Pin the
     // mark to its seat before the arrowhead crosses the canvas edge.
-    if (!visible(at, screw ? 72 : 54)) {
+    const margin = screw ? 72 : 54;
+    // During a turn the cue belongs to the moving screw head. Falling
+    // back to its original hole while the bit is engaged is misleading.
+    if ((!screw || away || !visible(at)) && (!visible(at, margin) || !clear(at, margin))) {
       const seatPoint = project(home);
-      if (!visible(at) || visible(seatPoint, screw ? 72 : 54)) at = seatPoint;
+      if (!visible(at) || (visible(seatPoint, margin) && clear(seatPoint, 18))) at = seatPoint;
     }
     if (!visible(at) || shown.some(p => Math.hypot(p.x - at.x, p.y - at.y) < (compact ? 79 : 100))) continue;
     const g = guideSymbol(layer, shown.length);

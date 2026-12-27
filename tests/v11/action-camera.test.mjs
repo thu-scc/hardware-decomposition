@@ -315,3 +315,37 @@ test('左右立柱方孔和机身挂钩分别命中，放入导轨后继续操�
     await page.keyboard.press('Escape')
   }
 })
+
+test('跨 PDU 换线后四根 AC 护套仍各走一层，松开的双芯 LC 避开相邻支路',async t=>{
+  const page=await instrumentAssembly(t)
+  await page.locator('[data-command=preset][data-id=rack]').click()
+  await page.waitForFunction(()=>window.room&&window.pose?.['ac-4/far']==='pdu/ac4')
+  const failures=await page.evaluate(()=>{
+    const source=pose,paths=new Map(),bad=[]
+    room.traverse(node=>{
+      const data=node.userData
+      if(data.mm&&/^patch\/(ac|lc)/.test(data.control))paths.set(data.control,data)
+    })
+    if(paths.size!==8)throw Error('Missing cable routes: '+paths.size)
+    // Measure the rendered centre lines, including the return bends.
+    function check(kind,i,j,min){
+      const group=n=>Array.from(paths).filter(([id])=>id.startsWith('patch/'+kind+n+'/'))
+      for(const [a,A] of group(i))for(const [b,B] of group(j)){
+        if(A.route.some(p=>B.route.some(q=>p.distanceToSquared(q)<min*min-.01)))bad.push([a,b])
+      }
+    }
+    for(const [i,j] of [[1,4],[2,3],[1,3],[2,4]]){
+      const a='ac-'+i+'/far',b='ac-'+j+'/far'
+      for(const to of ['bench',source[a]]){
+        stageUnderTest.render({...source,[a]:source[b],[b]:to})
+        for(let n=1;n<=4;n++)for(let m=n+1;m<=4;m++)check('ac',n,m,9.5)
+      }
+    }
+    for(const to of ['switch/lc-1','switch/lc-2']){
+      stageUnderTest.render({...source,'lc-1/far':to,'lc-2/far':'bench'})
+      check('lc',1,2,2)
+    }
+    return bad
+  })
+  assert.deepEqual(failures,[])
+})

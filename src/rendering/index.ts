@@ -21,7 +21,7 @@ export interface Stage {
   anchor(id: string): { x: number; y: number } | null
   saveView(): (instant?: boolean) => number
   aimTargets(ids: readonly string[], socket?: string): void
-  contactAnchor(slot: string): { x: number; y: number } | null
+  contactAnchor(slot: string, key: string): { x: number; y: number } | null
   targetPoint(id: string): { x: number; y: number } | null
   focus(id: string): void
   guideOutOfView?(id: string, destination: string): boolean

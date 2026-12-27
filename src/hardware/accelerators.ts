@@ -86,6 +86,13 @@ export function accelerators(b:Blueprint,raid:boolean){
       const plug=c.at(card+'/power'),lead=plug&&b.parts.get(plug)?.owner
       if(lead)for(const end of b.cables.get(lead)!.ends)c.present(end,'开机前接好 S'+i+' 的两路主板供电','safety')
     }
+    // A temporary extraction disconnects the 16-pin end too. Restore
+    // compatible existing connections after all cards are back in place,
+    // before a fresh routing pass could treat those leads as unassigned.
+    for (const [card, key] of plugs) {
+      const to = card + '/power'
+      if (c.s[key] === to) c.retain.push({key, to})
+    }
     c.present('brace-1','开机前复位 GPU 固定横梁','procedure')
     secureHoles(c,'brace-1',4)
   })
@@ -137,7 +144,17 @@ export function accelerators(b:Blueprint,raid:boolean){
     c.lid()
     if(!c.out){
       const id=c.to.split('/')[0]
-      if(c.s[id]!=='bench')for(const side of ['A','B'])c.fill(plateHole(indexOfSlot(c.s[id]),side),'先固定后窗再接 GPU 供电','procedure')
+      if(c.s[id]!=='bench'){
+        const i=indexOfSlot(c.s[id]), mate=positions[positions.indexOf(i)^1]
+        // Fitting the second card's first screw can require adding
+        // bridges, temporarily releasing screws on both cards. Keep
+        // those bindings through a single auto-corrected plug as well.
+        for(const n of [i,mate])for(const side of ['A','B']){
+          const hole=plateHole(n,side), screw=c.at(hole)
+          if(screw)c.retain.push({key:screw,to:hole})
+          else if(n===i)c.fill(hole,'先固定后窗再接 GPU 供电','procedure')
+        }
+      }
     }
   })
   b.rule('gpu-feed',c=>{

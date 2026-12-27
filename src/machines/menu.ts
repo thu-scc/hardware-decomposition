@@ -1,5 +1,6 @@
 import type {Blueprint,Action,World} from '../core/blueprint.js'
 import {describe,inspect,actions} from '../core/action.js'
+import {connectGpuLead} from '../hardware/gpu-power.js'
 import {slideDirection,railOwner} from '../hardware/rails.js'
 import type {Intent,Goal} from '../core/planner.js'
 
@@ -67,7 +68,11 @@ export function choices(b:Blueprint,s:World,id:string,practice=false):Choice[]{
     const plugs=cable.ends.filter(key=>s[key]!=='bench')
     const unseated=cable.ends.filter(key=>s[key]==='bench')
     if(plugs.length>1)push(plugs.map(key=>({key,to:'bench'})),'自动拆下整根线',true,'remove')
-    if(unseated.length>1)push(unseated.map(key=>({key,to:'mounted'})),'自动接好整根线',true,'assemble')
+    if(unseated.length>1){
+      const goals=b.parts.get(cable.ends[0])?.kind==='gpu-power'?connectGpuLead(b,s,cable.id):
+        unseated.map(key=>({key,to:'mounted'}))
+      if(goals.length)push(goals,'自动接好整根线',true,'assemble')
+    }
   }
   if(entity){
     if(['dimm','cpu'].includes(entity.kind)){

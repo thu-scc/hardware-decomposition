@@ -9,7 +9,7 @@ const sp5Frame = /^cpu-(\d+)\/(?:force|rail)$/;
 // leave the user looking at the empty mat while the server rolls away.
 function guideOutOfView(id, to) {
   const mounting = allSlots.has(to);
-  const external = mounting && (patchJacks.has(to) || remote.has(to));
+  const external = patchJacks.has(to) || remote.has(to) || patchTravel.has(id);
   const rail = /^(chassis($|\/(support|release)$)|(outer|inner)-\d+)/.test(id);
   const bounds = canvas.getBoundingClientRect(), workspace = canvas.closest('.workspace');
   const top = (workspace?.querySelector('.model-title')?.getBoundingClientRect().bottom ?? bounds.top) - bounds.top;
@@ -18,15 +18,58 @@ function guideOutOfView(id, to) {
     const p = v && projectPoint(v.clone());
     return !p || p.x < 52 || p.x > width - 52 || p.y < top + 18 || p.y > bottom - 32;
   };
+  // A projected centre can be right under the cursor while the head is
+  // behind the cooler, or the opposite connector is behind the chassis.
+  // Use the visible surface of the actual control, just as when picking.
+  const needsAngle = (p, body) => {
+    if (!p || clipped(p) || flight || spread) return true;
+    const delta = camera.position.clone().sub(p);
+    const span = delta.length() * 2 * Math.tan(on(camera.fov) / 2);
+    const node = bindings.get(id);
+    const screw = recesses.get(node);
+    if (screw) {
+      if (mounting || span > 420 || span < 128) return true;
+      screw.node.updateWorldMatrix(true, false);
+      const axis = screw.axis.clone().transformDirection(screw.node.matrixWorld);
+      // The shank and the witness mark need headroom too. A nearby
+      // screw can be visible just below the title while its bit is not.
+      const reach = screw.bit === 'offset' ? 12 : screw.bit === 'compact' ? 37 :
+        screw.bit === 'T20 deep' ? 177 : screw.bit === 'long' ? 164 : 112;
+      if (delta.normalize().dot(axis) < .42 || clipped(p.clone().addScaledVector(axis, reach))) return true;
+    }
+    if (external && !(p.x > 338 && !inChassis(p.clone().sub(chassis.position)))) {
+      const front = ibFront.test(mounting ? to : id);
+      if (span < 135 || span > 940 || delta.normalize().z * (front ? 1 : -1) < .68) return true;
+    }
+    if (body) {
+      const size = body.getSize(new I()).length();
+      // The external-port check above already allows a wider view
+      // for the full rear panel, including narrow desktop windows.
+      if (size < 100 && (span < 42 || (!external && span > 630))) return true;
+      if (size > span * 1.6) return true;
+    }
+    const screen = projectPoint(p.clone());
+    const hit = firstSurface(screen.x, screen.y);
+    if (!hit) return !mounting;
+    if (mounting) return hit.distance + 5 < camera.position.distanceTo(p);
+    for (let mesh = hit.object; mesh; mesh = mesh.parent) if (mesh === node) return false;
+    return hitId(hit) !== id;
+  };
+  // A routing gesture sweeps between two distant endpoints. The CPU
+  // carrier and a disk in a tray enter along a raised or inclined track.
+  if (/^(wire-\d+\/park|inlet-1\/route|cpu-\d+|ssd-\d+)$/.test(id)) return true;
   if (!rail && !mounting) {
     // A menu can operate the opposite latch on a DIMM, or the other
     // end of a harness. The selected part can be metres from the stroke.
     const body = targetBox(id);
-    return !!body && clipped(body.getCenter(new I()));
+    return needsAngle(hasGrip(id) ? contactPoint(id, 0) : body?.getCenter(new I()), body);
   }
   // An empty slot is only a few mm across. For upright cards include
   // the whole seated drawing and its vertical approach, as in playback.
-  if (mounting && /^(gpu|nic|raid|dimm|blank)-\d+$/.test(id)) return true;
+  // A loose fastener is bound to its tray copy, which has no driver
+  // recess. Use the destination bore before the first fitted pose.
+  if (mounting && (holes.has(to) || drawOut[geom.get(id)?.kind] ||
+      /^(gpu|nic|raid|dimm|blank|brace|daughter|main|riser)-\d+$/.test(id))) return true;
   const side = camera.position.x < chassis.position.x ? -1 : 1;
   if (id === 'chassis') {
     if (to === 'bench' || chassis.position.x > 300) return true;
@@ -42,23 +85,17 @@ function guideOutOfView(id, to) {
   // A latch close-up can exclude the next screw or even the centre of
   // the loose rail. Check the mounted end of the stroke in both directions.
   if (mounting && !/^(inner|outer)-/.test(id)) {
-    const p = placementSeat(to)?.box.getCenter(new I());
-    if (!p || clipped(p)) return true;
-    if (!external) return false;
-    // Reverse selection can leave the eye at a rack of hanging cords,
-    // several metres from the server on its bench.
-    const delta = camera.position.clone().sub(p);
-    const span = delta.length() * 2 * Math.tan(on(camera.fov) / 2);
-    const front = ibFront.test(to);
-    return !!flight || span < 135 || span > 940 || delta.normalize().z * (front ? 1 : -1) < .68;
+    const aperture = placementSeat(to)?.box;
+    return needsAngle(aperture?.getCenter(new I()), aperture);
   }
   if (/^(inner|outer)-\d+$/.test(id)) {
-    const rail = !mounting && targetBox(id);
-    return !rail || clipped(rail.min) || clipped(rail.max);
+    // The full runner slides clear of both ends. A view fitted only to
+    // the starting rail can lose it halfway across the rack.
+    return true;
   }
   const grip = mounting ? placementSeat(to)?.box.getCenter(new I()) :
     contactPoint(id, id === 'chassis/release' ? side : 0);
-  if (!grip || clipped(grip)) return true;
+  if (needsAngle(grip)) return true;
   const span = camera.position.distanceTo(grip) * 2 * Math.tan(on(camera.fov) / 2);
   if (id.endsWith('/middle')) return clipped(grip.clone().add(new I(0, 0, to === 'open' ? 370 : -370)));
   return span > 620 || (id === 'chassis/release' && Math.abs(camera.position.x - chassis.position.x) < 232);
@@ -89,6 +126,7 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
       seat?.node.updateWorldMatrix(true, false);
       const axis = seat?.axis.clone().transformDirection(seat.node.matrixWorld);
       const point = seat && node ? node.localToWorld(seat.axis.clone().multiplyScalar(seat.depth)) : box.getCenter(new I());
+      if (hasGrip(part)) inspectTip(part, point);
       entries.push({ id, part, box, axis, node, point, seated: !!body });
       group.union(box);
     }
@@ -236,6 +274,9 @@ function actionAngles(entries, group, view, destination, subject) {
   // The aisle behind a loose server is clear. On the slides that same
   // sightline runs through the next server, even with the lid removed.
   const onRails = chassis.position.x < 300;
+  // On the ESD mat the card, its optics and the attached LC plugs are
+  // handled from above. The rear-aisle approach only fits a seated card.
+  if (view === 'table' && /^(lc-\d+\/near|sfp-\d+(\/bail)?|ocp-1\/bolt)$/.test(subject)) return [0, 72];
   if (!multiple && subject.endsWith('/near')) {
     if (subject.startsWith('ac-')) {
       const sign = entries[0].point.x < chassis.position.x ? 1 : -1;
@@ -305,7 +346,7 @@ function actionAngles(entries, group, view, destination, subject) {
   if (work === 'pcie-bottom') {
     // Through the service gap above the rear wall, clear of the mat.
     const p = entries[0].point.clone().sub(chassis.position);
-    if (!onRails && p.x < 0 && p.z > -270) return [196, -7];
+    if (!onRails && p.x < 0 && p.z > -270) return [208, -7];
     return [180, onRails ? -10 : -4];
   }
   if (work === 'gpu-feed') {
@@ -313,7 +354,7 @@ function actionAngles(entries, group, view, destination, subject) {
     return [entries[0].point.x < chassis.position.x ? -90 : 90, 68];
   }
   if (subject === 'battery-1') return [-35, 68];
-  if (subject === 'inlet-1/plug') return [18, 39];
+  if (subject === 'inlet-1/plug') return [18, 35];
   if (subject === 'inlet-1/route') return [37, 39];
   if (/^drive-\d+(?:\/handle)?$/.test(subject)) return multiple ? [0, 16] : [32, 14];
   if (/^bp-(mcio|sas|sata)$/.test(work)) return [162, onRails ? 52 : 38];
@@ -430,6 +471,7 @@ function fitAction(instant) {
     first === 'system' ? 105 :
     /^(drive-\d+(\/handle)?|ac-\d+\/near)$/.test(first) ? 135 :
     work === 'cooler-pwm' ? 110 : work === 'fan-header' ? 123 :
+    first === 'inlet-1/plug' || (!actionFrame.server && /^(lc-\d+\/near|sfp-\d+(\/bail)?)$/.test(first)) ? 112 :
     (work === 'fan-socket' || first.endsWith('/lock/b')) && entries.length === 1 ? 86 :
     work === 'gpu-feed' && entries.length <= 2 ? 86 :
     /^(bp-root|bp-power|panel-jp1|panel-root)$/.test(work) ? 130 :
@@ -514,10 +556,10 @@ function trackStroke(progress) {
 // Probe the actual triangles, not the envelope of a bent cable. An envelope
 // can enclose both the connector and a large empty space above its socket.
 // Accumulate blockers for the stroke so a moving lead never flickers in and out.
-function actionBlockers(entries, eye, right, up, blockers) {
+function actionBlockers(entries, eye, right, up, blockers, solids = actionFrame.solids) {
   if (/^(chassis|chassis\/support|system)$/.test(entries[0].id)) return;
   if (dirtyPick) rebuildPickList();
-  const protectedMeshes = new Set(actionFrame.solids);
+  const protectedMeshes = new Set(solids);
   const first = entries[0].id;
   if (isBoardFeed(first)) {
     for (const [slot, id] of occupied) if (isBoardFeed(slot)) {

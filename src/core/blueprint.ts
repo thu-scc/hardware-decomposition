@@ -118,6 +118,9 @@ export class Context {
   // Required occupants for this operation. Repairs may temporarily
   // move them, but must not make a prerequisite vacuously true.
   readonly retain:Action[]=[]
+  // Deterministic preparations that share access to an obstructed area.
+  // They still run as independent validated actions with separate DAG nodes.
+  readonly beforeRestore:Action[]=[]
   readonly changes:Record<string,string>=Object.create(null)
   readonly reads=new Set<string>()
   readonly from:string
@@ -140,6 +143,12 @@ export class Context {
   reject(reason:string,level:Level='physical'){this.issues.push({reason,level,choices:[]})}
   need(key:string,value:string,reason:string,level:Level='physical'){
     if(this.s[key]!==value)this.issues.push({reason,level,choices:[{key,to:value}]})
+  }
+  prepare(key:string,to:string,reason:string,level:Level='physical'){
+    if(this.s[key]===to)return
+    const action={key,to}
+    this.beforeRestore.push(action)
+    this.issues.push({reason,level,choices:[action]})
   }
   empty(slot:string,reason:string,level:Level='physical'){
     const key=this.at(slot)

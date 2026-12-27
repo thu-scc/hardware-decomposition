@@ -33,6 +33,12 @@ for (const [i, p] of patch.items.entries()) {
   const { type, id, n } = p.item;
   const port = type === 'ac' ? 'pdu/ac' + n : 'switch/' + p.b.split('/')[0];
   remote.set(port, ports[id]);
+  // Give each loose supply plug a place beside the strip and each
+  // patch lead a place below its port. A fixed axial offset would
+  // leave the plug directly in front of the socket after a swap.
+  p.farRest = new I(...ports[id]);
+  if (type === 'ac') p.farRest.x += Math.sign(p.farRest.x) * 44;
+  if (type === 'lc' || type === 'lan') p.farRest.y -= 32;
   p.local = p.origin.clone().sub(geom.get(p.item.owner).base);
   p.rot = p.near.quaternion.clone();
   const jack = type === 'lc' ? 'sfp-' + n + '/lc' : p.item.owner + '/' +
@@ -96,6 +102,14 @@ function routePatchCords(phase, mounted) {
     // Clear the vertical cable guides before lowering the plugs.
     if (type === 'ac') near.position.x += (n <= 2 ? 1 : -1) * Ze(a, .62, .88) * 18;
     far.position.set(...(remote.get(remoteSlot) || ports[item.id]));
+    if (b > .56) {
+      // Clear the socket before moving sideways. When crossing to the
+      // other PDU, pass behind the cable managers, not through them.
+      const rest = Ze(b, .56, 1);
+      const crossed = type === 'ac' && far.position.x * p.farRest.x < 0;
+      far.position.lerp(p.farRest, rest);
+      if (crossed) far.position.z -= 225 * Math.sin(Math.PI * rest);
+    }
     far.position.z += end * patchTravel.get(p.b);
     p.release(p.nearTabs, a, p.j.target);
     p.release(p.farTabs, b, joints.get(item.farKey).target);
@@ -258,7 +272,7 @@ for (const [key, slot] of terminalSlots) {
   if (!plug) continue;
   // Socket and plug drawings share a terminal tag. Only the fixed socket
   // should pick an empty port after the detachable plug has moved away.
-  if (definitions.get(id)?.kind === 'gpu-feed') plug.traverse(node => { delete node.userData.terminals; });
+  plug.traverse(node => { delete node.userData.terminals; });
   const list = wireEnds.get(wire) || [];
   list.push({ id, plug, socket, slot });
   wireEnds.set(wire, list);

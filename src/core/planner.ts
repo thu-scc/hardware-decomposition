@@ -184,7 +184,13 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
         const signature=[...observed].map(k=>k+'='+(k[0]==='@'?b.occupancy(s).get(k.slice(1)):s[k])).join('|')
         if(seen.has(signature)){failure=b.name(a.key)+' · '+next.reason;return false}
         seen.add(signature)
-        if(!choose(next.choices,next.reason))return false
+        // Finish both forks while the cards are clear. Re-resolving
+        // the entry bindings after each plug would reseat every blocker
+        // just to take it out again for the neighbouring socket.
+        const preparing=result.check.beforeRestore
+        if(preparing.length&&preparing[0]===next.choices[0]){
+          for(const g of preparing)if(!achieve(g))return false
+        }else if(!choose(next.choices,next.reason))return false
       }
       return false
     }finally{chain.delete(path)}

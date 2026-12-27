@@ -508,9 +508,10 @@ function cableHarness(frame,host,ports){
    if(type==='ac'){
     const [x,y,z]=tip(near,0,0,-48),[u,v,w]=tip(far,0,0,-51),side=Math.sign(u),outer=n===1||n===4;
     if(dense){
-     // Short return bends keep the training leads within their own 4U
-     // cable manager. Pay out the outer curve as either end is withdrawn.
-     const h=outer?35:6,back=(outer?-671:-704)-22*pull-24*end;
+     // Each cord has a separate lane in the rear manager. Complete the
+     // vertical fan-out before turning across the other three leads.
+     // Keep the final bend behind the boot even during a cross-rack swap.
+     const h=[44,18,5,31][n-1],back=Math.min(-684-17*(n-1),w-42);
      // With the server on the bench, let the jacket drop onto the
      // mat and turn clear of the adjacent inlets before rising to the
      // PDU. Fade out the extra run as the loose plug returns to its rack.
@@ -524,8 +525,10 @@ function cableHarness(frame,host,ports){
        [u-side*62,h,back],[u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
       return;
      }
-     run([[x,y,z],[x,y,z-19],[x,y,z-67],[x,h,back+30],[x,h,back],
-       [u-side*62,h,back],[u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
+     const bend=(u-x)*.3;
+     run([[x,y,z],[x,y,z-19],[x,y,z-67],[x,h,-581],[x,h,back+25],[x,h,back],
+       [x+Kg(bend,-36,36),h,back],[u-Kg(bend,-42,42),h,back],
+       [u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
      return;
     }
     const drop=[-564,-653,-655,-566][n-1]-34*pull-55*move-2*end,channel=outer?282:214,exit=outer?-692:-752;
@@ -546,7 +549,9 @@ function cableHarness(frame,host,ports){
      const [u,v,w]=tip(far,-d*3.125,fibre?-.51:-.7,fibre?-28.6:-27.4);
      const lane=sign*(fibre?231+(n===2?12:0):218+(n===2?10:0)),rear=fibre?-661+n*17:-596-n*18;
      const bottom=Math.min(rear-3*pull-2*move-(fibre?172*Ze(x,255,331):0),fibre?z-97:Infinity);
-     const top=rear-(fibre?(dense?17:25):n===1?8:32)*end;
+     // The LC lanes are 17 mm apart. Withdrawing one plug must not
+     // shift its pair of fibres into the neighbouring vertical run.
+     const top=rear-(fibre?(dense?6:25):n===1?8:32)*end;
      const runHeight=(fibre?57:58)+(n-1)*15;
      const offset=d*1.32,farX=u+d*3.125,nearX=x-d*3.125;
      (d===1?second:run)([[x,y,z],[x,y,z-12],[x,y,z-27],[nearX+offset,y,z-61],

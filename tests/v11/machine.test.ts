@@ -55,7 +55,14 @@ for(const raid of [false,true]){
     assert.equal(running['wire-25/lift'],'bench')
     assert.equal(running['wire-25/liftB'],'bench')
     const four=move(move(pair,'gpu-3','daughter-1/slot10'),'gpu-4','daughter-1/slot12')
-    const fullBank=get(four,'system','closed')
+    const boot=plan(b,four,[start],'assemble')
+    assert.ok(boot.ok,!boot.ok?boot.reason:'')
+    const fullBank=boot.result
+    for(const id of ['gpu-1','gpu-2','gpu-3','gpu-4']){
+      const moves:string[]=boot.steps.filter(step=>step.action.key===id).map(step=>step.action.to)
+      const blocked=['daughter-1/slot9','daughter-1/slot10'].includes(four[id])
+      assert.deepEqual(moves,blocked?['bench',four[id]]:[],'只让挡住两支 8 针的卡让路一次')
+    }
     for(const n of [1,2,3,4])assert.equal(fullBank['gpu-'+n],four['gpu-'+n])
     assert.ok(b.occupancy(fullBank).has('main-1/gpu9'))
     assert.ok(b.occupancy(fullBank).has('main-1/gpu10'))
@@ -73,6 +80,139 @@ for(const raid of [false,true]){
     for(const n of [1,2]){
       assert.ok(b.occupancy(repaired.result).has('gpu-'+n+'/power'))
       for(const side of ['A','B'])assert.ok(b.occupancy(repaired.result).has('chassis/rear'+(n+1)+side))
+    }
+  })
+  test(name+' · 整根 Y 线按当前显卡和可达空列连接，确认前不挪卡，开机保留可用接法',async()=>{
+    const prep=plan(b,initial,[{key:'chassis',to:'bench'},...targets(b,initial,'remove','gpu')],'remove')
+    assert.ok(prep.ok)
+    const empty=get(get(prep.result,'wire-25/lift'),'wire-25/liftB')
+    const whole=(s:World)=>choices(b,s,'wire-25').find(c=>c.label==='自动接好整根线')
+    assert.equal(whole(empty),undefined,'没有在位卡时不能凭空选择一张桌上的卡')
+    const slots=[9,10,11,12].map(n=>'daughter-1/slot'+n)
+    for(const ids of [[8,4,7,2],[1,2,3,4]]){
+      const cards=ids.map(n=>'gpu-'+n)
+      const start=cards.reduce((s,key,i)=>move(s,key,slots[i]),empty)
+      const cable=whole(start)!
+      const session=new Session(b,start)
+      const cancelled=await session.auto(cable.goals,'assemble',async items=>{
+        assert.equal(items.length,2)
+        return false
+      })
+      assert.equal(cancelled.status,'cancelled')
+      assert.deepEqual(session.world,start)
+      const wired=plan(b,start,cable.goals,'assemble')
+      assert.ok(wired.ok)
+      const moves=wired.steps.filter(x=>/^gpu-\d+$/.test(x.action.key)&&x.action.to==='bench')
+      assert.deepEqual(moves.map(x=>x.action.key).sort(),cards.slice(0,2).sort())
+      for(let i=1;i<=8;i++)assert.equal(wired.result['gpu-'+i],start['gpu-'+i])
+      assert.equal(wired.result['wire-25/lift'],'main-1/gpu9')
+      assert.equal(wired.result['wire-25/liftB'],'main-1/gpu10')
+      assert.equal(wired.result['wire-25/pull'],cards[0]+'/power')
+      for(const end of b.cables.get('wire-21')!.ends)assert.equal(wired.result[end],start[end])
+      const partial=get(start,'wire-25/pull',cards[1]+'/power')
+      for(const restored of [get(partial,'system','closed'),getViaMenu(partial)])
+        assert.equal(restored['wire-25/pull'],partial['wire-25/pull'])
+    }
+    // If the first loom takes the closer column, only an over-length
+    // route remains for S12. Keep both existing 16-pin assignments.
+    let split=get(get(empty,'wire-26/lift'),'wire-26/liftB')
+    for(const [i,n] of [8,4,7,2].entries())split=move(split,'gpu-'+n,slots[i])
+    split=get(get(split,'wire-27/pull','gpu-4/power'),'wire-28/pull','gpu-7/power')
+    const one=getViaMenu(split)
+    assert.equal(one['wire-25/lift'],'main-1/gpu11')
+    assert.equal(one['wire-25/pull'],'gpu-2/power')
+    const two=choices(b,one,'wire-26').find(c=>c.label==='自动接好整根线')!
+    const all=plan(b,one,two.goals,'assemble')
+    assert.ok(all.ok)
+    assert.equal(all.result['wire-26/lift'],'main-1/gpu9')
+    assert.equal(all.result['wire-26/pull'],'gpu-8/power')
+    assert.equal(all.result['wire-27/pull'],split['wire-27/pull'])
+    assert.equal(all.result['wire-28/pull'],split['wire-28/pull'])
+    // A completely loose lead must not take the final free column
+    // from a preconnected card in the other bank.
+    let partial=prep.result
+    for(const n of [21,26])for(const end of ['lift','liftB'])partial=get(partial,'wire-'+n+'/'+end)
+    for(const [i,n] of [8,4,7,2].entries())partial=move(partial,'gpu-'+n,slots[i])
+    for(const [lead,card] of [[27,4],[28,7],[26,2]])partial=get(partial,'wire-'+lead+'/pull','gpu-'+card+'/power')
+    const canConnect=(id:string)=>choices(b,partial,id).some(c=>c.label==='自动接好整根线')
+    assert.equal(canConnect('wire-26'),true)
+    assert.equal(canConnect('wire-21'),false)
+    assert.equal(get(partial,'system','closed')['wire-26/pull'],'gpu-2/power')
+    function getViaMenu(s:World){
+      const p=plan(b,s,whole(s)!.goals,'assemble')
+      assert.ok(p.ok)
+      return p.result
+    }
+  })
+
+  test(name+' · 补接整根 Y 线，不能借走已配对显卡的固定螺钉',()=>{
+    const prep=plan(b,initial,[{key:'chassis',to:'bench'},...targets(b,initial,'remove','gpu')],'remove')
+    assert.ok(prep.ok)
+    for(const wire of ['wire-21','wire-23']){
+      let s=get(get(prep.result,wire+'/lift'),wire+'/liftB')
+      s=move(s,'gpu-1','daughter-1/slot1')
+      s=move(s,'gpu-1/bolt-1','chassis/rear1A')
+      s=move(s,'gpu-1/bolt1','chassis/rear1B')
+      function connect(world:World){
+        const link=choices(b,world,wire).find(c=>c.label==='自动接好整根线')!
+        const p=plan(b,world,link.goals,'assemble')
+        assert.ok(p.ok,!p.ok?p.reason:'')
+        assert.equal(p.result['gpu-1/bolt-1'],'chassis/rear1A')
+        assert.equal(p.result['gpu-1/bolt1'],'chassis/rear1B')
+        return p
+      }
+      const easy=connect(move(s,'gpu-2','daughter-1/slot2'))
+      assert.equal(easy.result[wire+'/pull'],'gpu-1/power')
+      assert.ok(!easy.steps.some(st=>st.action.key.startsWith('gpu-1/bolt')))
+      const first=move(s,'wire-22/pull','gpu-1/power')
+      const pair=move(first,'gpu-2','daughter-1/slot2')
+      const direct=get(pair,wire+'/pull','gpu-2/power')
+      for(const key of ['gpu-1/bolt-1','gpu-1/bolt1','wire-22/pull'])assert.equal(direct[key],first[key])
+      for(const hole of ['chassis/rear2A','chassis/rear2B'])assert.ok(b.occupancy(direct).has(hole))
+      const both=connect(pair)
+      assert.equal(both.result['wire-22/pull'],'gpu-1/power')
+      assert.equal(both.result[wire+'/pull'],'gpu-2/power')
+      const occupied=b.occupancy(both.result)
+      for(const slot of ['chassis/rear2A','chassis/rear2B','daughter-1/link1','daughter-1/link2','daughter-1/link3'])
+        assert.ok(occupied.has(slot),slot)
+    }
+  })
+
+  test(name+' · 两列都挡一张卡时，优先移开未固定的卡，保留邻组接线、桥和紧固件',()=>{
+    const prep=plan(b,initial,[{key:'chassis',to:'bench'},...targets(b,initial,'remove','gpu')],'remove')
+    assert.ok(prep.ok)
+    let s=prep.result
+    for(const n of [21,24])for(const end of ['lift','liftB'])s=move(s,'wire-'+n+'/'+end,'bench')
+    for(const n of [1,2,3])s=move(s,'gpu-'+n,'daughter-1/slot'+n)
+    s=get(get(s,'wire-22/pull','gpu-2/power'),'wire-21/pull','gpu-1/power')
+    const lead=choices(b,s,'wire-21').find(c=>c.label==='自动接好整根线')!
+    for(const goals of [lead.goals,[{key:'system',to:'closed'}]]){
+      const p=plan(b,s,goals,'assemble')
+      assert.ok(p.ok,!p.ok?p.reason:'')
+      assert.equal(p.result['wire-21/lift'],'main-1/gpu7')
+      assert.equal(p.result['wire-21/liftB'],'main-1/gpu8')
+      assert.deepEqual(p.steps.filter(st=>st.action.to==='bench').map(st=>st.action.key),['gpu-3'])
+    }
+  })
+
+  test(name+' · 多列供电缺支时整组优化，S12 剩余列不可达也只让挡手显卡移开一次',()=>{
+    const prep=plan(b,initial,[{key:'chassis',to:'bench'},...targets(b,initial,'remove','gpu')],'remove')
+    assert.ok(prep.ok)
+    const start=get(get(prep.result,'wire-26/lift'),'wire-27/lift')
+    const cards=[8,4,7,2].map(i=>'gpu-'+i)
+    const seat=(i:number)=>'daughter-1/slot'+(9+i)
+    const three=cards.reduce((s,key,i)=>i?move(s,key,seat(i)):s,start)
+    const four=move(three,cards[0],seat(0))
+    const crossed=cards.slice(0,3).reduce((s,key,i)=>get(s,'wire-'+(26+i)+'/pull',key+'/power'),four)
+    for(const s of [three,four,crossed]){
+      const p=plan(b,s,[{key:'system',to:'closed'}],'assemble')
+      assert.ok(p.ok)
+      const shifts=p.steps.filter(x=>/^gpu-\d+$/.test(x.action.key)&&x.action.to==='bench')
+      assert.deepEqual(shifts.map(x=>x.action.key).sort(),s===three?['gpu-4']:['gpu-4','gpu-7'])
+      for(const card of cards)assert.equal(p.result[card],s[card])
+      assert.ok(b.occupancy(p.result).has('gpu-2/power'))
+      assert.notEqual(p.result['wire-25/pull'],'gpu-2/power')
+      b.snapshot(p.result)
     }
   })
   test(name+' · 自动开机不接空槽的 Y 线，两根线争用空列时可改接已供电的线束',()=>{

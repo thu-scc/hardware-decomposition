@@ -1,7 +1,7 @@
 import type {Point} from './callout.js'
 import {icon} from './icons.js'
 
-type Target={id:string;label:string;automatic:boolean;cart?:boolean}
+type Target={id:string;label:string;automatic:boolean;offsite?:string}
 type Picker={title:string;subject:string;targets:Target[]}
 
 export function createPlacement(canvas:HTMLCanvasElement){
@@ -20,12 +20,12 @@ export function createPlacement(canvas:HTMLCanvasElement){
     layer.setAttribute('aria-label',picker.title)
     const cart=document.createElement('div')
     cart.className='cart-options'
-    for(const {id,label,automatic,cart:offsite} of picker.targets){
+    for(const {id,label,automatic,offsite} of picker.targets){
       const node=document.createElement('button')
       node.dataset.command='place'
       node.dataset.id=id
       if(offsite){
-        node.textContent='理线车 · '+label
+        node.textContent=offsite+' · '+label
         cart.append(node)
         continue
       }
@@ -54,6 +54,14 @@ export function createPlacement(canvas:HTMLCanvasElement){
   function project(point:(id:string)=>Point|null){
     const w=canvas.clientWidth,h=canvas.clientHeight
     const used:Point[]=[]
+    const origin=canvas.getBoundingClientRect()
+    // The placement guide replaces the model title. The toolbar and the
+    // offsite-cord buttons remain interactive and can cover a displaced +.
+    const reserved=Array.from(workspace.querySelectorAll<HTMLElement>('#placement-guide,.dock,.cart-options'),el=>{
+      const r=el.getBoundingClientRect()
+      return {left:r.left-origin.left-15,right:r.right-origin.left+15,
+              top:r.top-origin.top-15,bottom:r.bottom-origin.top+15}
+    })
     for(const [id,button] of markers){
       const p=point(id)
       if(!p||p.x<0||p.x>w||p.y<0||p.y>h){
@@ -62,9 +70,11 @@ export function createPlacement(canvas:HTMLCanvasElement){
       }
       const baseX=Math.max(14,Math.min(w-14,p.x)),baseY=Math.max(14,Math.min(h-14,p.y))
       let x=baseX,y=baseY
-      const fits=()=>x>=13&&x<w-12&&y>=13&&y<h-12&&used.every(q=>(x-q.x)**2+(y-q.y)**2>=25**2)
+      const fits=()=>x>=13&&x<w-12&&y>=13&&y<h-12&&
+        reserved.every(r=>x<r.left||x>r.right||y<r.top||y>r.bottom)&&
+        used.every(q=>(x-q.x)**2+(y-q.y)**2>=25**2)
       if(!fits()){
-        search:for(let ring=1;ring<=6;ring++){
+        search:for(let ring=1;ring<=Math.ceil(Math.hypot(w,h)/27);ring++){
           for(let i=0;i<8*ring;i++){
             const angle=(Math.PI/4)*i/ring
             x=baseX+27*ring*Math.sin(angle)
