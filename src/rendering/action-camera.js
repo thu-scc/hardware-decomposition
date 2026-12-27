@@ -390,7 +390,10 @@ function actionAngles(entries, group, view, destination, subject) {
   if (subject === 'battery-1') return [-35, 68];
   if (subject === 'inlet-1/plug') return [18, 35];
   if (subject === 'inlet-1/route') return [37, 39];
-  if (/^drive-\d+(?:\/handle)?$/.test(subject)) return multiple ? [0, 16] : [32, 14];
+  // When the fan frame rests on the mat, a low sightline can run
+  // through its side wall halfway along an individual carrier's stroke.
+  if (/^drive-\d+$/.test(subject)) return multiple ? [0, 16] : [32, 28];
+  if (/^drive-\d+\/handle$/.test(subject)) return multiple ? [0, 16] : [32, 14];
   if (/^bp-(mcio|sas|sata)$/.test(work)) return [162, onRails ? 52 : 38];
   if (work === 'pcie-root') {
     if (entries.length > 2) return [0, 68];
