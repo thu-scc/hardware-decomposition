@@ -1538,9 +1538,15 @@ test('切换工作台途中点击盘托，抵达后只执行一次，取消选�
     const during=await page.evaluate(mode=>{
       const {Ah,state}=lab;
       Ah.toggleRack();
-      if(mode==='step'){Ah.togglePart();Ah.togglePart();Ah.toggleLabels()}
-      else if(mode==='inspect')Ah.togglePart();
-      else Ah.singlePart();
+      const labels=state().labels;
+      if(mode==='step'){
+        Ah.singlePart();Ah.togglePart();Ah.togglePart();
+      }else if(mode==='inspect')Ah.togglePart();
+      else{
+        Ah.togglePart();Ah.singlePart();
+      }
+      Ah.toggleLabels();
+      if(state().labels===labels)throw Error('转场途中未切换标注');
       if(mode==='cancel')Ah.select(null);
       if(mode==='inspect')Ah.inspect();
       return [state().busy,state().cursor['drive-2']];
