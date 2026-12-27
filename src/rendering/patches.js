@@ -95,17 +95,25 @@ function routePatchCords(phase, mounted) {
         host.node.localToWorld(near.position.copy(jack.local));
         if (jack !== p) near.quaternion.copy(jack.rot).slerp(p.rot, move);
       }
-      near.position.lerp(origin, move);
+      // Clear the inlet and enter the cable's own lane before crossing
+      // the other PSU cords. Keep the separate long transfer to the mat.
+      const lateral = type === 'ac' && near.position.x < 300 ? Ze(move, .225, 1) : move;
+      near.position.lerp(origin, lateral);
     }
     near.position.z += pull * patchTravel.get(p.a);
-    near.position.y += ({ ib: 55, ac: -78, lc: -29, lan: n === 1 ? -31 : 41 })[type] * move;
-    // A dangling LC must not share the rising bend of a patch routed
-    // into the neighbouring port. Stagger the two RJ45 boots vertically
-    // after they have cleared the stacked jacks for the same reason.
+    // Park each pair on opposite sides of the jacks. The upper fibre
+    // stays above the lower bend even when the two LC plugs swap ports.
+    near.position.y += ({ ib: 55, ac: -78, lc: n === 1 ? -29 : 29, lan: n === 1 ? -31 : 41 })[type] * move;
     if (type === 'lc' && n === 2) near.position.x -= 12 * move;
     if (type === 'lan') near.position.x += (n === 1 ? 9 : -13) * move;
     // Clear the vertical cable guides before lowering the plugs.
-    if (type === 'ac') near.position.x += (n <= 2 ? 1 : -1) * Ze(a, .62, .88) * 18;
+    if (type === 'ac') {
+      near.position.x += (n <= 2 ? 1 : -1) * Ze(a, .62, .88) * 18;
+      // Allow the boot to pass behind parked leads on its way across.
+      near.position.z -= 26 * Ze(move, 0, .26) * (1 - Ze(move, .77, 1));
+      near.position.y = fs(near.position.y, supplyLanes[n-1],
+        Ze(move, 0, .3) * (1 - Ze(near.position.x, 300, 700)));
+    }
     far.position.set(...(remote.get(remoteSlot) || ports[item.id]));
     if (b > .56) {
       // Clear the socket before moving sideways. When crossing to the

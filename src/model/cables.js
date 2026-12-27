@@ -1125,6 +1125,15 @@ function drawCoolerFan(g,h){
   const geo=new Zr(new Qa([new I(),new I(0,1,0)]),n,radius,rings,false);
   const mesh=sl(g,geo,kt(col,.05,.45),0,0,0);mesh.userData.joint=true;return mesh;
  });
+ // The fan-side bend is clear of the PCIe and SAS looms even after
+ // the coolers have swapped sockets. Read a live ring after deformation.
+ g.userData.leadPoint=point=>{
+  const strand=wires[1],pos=strand.geometry.attributes.position;
+  const start=Math.round(n*5/6)*(rings+1),q=new I();
+  point.set(0,0,0);
+  for(let i=0;i<rings;i++)point.add(q.fromBufferAttribute(pos,start+i));
+  return strand.localToWorld(point.multiplyScalar(1/rings));
+ };
  // Two passes of corner cutting keep the straight entry tangents and soften the turns.
  const smooth=pts=>{
   for(let j=0;j<2;j++){

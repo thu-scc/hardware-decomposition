@@ -41,21 +41,42 @@ export function createCallout(canvas: HTMLCanvasElement) {
   let hintItems: Hint[] = []
   const hintButtons = new Map<string, HTMLButtonElement>()
 
+  const hintSizes = new Map<string, [number,number]>()
+  type Area = {x:number, y:number, w:number, h:number}
+  let fixed: Area[] = []
+  function overlap(a: Area, x:number, y:number, width:number, height:number) {
+    return Math.max(0, Math.min(x+width,a.x+a.w)-Math.max(x,a.x)) *
+      Math.max(0, Math.min(y+height,a.y+a.h)-Math.max(y,a.y))
+  }
+
   function placeHints() {
+    const avoid = selected ? [...fixed, {x:left,y:top,w:width,h:height}] : fixed
     for (const hint of hintItems) {
       const button = hintButtons.get(hint.id)!
       const {x, y} = hint
-      const covered = selected && x >= left - 12 && x <= left + width + 12 && y >= top - 12 && y <= top + height + 12
+      const covered = avoid.some(area => overlap(area, x-11, y-11, 22, 22))
       const hide = !!covered || !Number.isFinite(x + y) || x < 8 || x > w - 8 || y < 8 || y > h - 8
       if (button.hidden !== hide) button.hidden = hide
       if (!hide) {
         const transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)'
         if (button.style.transform !== transform) button.style.transform = transform
-        // The dot stays clickable. Open its text away from an adjacent
-        // action menu, including the one-shot recovery after a mistake.
-        const beside = selected && y >= top - 18 && y <= top + height + 18
-        const flip = beside && x < left ? x >= 193 : beside && x > left + width ? x > w - 193 : x > w * .63
-        button.classList.toggle('flip', flip)
+        // A short window can leave less than a label's width on either
+        // side of the dot. Use the measured text and try above/below too.
+        const text = button.firstElementChild as HTMLElement
+        if (!hintSizes.has(hint.label)) hintSizes.set(hint.label, [text.offsetWidth,text.offsetHeight])
+        const [tw,th] = hintSizes.get(hint.label)!
+        const mx = clamp(x-tw/2, 4, w-tw-4), my = clamp(y-th/2, 4, h-th-4)
+        let best = Infinity, dx = 0, dy = 0
+        const positions = [[x+14,my],[x-14-tw,my],[mx,y-th-14],[mx,y+14]]
+        if (selected) positions.push([mx,top-th-4],[mx,top+height+4])
+        for (const [a,b] of positions) {
+          if (a < 2 || a+tw > w-2 || b < 2 || b+th > h-2) continue
+          const cost = avoid.reduce((sum,r) => sum+overlap(r,a-2,b-2,tw+4,th+4),0)
+          if (cost < best) { best=cost; dx=Math.round(a-x); dy=Math.round(b-y) }
+          if (!cost) break
+        }
+        const shift = 'translate(' + dx + 'px,' + dy + 'px)'
+        if (text.style.transform !== shift) text.style.transform = shift
       }
     }
   }
@@ -163,6 +184,11 @@ export function createCallout(canvas: HTMLCanvasElement) {
     // A recovery notice can occupy two lines above the dock, especially
     // in a short window. Keep every action above its visible top edge.
     high = Math.min(dock.offsetTop, notice.offsetHeight ? notice.offsetTop : h) - 12
+    const origin = canvas.getBoundingClientRect()
+    fixed = [heading, dock, notice].filter(el => el.offsetHeight).map(el => {
+      const r = el.getBoundingClientRect()
+      return {x:r.left-origin.left,y:r.top-origin.top,w:r.width,h:r.height}
+    })
     if (!selected) return placeHints()
     box.style.maxHeight = Math.max(Math.min(170, h - 20), high - low) + 'px'
     width = box.offsetWidth

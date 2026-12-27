@@ -327,7 +327,12 @@ export function createView(callback: Command) {
       node.hidden = true
       controller.abort()
     }
-    document.addEventListener('pointerdown', dismiss, {signal: controller.signal})
+    // Hiding the explanation frees vertical room for the menu. Wait
+    // for click inside it, or the pressed row can move before pointerup.
+    document.addEventListener('pointerdown', event => {
+      if (!(event.target instanceof Element && event.target.closest('#work-action'))) dismiss()
+    }, {signal: controller.signal})
+    document.addEventListener('click', dismiss, {signal: controller.signal})
     document.addEventListener('keydown', dismiss, {signal: controller.signal})
   }
 
@@ -341,6 +346,7 @@ export function createView(callback: Command) {
     marker.style.transform = 'translate3d(' + point.x + 'px,' + point.y + 'px,0)'
     marker.style.setProperty('--offset', Math.max(60 - point.x, Math.min(0, w - point.x - 60)) + 'px')
     marker.classList.toggle('below', point.y < 65)
+    marker.classList.toggle('low', point.y > h * .48)
   }
 
   async function risk(level: 'physical' | 'procedure' | 'safety', message: string, point: Point | null, electrical = false, signal?: AbortSignal) {

@@ -504,7 +504,9 @@ function solveSockets() {
   opening('chassis/fanframe', shell, [0, 8, 147], [365, 9, 39]);
   opening('chassis/cage', shell, [0, 7, 329], [375, 9, 27]);
   opening('main-1/daughter', main, [156, 45, -164], [16, 13, 16]);
-  opening('main-1/jslot1', main, [55, 22, -159], [6, 8, 67]);
+  // Match the PTG socket walls. Extending the aperture past the end
+  // of the moulding makes the adjacent motherboard screw unreachable.
+  opening('main-1/jslot1', main, [ptgEdge.x, 20.83, -146.9], [6.52, 5.66, 64.4]);
   opening('main-1/jipmb1', main, [inletSeat[0], inletSeat[1] + 8.4, inletSeat[2]], [5, 4, 12]);
   opening('riser-1/mount', riser, [58.47, 36, -221], [3, 8, 198]);
   opening('riser-1/com-header', riser, [48.61, 25.5, -303.8], [4, 7, 16]);

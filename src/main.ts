@@ -105,8 +105,11 @@ function startPlacement(items:Choice[]){
 }
 function cancelPlacement(){
   const restore=placing?.restore
+  // Cancelling a picker is still the same selection and world. Keep
+  // the safe retry offered by the failed attempt on this exact socket.
+  const retry=available.find(item=>item.id==='recover')
   stopPlacement()
-  select(selected)
+  select(selected,retry&&'run' in retry?retry.run:undefined)
   restore?.()
   refreshAnchors()
 }
@@ -220,8 +223,11 @@ function refreshAnchors(){
       nearby.push('ocp-1/bolt','ocp-1/port1','ocp-1/port2')
       if(selected!=='ocp-1')nearby.push(selected+'/bail',selected+'/lc')
     }
+    if(/^(psu-\d+(\/ac)?|ac-\d+(\/near)?)$/.test(selected))
+      for(let i=1;i<=4;i++)nearby.push('psu-'+i+'/ac')
+    const occupied=m.b.occupancy(session.world)
     const clear=nearby.flatMap(slot=>{
-      const p=stage.targetPoint(m.b.occupancy(session.world).get(slot)??slot)
+      const p=stage.targetPoint(occupied.get(slot)??slot)
       return p?[p]:[]
     })
     ui.anchor(stage.anchor(selected),clear)

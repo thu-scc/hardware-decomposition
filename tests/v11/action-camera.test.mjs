@@ -341,6 +341,18 @@ test('跨 PDU 换线后四根 AC 护套仍各走一层，松开的双芯 LC 避�
         for(let n=1;n<=4;n++)for(let m=n+1;m<=4;m++)check('ac',n,m,9.5)
       }
     }
+    // Complete a cross-patch with the other lead already in the adjacent
+    // cage. The return bend comes closest early in the second stroke.
+    for(const [a,b] of [['lc-1/near','lc-2/near'],['lc-2/near','lc-1/near']]){
+      const before={...source,[a]:source[b],[b]:'bench'}
+      const after={...before,[b]:source[a]}
+      stageUnderTest.render(before)
+      for(const progress of [.1,.12,.13,.14,.15,.16,.18,.25,.5,.75,1]){
+        stageUnderTest.transition(before,after,b,progress)
+        check('lc',1,2,2)
+      }
+      stageUnderTest.endAction()
+    }
     for(const to of ['switch/lc-1','switch/lc-2']){
       stageUnderTest.render({...source,'lc-1/far':to,'lc-2/far':'bench'})
       check('lc',1,2,2)

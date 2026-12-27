@@ -1,6 +1,9 @@
 // Every connector has one logical joint. The remote end stays on the frame.
 // Only the cabinet owns these long runs. The short service leads are retained
 // for the unplugged, stand-alone workstation and for the wiring close-ups.
+// Routes are measured from the base of the service node. Keep each
+// AC boot on its own level as it moves across the other three feeds.
+const supplyLanes=[-33,-54,-76,-12];
 const rackLinks=[
  ...[1,2,3,4].map(n=>({id:'ac'+n,type:'ac',owner:'psu-'+n,name:'AC '+n,port:'PSU '+n,far:'PDU '+(n<3?'A':'B')+' · '+([1,4].includes(n)?12:13),nearKey:'ac/'+n,colour:0x26282e,r:4.75})),
  ...[1,2].map(n=>({id:'lan'+n,type:'lan',owner:'riser-1',name:'LAN '+n,port:'万兆电口 '+n,far:'U40 · '+(2*n-1)+' 口',nearKey:'riser-1/plug'+n,colour:n===1?0x286fbd:0x148695,r:2.79})),
@@ -525,7 +528,7 @@ function cableHarness(frame,host,ports){
      // Each cord has a separate lane in the rear manager. Complete the
      // vertical fan-out before turning across the other three leads.
      // Keep the final bend behind the boot even during a cross-rack swap.
-     const h=[44,18,5,31][n-1],back=Math.min(-684-17*(n-1),w-42);
+     const h=supplyLanes[n-1],back=Math.min(-684-17*(n-1),w-42);
      // With the server on the bench, let the jacket drop onto the
      // mat and turn clear of the adjacent inlets before rising to the
      // PDU. Fade out the extra run as the loose plug returns to its rack.
@@ -540,7 +543,7 @@ function cableHarness(frame,host,ports){
       return;
      }
      const bend=(u-x)*.3;
-     run([[x,y,z],[x,y,z-19],[x,y,z-67],[x,h,-581],[x,h,back+25],[x,h,back],
+     run([[x,y,z],[x,y,z-19],[x,h,z-62],[x,h,-581],[x,h,back+25],[x,h,back],
        [x+Kg(bend,-36,36),h,back],[u-Kg(bend,-42,42),h,back],
        [u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
      return;

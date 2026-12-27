@@ -103,7 +103,11 @@ test('自由探索中带电拔卡、装卡都会在接触点提示并退回原�
   assert.deepEqual(await state(),loose)
   await page.waitForFunction(()=>document.getElementById('work-action').getBoundingClientRect().bottom <=
     document.getElementById('notice').getBoundingClientRect().top)
-  await action('recover')
+  // A cancelled placement must keep the safe recovery action. A real
+  // press spans several frames and must not move the button on down.
+  await action('place|self')
+  await page.keyboard.press('Escape')
+  await page.locator('#work-choices [data-action="recover"]').click({delay:125})
   await page.locator('#confirm[open]').waitFor({state:'visible'})
   await button('#cancel')
   assert.deepEqual(await state(),loose)
@@ -732,7 +736,11 @@ test('工作台与机内同时有空托架，安装标记留在实际前脸，�
 test('风扇架带着风扇移到桌上，主板端在风扇下仍可从侧面选中',async t=>{
   const {page,button,choose,action,hit}=await open(t,'direct')
   await button('[data-command=preset][data-id=open]')
-  await choose('fanframe-1')
+  for(const id of ['wire-37','wire-38','fanframe-1']){
+    await choose(id)
+    await page.keyboard.press('Escape')
+    await hit(id)
+  }
   await action('auto|fanframe-1=bench')
   await page.waitForFunction(()=>pose['fanframe-1']==='bench')
   for(const n of [29,32,33,36]){
@@ -819,4 +827,98 @@ test('点击黄色保护建议后，快速移到安装文字不会再点中建�
   assert.equal(point.hit,'place|self')
   await page.mouse.click(point.x,point.y)
   await page.locator('#placements [data-id="daughter-1/slot1"]').waitFor()
+})
+
+test('机柜后视可点到四根松端，交叉接入后再定位仍选中对应的线',async t=>{
+  const {page,button,view,hit,choose,action,place}=await open(t,'direct')
+  await page.setViewportSize({width:1024,height:640})
+  const esc=()=>page.keyboard.press('Escape')
+  await button('[data-command=preset][data-id=rack]')
+  await choose('chassis')
+  await action('direct|system=open')
+  await page.waitForFunction(()=>pose.system==='open')
+  await esc()
+  await view('rear')
+  for(const n of [1,2,3,4]){
+    const id='ac-'+n+'/near'
+    await hit(id)
+    await action('direct|'+id+'=bench')
+    await page.waitForFunction(k=>pose[k]==='bench',id)
+    await esc()
+  }
+  await view('rear')
+  for(const n of [1,2,3,4]){
+    await hit('ac-'+n+'/near')
+    await esc()
+  }
+  await hit('psu-3/ac')
+  await action('place|self')
+  await place('ac-2/near')
+  await page.waitForFunction(()=>pose['ac-2/near']==='psu-3/ac')
+  for(const n of [1,3,4]){
+    const id='ac-'+n+'/near'
+    await choose(id)
+    await esc()
+    await hit(id)
+    await esc()
+  }
+})
+
+test('定位后实点工作台上的小件、支架和机内八只风扇',async t=>{
+  const {page,button,choose,hit}=await open(t)
+  await page.setViewportSize({width:1024,height:640})
+  for(const [preset,ids] of [
+    ['full',['cpu-1','cpu-2','wire-37','wire-38','fanframe-1','wire-38/lift','riser-1','riser-1/bracket','jumper-1/flange','jumper-2/flange','backplane-1']],
+    ['open',Array.from({length:8},(_,i)=>'fan-'+(i+1))]
+  ]){
+    await button('[data-command=preset][data-id='+preset+']')
+    for(const id of ids){
+      await choose(id)
+      await page.keyboard.press('Escape')
+      await hit(id)
+      await page.keyboard.press('Escape')
+    }
+  }
+})
+
+test('网线松开时仍能从已插的 LC 聚焦到空光口',async t=>{
+  const {page,button,choose,hit,action}=await open(t,'direct')
+  await page.setViewportSize({width:1024,height:640})
+  await button('[data-command=preset][data-id=rack]')
+  const esc=()=>page.keyboard.press('Escape')
+  for(const [id,visible] of [['lan-2/near','lc-1/near'],['lc-1/near','sfp-1/lc']]){
+    await choose(id)
+    await action('direct|'+id+'=bench')
+    await page.waitForFunction(k=>pose[k]==='bench',id)
+    await esc()
+    await hit(visible)
+    await page.keyboard.press('f')
+    await esc()
+    await hit(visible)
+    await esc()
+  }
+})
+
+test('主板第八孔、借用的螺钉和旁边的 JSLOT1 能分别回点',async t=>{
+  const {page,button,choose,action,place,hit}=await open(t,'direct')
+  await page.setViewportSize({width:1024,height:640})
+  await button('[data-command=preset][data-id=full]')
+  const esc=()=>page.keyboard.press('Escape')
+  const screw='main-1/bolt1'
+  for(const [id,socket] of [['main-1','chassis/main'],[screw,'main-1/hole8']]){
+    await choose(id)
+    await action('place|self')
+    await place(socket)
+    await page.waitForFunction(([k,s])=>pose[k]===s,[id,socket])
+    await esc()
+  }
+  await choose(screw)
+  await esc()
+  await hit(screw)
+  await action('direct|'+screw+'=bench')
+  await page.waitForFunction(k=>pose[k]==='bench',screw)
+  await esc()
+  await hit('main-1/hole8')
+  await esc()
+  await hit('main-1/jslot1')
 })

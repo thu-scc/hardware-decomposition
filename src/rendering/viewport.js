@@ -312,7 +312,18 @@ function view(mode, instant = false) {
     }
     // At eye level a cross-patched IEC cord lines up with the other
     // three strain reliefs. Stay just above their horizontal run.
-    return fitBox(size, Math.PI, chassis.position.x < 300 ? on(8) : .012, 1.37, instant);
+    if (chassis.position.x < 300) {
+      // Fix the eye position so a change of aspect ratio cannot put a
+      // strain relief in front of the next jack. Aim a little lower to
+      // keep hanging plugs clear of the toolbar without moving the eye.
+      const distance = 1400, tilt = on(13);
+      const half = 260 * 1.37 / camera.aspect;
+      const fov = Math.max(normalFov, 2 * Math.atan(half / (distance - 407)) * 180 / Math.PI);
+      c.addScaledVector(cameraVector(Math.PI, on(8.5)), distance)
+        .addScaledVector(cameraVector(Math.PI, tilt), -distance);
+      return navigate(c, Math.PI, tilt, distance, instant, false, fov);
+    }
+    return fitBox(size, Math.PI, .012, 1.37, instant);
   }
   if (currentView === 'top') return fitBox(size, 0, on(89.9), 1.29, instant);
   if (chassis.position.x < 300 && chassis.position.z < 400) {
@@ -374,13 +385,20 @@ function patchAngles(id, onCart) {
   if (ibFront.test(id)) return ibAngles;
   if (/^lc-\d+\/far$/.test(id) || id.startsWith('switch/lc-')) return [176, 8];
   if (/^(lan-\d+\/near|riser-1\/lan\d+)$/.test(id)) return [195, 16];
-  if (/^(lc-\d+\/near|sfp-\d+\/lc)$/.test(id)) return [182, 6];
+  // Sight between the parked RJ45 lead and the crossed LC pair. Use
+  // the occupied cage, not the cable's number, to choose the approach.
+  if (/^(lc-\d+\/near|sfp-\d+\/lc)$/.test(id))
+    return id.startsWith('sfp-') || previous[1][id] === 'sfp-1/lc' ? [173, 16] : [170, 16];
   if (/^(?:ac-\d+\/near|psu-\d+\/ac)$/.test(id)) {
     const pulled = chassis.position.x < 300 && chassis.position.z > 0;
-    // Sight past the next AC jacket to the hanging plug below the
-    // outside inlet, including a PSU moved to the leftmost bay.
-    if (!pulled && chassis.position.x < 300 && /^psu-/.test(id) &&
-        previous[1][id.split('/')[0]] === 'chassis/psu1') return [185, 7];
+    // Each loose plug rests at a different level. Look between the
+    // neighbouring jackets, even if the chassis has moved to the bench.
+    if (id.startsWith('ac-') && previous[1][id] === 'bench') return [194, 7];
+    if (!pulled && chassis.position.x < 300 && id.startsWith('psu-')) {
+      const bay = previous[1][id.split('/')[0]];
+      if (bay === 'chassis/psu1') return [185, 7];
+      if (bay === 'chassis/psu3') return [186, 7];
+    }
     return pulled ? [180, 6] : [186, 5];
   }
   if (remote.has(id) || id.endsWith('/far')) return [189, 10];
@@ -447,9 +465,15 @@ function focus(id) {
   if (screw && previous[1][id] !== 'bench') {
     screw.node.updateWorldMatrix(true, false);
     const axis = screw.axis.clone().transformDirection(screw.node.matrixWorld);
-    const [a, b] = actionAngles([{ id, axis, point: c }], box, 'iso', undefined, id).map(on);
+    // Look past the end cap of the T20 driver during a manual stroke.
+    const [a, b] = (/^sink-\d+\/bolt/.test(id) ? [0, 81] :
+      actionAngles([{ id, axis, point: c }], box, 'iso', undefined, id)).map(on);
     setView(inServer ? 'iso' : onTable ? 'table' : 'rack');
     focusId = id;
+    if (previous[1][id] === 'main-1/hole8') {
+      inspectControl(id, box, c, a, b, 390);
+      return navigate(c, a, b, 390);
+    }
     if (/^inner-/.test(id)) {
       inspectControl(id, box, c, a, b, 312);
       return navigate(c, a, b, 312);
@@ -565,6 +589,10 @@ function focus(id) {
   if (id === 'system') return fitBox(box.expandByScalar(24), 0, on(3), 1.5);
   if (external) {
     const [a, b] = patchAngles(id, onTable && !inServer);
+    // Allow the matching hanging plug to be picked without moving
+    // the camera away from the inlet.
+    if (inServer && chassis.position.x < 300 && chassis.position.z === 0 && /^psu-\d+\/ac$/.test(id))
+      return navigate(c, on(a), on(b), 850);
     return fitBox(box.expandByScalar(66), on(a), on(b), 1.48);
   }
   if (inServer && /^(psu|nic|sfp)-\d+$/.test(id)) {
@@ -621,6 +649,14 @@ function connectorTip(id, p) {
     bindings.get(id).localToWorld(p.set(0, 1.9, -8));
   }
 }
+const benchTips = new Map([
+  ['riser-1', [50.7,38.4,-257]],
+  ['riser-1/bracket', [56.7,41.8,-214]],
+  ['backplane-1', [4.3,38.1,254]],
+  ['jumper-1/flange', [4.4,37.5,-361.3]],
+  ['jumper-2/flange', [-31,36.8,-368.8]],
+  ['wire-38/lift', [-1.1,3.9,1.9]],
+]);
 function anchor(id) {
   const box = targetBox(id);
   if (!box) return null;
@@ -648,6 +684,22 @@ function anchor(id) {
     if (/^nic-\d+$/.test(id)) p.y += 25;
     if (/^psu-\d+$/.test(id) || id === 'ocp-1') p.z = box.min.z + 3;
     if (id === 'ocp-1') p.x -= 20;
+  }
+  // Aim at a solid feature on each part. A bounding-box centre can
+  // land on the thermal compound, the empty frame or the cable jacket.
+  if (/^fan-\d+$/.test(id) && previous[1][id] !== 'bench')
+    bindings.get(id).localToWorld(p.set(-8, 46, 10));
+  if (id === 'fanframe-1') bindings.get(id).localToWorld(p.set(0, 166.45, 148));
+  bindings.get(id)?.userData.leadPoint?.(p);
+  // The fan lead travels with its cooler. The bracket and backplane
+  // can reach the mat either alone or still attached to their frame.
+  const loose = key => previous[1][key] === 'bench';
+  const onMat = id === 'wire-38/lift' ? loose('sink-2') : loose(id) ||
+    (id === 'riser-1/bracket' && loose('riser-1')) ||
+    (id === 'backplane-1' && loose('bpframe-1'));
+  if (onMat) {
+    const tip = /^cpu-\d+$/.test(id) ? [-31,-1,-18] : benchTips.get(id);
+    if (tip) bindings.get(id).localToWorld(p.set(...tip));
   }
   connectorTip(id, p);
   return projectPoint(p);
@@ -932,7 +984,7 @@ function aimTargets(ids, socket) {
   // to approach the two outside inlets when the user chooses a jack.
   const acPlugs = patchEnds && !cartEnds && keys.every(id => /^ac-\d+\/near$/.test(id));
   const acInlets = keys.every(id => /^psu-\d+\/ac$/.test(id));
-  const angles = cartEnds ? [0, 72] : acPlugs ? [188, 26] :
+  const angles = cartEnds ? [0, 72] : acPlugs ? [180, 18] : acInlets ? [180, 13] :
     patchEnds && !keys.every(id => ibFront.test(id)) ? [180, 7] : placementAngles(keys, group, loose);
   const [yaw, tilt] = angles.map(on);
   const forward = cameraVector(yaw, tilt), right = new I(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -971,7 +1023,14 @@ function aimTargets(ids, socket) {
       camera.position.distanceTo(mid) < Math.max(distance * 2, 1050) && boxes.every(box => {
         const p = projectPoint(box.getCenter(new I()));
         return p && p.x > inset + 60 && p.x < width - 60 && p.y > top + 46 && p.y < height - bottom - 46;
-      })) { mark(); return; }
+      }) && (!(acPlugs || acInlets) || keys.every(id => {
+        // Test the visible surface before applying the pick assist for
+        // empty jacks. An overlaid marker alone is not a clear view.
+        const p = targetPoint(id);
+        const surface = p && firstSurface(Math.floor(p.x), Math.floor(p.y));
+        const hit = surface && hitId(surface);
+        return hit === id || hit === id.split('/')[0];
+      }))) { mark(); return; }
   setView(server ? 'iso' : loose ? 'table' : 'rack');
   focusId = keys[0];
   if (server && keys.length === 1 && keys[0] === 'main-1/jipmb1') return frameInlet(keys[0], boxes[0]);

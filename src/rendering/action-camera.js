@@ -35,7 +35,11 @@ function guideOutOfView(id, to) {
       // screw can be visible just below the title while its bit is not.
       const reach = screw.bit === 'offset' ? 12 : screw.bit === 'compact' ? 37 :
         screw.bit === 'T20 deep' ? 177 : screw.bit === 'long' ? 164 : 112;
-      if (delta.normalize().dot(axis) < .42 || clipped(p.clone().addScaledVector(axis, reach))) return true;
+      // Looking straight down the driver hides the fastener under its
+      // handle. An offset bit is already clear of the screw axis.
+      const facing = delta.normalize().dot(axis);
+      if (facing < .42 || (facing > .997 && screw.bit !== 'offset') ||
+          clipped(p.clone().addScaledVector(axis, reach))) return true;
     }
     if (external && !(p.x > 338 && !inChassis(p.clone().sub(chassis.position)))) {
       const front = ibFront.test(mounting ? to : id);
@@ -333,6 +337,7 @@ function actionAngles(entries, group, view, destination, subject) {
     // sidewalls and parallel rows of carriers need a common view.
     if (/^drive-/.test(id)) return [30, 70];
     if (entries.some(other => other.axis && axis.dot(other.axis) < .9)) return [0, 59];
+    if (Math.abs(axis.x) > .9 && /^(riser|cage)-/.test(id)) return [Math.sign(axis.x) * 78, 12];
     if (Math.abs(axis.x) > .9) return [Math.sign(axis.x) * 66, 25];
     if (id.startsWith('jumper-')) return [116, 43];
     if (Math.abs(axis.z) > .9) return [axis.z > 0 ? 27 : 153, 18];
@@ -549,8 +554,9 @@ function fitAction(instant) {
   // the centre pair without lining the driver handle up with its tip.
   if (/^sink-\d+\/bolt\d+$/.test(first)) {
     const hub = targetBox(first.split('/')[0]).getCenter(new I()), head = entries[0].point;
-    mid.x = fs(hub.x, head.x, /bolt[12]$/.test(first) ? .67 : 0);
-    mid.z = fs(hub.z, head.z, .15);
+    const inner = /bolt[12]$/.test(first);
+    mid.x = fs(hub.x, head.x, inner ? .67 : 0);
+    mid.z = hub.z + (hub.z - head.z) * .15 + (inner ? 35 : 0);
     held = held && mid.distanceToSquared(orbit.target) < .01;
   }
   blockers.clear();
