@@ -145,17 +145,24 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
   for(let pass=0;pass<10;pass++){
     const missing=goals.filter(g=>!satisfied(b,s,g))
     if(!missing.length){
-      const removals=new Set<string>()
+      const removals=new Map<string,string>()
       if(intent==='assemble')for(const {action:{key,to}} of trials){
-        if(b.parts.has(key)&&start[key]!=='bench'&&to!==start[key]&&(to==='bench'||b.parts.get(key)?.releaseFrom===start[key]))removals.add(b.name(key)+' · '+b.name(start[key]))
+        const part=b.parts.get(key)
+        if(part&&start[key]!=='bench'&&to!==start[key]&&(to==='bench'||part.releaseFrom===start[key])){
+          const origin=b.name(start[key])
+          if(!removals.has(key)||to==='bench'){
+            const path=part.transit?origin+' → '+b.name(to):origin
+            removals.set(key,b.name(key)+' · '+path)
+          }
+        }
         if(to==='open'&&start[key]==='closed'&&b.levers.has(key)){
           const l=b.levers.get(key)!
           const cable=b.cables.get(l.owner)
           if(l.release&&(cable?cable.ends.some(k=>start[k]!=='bench'):start[l.owner]!=='bench'))
-            removals.add(l.open)
+            removals.set(key,l.open)
         }
       }
-      return {ok:true,start,steps:dependencies(trials),result:s,removals:[...removals]}
+      return {ok:true,start,steps:dependencies(trials),result:s,removals:[...removals.values()]}
     }
     const prev=s
     for(const g of goals){

@@ -85,7 +85,7 @@ function directory(command: 'part' | 'task', options: Option[]) {
   input.focus()
 }
 
-function confirm(items: readonly string[], title = '确认额外拆卸'): Promise<boolean> {
+function confirm(items: readonly string[], title = '确认装配前的额外操作'): Promise<boolean> {
   const dialog = el<HTMLDialogElement>('confirm')
   if (dialog.open) return Promise.resolve(false)
   text('confirm-title', title)

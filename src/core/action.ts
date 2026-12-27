@@ -4,6 +4,7 @@ export function describe(b:Blueprint,s:World,{key,to}:Action) {
   const lever=b.levers.get(key)
   if(lever)return to==='open'?lever.open:lever.closed
   const p=b.parts.get(key)
+  if(p?.transit)return '移动'+p.name+' · '+b.name(s[key])+' → '+b.name(to)
   const verb=p?.owner?'拔下':p?.kind.includes('screw')?'卸下':'拆下'
   return to==='bench'?verb+b.name(key)+' · '+b.name(s[key]):(p?.owner?'插入':'安装')+b.name(key)+' → '+b.name(to)
 }

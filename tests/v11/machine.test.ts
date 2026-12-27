@@ -239,3 +239,18 @@ test('两个方向的插槽菜单都排除对端已经接到其他通道的 MCIO
   assert.deepEqual(actions(b,s,socket),actions(b,s,'wire-1/pull'))
   assert.equal(execute(b,s,{key:'wire-2/pull',to:socket}).ok,false)
 })
+
+test('Q46 区分拉至中轨检修位和完全下架，明确提示操作方向',()=>{
+  const {b,initial}=machine(true)
+  const off=plan(b,initial,[{key:'gpu-1',to:'bench'}],'remove')
+  assert.ok(off.ok)
+  const back=plan(b,off.result,[{key:'chassis',to:'rack/seated'}],'assemble')
+  assert.ok(back.ok)
+  const s=back.result
+  const p=plan(b,s,targets(b,s,'assemble'),'assemble')
+  assert.ok(p.ok)
+  assert.deepEqual(p.removals.filter(x=>x.startsWith('4U')),['4U 服务器 · 机柜锁定位 → 中轨检修位'])
+  const down=plan(b,initial,[{key:'chassis',to:'bench'}],'assemble')
+  assert.ok(down.ok)
+  assert.deepEqual(down.removals.filter(x=>x.startsWith('4U')),['4U 服务器 · 机柜锁定位 → 工作台'])
+})

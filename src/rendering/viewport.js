@@ -131,8 +131,18 @@ function view(mode, instant = false) {
   }
   setView(mode === 'fit' ? 'iso' : mode);
   focusId = null;
-  if (currentView === 'table') return fitBox(box(desk.table.position.clone().add(new I(277, 63, lab ? 147 : -85)),
-    deskW + 600, 190, deskD + (lab ? 716 : 204)), 0, on(76), 1.11, instant);
+  if (currentView === 'table') {
+    // Keep the foremost rows of leads and the rail shelf clear of the UI.
+    // Use the available vertical space even when desktop scaling changes.
+    const bounds = canvas.getBoundingClientRect();
+    const workspace = canvas.closest('.workspace');
+    const top = workspace?.querySelector('.model-title')?.getBoundingClientRect().bottom ?? bounds.top;
+    const bottom = workspace?.querySelector('.dock')?.getBoundingClientRect().top ?? bounds.bottom;
+    const inset = Math.max(top - bounds.top, bounds.bottom - bottom) + 8;
+    const padding = Kg(height / Math.max(1, height - 2 * inset), 1.11, 1.72);
+    return fitBox(box(desk.table.position.clone().add(new I(277, 63, lab ? 147 : -85)),
+      deskW + 600, 190, deskD + (lab ? 716 : 204)), 0, on(76), padding, instant);
+  }
   if (currentView === 'rack') return fitBox(box(new I(85, 75, 45), 940, 2040, 1240), on(-26), on(13), 1.21, instant);
   const c = serverCentre();
   if (spread) return fitBox(box(c.add(new I(0, 235, 0)), 820, 785, 1450), on(-31), on(33), 1.24, instant);

@@ -41,7 +41,7 @@ export function enclosure(b:Blueprint){
       }
     }
   })
-  b.slot('rack/seated','推入机柜并锁定','chassis')
+  b.slot('rack/seated','机柜锁定位','chassis')
   b.slot('rack/extended','中轨检修位','chassis')
   b.part('chassis','4U 服务器','chassis','rack/seated',{group:'body',transit:true,releaseFrom:'rack/seated',description:'在检修位可以打开上盖。完全脱轨前需断开外线，以升降台支撑机箱。'})
   b.rule('chassis',c=>{
