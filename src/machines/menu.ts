@@ -1,0 +1,94 @@
+import type {Blueprint,Action,World} from '../core/blueprint.js'
+import {describe,inspect,actions} from '../core/action.js'
+import type {Intent,Goal} from '../core/planner.js'
+
+export type Choice={id:string;label:string;goals:Goal[];auto:boolean;intent:Intent;blocked?:string}
+
+export function describePart(b:Blueprint,s:World,id:string){
+  const p=b.parts.get(id),cable=b.cables.get(id),lever=b.levers.get(id),slot=b.slots.get(id)
+  const status=cable?cable.ends.map(k=>b.name(s[k])).join(' · '):
+    lever?s[id]==='open'?'已打开':'已闭合':slot?b.name(b.occupancy(s).get(id)??'空闲'):
+    s[id]==='bench'&&p?.owner&&b.cables.get(p.owner)!.ends.some(e=>s[e]!=='bench')?'未连接':b.name(s[id])
+  return {name:b.name(id),status,description:p?.description??(slot?'选择兼容的零件。':cable?'各端可独立插拔。最后一端断开后整理整根线。':lever?'稳定的开合状态会在切换部件后保留。':'在模型旁选择操作，或用 F 聚焦观察。')}
+}
+
+export function choices(b:Blueprint,s:World,id:string,practice=false):Choice[]{
+  const results=new Map<string,Choice>(),occupancy=b.occupancy(s)
+  const entity=b.parts.get(id),cable=b.cables.get(id),position=s[id]
+  function push(goals:Goal[],label:string,auto:boolean,intent:Intent,blocked?:string){
+    const code=(auto?'auto':'direct')+'|'+goals.map(a=>a.key+'='+a.to).join('|')
+    if(!results.has(code))results.set(code,{id:code,label,goals,auto,intent,blocked})
+  }
+  function offer(a:Action,auto=true,label?:string){
+    const issues=inspect(b,s,a).issues
+    const name=label??describe(b,s,a)
+    const mode=a.to==='bench'||a.to==='open'?'remove':'assemble'
+    push([a],name,false,mode,issues[0]?.reason)
+    if(!practice&&auto&&issues.length&&issues.every(p=>p.choices.length))
+      push([a],'自动完成 · '+name,true,mode)
+  }
+  function fitting(socket:string,filter?:(id:string)=>boolean){
+    for(const act of actions(b,s,socket))if(!filter||filter(act.key))offer(act,false)
+  }
+  function mechanisms(prefix:string){
+    for(const key of b.levers.keys())if(key.startsWith(prefix+'/'))offer(actions(b,s,key)[0],false)
+  }
+  if(id==='chassis'){
+    offer(actions(b,s,'system')[0])
+    for(const action of actions(b,s,id)){
+      offer(action,true,action.to==='bench'?'释放内轨并搬到工作台':action.to==='rack/seated'?'释放中轨止挡并推回机柜':
+        s.chassis==='bench'?'对准内轨，推入至检修止挡':'沿导轨拉出至检修止挡')
+    }
+  }else{
+    for(const a of actions(b,s,id))offer(a)
+  }
+  if(cable&&!practice){
+    const plugs=cable.ends.filter(key=>s[key]!=='bench')
+    const unseated=cable.ends.filter(key=>s[key]==='bench')
+    if(plugs.length>1)push(plugs.map(key=>({key,to:'bench'})),'自动拆下整根线',true,'remove')
+    if(unseated.length>1)push(unseated.map(key=>({key,to:'mounted'})),'自动接好整根线',true,'assemble')
+  }
+  if(entity){
+    if(entity.kind==='dimm'&&position!=='bench')mechanisms('dimm-'+position.match(/\d+$/)?.[0])
+    else if(id!=='chassis')mechanisms(id)
+    if(entity.kind==='gpu'){
+      if(position==='bench'){
+        const sockets=[1,2,3].map(n=>id+'/cap'+n)
+        const attached=sockets.map(slot=>occupancy.get(slot)).filter((key):key is string=>!!key)
+        const spare=[...b.parts.values()].find(p=>p.kind==='cap'&&s[p.id]==='bench')
+        for(const k of sockets){
+          const cap=occupancy.get(k)
+          if(cap)offer({key:cap,to:'bench'})
+          else if(spare)offer({key:spare.id,to:k})
+        }
+        if(!practice&&attached.length>1)push(attached.map(key=>({key,to:'bench'})),'取下全部保护盖',true,'remove')
+        if(!practice&&attached.length<2)push(sockets.map(key=>({key,to:'filled'})),'装上全部保护盖',true,'assemble')
+      }else{
+        const card=Number(position.match(/\d+$/)?.[0])
+        const pair=Math.floor(([1,2,3,4,9,10,11,12].indexOf(card))/2)
+        const port=id+'/power'
+        if(occupancy.has(port))fitting(port)
+        for(const k of [1,2,3]){
+          const link='daughter-1/link'+(3*pair+k)
+          if(occupancy.has(link))fitting(link)
+        }
+        for(const side of ['A','B'])if(occupancy.has('chassis/rear'+card+side))fitting('chassis/rear'+card+side)
+      }
+    }
+    if(entity.kind==='sfp')fitting(id+'/lc')
+    if(entity.kind==='ocp'){
+      for(const i of [1,2])fitting('ocp-1/port'+i)
+    }
+    if(entity.kind.startsWith('tray-'))fitting(id+'/disk')
+    if(entity.kind==='psu')fitting(id+'/ac')
+    if(entity.kind==='nic')fitting(id+'/osfp')
+    for(const socket of b.slots.values()){
+      if(socket.owner===id&&socket.id.startsWith(id+'/hole')&&occupancy.has(socket.id))fitting(socket.id)
+    }
+    if(entity.owner&&!practice){
+      const ends=b.cables.get(entity.owner)!.ends.filter(k=>s[k]!=='bench')
+      if(ends.length>1)push(ends.map(key=>({key,to:'bench'})),'自动拆下整根线',true,'remove')
+    }
+  }
+  return [...results.values()]
+}

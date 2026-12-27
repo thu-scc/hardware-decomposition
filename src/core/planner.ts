@@ -1,0 +1,131 @@
+import {Blueprint, type World, type Action, type Problem} from './blueprint.js'
+import {execute,describe,inspect} from './action.js'
+
+export type Goal=Action // 'mounted' accepts any compatible position, 'filled' any compatible occupant
+export type Step={action:Action;label:string;needs:number[]}
+export type Plan={ok:true;steps:Step[];result:World;removals:string[];start:World}
+export type Failure={ok:false;reason:string}
+export type Intent='assemble'|'remove'
+type Trial={action:Action;label:string;reads:Set<string>;writes:string[]}
+const token=(a:Action)=>a.key+'→'+a.to
+
+export function satisfied(b:Blueprint,s:World,a:Goal) {
+  if(a.to==='filled')return b.occupancy(s).has(a.key)
+  if(a.to==='mounted')return !!s[a.key]&&s[a.key]!=='bench'
+  return s[a.key]===a.to
+}
+
+function dependencies(trials:Trial[]):Step[]{
+  const last=new Map<string,number>(),readers=new Map<string,Set<number>>()
+  return trials.map(({action,label,reads,writes},n)=>{
+    const needs=new Set<number>()
+    for(const k of reads){
+      if(last.has(k))needs.add(last.get(k)!)
+    }
+    for(const k of writes){
+      if(last.has(k))needs.add(last.get(k)!)
+      for(const i of readers.get(k)??[])needs.add(i)
+      readers.delete(k)
+      last.set(k,n)
+    }
+    for(const k of reads){
+      if(writes.includes(k))continue
+      if(!readers.has(k))readers.set(k,new Set())
+      readers.get(k)!.add(n)
+    }
+    return {label,action,needs:[...needs]}
+  })
+}
+
+// Goal-directed search. Missing predicates are expanded into candidate strokes.
+// All trials are on immutable values. Only a complete plan may leave this module.
+export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent):Plan|Failure{
+  let s=start,budget=Math.max(1800,goals.length*90),failure=''
+  const trials:Trial[]=[],chain=new Set<string>()
+  const undo=(state:World,n:number)=>{s=state;trials.length=n}
+  function choose(options:Action[],reason:string){
+    // Occupied candidates can be necessary. Prefer moving an occupant
+    // with somewhere else to go over evicting an equally constrained part.
+    const occupied=b.occupancy(s)
+    function weight(a:Action){
+      let cost=0
+      const other=occupied.get(a.to)
+      if(other&&a.to!==s[a.key]){
+        cost+=10
+        const movable=b.parts.get(other)?.slots.some(to=>!occupied.has(to)&&
+          !inspect(b,s,{key:other,to}).issues.some(i=>!i.choices.length))
+        if(!movable)cost+=10
+      }
+      if(s[a.key]!=='bench'&&a.to!=='bench'&&b.parts.has(a.key))cost+=30
+      return cost
+    }
+    const ranked=options.map(a=>({a,cost:options.length>1?weight(a):0})).sort((x,y)=>x.cost-y.cost)
+    for(const {a} of ranked){
+      if(budget<=0)break
+      const save=s,n=trials.length
+      if(achieve(a))return true
+      undo(save,n)
+    }
+    if(!failure)failure=reason
+    return false
+  }
+  function achieve(a:Goal):boolean{
+    if(satisfied(b,s,a))return true
+    const path=token(a)
+    if(chain.has(path)||chain.size>100||--budget<0)return false
+    chain.add(path)
+    try{
+      if(a.to==='mounted')return choose((b.parts.get(a.key)?.slots??[]).map(to=>({key:a.key,to})),'没有可用安装位 '+b.name(a.key))
+      if(a.to==='filled')return choose((b.candidates.get(a.key)??[]).map(key=>({key,to:a.key})),'缺少与 '+b.name(a.key)+' 兼容的部件')
+      const seen=new Set<string>()
+      while(budget-->0){
+        if(satisfied(b,s,a))return true
+        const result=execute(b,s,a)
+        if(result.ok){
+          const writes=Object.keys(result.check.changes)
+          if(b.parts.has(a.key))for(const slot of [s[a.key],a.to])if(slot!=='bench')writes.push('@'+slot)
+          trials.push({action:a,label:describe(b,s,a),reads:result.check.reads,writes})
+          s=result.world
+          return true
+        }
+        const problems=result.check.issues
+        const conflict=problems.find(p=>!p.choices.length)
+        if(conflict){failure=b.name(a.key)+' · '+conflict.reason;return false}
+        const next:Problem=problems[0]
+        // Compare only the facts consulted by this rule, including socket
+        // occupancy. A transient support may need two different clearances.
+        const signature=[...result.check.reads].map(k=>k+'='+(k[0]==='@'?b.occupancy(s).get(k.slice(1)):s[k])).join('|')
+        if(seen.has(signature)){failure=b.name(a.key)+' · '+next.reason;return false}
+        seen.add(signature)
+        if(!choose(next.choices,next.reason))return false
+      }
+      return false
+    }finally{chain.delete(path)}
+  }
+
+  // Repair only unsatisfied goals. If a later stroke invalidated an earlier
+  // goal we verify it again; no successful prefix escapes on a conflict.
+  for(let pass=0;pass<10;pass++){
+    const missing=goals.filter(g=>!satisfied(b,s,g))
+    if(!missing.length){
+      const removals=new Set<string>()
+      if(intent==='assemble')for(const {action:{key,to}} of trials){
+        if(b.parts.has(key)&&start[key]!=='bench'&&to!==start[key]&&(to==='bench'||b.parts.get(key)?.releaseFrom===start[key]))removals.add(b.name(key)+' · '+b.name(start[key]))
+        if(to==='open'&&start[key]==='closed'&&b.levers.has(key)){
+          const l=b.levers.get(key)!
+          const cable=b.cables.get(l.owner)
+          if(cable?cable.ends.some(k=>start[k]!=='bench'):start[l.owner]!=='bench'&&/松开|卸|解锁|抬起|微抬|断开/.test(l.open))
+            removals.add(l.open)
+        }
+      }
+      return {ok:true,start,steps:dependencies(trials),result:s,removals:[...removals]}
+    }
+    const prev=s
+    for(const g of goals){
+      failure=''
+      if(!achieve(g))return {ok:false,reason:failure||'无法满足 '+b.name(g.key)+' 的操作条件'}
+    }
+    if(prev===s)break
+  }
+  return {ok:false,reason:'安装目标之间存在冲突，未执行任何操作'}
+}
