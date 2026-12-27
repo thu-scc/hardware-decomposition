@@ -80,29 +80,58 @@ function gpuRibbon(owner,h,index){
  h.cpuHead=g;h.ioHead=tail;
  const a=x-17*B,span=10.12,r=6.6+1.65*B,low=37.4+B*2.48,top=62.98-B*2.65;
  const mid=a-7.8,turn=a+6.8,arc=(top-low)/2,sections=[];
+ // Once the rear plug clears, gather the return over its own 17 mm lane.
+ // The stem takes up the change in the lower run and the twenty chords
+ // released by tightening the half circle. The diagonal stays rigid.
+ const across=x-mid-10.2,tighten=arc-3.3,up=across+(40*Math.sin(Math.PI/40)-2)*tighten;
+ let gather=0,raised=0,partner=0;
+ // A shallow service loop in the loose B stem keeps its longer fold
+ // underneath A. Opposite arcs have equal chords and cancel in X.
+ const stem=B?16:1,first=stem+10;
+ const curve=Array.from({length:stem},(_,k)=>({
+  phase:Math.sin(2*Math.PI*k/stem),chord:Math.sin(2*Math.PI*(k+.5)/stem),
+ }));
+ function setStem(t){
+  raised=up*gather;
+  if(!B||!gather)return;
+  const bow=(1.28+.33*Math.max(0,gather-partner))*Ze(gather,0,.18);
+  const length=low-r-28.18+(dr-stroke)*t+(up+2*tighten)*gather;
+  let x=0,y=0;
+  for(const p of curve){
+   const theta=bow*p.phase,angle=bow*p.chord;
+   p.x=x;p.y=y;p.co=Math.cos(theta);p.si=Math.sin(theta);
+   x+=length*Math.sin(angle)/stem;
+   y+=length*Math.cos(angle)/stem;
+  }
+  raised-=length-y;
+ }
  const add=(x,y,z,ux,uy,uz,wx,wy,wz)=>sections.push([x,y,z,ux,uy,uz,wx,wy,wz]);
  const straight=(x,y,z)=>add(x,y,z,1,0,0,0,1,0);
  // Close the quarter-turn as the ferrule rises. The two arcs remain
  // circular with horizontal tangents at the join. A stays below B at
  // the straight run, outside it at the return and above it at the fold.
- const flex=[[0,stroke]],dr=r-(B?5.56:4.17),rise=B?0:.72;
+ const flex=[],dr=r-(B?5.56:4.17),rise=B?0:.72;
  function bend(t){
   const co=Math.cos(t),si=Math.sin(t);
   add(x-r+r*co,low-r+r*si,z,0,0,1,co,si,0);
-  flex.push([dr*(1-co),rise+dr*(1-si)]);
+  flex.push([dr*(1-co),rise+dr*(1-si),0,2*tighten]);
  }
- add(x,28.18,z,0,0,1,1,0,0);
+ for(let k=0;k<stem;k++){
+  add(x,fs(28.18,low-r,k/stem),z,0,0,1,1,0,0);
+  flex.push([0,fs(stroke,rise+dr,k/stem),0,0]);
+ }
  for(let j=0;j<=9;j++)bend(j*Math.PI/18);
  for(let j=0;j<=20;j++){
   const t=j*Math.PI/20,co=Math.cos(t),si=Math.sin(t);
   // The section faces point towards the centre of this return.
   // Reversing X would swap the two skins twice along the semicircle.
   add(mid-arc*si,low+arc*(1-co),z,0,0,1,si,co,0);
-  flex.push([rise*.5*si,rise*.5*(1+co)]);
+  flex.push([rise*.5*si,rise*.5*(1+co),across+tighten*si,tighten*(1+co)]);
  }
  add(turn-span-1.65,top,z,0,0,1,0,-1,0);
+ flex.push([0,0,0,0]);
  // Store the neutral line before building the second half of the strip.
- const rim=sections.slice(11,32).map((p,i)=>{
+ const rim=sections.slice(first,first+21).map((p,i)=>{
   const a=i*Math.PI/20;
   return {x:-Math.sin(a),y:-Math.cos(a),mix:index===14?Ze(p[1],low,low+1.25*arc):Ze(p[1],40,60)};
  });
@@ -211,13 +240,18 @@ function gpuRibbon(owner,h,index){
   if(index===17)return 9*Ze(x,183,197)*Ze(z,-145,-138)*(1-Ze(z,-120,-112))*pass;
   return 0;
  }
- // Park the loose ends in front of the tray before it rises. The
- // turn starts at the diagonal, so neither the motherboard plug nor
- // the nested return moves. The inner B run bends a little later.
+ // Park the loose ends in front of the tray before it rises. Pivot
+ // about the displaced diagonal, keeping the motherboard plug fixed.
  let previous=0,park=0,headY=0,headZ=0;
  const bendAt=k=>park*Ze(k,B?1.5:0,B?6.5:4.75);
  h.follow=(t=0)=>{
   const rise=foldedRise(t);
+  // Withdraw axially past the 4.54 mm lip before moving sideways.
+  // Ease back into the existing carry path before the two folds slip apart.
+  // A wraps around B. Leave it open while B is still seated, and
+  // keep a loose B tucked below A if it is the first one out.
+  partner=Ze(joints.get(harness[index^1].id+'/pull').pose,.4,1);
+  gather=Math.min(Ze(withdrawn,.4,1),B?1:partner)*(1-Ze(t,0,.11));
   park=1.74*withdrawn*Ze(joints.get(daughterKey+'lock').pose,0,1)*(1-Ze(t,0,.11));
   h.relief=Ze(t,0,.11)*(1-Ze(rise,134,169));
   slip=Ze(t,.11,.31)*(1-Ze(t,.75,1));
@@ -231,10 +265,13 @@ function gpuRibbon(owner,h,index){
   // Bring the loose tail forward with its fold. The outside two also
   // roll one edge over the crossing lead before breaking free.
   const feed=index===7?3.65:index===17?10.5:B&&index>9?3.5:0;
-  tail.position.set(rearShift*slip,0,withdrawn*(travel*held+feed*forward));
+  // Park the two outside B noses beyond the driver holes for screws 3 and 4.
+  const clearBolt=index===1||index===17?8*gather:0;
+  tail.position.set(rearShift*slip+across*gather,0,withdrawn*(travel*held+feed*forward)+clearBolt);
+  setStem(released*held);
   drawSeam(released*held*(1-slip));
   rollReturn(released*held,rise);
-  strip.position.set(corner[0]*slip+reach+feedAcross,0,corner[1]*forward+setback);
+  strip.position.set(corner[0]*slip+reach+feedAcross+across*gather,raised,corner[1]*forward+setback);
   if((index===7||index===17)&&previous!==t){
    for(let j=0;j<flat.length;j+=3)
     edge.array[j+2]=flat[j+2]-roll(flat[j]+strip.position.x,flat[j+1]+strip.position.z);
@@ -306,15 +343,17 @@ function gpuRibbon(owner,h,index){
    x:p[0],y:p[1],z:p[2],dx:0,dz:0,
    mode:!B?bow(k,23.5,34):channel?-bow(k,channel,15)-bow(k,15,22):-bow(k,entry,13)-.68*bow(k,13,22)
   }));
-  const normals=geo.attributes.normal,original=rear&&normals.array.slice();
+  const normals=geo.attributes.normal,original=(rear||B)&&normals.array.slice();
   function takeUp(t){
    for(let k=0;k<turn.length;k++){
     const p=points[k],u=turn[k],z0=p[2]+t*shift[k];
-    u.dx=slip*fi.lerp(corner[0],rearShift,1-Ze(z0,B?-145:-220,enter));
+    u.dx=across*gather+slip*fi.lerp(corner[0],rearShift,1-Ze(z0,B?-145:-220,enter));
     u.dz=t*shift[k]+corner[1]*forward*Ze(z0,-132,enter);
-    if(k<22){u.dx+=(reach+feedAcross)*(1-Ze(k,0,22));u.dz+=setback*(1-k/22)}
+    const blend=1-Ze(k,0,22);
+    if(k<22){u.dx+=(reach+feedAcross)*blend;u.dz+=setback*(1-k/22)}
     u.x=p[0]+u.dx;u.z=p[2]+u.dz;
-    u.y=p[1]+.5*(roll(u.x-span,u.z)+roll(u.x+span,u.z));
+    u.level=p[1]+raised*blend;
+    u.y=u.level+.5*(roll(u.x-span,u.z)+roll(u.x+span,u.z));
     if(k){
      const v=turn[k-1];
      u.d2=(u.x-v.x)**2+(u.z-v.z)**2;u.dy=u.y-v.y;u.dm=u.mode-v.mode;
@@ -333,11 +372,11 @@ function gpuRibbon(owner,h,index){
    }
    return .5*(low+high);
   }
-  let last=0,carry=0,drawn=0,angleBefore=0;
+  let last=0,carry=0,drawn=0,angleBefore=0,gathered=0,altitude=0;
   return motion=>{
    const t=rear?tail.position.z/travel:(g.position.y-raise)/stroke;
-   if(t===last&&carry===motion&&drawn===retrieve&&(!rear||angleBefore===park))return;
-   last=t;carry=motion;drawn=retrieve;angleBefore=park;
+   if(t===last&&carry===motion&&drawn===retrieve&&gathered===gather&&altitude===raised&&(!rear||angleBefore===park))return;
+   last=t;carry=motion;drawn=retrieve;angleBefore=park;gathered=gather;altitude=raised;
    const stored=rear?takeUp(t):0;
    let prevY,prevZ,bentY,bentZ;
    for(let k=0,j=0;k<distance.length;k++){
@@ -345,9 +384,9 @@ function gpuRibbon(owner,h,index){
      const u=turn[k],q=points[k],a=Math.max(k-1,0),b=Math.min(k+1,turn.length-1);
      const den=turn[a].z-turn[b].z,dy=points[b][1]-points[a][1];
      // Tilt the profile and its normals together, including the flat label.
-     const angle=Math.atan2(dy+stored*(turn[b].mode-turn[a].mode),den)-Math.atan2(dy,den)+bendAt(k);
+     const angle=Math.atan2(turn[b].level-turn[a].level+stored*(turn[b].mode-turn[a].mode),den)-Math.atan2(dy,den)+bendAt(k);
      const c=Math.cos(angle),s=Math.sin(angle);
-     const y0=q[1]+stored*u.mode,z0=u.z;
+     const y0=u.level+stored*u.mode,z0=u.z;
      // Rotate each chord without stretching it, then keep the rigid
      // insert and pull strap in the frame of the final section.
      if(park&&k){
@@ -369,17 +408,28 @@ function gpuRibbon(owner,h,index){
       normals.array[j+2]=s*original[j+1]+c*original[j+2];
      }
     }else{
-     const elbow=rim[k-11];
+     if(B&&k<stem){
+      const u=curve[k],co=gather?u.co:1,si=gather?u.si:0;
+      const x0=x+g.position.x+(gather?u.x:0),y0=gather?28.18+g.position.y+u.y:home[j+1]+shift[k][1]*t+raise;
+      for(let i=0;i<per;i++,j+=3){
+       attr.array[j]=x0+co*(home[j]-x);
+       attr.array[j+1]=y0-si*(home[j]-x);
+       attr.array[j+2]=home[j+2]+g.position.z;
+       normals.array[j]=co*original[j];normals.array[j+1]=-si*original[j];
+      }
+      continue;
+     }
+     const elbow=rim[k-first];
      const slide=elbow?fi.lerp(arcShift[0]*slip-heel,corner[0]*slip,elbow.mix):strip.position.x;
-     const dx=(shift[k]?.[0]||0)*t+(k<11?g.position.x:slide);
-     const dy=(shift[k]?.[1]||0)*t+(k<11?raise:elbow&&slip?elbow.dy:0);
-     const dz=k<11?g.position.z:elbow?(slip?elbow.dz:0):strip.position.z;
+     const dx=shift[k][0]*t+shift[k][2]*gather+(k<first?g.position.x:slide);
+     const dy=shift[k][1]*t+shift[k][3]*gather+(k>=stem?raised:0)+(k<first?raise:elbow&&slip?elbow.dy:0);
+     const dz=k<first?g.position.z:elbow?(slip?elbow.dz:0):strip.position.z;
      for(let i=0;i<per;i++,j+=3){
       attr.array[j]=home[j]+dx;attr.array[j+1]=home[j+1]+dy;attr.array[j+2]=home[j+2]+dz;
      }
     }
    }
-   if(rear)normals.needsUpdate=true;
+   if(rear||B)normals.needsUpdate=true;
    attr.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere();
   };
  }

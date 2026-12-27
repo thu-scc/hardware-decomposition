@@ -105,6 +105,24 @@ for(const raid of [false,true]){
     assert.equal(supply(b,restored).feeds,2)
     assert.equal(supply(b,move(restored,'ac-4/near','bench')).feeds,1)
   })
+  test(name+' · 从完整机器单独取下每件已装实物，按播放顺序回装并恢复供电',()=>{
+    for(const {id,fixed,transit} of b.parts.values()){
+      if(fixed||transit||initial[id]==='bench')continue
+      let s=initial
+      for(const intent of ['remove','assemble'] as const){
+        const goals=intent==='remove'?[{key:id,to:'bench'}]:targets(b,s,intent)
+        const result=plan(b,s,goals,intent)
+        if(!result.ok)assert.fail(id+' '+intent+' '+result.reason)
+        for(const batch of waves(b,result.steps)){
+          for(const {action} of batch)s=move(s,action.key,action.to)
+        }
+        assert.deepEqual(b.snapshot(s),result.result,id)
+        assert.ok(goals.every(g=>satisfied(b,s,g)),id)
+      }
+      assert.equal(s.system,'closed',id)
+    }
+  })
+
   test(name+' · 各组可单独拆装，所有训练目标可达',()=>{
     for(const group of Object.keys(groupNames)){
       const r=plan(b,initial,targets(b,initial,'remove',group),'remove')

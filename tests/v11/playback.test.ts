@@ -58,11 +58,11 @@ for(const raid of [false,true]){
     assert.ok(!shots.flat().some(id=>id.endsWith('/far')))
     assert.match(titles[1],/PSU 1/)
     assert.match(titles[2],/3 根交流电源线/)
-    const i=shots.findIndex(x=>x.includes('wire-1/pull'))
+    const i=shots.findIndex(x=>x.includes('wire-7/pull'))
     assert.ok(i>=0)
     assert.deepEqual(shots.slice(i,i+4).map(x=>x.length),[2,2,14,14])
     for(const [j,part] of ['子板端 2','主板端 2','子板端 14','主板端 14'].entries())assert.ok(titles[i+j].includes(part))
-    assert.match(titles[i],/S1/)
+    assert.match(titles[i],/S4/)
     assert.match(titles[i+2],/7 个槽位/)
     // The insertion camera looks at the empty socket but must preserve
     // the actual cable, not fade it out with the neighbouring routes.

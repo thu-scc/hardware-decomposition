@@ -27,7 +27,7 @@ function frameAction(ids, { instant = false, destination, moving = ids } = {}) {
   const server = Math.abs(local.x) < 265 && Math.abs(local.z) < 460 && Math.abs(local.y) < 400;
   const view = server ? 'iso' : centre.x > 338 ? 'table' : 'rack';
   const first = entries[0].id;
-  const [yaw, tilt] = actionAngles(entries, group, view, destination).map(on);
+  const [yaw, tilt] = actionAngles(entries, group, view, destination, moving[0]).map(on);
   const boxes = entries.map(entry => actionBounds(entry, server));
   if (first === 'chassis') {
     // Two distinct strokes. Frame the detent or the entire lifted crossing,
@@ -104,9 +104,12 @@ function endAction(keepView = false) {
 function coolerHeader(id) {
   return definitions.get(id)?.kind === 'cooler-pwm' || /^main-1\/fan(9|10)$/.test(id);
 }
-function actionAngles(entries, group, view, destination) {
+function actionAngles(entries, group, view, destination, subject) {
   const { id, axis } = entries[0], kind = definitions.get(id)?.kind;
   const multiple = entries.length > 1;
+  // On insertion the target is the empty seat. Use the operation's
+  // physical object for the approach side on both legs of a repair.
+  const work = definitions.get(subject)?.kind ?? kind;
   if (id === 'chassis') return destination === 'bench' || chassis.position.x > 300 ? [-12, 36] : [-56, 23];
   if (id === 'system') return [5, 6];
   if (/^(dac-1\/far|switch\/dac-)/.test(id)) return [24, -10];
@@ -119,33 +122,40 @@ function actionAngles(entries, group, view, destination) {
     if (entries.some(other => other.axis && axis.dot(other.axis) < .9)) return [0, 59];
     if (Math.abs(axis.x) > .9) return [Math.sign(axis.x) * 66, 25];
     if (Math.abs(axis.z) > .9) return [axis.z > 0 ? 27 : 153, 18];
-    if (/^(gpu|nic|raid|blank)-/.test(id)) return [163, 50];
+    if (/^(gpu|nic|raid|blank)-/.test(id) || /^(rear|nic|raid)-screw$/.test(work)) return [163, 50];
     if (/^(sink|cpu)-/.test(id)) return [0, 73];
     if (/^(main|daughter|bpframe)-/.test(id)) return [0, 70];
     return [10, 57];
   }
   if (/^drive-\d+\/(left|right)$/.test(id)) return [-71, 36];
   if (/^(inner|outer)-/.test(id)) return [id.endsWith('-1') ? -77 : 77, 26];
-  if (coolerHeader(id)) return [166, 73];
+  // Keep the bench oriented through all the neighbouring strokes.
+  // In particular don't orbit to the opposite end between the rear
+  // screws, three bridges and card, or each time a PWM lead is touched.
+  if (coolerHeader(id)) return [0, 73];
+  if (work === 'bridge' || work === 'gpu' || work === 'nic' || work === 'raid') return [161, 53];
+  if (work === 'blank') return [161, 44];
+  if (work === 'bp-root') return [162, 68];
+  if (work === 'bp-power' || /^bp-(mcio|sas|sata)$/.test(work)) return [162, 38];
+  if (work === 'pcie-root' || work === 'pcie-top') return [23, 61];
+  if (/^raid-head/.test(work)) return [-111, 48];
+  if (/^sfp-\d+\/bail$/.test(subject)) return [175, 14];
   if (allSlots.has(id)) return placementAngles(entries.map(e => e.id), group, view === 'table');
   if (view === 'table') return [5, 72];
   if (/^(wire-\d+\/park|inlet-1\/route)$/.test(id)) return [-65, 49];
   if (/^drive-\d+$/.test(id)) return [multiple ? 4 : 25, 14];
   if (/^(psu|ocp|sfp)-\d+$/.test(id)) return [multiple ? 175 : 158, 15];
-  if (/^blank-\d+$/.test(id)) return [161, 44];
   if (/^(drive|trim|intake|cage)-/.test(id)) return [multiple ? 0 : 9, 11];
   if (/^(sfp|psu|ocp|jumper|blank)-/.test(id)) return [multiple ? 180 : 194, 14];
   if (kind === 'bottom-root' || kind === 'aiom-root' || kind === 'direct-nvme') return [175, 73];
   if (kind === 'pcie-bottom') return [-84, -27];
-  if (kind === 'pcie-top' || kind === 'aiom-ra') return [32, 49];
+  if (kind === 'aiom-ra') return [32, 49];
   if (kind === 'gpu-power') return multiple ? [0, 62] : [-42, 38];
   if (isBoardFeed(id)) return [0, 76];
-  if (/^bp-(mcio|sas|sata|power)$/.test(kind)) return [162, 38];
-  if (/^raid-head|^rear-(com|vga)/.test(kind)) return [-65, 35];
+  if (/^rear-(com|vga)/.test(kind)) return [-65, 35];
   if (/^(wire|inlet)-/.test(id)) return [9, 67];
   if (/^dimm-/.test(id)) return [0, 83];
   if (/^cpu-/.test(id)) return [13, 40];
-  if (/^(nic|raid|gpu)-/.test(id)) return [161, 53];
   return [-13, 56];
 }
 
@@ -220,14 +230,25 @@ function fitAction(instant) {
     low = Math.min(low, y - lower * z);
     high = Math.max(high, y + upper * z);
   }
-  let distance = Math.max((rightmost - left) / (2 * horizontal), (high - low) / (upper + lower));
-  mid.addScaledVector(right, (left + rightmost) / 2).addScaledVector(up, (low + high + (lower - upper) * distance) / 2);
+  const fit = Math.max((rightmost - left) / (2 * horizontal), (high - low) / (upper + lower));
+  // Prefer a common 210 mm working area for plugs and screws. Limit the
+  // pullback for tiny parts and never crop a wider group or transfer.
+  const context = 210 / Math.min(2 * horizontal, upper + lower);
+  let distance = Math.max(fit, Math.min(fit * 2.6, context));
   const delta = camera.position.clone().sub(orbit.target), d = delta.length();
-  // Let adjacent operations share a stationary view if the new operation
-  // still fits under the controls and the change in magnification is small.
-  const shift = orbit.target.clone().sub(mid);
-  if (!flight && delta.normalize().dot(forward) > .99999 &&
-      d < distance * 1.32 && d - distance + shift.dot(forward) >
+  // Pan without zooming between similar shots. A wider group in the
+  // same direction (e.g. the remaining tray screws) can keep that scale
+  // as long as it fits. Never borrow the paused user's inspection view.
+  const adjacent = !flight && !actionFrame.origin;
+  const aligned = adjacent && delta.normalize().dot(forward) > .99999;
+  const widerGroup = aligned && fit > distance * .5 && d < distance;
+  if (adjacent && d >= fit && (Math.abs(d - distance) < distance * .1 || widerGroup)) distance = d;
+  mid.addScaledVector(right, (left + rightmost) / 2).addScaledVector(up, (low + high + (lower - upper) * distance) / 2);
+  // Spend half the extra space on holding a stationary shot, keeping
+  // neighbouring sockets away from the edges and the controls.
+  const shift = orbit.target.clone().sub(mid), margin = (distance - fit) / 2;
+  if (aligned &&
+      d >= distance * .9 && d < distance * 1.18 && d - distance + margin + shift.dot(forward) >
         Math.max(Math.abs(shift.dot(right)) / horizontal, Math.abs(shift.dot(up)) / Math.min(upper, lower)) - .01) {
     mid.copy(orbit.target);
     distance = d;

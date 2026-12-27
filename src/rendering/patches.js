@@ -246,12 +246,52 @@ for (const [key, slot] of terminalSlots) {
   const suffix = wire === 'wire-41' ? (side === 'a' ? 'liftA' : 'liftB')
     : ({ a: 'lift', b: 'pull', branch: 'liftB' })[side];
   const id = wire + '/' + suffix, plug = bindings.get(id), socket = fixedSockets.get(key);
-  const datum = socket.owner.localToWorld(socket.centre.clone());
   bySocket.set(slot, socket);
   if (!plug) continue;
+  // Socket and plug drawings share a terminal tag. Only the fixed socket
+  // should pick an empty port after the detachable plug has moved away.
+  if (definitions.get(id)?.kind === 'gpu-feed') plug.traverse(node => { delete node.userData.terminals; });
   const list = wireEnds.get(wire) || [];
-  list.push({ id, plug, socket, slot, datum });
+  list.push({ id, plug, socket, slot });
   wireEnds.set(wire, list);
+}
+// The two keyed 8-pin drawings face opposite ways. Either physical branch
+// can use either row. Bind the live branch to the matching rocker and keep
+// the free half of the 13 mm fork beside its anchored mate when changing banks.
+const gpuRuns = [];
+for (const ends of wireEnds.values()) {
+  const power = ends.find(end => definitions.get(end.id)?.kind === 'gpu-power');
+  if (!power) continue;
+  const pair = ends.filter(end => definitions.get(end.id)?.kind === 'gpu-feed');
+  const seat = geom.get(power.slot.split('/')[0]);
+  gpuRuns.push({ pair, power, seat, x: pair[0].socket.centre.x });
+}
+function alignGpuFeeds(phase, mounted) {
+  for (const run of gpuRuns) {
+    const { pair, power } = run;
+    const anchor = pair.find(end => mounted(end.id) !== 'bench');
+    const target = anchor && bySocket.get(mounted(anchor.id));
+    const reverse = target && target.centre.z !== anchor.socket.centre.z;
+    // Each drawing provides a reachable column/PCIe seat pair. Park a
+    // loose end on the route of the remaining live socket, including when
+    // the H100 has changed slots. Only a fully free loom goes to the mat.
+    const card = mounted(power.id).split('/')[0];
+    const seat = card !== 'bench' && slotFrames.get(mounted(card));
+    const supply = target && gpuRuns.find(r => r.x === target.centre.x);
+    const gpu = seat && gpuRuns.find(r => r.seat === seat);
+    const boardRoute = supply || gpu || run, cardRoute = gpu || supply || run;
+    const free = Math.min(phase(pair[0].id), phase(pair[1].id));
+    const pull = phase(power.id), keep = 1 - Ze(Math.min(free, pull), unplugged, 1);
+    // Release the keyed noses along their axes before moving sideways.
+    const dx = (fs(boardRoute.x, cardRoute.x, Ze(free, .82, 1)) - run.x) * keep;
+    power.gpuShift = (fs(cardRoute.seat.base.x, boardRoute.seat.base.x, Ze(pull, .82, 1)) - run.seat.base.x) * keep;
+    for (const [i, end] of pair.entries()) {
+      const id = pair[reverse ? 1 - i : i].id;
+      controls.set(end.id, id);
+      bind(id, end.plug);
+      end.gpuShift = dx;
+    }
+  }
 }
 const shifted = [], stretched = [];
 function restoreLooms() {
@@ -270,13 +310,16 @@ function fitLooms(phase, mounted) {
   for (const [wire, sockets] of wireEnds) {
     const host = parts.get(wire);
     const active = [];
-    for (const { id, socket, slot, plug, datum } of sockets) {
+    for (const { id, socket, slot, plug, gpuShift } of sockets) {
+      if (gpuShift !== undefined) {
+        if (gpuShift) active.push({ plug, delta: new I(gpuShift, 0, 0) });
+        continue;
+      }
       const at = mounted(id), destination = bySocket.get(at);
       if (!destination) continue;
-      const movable = slot.startsWith('gpu-');
       const cooler = wire === 'wire-37' || wire === 'wire-38';
-      if (at === slot && !movable && !cooler) continue;
-      const start = movable ? chassis.localToWorld(datum.clone()) : socket.owner.localToWorld(socket.centre.clone());
+      if (at === slot && !cooler) continue;
+      const start = socket.owner.localToWorld(socket.centre.clone());
       if (cooler) start.add(host.position);
       const delta = destination.owner.localToWorld(destination.centre.clone()).sub(start);
       delta.multiplyScalar(1 - Ze(phase(id), .32, .97));

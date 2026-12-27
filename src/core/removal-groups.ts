@@ -16,10 +16,13 @@ function operation(b:Blueprint,steps:readonly Step[],i:number):Operation|undefin
     if(channel){
       // Adjacent A/B channels share a slot. Missing channel numbers
       // between the banks don't affect the pairing or the order.
-      return ['signal',String(Math.ceil(Number(channel[1])/2)),kind==='pcie-top'?0:1]
+      const n=Number(channel[1]),slot=Math.ceil(n/2)+(n>10?3:0)
+      return ['signal',String(slot),kind==='pcie-top'?0:1]
     }
   }
-  if(loom&&(kind==='gpu-power'||kind==='gpu-feed'))return ['power',loom,kind==='gpu-power'?0:1]
+  // The card has to leave between the 16-pin plug and the two board
+  // plugs. Group each side of the Y separately to avoid a cyclic batch.
+  if(loom&&(kind==='gpu-power'||kind==='gpu-feed'))return [kind,loom,0]
   if(kind==='blank'&&from)return ['blank',from,1]
   if(kind==='rear-screw'){
     const hole=from?.match(/^chassis\/rear(\d+)([AB]?)$/)
@@ -54,14 +57,54 @@ function operation(b:Blueprint,steps:readonly Step[],i:number):Operation|undefin
   // order. Never run the next cooler one turn behind the example.
   if(kind==='cooler-pwm'){
     const sink=steps.find(step=>b.parts.get(step.action.key)?.kind==='sink'&&step.needs.includes(i))
-    if(sink)return ['cooler',sink.action.key,0]
+    if(sink)return [sink.action.key,sink.action.key,0]
   }
   const spring=key.match(/^sink-\d+\/bolt(\d+)$/)
-  if(spring)return ['cooler',owner,7-Number(spring[1])]
-  if(kind==='sink')return ['cooler',key,7]
+  if(spring)return [owner,owner,7-Number(spring[1])]
+  if(kind==='sink')return [key,key,7]
   if(kind?.startsWith('screw-inner-')||kind?.startsWith('screw-jumper-'))return [kind.split('-')[1],owner,0]
   if(kind?.startsWith('inner-')||kind?.endsWith('-flange'))return [owner.split('-')[0],owner,1]
   if(kind?.startsWith('outer-'))return ['inner',owner.replace('outer-','inner-'),2]
+}
+
+// On the way in the destination determines the unit. Closing catches
+// follows insertion and each cooler is tightened on its own processor.
+function installation(b:Blueprint,steps:readonly Step[],i:number):Operation|undefined{
+  const {key,to}=steps[i].action
+  if(to==='bench'||to==='open')return
+  const part=b.parts.get(key),kind=part?.kind
+  const owner=key.split('/')[0],seat=to.split('/')[0]
+  if(kind==='pcie-top'||kind==='pcie-root'){
+    const channel=Number(to.match(/\d+$/)?.[0])
+    return ['signal-in',String(Math.ceil(channel/2)),kind==='pcie-root'?0:1]
+  }
+  if(kind==='gpu-feed')return ['feed-in',part!.owner!,key.endsWith('/liftB')?1:0]
+  if(kind==='bridge')return ['links',String(Math.ceil(Number(to.match(/\d+$/)?.[0])/3)),0]
+  const rear=to.match(/^chassis\/rear(\d+)([AB]?)$/)
+  if(kind==='blank')return ['blanks-in',to,0]
+  if(rear){
+    const slot='daughter-1/slot'+rear[1]+(rear[2]==='B'?'B':'')
+    if(!rear[2]||steps.some(s=>s.action.to===slot&&b.parts.get(s.action.key)?.kind==='blank'))
+      return ['blanks-in',slot,1]
+    return ['gpu-bolts',rear[1],0]
+  }
+  if(kind==='sata'||kind==='nvme')return [kind,seat,0]
+  if(kind?.startsWith('screw-drive-'))return ['sata',seat,1]
+  if(/^drive-\d+\/(left|right)$/.test(key))return ['nvme',owner,1]
+  if(part?.batch==='tray')return ['tray',key,0]
+  if(/^drive-\d+\/handle$/.test(key))return ['tray',owner,1]
+  if(kind==='dimm')return ['memory',to.replace(/^.*\/dimm/,'dimm-'),0]
+  if(/^dimm-\d+\/(front|rear)$/.test(key))return ['memory',owner,1]
+  if(kind==='cpu')return ['processor',to,0]
+  const frame=key.match(/^cpu-(\d+)\/(rail|force|bolt)$/)
+  if(frame)return ['processor','main-1/cpu'+frame[1],1+['rail','force','bolt'].indexOf(frame[2])]
+  const spring=key.match(/^sink-\d+\/bolt(\d+)$/)
+  if(kind==='sink'||spring){
+    const slot=kind==='sink'?to:steps.find(s=>s.action.key===owner)?.action.to
+    if(slot)return ['processor',slot.replace('/sink','/cpu'),4+Number(spring?.[1]??0)]
+    return [owner,owner,Number(spring![1])]
+  }
+  if(kind==='cooler-pwm')return ['processor','main-1/cpu'+(Number(to.match(/\d+$/)?.[0])-8),11]
 }
 
 // Keep each family at its first position in the plan. Demonstrate the
@@ -72,7 +115,9 @@ export function removalGroups(b:Blueprint,steps:readonly Step[]){
   // Keep the original grouping for repairs that also mount parts. The
   // transit from the rack to its service stop is part of a full strip.
   const installing=steps.some(({action:{key,to}})=>to!=='bench'&&b.parts.has(key)&&!b.parts.get(key)!.transit)
-  const operations=steps.map((_,i)=>installing?undefined:operation(b,steps,i))
+  const mixed=installing&&steps.some(s=>s.action.to==='bench'&&!b.parts.get(s.action.key)?.transit)
+  const classify=installing?installation:operation
+  const operations=steps.map((_,i)=>mixed?undefined:classify(b,steps,i))
   for(const [i,op] of operations.entries()){
     if(!op){ordinary.add(i);blocks.push({stages:[[i]],prerequisites:[]});continue}
     const [family,id]=op
@@ -86,8 +131,19 @@ export function removalGroups(b:Blueprint,steps:readonly Step[]){
     series.units.get(id)!.push(i)
   }
   for(const [family,{block,units}] of families){
-    const entries=[...units].sort(([a,x],[z,y])=>y.length-x.length||
-      (family==='signal'||family==='gpu-bolts'||family==='links'?Number(a)-Number(z):0))
+    // A complete lower pair cannot be the example while a partial
+    // upper pair still covers it. Find the units that can finish first
+    // without relying on an action reserved for the repeat stage.
+    const blocked=new Set<string>()
+    for(const [unit,indices] of units)for(const i of indices)for(const n of steps[i].needs){
+      const dependency=operations[n]
+      if(dependency?.[0]===family&&dependency[1]!==unit)blocked.add(unit)
+    }
+    const entries=[...units].sort(([a,x],[z,y])=>Number(blocked.has(a))-Number(blocked.has(z))||y.length-x.length||
+      // Demonstrate an exposed top fold (S4, then S12), never pull
+      // the lowest pair through the anchored bank above it.
+      (family==='signal'?(Number(z)-1)%4-(Number(a)-1)%4||Number(a)-Number(z):
+        family==='gpu-bolts'||family==='links'?Number(a)-Number(z):0))
     const addStages=(indices:number[])=>{
       const stages:number[][]=[]
       for(const i of indices)(stages[operations[i]![2]]??=[]).push(i)

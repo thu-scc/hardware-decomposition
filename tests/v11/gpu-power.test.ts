@@ -49,15 +49,38 @@ for (const raid of [false,true]) {
     reject(loose,'wire-25/pull','gpu-8/power',/S12.*300 mm/)
   })
 
+  test(name + ' · 拔插每个 8 针座先清空实际手位，保留不挡手的卡和其他电源分支', () => {
+    const blockers=[[2],[2],[3],[3],[5,6],[6],[6,7],[7]]
+    const open=auto(loose,[{key:'brace-1',to:'bench'}],'remove')
+    for (const [i,ids] of blockers.entries()) for (const suffix of ['lift','liftB']) {
+      const key='wire-'+(21+i)+'/'+suffix, socket=open[key]
+      const check=execute(b,open,{key,to:'bench'})
+      assert.equal(check.ok,false)
+      assert.deepEqual(check.check.issues.flatMap(x=>x.choices.map(a=>a.key)),ids.map(j=>'gpu-'+j))
+      const partial=b.snapshot({...open,[key]:'bench'})
+      assert.equal(execute(b,partial,{key,to:socket}).ok,false)
+      const free=auto(open,[{key,to:'bench'}],'remove')
+      for (let j=1;j<=8;j++) assert.equal(free['gpu-'+j]==='bench',ids.includes(j))
+      for (const end of [...b.parts.values()].filter(p=>p.kind==='gpu-feed'&&p.id!==key))
+        assert.equal(free[end.id],open[end.id])
+      move(free,key,socket)
+    }
+    const swap=b.snapshot({...open,'gpu-2':open['gpu-8'],'gpu-8':open['gpu-2']})
+    const off=auto(swap,[{key:'wire-21/lift',to:'bench'}],'remove')
+    assert.equal(off['gpu-8'],'bench')
+    assert.equal(off['gpu-2'],swap['gpu-2'])
+    assert.equal(off['gpu-1'],swap['gpu-1'])
+  })
+
   test(name + ' · 任一支留在主板上都能限定走向，整线移走后允许跨区换列、两支互换', () => {
     for (const end of ['lift','liftB']) {
       const key = 'wire-21/' + end
-      let s = move(loose,key)
+      let s = auto(loose,[{key,to:'bench'}],'remove')
       s = move(s,'wire-22/lift')
       reject(s,'wire-21/pull','gpu-8/power',/300 mm/)
       reject(s,key,'main-1/gpu3',/同一列/)
     }
-    let s = loose
+    let s = auto(loose,['gpu-2','gpu-7'].map(key=>({key,to:'bench'})),'remove')
     for (const wire of ['wire-21','wire-28']) {
       for (const suffix of ['/lift','/liftB']) s = move(s,wire + suffix)
     }
@@ -67,7 +90,7 @@ for (const raid of [false,true]) {
     s = move(s,'wire-21/lift','main-1/gpu16')
     s = move(s,'wire-28/lift','main-1/gpu1')
     s = move(s,'wire-28/liftB','main-1/gpu2')
-    assert.deepEqual(actions(b,s,'wire-28/pull').map(a => a.to),ports([1,2,3,4]))
+    assert.deepEqual(actions(b,s,'wire-28/pull').map(a => a.to),ports([1,3,4]))
     const back = auto(s,targets(b,s,'assemble'),'assemble')
     assert.equal(back['wire-21/pull'],'gpu-8/power')
     assert.equal(back['wire-21/liftB'],'main-1/gpu15')
@@ -75,13 +98,18 @@ for (const raid of [false,true]) {
   })
 
   test(name + ' · 先给换区后已接卡端的 Y 线留位，装回两束线不拆第三束', () => {
-    const detached = ['wire-22','wire-25'].flatMap(id => b.cables.get(id)!.ends.map(key => ({key,to:'bench'})))
-    const start = move(auto(initial,detached,'remove'),'wire-25/pull','gpu-2/power')
+    const detached = ['wire-21','wire-28'].flatMap(id => b.cables.get(id)!.ends.map(key => ({key,to:'bench'})))
+    const start = move(auto(initial,detached,'remove'),'wire-28/pull','gpu-1/power')
     const p = plan(b,start,targets(b,start,'assemble'),'assemble')
     if (!p.ok) assert.fail(p.reason)
-    assert.deepEqual(p.removals,[])
-    assert.equal(p.result['wire-25/pull'],'gpu-2/power')
-    assert.equal(p.result['wire-22/pull'],'gpu-5/power')
+    // The neighbours left in S1 and S12 need their two screws
+    // loosened before the three NVLink bridges can be reinstalled.
+    const removed=p.steps.filter(s=>s.action.to==='bench').map(s=>s.action.key)
+    assert.deepEqual(removed.sort(),['gpu-1/bolt-1','gpu-1/bolt1','gpu-8/bolt-1','gpu-8/bolt1'])
+    assert.equal(p.result['wire-28/pull'],'gpu-1/power')
+    assert.deepEqual([p.result['wire-21/pull'],p.result['wire-27/pull']].sort(),ports([7,8]))
+    assert.equal(p.result['wire-28/lift'],'main-1/gpu1')
+    b.snapshot(p.result)
   })
 
   test(name + ' · H100 换槽跟随现位置，离机不提供插接，自动计划可先补卡', () => {

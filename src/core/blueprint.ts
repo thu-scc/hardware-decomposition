@@ -5,7 +5,9 @@ export type Level = 'physical'|'safety'|'procedure'
 export type Action = Readonly<{key:string;to:string}>
 export type PartOptions = {group?:string;batch?:string;description?:string;mesh?:string;fixed?:boolean;accessory?:boolean;transit?:boolean;releaseFrom?:string}
 export type Part = PartOptions & {id:string;name:string;kind:string;owner?:string;slots:string[]}
-type SlotOptions = {requiresMountedOwner?:boolean}
+// A nearby cable endpoint is a routing preference, not an electrical
+// pairing. It never changes which connections the user can make.
+type SlotOptions = {requiresMountedOwner?:boolean;preferredPeer?:string}
 export type Slot = SlotOptions & {id:string;name:string;accepts:string[];owner?:string}
 export type Lever = {id:string;owner:string;open:string;closed:string;release:boolean}
 export type Cable = {id:string;name:string;ends:string[];group:string}

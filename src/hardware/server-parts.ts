@@ -58,6 +58,15 @@ export function screws(b: Blueprint, owner: string, label: string, count: number
   })
 }
 
+// A rear blank closes the window but doesn't extend over the board.
+export function clearGpuSlots(c: Context, positions: number[], target: string) {
+  for (const n of positions) {
+    const card = c.at(daughter + '/slot' + n)
+    if (card && c.b.parts.get(card)?.kind === 'gpu')
+      c.need(card, 'bench', '先移开 S' + n + ' 上的 H100，露出' + target)
+  }
+}
+
 export function boardFixed(c: Context) {
   c.present(daughter, '先将 PCIe 扩展子板放回机内')
   c.need(support, 'closed', '先沿四根定位柱放平子板')

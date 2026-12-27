@@ -6,52 +6,89 @@ export const groupNames:Record<string,string>={
   memory:'DDR5 内存',cooling:'散热与风扇',storage:'盘架与存储',body:'机箱组件',power:'电源',rails:'导轨',fasteners:'紧固件'
 }
 
-// Priority is a tie-breaker for independent targets, never permission to
-// bypass a precondition. Scripts and training have no separate transitions.
-function priority(p:Part){
+// Low to high is the preferred order of installation. Disassembly walks
+// the same work areas in reverse. These are preferences among requested
+// targets only. The planner still derives every prerequisite from the
+// current hardware, including for an individual repair.
+const order = [
+  'inner','screw-inner','outer',
+  'main','screw-main',
+  // Front cage, its carrier and the runs under the fan wall.
+  'cage','screw-cage','intake','trim','screw-trim',
+  'backplane','screw-backplane','bpframe','screw-bpframe',
+  'bp-lower','bp-upper','panel','sata-line','storage-lower','storage-upper',
+  'inlet-route','inlet',
+  'nvme','disk-latch','sata','screw-drive','filler','tray','handle',
+  // Keep work at each processor together, with the DIMMs next to it.
+  'cpu','cpu-frame','sink','sink-bolt','cooler-pwm','dimm','dimm-lock',
+  'fan-socket','fan-clamp','fanframe','fan-header','fan-guide','screw-fanframe','fan',
+  // Rear I/O, then the underside and top of the PCIe board.
+  'rear-flange','screw-jumper','riser-bracket','screw-riser','riser','rear-lead','battery',
+  'aiom','bottom-root','daughter','pcie-bottom','lower-board','board-lock','screw-daughter',
+  'unpark','blank','blank-screw','raid','raid-screw','raid-head','nic','nic-screw',
+  'stby-root','stby-board','pcie-root','pcie-top','gpu-feed',
+  'cap','gpu','bridge','rear-screw','gpu-power',
+  'brace','screw-brace','cover','screw-cover',
+  'ocp','ocp-lock','sfp-bail','sfp','psu',
+  'chassis','data','ac-near','ac-far','system'
+]
+const ranks = new Map(order.map((kind,i)=>[kind,i]))
+const rank=(kind:string)=>ranks.get(kind)??0
+
+function priority(b:Blueprint,s:World,p:Part,put:boolean){
   const {kind:k,id}=p
-  if(id==='chassis')return 120
-  if(k==='ac-far')return 115
-  if(k==='ac-near'||k.endsWith('-near')||k.endsWith('-far'))return 114
-  if(id.startsWith('cover-'))return k==='cover'?110:111
-  if(id.startsWith('brace-'))return k==='brace'?105:106
-  if(k==='gpu-power'||k.startsWith('raid-head'))return 100
-  if(k==='rear-screw'||k==='nic-screw'||k==='raid-screw')return 98
-  if(k==='bridge')return 97
-  if(k==='gpu'||k==='raid'||k==='nic')return 96
-  if(k==='sfp')return 95
-  if(k==='pcie-top'||k==='stby-board')return 94
-  if(k==='pcie-root'||k==='stby-root')return 93
-  if(k==='daughter')return 90
-  if(k==='bottom-root'||k==='pcie-bottom')return 89
-  if(k.startsWith('aiom-'))return 82
-  if(k==='riser')return 80
-  if(k==='dimm'||k==='fan'||k==='cooler-pwm')return 78
-  if(k==='sink')return 75
-  if(k==='fan-header')return 73
-  if(k==='fanframe')return 72
-  if(k==='fan-socket')return 71
-  if(k==='inlet')return 69
-  if(k.startsWith('tray-'))return 68
-  if(k==='bp-mcio'||k==='bp-sas'||k==='bp-sata'||k==='direct-nvme'||k==='direct-sata')
-    return id.startsWith('wire-41/')?64:id.startsWith('wire-45/')?65:66
-  if(k==='panel-root'||k==='panel-jp1')return 63
-  if(k==='bp-power'||k==='bp-root')return id.startsWith('wire-40/')?61:62
-  if(k==='bpframe')return 58
-  if(k==='backplane')return 57
-  if(k==='cage')return 53
-  if(k==='main')return 1
-  if(p.group==='fasteners'){
-    if(id.startsWith('main-')||id.startsWith('inner-'))return 10
-    if(id.startsWith('daughter-'))return 91
-    if(id.startsWith('fanframe-'))return 73
-    if(id.startsWith('bpframe-'))return 59
-    if(id.startsWith('backplane-'))return 57.5
-    if(id.startsWith('cage-'))return 54
-    if(id.startsWith('drive-'))return 67
-    return 49
+  // Locate a rear screw by its actual hole, even after fasteners have
+  // been exchanged. A spare plate is handled with the other blanks.
+  if(k==='rear-screw'){
+    const hole=s[id].match(/^chassis\/rear(\d+)([AB]?)$/)
+    if(hole){
+      const host=b.occupancy(s).get('daughter-1/slot'+hole[1])
+      if(!host||b.parts.get(host)?.kind!=='gpu')return rank('blank-screw')
+    }
   }
-  return 50
+  if(k==='gpu-feed'){
+    // Half-routed Y leads must get their matching column before loose ones.
+    const anchored=put&&p.owner&&b.cables.get(p.owner)!.ends.some(key=>s[key]!=='bench')
+    return rank(k)-(anchored ? .1 : 0)
+  }
+  if(k==='bp-root'||k==='bp-power')return rank(p.owner==='wire-40'?'bp-lower':'bp-upper')
+  if(k.startsWith('raid-head'))return rank('raid-head')
+  if(k.startsWith('panel-'))return rank('panel')
+  if(k==='direct-sata'||k==='bp-sata')return rank('sata-line')
+  if(k==='bp-mcio'||k==='bp-sas'||k==='direct-nvme'){
+    const ends=b.cables.get(p.owner!)!.ends
+    const route=ends.map(key=>s[key]).find(pos=>pos!=='bench')
+    const top=route?['main-1/mcio10','backplane-1/nvme1','raid-1/J17'].includes(route):p.owner==='wire-44'
+    return rank(top?'storage-upper':'storage-lower')
+  }
+  if(k.startsWith('tray-')){
+    // Reserve the two direct SATA channels for loaded carriers.
+    const loaded=put&&k==='tray-sata'&&b.occupancy(s).get(id+'/disk')?.startsWith('ssd-')
+    return rank('tray')-(loaded ? .1 : 0)
+  }
+  if(k.startsWith('rear-')&&k!=='rear-screw')return rank(k.endsWith('-flange')?'rear-flange':'rear-lead')
+  if(k.startsWith('aiom-'))return rank('aiom')
+  if(!k.startsWith('ac-')&&(k.endsWith('-far')||k.endsWith('-near')))return rank('data')
+  // For removal, asking for the CPU expands its own cooler and spring
+  // screws first, including when two coolers have changed places.
+  if(!put&&k==='cpu')return rank('cooler-pwm')+.5
+  return rank(k.replace(/-\d+$/,''))
+}
+
+function mechanism(key:string){
+  if(key.startsWith('drive-'))return key.endsWith('/handle')?'handle':'disk-latch'
+  if(key.startsWith('dimm-'))return 'dimm-lock'
+  if(key.startsWith('cpu-'))return 'cpu-frame'
+  if(key.startsWith('sink-'))return key.endsWith('/tim')?'sink':'sink-bolt'
+  if(key.startsWith('ocp-'))return 'ocp-lock'
+  if(key.startsWith('sfp-'))return 'sfp-bail'
+  if(key.endsWith('/park'))return 'unpark'
+  if(key.endsWith('/lock/b'))return 'fan-clamp'
+  if(key==='fanframe-1/guide')return 'fan-guide'
+  if(key==='inlet-1/route')return 'inlet-route'
+  if(key==='daughter-1/prelift')return 'lower-board'
+  if(key==='daughter-1/lock')return 'board-lock'
+  return key
 }
 
 export function targets(b:Blueprint,s:World,intent:Intent,group='all'):Goal[]{
@@ -71,22 +108,19 @@ export function targets(b:Blueprint,s:World,intent:Intent,group='all'):Goal[]{
     for(const p of list.filter(p=>p.kind.endsWith('-near')))add(p.id,'bench')
     add('chassis','bench')
   }
-  // Finish the loose assemblies while they are still in view. Keep the
-  // installation priorities (including half-connected looms) unchanged.
-  const order=(p:Part)=>{
-    if(!put){
-      if(p.kind==='gpu-feed')return 99
-      if(p.kind==='blank')return 97.5
-      if(p.kind==='nvme'||p.kind==='sata')return 67
-      if(p.kind==='filler')return 66.5
-    }
-    return priority(p)
-  }
-  list.sort((x,y)=>(put?1:-1)*(order(x)-order(y)))
+  const scores=new Map(list.map(p=>[p.id,priority(b,s,p,put)]))
+  if(!put)list.sort((a,z)=>scores.get(z.id)!-scores.get(a.id)!)
   for(const p of list){
     if(p.id==='chassis')continue
     if(put&&p.kind==='blank')continue
     add(p.id,!put||p.accessory?'bench':'mounted')
+    if(!put&&all){
+      if(p.kind==='daughter'&&b.levers.has('wire-45/park')){
+        add('wire-45/park','closed')
+        add('wire-44/park','closed')
+      }
+      if(p.id==='inlet-1/plug')add('inlet-1/route','open')
+    }
   }
   if(put){
     if(all||group==='body')for(const key of blankSlots)add(key,'filled')
@@ -95,32 +129,6 @@ export function targets(b:Blueprint,s:World,intent:Intent,group='all'):Goal[]{
   }
   const unique=[...new Map(goals.map(g=>[g.key,g])).values()]
   if(!put)return unique
-  // Close stable mechanisms before their access is covered. This also avoids
-  // unlocking the lid again to close an otherwise idle DIMM catch.
-  const rank=(g:Goal)=>{
-    if(g.key==='chassis')return 120
-    if(g.key==='system')return 125
-    const part=b.parts.get(g.key)
-    if(part){
-      // Return the server to the rack before patching the rear panel.
-      if(all&&(part.kind.endsWith('-near')||part.kind.endsWith('-far')))
-        return part.kind==='ac-far'?123:part.kind==='ac-near'?122:121
-      // Reserve scarce data channels for a loaded tray before filling free
-      // bays with otherwise interchangeable empty carriers or baffles.
-      if(part.kind==='tray-sata'&&b.occupancy(s).get(part.id+'/disk')?.startsWith('ssd-'))return 67.5
-      // Keep an already routed harness within reach of its card before
-      // fully loose harnesses claim the remaining supply columns.
-      if(part.kind==='gpu-feed'&&part.owner&&b.cables.get(part.owner)!.ends.some(key=>s[key]!=='bench'))return priority(part)-.1
-      return priority(part)
-    }
-    const lever=b.levers.get(g.key)
-    if(!lever)return 94
-    if(g.key.includes('/park'))return 91
-    if(g.key.includes('/lock/b'))return 71.5
-    if(g.key==='daughter-1/prelift')return 90.1
-    if(g.key==='daughter-1/lock')return 90.2
-    const owner=b.parts.get(lever.owner)
-    return owner?Math.min(103,Math.max(80,priority(owner)+.5)):103
-  }
-  return unique.sort((x,y)=>rank(x)-rank(y))
+  const score=(g:Goal)=>scores.get(g.key)??rank(g.to==='filled'?'blank':mechanism(g.key))
+  return unique.sort((a,z)=>score(a)-score(z))
 }

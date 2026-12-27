@@ -36,6 +36,56 @@ function fixture(raid: boolean) {
 for (const raid of [false,true]) {
   const version = raid ? '阵列卡' : '直连'
 
+  test(version + ' · 换线后按实占插口清理起子通路，不能沿用原线号', () => {
+    const {b,initial,auto,blocked,direct} = fixture(raid)
+    const open=auto('cover-1')
+    const moved={...open}
+    for (const [a,z] of [[7,1],[8,2],[24,21],...(!raid?[[44,45]]:[])]) {
+      for(const key of b.cables.get('wire-'+a)!.ends){
+        const other=key.replace('wire-'+a,'wire-'+z)
+        ;[moved[key],moved[other]]=[moved[other],moved[key]]
+      }
+    }
+    const swapped=b.snapshot(moved)
+    const needed=(key:string)=>blocked(swapped,key).flatMap(i=>i.choices.map(a=>a.key))
+    assert.deepEqual(needed('main-1/bolt9').sort(),
+      ['wire-1/lift','wire-1/pull','wire-2/lift','wire-2/pull','wire-21/lift','wire-21/liftB'].sort())
+    if(!raid){
+      assert.ok(needed('main-1/bolt1').includes('wire-45/lift'))
+      assert.ok(!needed('main-1/bolt1').includes('wire-44/lift'))
+    }
+    const r=auto('main-1/bolt9','bench',swapped)
+    direct(r,'main-1/bolt9','main-1/hole9')
+    assert.equal(r['wire-24/lift'],swapped['wire-24/lift'])
+    assert.equal(r['wire-7/lift'],swapped['wire-7/lift'])
+  })
+
+  test(version + ' · 子板外侧两颗螺钉先清理压在起子路径上的拉片', () => {
+    const {initial,auto,blocked,direct}=fixture(raid)
+    for(const [gpu,n,bolt] of [[1,2,3],[8,18,4]]){
+      const id='daughter-1/bolt'+bolt
+      const s=auto('gpu-'+gpu)
+      assert.deepEqual(blocked(s,id).flatMap(x=>x.choices.map(a=>a.key)),['wire-'+n+'/pull'])
+      const open=auto(id,'bench',s)
+      assert.equal(open['wire-'+n+'/lift'],initial['wire-'+n+'/lift'])
+      direct(open,id,initial[id])
+    }
+  })
+
+  test(version + ' · 折返排线先拨开挡路的子板端，保留相邻主板插头', () => {
+    const {initial,auto,blocked,direct}=fixture(raid)
+    const open=auto('cover-1')
+    for(const [n,over] of [[7,[8]],[2,[3,4]],[12,[13,14]],[17,[18]]] as const){
+      const key='wire-'+n+'/lift'
+      const tips=over.map(i=>'wire-'+i+'/pull')
+      assert.deepEqual(blocked(open,key).flatMap(x=>x.choices.map(a=>a.key)),tips)
+      const s=auto(key,'bench',open)
+      for(const tip of tips)assert.equal(s[tip],'bench')
+      for(const i of over)assert.equal(s['wire-'+i+'/lift'],initial['wire-'+i+'/lift'])
+    }
+    direct(open,'wire-8/lift')
+  })
+
   test(version + ' · 机型本身决定接头数、分线和板端位置', () => {
     const {b,initial:s,at} = fixture(raid)
     assert.equal([...b.cables.keys()].filter(id => id.startsWith('wire-')).length, raid ? 44 : 43)

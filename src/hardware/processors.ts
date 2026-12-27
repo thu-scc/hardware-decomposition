@@ -1,4 +1,5 @@
 import type { Blueprint, Context } from '../core/blueprint.js'
+import { checkFanReach, coolerLeadIssue } from './fan-reach.js'
 import { activeSlot, boardAccess, clearPark, indexOfSlot, main, mounted, numbers, wire } from './server-parts.js'
 
 const cpuSeat = (i: number) => main + '/cpu' + i
@@ -65,6 +66,7 @@ export function processors(b: Blueprint, raid: boolean) {
     b.slot(header, 'FAN' + (8 + i), 'cooler-pwm', main)
     b.part(pwm(i), '散热器 ' + i + ' 风扇插头', 'cooler-pwm', header, {group:'wire', mesh:sink + '/plug'})
     b.cable(lead, '散热器 ' + i + ' 风扇引线', [pwm(i)], 'wire')
+    checkFanReach(b, pwm(i), sink, coolerLeadIssue)
     const tim = sink + '/tim'
     b.toggle(tim, sink, '清除散热器 ' + i + ' 旧导热材料', '涂布散热器 ' + i + ' 导热材料', {release:false})
     b.guard(tim, c => c.need(sink, 'bench', '先提离散热器，露出底座接触面'))
@@ -107,7 +109,9 @@ export function processors(b: Blueprint, raid: boolean) {
     boardAccess(c)
     if (!c.out) {
       const sink = 'sink-' + (Number(c.key.split('/')[0].slice(5)) - 36)
-      c.present(sink, '先将风扇引线所属的散热器放稳')
+      if (c.s[sink] === 'bench') {
+        c.need(sink, coolerSeat(indexOfSlot(c.to) - 8), '先将散热器放到引线能到达该插座的位置')
+      }
       for (const j of numbers(6)) c.need(sink + '/bolt' + j, 'closed', '先锁紧六颗散热器弹簧螺钉', 'procedure')
     }
   })

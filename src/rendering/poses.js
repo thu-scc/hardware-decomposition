@@ -76,6 +76,7 @@ function place(before, after, action, progress) {
     return a === b ? a : fs(a, b, t);
   };
   const mounted = id => after[id] === 'bench' && t < 1 ? before[id] : after[id];
+  alignGpuFeeds(phase, mounted);
   occupied = new Map();
   for (const item of items) {
     const at = mounted(item.id);
@@ -212,8 +213,17 @@ function place(before, after, action, progress) {
       } else {
         if (kind === 'main') node.position.z += 17 * Ze(u, 0, .1);
         if (kind === 'bpframe') node.position.z -= 36 * Ze(u, 0, .1);
-        node.position.y += clearance * Ze(u, low, .5);
-        if (kind !== 'cover' && kind !== 'backplane') node.position.y += (218 - clearance) * Ze(u, .5, .71);
+        if (kind === 'dimm') {
+          // The lower edge clears the PWM and data leads by 85 mm,
+          // while the upper edge is still below the 126 mm power loop.
+          // Pass through that gap after the vertical socket stroke.
+          const bay = anchor?.n ?? n;
+          node.position.y += 70 * Ze(u, low, .46) + 148 * Ze(u, .55, .71);
+          if (bay >= 5 && bay <= 18) node.position.z += 20 * Ze(u, .41, .56);
+        } else {
+          node.position.y += clearance * Ze(u, low, .5);
+          if (kind !== 'cover' && kind !== 'backplane') node.position.y += (218 - clearance) * Ze(u, .5, .71);
+        }
       }
       const transit = Ze(u, .6, 1);
       const corner = exit ? Ze(u, .74, .93) : 0;
@@ -359,12 +369,17 @@ function solveAccessories(phase, mounted) {
 }
 
 function solveCables(phase, mounted) {
+  // The underside MCIO path first draws the free plug past the front
+  // edge of the raised tray, then lifts both ends. Finish that stroke
+  // before turning the braid into its flat desk pose, in either direction.
+  const lowerExit = .55;
   for (const h of activeHarness) {
     const p = geom.get(h.id), { node, base, angle } = p;
     const ends = cableEnds.get(h.id) || [];
     const allOff = ends.length ? Math.min(...ends.map(phase)) : 0;
     const u = h.restCooler ? phase(h.device) : Ze(allOff, unplugged, 1);
-    const flat = Ze(u, .34, .84);
+    const carry = h.below ? Math.min(1, u / lowerExit) : u;
+    const flat = Ze(u, h.below ? lowerExit : .34, .84);
     node.position.copy(base);
     node.quaternion.copy(angle);
     if (h.restCooler) {
@@ -375,7 +390,8 @@ function solveCables(phase, mounted) {
     }
     // First release the housing. Bend only the moving spans, and route the
     // entire loom to the mat only when every independent end is free.
-    h.follow?.(u, phase('daughter-1'));
+    h.follow?.(carry, phase('daughter-1'));
+    if (h.below) node.position.y += lowerCarryRise(carry);
     if (h.trayPose) {
       const frame = geom.get(fanFrameId);
       node.position.add(frame.node.position).sub(frame.base);
@@ -409,8 +425,8 @@ function solveCables(phase, mounted) {
       if (u === 1) p.flat = end;
     }
 
-    p.node.position.y += 188 * Ze(u, 0, .34);
-    toDesk(p.node, end.at, end.q, Ze(u, .29, 1), 200);
+    if (!h.below) p.node.position.y += 188 * Ze(u, 0, .34);
+    toDesk(p.node, end.at, end.q, Ze(u, h.below ? lowerExit : .29, 1), 200);
   }
   for (const id of jumperIds) {
     const p = geom.get(id), u = phase(id + '/flange');

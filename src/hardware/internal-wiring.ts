@@ -1,7 +1,7 @@
 import type { Blueprint, Context } from '../core/blueprint.js'
 import { backplaneAccess, storagePorts } from './front-bay.js'
 import {
-  activeSlot, backplane, boardAccess, boardFixed, cage, clearPark, daughter, fanFrame,
+  activeSlot, backplane, boardAccess, boardFixed, cage, clearGpuSlots, clearPark, daughter, fanFrame,
   indexOfSlot, latch, main, port, riser, support, underside, upper, wire,
 } from './server-parts.js'
 
@@ -87,23 +87,20 @@ function signals(b: Blueprint, raid: boolean) {
   b.rule('pcie-root', c => {
     boardAccess(c)
     const n = indexOfSlot(activeSlot(c))
-    // When the daughterboard plugs are free the two ribbons of a slot
-    // lift together. The adjacent slot does not have to leave the machine.
-    // When laying in the folded runs, keep the existing bottom-up order.
-    if (c.out && n % 2 === 1) {
-      c.empty(port(n + 1), '先解开同槽 B 端的折返段，留出主板插头上提的空间')
-    } else if (!c.out && n % 10 < 8) {
-      const why = '上方折返段盖住主板端，先移开紧邻的上层排线'
-      c.empty(mcio(n + 1), why)
-      c.empty(port(n + 1), why)
+    // With both ends anchored the next fold covers this latch. Free
+    // the daughterboard end to swing the fold aside. A B plug also
+    // sits below the two folds from the next slot in the same bank.
+    const count = n % 2 ? 1 : 2
+    for (let j = 1; j <= count && n % 10 + j <= 8; j++) {
+      const why = '先解开上方的 ' + b.name(port(n + j)) + '，拨开遮挡主板插头的折返段'
+      if (c.at(port(n + j)) && c.at(mcio(n + j))) c.empty(port(n + j), why)
     }
   })
   b.rule('pcie-top', c => {
     boardAccess(c)
     boardFixed(c)
     const n = indexOfSlot(activeSlot(c))
-    const card = c.at(daughter + '/slot' + pcieSlot(n))
-    if (card && b.parts.get(card)?.kind === 'gpu') c.need(card, 'bench', '先移开挡住这个子板端的 H100')
+    clearGpuSlots(c, [pcieSlot(n)], '子板排线接头')
   })
   const order = underside(raid)
   for (const n of order) {
@@ -135,7 +132,7 @@ function signals(b: Blueprint, raid: boolean) {
     ['lift',main + '/stby','JPW_STBY1','stby-root'], ['pull',daughter + '/stby','STBY PWR','stby-board'])
   b.rule('stby-root', c => {
     boardAccess(c)
-    c.empty(daughter + '/slot4', '先移开 S4 上的 H100，露出 JPW_STBY1')
+    clearGpuSlots(c, [4], 'JPW_STBY1')
   })
   b.rule('stby-board', c => { boardAccess(c); boardFixed(c) })
 }

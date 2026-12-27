@@ -37,6 +37,30 @@ function dependencies(trials:Trial[]):Step[]{
   })
 }
 
+// Reserve a distinct reachable jack for every other loose plug. A
+// matched edge here is only a look-ahead, never a new world fact.
+// The small groups with interchangeable leads (eight FAN headers)
+// can otherwise strand a short lead and force a needless disconnection.
+function leavesRoom(b:Blueprint,s:World,{key,to}:Action){
+  const occupied=b.occupancy(s),assigned=new Map<string,string>()
+  const free=b.candidates.get(to)!.filter(id=>id!==key&&s[id]==='bench')
+  const possible=new Map(free.map(id=>[id,b.parts.get(id)!.slots.filter(slot=>
+    slot!==to&&!occupied.has(slot)&&!inspect(b,s,{key:id,to:slot}).issues.some(x=>!x.choices.length))]))
+  const place=(id:string,visited:Set<string>):boolean=>{
+    for(const slot of possible.get(id)!){
+      if(visited.has(slot))continue
+      visited.add(slot)
+      const previous=assigned.get(slot)
+      if(!previous||place(previous,visited)){
+        assigned.set(slot,id)
+        return true
+      }
+    }
+    return false
+  }
+  return free.every(id=>place(id,new Set()))
+}
+
 // Goal-directed search. Missing predicates are expanded into candidate strokes.
 // All trials are on immutable values. Only a complete plan may leave this module.
 export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent):Plan|Failure{
@@ -50,11 +74,24 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
     function weight(a:Action){
       let cost=0
       const peer=b.peers.get(a.to),owner=b.parts.get(a.key)?.owner
+      const nearby=b.slots.get(a.to)?.preferredPeer
+      if(nearby&&owner&&!occupied.has(a.to)){
+        if(b.cables.get(owner)?.ends.some(end=>end!==a.key&&s[end]===nearby))cost-=2
+        if(!leavesRoom(b,s,a))cost+=7
+      }
       if(peer&&owner){
         const otherEnd=b.cables.get(owner)!.ends.find(key=>key!==a.key)!
         if(s[otherEnd]===peer)cost-=5
         else if(s[otherEnd]!=='bench')cost+=100
         else if(occupied.has(peer))cost+=6
+      }
+      // Among equivalent free sockets, prefer access without a removal.
+      // An impossible placement is still rejected by the normal rules.
+      if(owner&&b.slots.has(a.to)&&!occupied.has(a.to)){
+        for(const issue of inspect(b,s,a).issues){
+          if(!issue.choices.length)cost+=100
+          else if(issue.choices.every(x=>x.to==='bench'))cost+=4
+        }
       }
       const other=occupied.get(a.to)
       if(other&&a.to!==s[a.key]){

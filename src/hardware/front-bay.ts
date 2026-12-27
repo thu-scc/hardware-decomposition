@@ -1,4 +1,5 @@
 import type { Blueprint, Context } from '../core/blueprint.js'
+import { checkFanReach, frameLeadIssue } from './fan-reach.js'
 import {
   activeSlot, backplane, boardAccess, cage, carrier, clamp, clearPark, fanBay, fanFrame,
   fanGuide, fanSeats, fanSocket, freeHoles, hole, indexOfSlot, main, mounted, numbers,
@@ -54,11 +55,12 @@ function fans(b: Blueprint, raid: boolean) {
     const seat = fanSeats[i - 1], id = blindWire(seat)
     mounted(b, 'fan-' + i, '系统风扇 ' + i, 'cooling', fanBay(i), fanFrame, 'fan',
       'FAN-0199L4-1。捏住两侧释放片，沿导槽竖直提起。')
-    b.slot(header(i), 'FAN' + i, 'fan-header', main)
+    b.slot(header(i), 'FAN' + i, 'fan-header', main, {preferredPeer:fanSocket(seat)})
     b.slot(fanSocket(seat), '风扇座 ' + seat + ' 盲插孔', 'fan-socket', fanFrame)
     b.part(id + '/lift', (28 + i) + ' 号风扇线主板端', 'fan-header', header(i), {group:'wire'})
     b.part(id + '/pull', (28 + i) + ' 号风扇线盲插座', 'fan-socket', fanSocket(seat), {group:'wire'})
     b.cable(id, (28 + i) + ' 号风扇延长线', [id + '/lift', id + '/pull'])
+    checkFanReach(b, id + '/lift', id + '/pull', frameLeadIssue)
     b.toggle(clamp(seat), fanFrame, '松开风扇座 ' + seat + ' 压片', '固定风扇座 ' + seat + ' 压片')
     b.guard(clamp(seat), c => {
       c.need(fanFrame, 'bench', '先把风扇架放稳在工作台上')
@@ -83,8 +85,14 @@ function fans(b: Blueprint, raid: boolean) {
     boardAccess(c)
     c.present(fanFrame, '先把风扇架托回主板上方')
     const i = indexOfSlot(activeSlot(c))
-    if (c.at(fanBay(accessBay(i)))) {
-      c.need(fanGuide, 'open', '微抬风扇架，或取出后排 ' + accessBay(i) + ' 号位的风扇以露出 FAN' + i)
+    const bay = accessBay(i), fan = c.at(fanBay(bay))
+    if (fan && c.s[fanGuide] !== 'open') {
+      // Removing one cartridge is cheaper on a secured frame. Once the
+      // side screws are loose, finish lifting instead of refitting them.
+      const remove = {key:fan, to:'bench'}, lift = {key:fanGuide, to:'open'}
+      const fixed = numbers(4).every(j => c.at(hole(fanFrame, j)))
+      c.issues.push({level:'physical', choices:fixed ? [remove,lift] : [lift,remove],
+        reason:'取出后排 ' + bay + ' 号位的风扇，或微抬风扇架以露出 FAN' + i})
     }
     if (!c.out) c.present(c.key.split('/')[0] + '/pull', '先将这根线的盲插座固定到风扇架')
   })

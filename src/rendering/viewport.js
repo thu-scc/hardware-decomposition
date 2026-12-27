@@ -567,7 +567,7 @@ function updateCutaway(dt) {
     mesh.material = copy.material;
     let opacity = ceilingMeshes.has(mesh) ? .018 : .18;
     if (feed) opacity = feedStrands.has(mesh) ? .32 : .03;
-    if (revealShot?.blockers.has(mesh)) opacity = revealShot.strands.has(mesh) ? .28 : .025;
+    if (revealShot?.blockers.has(mesh)) opacity = revealShot.strands.has(mesh) ? .62 : .025;
     setOpacity(copy.material, source, fs(1, opacity, Ze(next, 0, 1)));
     if (next < 1) mark();
   }

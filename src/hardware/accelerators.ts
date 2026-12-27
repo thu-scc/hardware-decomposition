@@ -1,6 +1,6 @@
 import type {Blueprint,Context} from '../core/blueprint.js'
-import {gpuPositions as positions,gpuPowerProblem} from './gpu-power.js'
-import {numbers,boardFixed,secureHoles,daughter,indexOfSlot,activeSlot} from './server-parts.js'
+import {gpuPositions as positions,gpuPowerProblem,feedObstructions} from './gpu-power.js'
+import {numbers,clearGpuSlots,boardFixed,secureHoles,daughter,indexOfSlot,activeSlot} from './server-parts.js'
 
 const seat=(i:number)=>daughter+'/slot'+i
 const windowHole=(i:number,side:string)=>i===6?'nic-1/hole':i===8&&side===''?'raid-1/hole':'chassis/rear'+i+side
@@ -116,6 +116,9 @@ export function accelerators(b:Blueprint,raid:boolean){
   b.rule('gpu-feed',c=>{
     c.lid()
     c.present('main-1','先装回供电板所在的主板')
-    if(c.s['daughter-1']!=='bench')boardFixed(c)
+    c.need('brace-1','bench','先移开横跨主板供电插座的 GPU 固定横梁')
+    if(c.s[daughter]!=='bench')boardFixed(c)
+    const feed=activeSlot(c)
+    clearGpuSlots(c,feedObstructions(feed),b.name(feed)+' 的锁舌')
   })
 }

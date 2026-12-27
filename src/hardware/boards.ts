@@ -1,6 +1,6 @@
 import type { Blueprint, Context } from '../core/blueprint.js'
 import {
-  boardAccess, boardFixed, clearPark, daughter, fanFrame, freeHoles, hole, latch, main,
+  boardAccess, boardFixed, clearGpuSlots, clearPark, daughter, fanFrame, freeHoles, hole, latch, main,
   mounted, numbers, port, riser, screws, secureHoles, sensorRoute, support, underside, upper, wire,
 } from './server-parts.js'
 
@@ -115,11 +115,13 @@ function tray(b: Blueprint, raid: boolean) {
   screws(b, daughter, 'PCIe 子板', 4, (c, i) => {
     boardAccess(c)
     boardFixed(c)
-    c.empty(cardSlot(obstructions[i - 1]), '先取下挡住该螺孔的 H100')
+    clearGpuSlots(c, [obstructions[i - 1]], '子板螺孔')
+    // The release straps lie across the two outer driver paths.
+    if (i === 3 || i === 4) c.empty(port(i === 3 ? 2 : 18), '先拔下压在螺孔上方的 PCIe 拉片接头')
   })
   const clearSurface = (c: Context) => {
     c.need('brace-1', 'bench', '先移开 GPU 固定横梁')
-    for (const slot of traySlots) c.empty(cardSlot(slot), '先取出子板 S' + slot + ' 上的 H100')
+    clearGpuSlots(c, traySlots, '扩展子板')
     c.need('nic-1', 'bench', '先取下 S6 上的 IB 网卡')
     if (raid) c.need('raid-1', 'bench', '先取下 S8 阵列卡')
     for (const n of upper) c.empty(port(n), '仅拔下子板上方 PCIe 排线的子板端，主板端可保留')
@@ -171,19 +173,25 @@ function tray(b: Blueprint, raid: boolean) {
 export function boards(b: Blueprint, raid: boolean) {
   mounted(b, main, 'CPU 主板', 'boards', 'chassis/main', 'chassis', 'main',
     'H13DSG-O-CPU。十个安装孔各有独立的起子通路，四根电源立柱随主板移动。')
-  // Each tool path ends at a hole, so reaching one screw never requires
-  // stripping the entire board. A wire is clear only when both ends are free.
-  const above: (string|number)[][] = [
-    [fanFrame,44,...(raid ? [] : [41]),42],[fanFrame],[fanFrame],[fanFrame,45],
-    [daughter],[daughter,19],[daughter],[daughter,riser],[7,8,24],[11,12,25],
+  // Follow the sockets along each tool path. Even a half-connected
+  // replacement lead may still be routed across the screw.
+  const channel = (n: number) => [main + '/mcio' + n, port(n)]
+  const storage = (n: number) => raid ?
+    (n === 44 ? ['raid-1/J17','backplane-1/nvme1'] : ['raid-1/J18','backplane-1/sasA','backplane-1/sasB']) :
+    [main + '/mcio' + (n === 44 ? 10 : 20), 'backplane-1/nvme' + (n - 43)]
+  const above = [
+    [fanFrame,...storage(44),...(raid ? [] : [main + '/sata','backplane-1/sata']),main + '/jf1','chassis/jp1'],
+    [fanFrame],[fanFrame],[fanFrame,...storage(45)],
+    [daughter],[daughter,main + '/mcio19',main + '/ra1'],[daughter],[daughter,riser],
+    [...channel(7),...channel(8),main + '/gpu7',main + '/gpu8'],
+    [...channel(11),...channel(12),main + '/gpu9',main + '/gpu10'],
   ]
   screws(b, main, '主板', 10, (c, i) => {
     boardAccess(c)
+    const why = '先移开挡住主板 ' + i + ' 号螺孔的'
     for (const object of above[i - 1]) {
-      const why = '先移开挡住主板 ' + i + ' 号螺孔的' + (typeof object === 'number' ? object + ' 号线' : b.name(object))
-      if (typeof object === 'number') {
-        for (const end of b.cables.get(wire(object))!.ends) c.need(end, 'bench', why)
-      } else c.need(object, 'bench', why)
+      if (b.parts.has(object)) c.need(object, 'bench', why + b.name(object))
+      else c.empty(object, why + b.name(object) + ' 线束')
     }
   })
   b.rule('main', c => {

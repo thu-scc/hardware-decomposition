@@ -398,16 +398,23 @@ test('播放时先切到工作台再点暂停，暂停立即停镜，继续先�
     proto.update=function(...args){window.orbit=this;return update.apply(this,args)}
   })
   await click('#batch-remove')
-  await page.waitForFunction(()=>window.orbit&&orbit.getDistance()<750)
+  await page.waitForFunction(()=>window.orbit&&orbit.getDistance()<350)
+  const pose=()=>page.evaluate(()=>[...orbit.object.position.toArray(),...orbit.target.toArray()])
+  await page.waitForFunction(()=>{
+    const distance=orbit.getDistance()
+    window.stableFrames=Math.abs(window.prevDistance-distance)<.01?window.stableFrames+1:0
+    window.prevDistance=distance
+    return window.stableFrames>=3
+  })
+  const first=await pose()
   await click('#bench')
   await page.waitForTimeout(135)
   await click('#pause')
-  const pose=()=>page.evaluate(()=>[...orbit.object.position.toArray(),...orbit.target.toArray()])
   const stopped=await pose()
   await page.waitForTimeout(500)
   assert.deepEqual(await pose(),stopped)
   await click('#pause')
-  await page.waitForFunction(()=>orbit.getDistance()<135)
+  await page.waitForFunction(saved=>[...orbit.object.position.toArray(),...orbit.target.toArray()].every((n,i)=>Math.abs(n-saved[i])<.1),first)
   assert.equal(await page.locator('#batch-title').textContent(),'关闭系统')
   await click('#takeover')
   await page.locator('#playback').waitFor({state:'hidden'})

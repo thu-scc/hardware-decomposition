@@ -24,6 +24,12 @@ const routeMm = [
 ]
 
 const column = (feed: string) => Math.floor((indexOfSlot(feed) - 1) / 2)
+// A vertical grip around each latch (8 mm radius) intersects these card
+// positions in the model. The same two columns of a Y can feed several
+// different cards: use the occupied supply socket, never the cable ID.
+const aboveColumn = [[2],[2],[3],[3],[9,10],[10],[10,11],[11]]
+export const feedObstructions = (feed:string) => aboveColumn[column(feed)]
+
 const problem = (reason: string, choices: Action[] = []): Problem => ({level:'physical',reason,choices})
 
 // When neither supply plug is anchored, a route can start from any

@@ -41,17 +41,20 @@ function strip(raid:boolean,swaps:string[][]=[]){
 for(const raid of [false,true]){
   const name=raid?'阵列卡':'主板直连'
   test(name+' · 全拆先示范一组，再按阶段合做余件，整批前置都已完成',()=>{
-    const {kinds,keys,series}=strip(raid)
+    const {groups,kinds,keys,series}=strip(raid)
     const signal=series(kinds('pcie-top','pcie-root'),[2,2,14,14])
     assert.deepEqual(signal.map(group=>group[0].from?.split('/')[0]),['daughter-1','main-1','daughter-1','main-1'])
-    assert.deepEqual(signal[0].map(s=>s.from),['daughter-1/mcio1','daughter-1/mcio2'])
-    assert.deepEqual(signal[1].map(s=>s.from),['main-1/mcio1','main-1/mcio2'])
-    const power=series(kinds('gpu-power','gpu-feed'),[1,2,7,14])
-    assert.deepEqual(power[0].concat(power[1]).map(s=>s.action.key),['wire-21/pull','wire-21/lift','wire-21/liftB'])
-    assert.ok(power[2].every(kinds('gpu-power'))&&power[3].every(kinds('gpu-feed')))
-    series(s=>/^chassis\/rear\d+[AB]$/.test(s.from??''),[2,14])
-    series(kinds('bridge'),[3,9])
-    series(kinds('gpu'),[1,7])
+    assert.deepEqual(signal[0].map(s=>s.from),['daughter-1/mcio7','daughter-1/mcio8'])
+    assert.deepEqual(signal[1].map(s=>s.from),['main-1/mcio7','main-1/mcio8'])
+    const power=series(kinds('gpu-power'),[1,7])
+    const bolts=series(s=>/^chassis\/rear\d+[AB]$/.test(s.from??''),[2,14])
+    const bridges=series(kinds('bridge'),[3,9])
+    const cards=series(kinds('gpu'),[1,7])
+    const feeds=series(kinds('gpu-feed'),[2,14])
+    const block=[...power,...bolts,...bridges,...cards,...feeds,...signal]
+    const start=groups.indexOf(block[0])
+    block.forEach((row,i)=>assert.equal(groups[start+i],row))
+    assert.deepEqual(power[0].concat(feeds[0]).map(s=>s.action.key),['wire-21/pull','wire-21/lift','wire-21/liftB'])
     series(keys(/\/far$/),[])
     const ac=series(kinds('ac-near'),[1,3])
     assert.deepEqual(ac.map(row=>row.map(s=>s.action.key)),[
@@ -59,7 +62,7 @@ for(const raid of [false,true]){
     ])
     series(keys(/^blank-/),raid?[1,1,2,2]:[1,1,3,3])
     series(keys(/^(inner|outer)-/),[2,1,1,2,1,1])
-    series(keys(/^dimm-/),[2,1,46,23])
+    const memory=series(keys(/^dimm-/),[2,1,46,23])
     series(keys(/^drive-\d+(\/handle)?$/),[1,1,23,23])
     series(s=>keys(/^drive-\d+\/bolt/)(s)||kinds('sata')(s),raid?[4,1,84,21]:[4,1,4,1])
     series(s=>keys(/^drive-\d+\/(left|right)$/)(s)||kinds('nvme')(s),raid?[2,1,2,1]:[2,1,6,3])
@@ -67,24 +70,25 @@ for(const raid of [false,true]){
     series(kinds('fan'),[1,7])
     series(s=>keys(/\/lock\/b$/)(s)||kinds('fan-socket')(s),[1,1,7,7])
     series(keys(/^main-1\/bolt/),[1,9])
-    const coolers=series(s=>keys(/^sink-/)(s)||kinds('cooler-pwm')(s),Array(16).fill(1))
+    const coolers=series(s=>keys(/^(sink|cpu)-/)(s)||kinds('cooler-pwm')(s),Array(24).fill(1))
+    assert.equal(groups.indexOf(coolers[0]),groups.indexOf(memory[3])+1)
     for(const i of [1,2]){
-      const id='sink-'+i
-      assert.deepEqual(coolers.slice((i-1)*8,i*8).map(row=>row[0].action.key),
-        ['wire-'+(36+i)+'/lift',...[6,5,4,3,2,1].map(n=>id+'/bolt'+n),id])
+      const id='sink-'+i,cpu='cpu-'+i
+      assert.deepEqual(coolers.slice((i-1)*12,i*12).map(row=>row[0].action.key),
+        ['wire-'+(36+i)+'/lift',...[6,5,4,3,2,1].map(n=>id+'/bolt'+n),id,cpu+'/bolt',cpu+'/force',cpu+'/rail',cpu])
     }
   })
 
   test(name+' · 换过整束线、螺钉、桥片和盘体后按实际占位演示',()=>{
     const {kinds,keys,series}=strip(raid,[
-      ['wire-1/pull','wire-14/pull'],['wire-1/lift','wire-14/lift'],
+      ['wire-7/pull','wire-14/pull'],['wire-7/lift','wire-14/lift'],
       ['blank-1/bolt','gpu-1/bolt-1'],['gpu-1/bolt1','gpu-8/bolt1'],
       ['bridge-1','bridge-10'],['ssd-21','ssd-22'],['dimm-1','dimm-24'],
     ])
     const signals=series(kinds('pcie-top','pcie-root'),[2,2,14,14])
     const ids=(row:Step[])=>row.map(s=>s.action.key).sort()
-    assert.deepEqual(ids(signals[0]),['wire-14/pull','wire-2/pull'])
-    assert.deepEqual(ids(signals[1]),['wire-14/lift','wire-2/lift'])
+    assert.deepEqual(ids(signals[0]),['wire-14/pull','wire-8/pull'])
+    assert.deepEqual(ids(signals[1]),['wire-14/lift','wire-8/lift'])
     const bolts=series(s=>/^chassis\/rear\d+[AB]$/.test(s.from??''),[2,14])
     assert.deepEqual(ids(bolts[0]),['blank-1/bolt','gpu-8/bolt1'])
     assert.deepEqual(ids(series(kinds('bridge'),[3,9])[0]),['bridge-10','bridge-2','bridge-3'])
@@ -98,13 +102,57 @@ for(const raid of [false,true]){
 
 test('只拔一个子板接头时不补拆同槽另一头，续拆优先完整的槽',()=>{
   const {b,initial}=machine(true)
-  const first=plan(b,initial,[{key:'wire-1/pull',to:'bench'}],'remove')
+  const first=plan(b,initial,[{key:'wire-7/pull',to:'bench'}],'remove')
   assert.ok(first.ok)
   const plugs=(row:Step[])=>row.some(s=>b.parts.get(s.action.key)?.kind.startsWith('pcie-'))
-  assert.deepEqual(waves(b,first.steps).filter(plugs).flat().map(s=>s.action.key),['wire-1/pull'])
+  assert.deepEqual(waves(b,first.steps).filter(plugs).flat().map(s=>s.action.key),['wire-7/pull'])
   const rest=plan(b,first.result,targets(b,first.result,'remove'),'remove')
   assert.ok(rest.ok)
   const top=waves(b,rest.steps).filter(row=>row.some(s=>b.parts.get(s.action.key)?.kind==='pcie-top'))
-  assert.deepEqual(top[0].map(s=>s.from),['daughter-1/mcio3','daughter-1/mcio4'])
+  assert.deepEqual(top[0].map(s=>s.from),['daughter-1/mcio17','daughter-1/mcio18'])
   assert.deepEqual(top.map(row=>row.length),[2,13])
 })
+
+for(const raid of [false,true]){
+  const label=raid?'阵列卡':'直连'
+  test(label+' · 两列顶层各有一个已拔端时，先清空可触及的示范槽，不把余件留到盘笼之后',()=>{
+    const {b,initial}=machine(raid)
+    for(const [a,z] of [[7,17],[8,18],[7,18],[8,17]]){
+      const loose=plan(b,initial,[a,z].map(i=>({key:'wire-'+i+'/pull',to:'bench'})),'remove')
+      assert.ok(loose.ok)
+      const strip=plan(b,loose.result,targets(b,loose.result,'remove'),'remove')
+      assert.ok(strip.ok)
+      const rows=waves(b,strip.steps)
+      const pci=rows.filter(row=>row.some(s=>['pcie-top','pcie-root'].includes(b.parts.get(s.action.key)?.kind??'')))
+      assert.deepEqual(pci.map(row=>row.length),[1,2,13,14])
+      assert.equal(rows.indexOf(pci[3])-rows.indexOf(pci[0]),3)
+      assert.ok(pci[1].every(s=>/^main-1\/mcio[78]$/.test(s.from!)))
+    }
+  })
+
+  test(label+' · 整装先完成一套 SP5，供电主板端先于装卡，NVLink 先于锁紧螺钉',()=>{
+    const {b,initial}=machine(raid)
+    const off=plan(b,initial,targets(b,initial,'remove'),'remove')
+    assert.ok(off.ok)
+    const on=plan(b,off.result,targets(b,off.result,'assemble'),'assemble')
+    assert.ok(on.ok)
+    const rows=waves(b,on.steps)
+    const position=(key:string)=>rows.findIndex(row=>row.some(s=>s.action.key===key))
+    const first=position('cpu-1')
+    assert.ok(first>=0)
+    const processors=[1,2].flatMap(i=>{
+      const cpu='cpu-'+i,sink='sink-'+i
+      return [cpu,cpu+'/rail',cpu+'/force',cpu+'/bolt',sink,
+        ...[1,2,3,4,5,6].map(n=>sink+'/bolt'+n),'wire-'+(36+i)+'/lift']
+    })
+    assert.deepEqual(rows.slice(first,first+24).map(row=>row.map(s=>s.action.key)),processors.map(k=>[k]))
+    assert.equal(position('dimm-1'),first+24)
+    const kinds=(...names:string[])=>rows.filter(row=>row.some(s=>names.includes(b.parts.get(s.action.key)?.kind??'')))
+    const gpu=kinds('pcie-root','pcie-top','gpu-feed','gpu','bridge','gpu-power')
+    assert.deepEqual(gpu.map(row=>row.length),[2,2,14,14,1,1,7,7,1,7,3,9,1,7])
+    const bolts=rows.filter(row=>row.some(s=>/^chassis\/rear\d+[AB]$/.test(s.action.to)))
+    assert.deepEqual(bolts.map(row=>row.length),[2,14])
+    assert.equal(rows.indexOf(bolts[0]),rows.indexOf(gpu[11])+1)
+    assert.equal(rows.indexOf(bolts[1])+1,rows.indexOf(gpu[12]))
+  })
+}

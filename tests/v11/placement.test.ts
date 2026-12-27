@@ -58,7 +58,8 @@ for(const raid of [false,true]){
     const s=remove(keys.map(key=>({key,to:'bench'})))
     assert.equal(describePart(b,s,'wire-21').status,'工作台')
     assert.equal(describePart(b,s,'wire-22').status,'未连接 · GPU_PWR3 · GPU_PWR4')
-    assert.deepEqual([...picker(s,'wire-21/pull').targets.keys()],[1,2,3,4].map(i=>'gpu-'+i+'/power'))
+    assert.equal(s['gpu-2'],'bench') // S2 covers the first power column
+    assert.deepEqual([...picker(s,'wire-21/pull').targets.keys()],[1,3,4].map(i=>'gpu-'+i+'/power'))
     assert.ok(!picker(s,'gpu-5/power').targets.has('wire-21/pull'))
     assert.deepEqual(menu(s,'wire-21').filter(c=>'pick' in c).map(c=>c.id),b.cables.get('wire-21')!.ends.map(id=>'place|'+id))
     assert.deepEqual(menu(loose,'wire-21/pull'),[])
