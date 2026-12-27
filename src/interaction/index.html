@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh-CN" data-revision="###REVISION###">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f5f8fc" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#161d2a" media="(prefers-color-scheme: dark)">
+    <title>RackLab · Supermicro AS-4125GS-TNRT 硬件拆装实训</title>
+    <link rel="icon" type="image/svg+xml" href="###LOGO###">
+    <link rel="stylesheet" href="###CSS###">
+    <script defer src="###VENDOR###"></script>
+    <script defer src="###APP###"></script>
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="identity"><img src="###LOGO###" alt="" width="38" height="38"><strong>RackLab</strong></div>
+      <div class="storage-tabs segmented" role="group" aria-label="存储机型">
+        <button data-storage="direct" data-command="storage" data-id="direct" title="切换到主板直连机型，重新开始拆装">
+          主板直连<small>4 NVMe · 2 SATA</small>
+        </button>
+        <button data-storage="raid" data-command="storage" data-id="raid" title="切换到阵列卡机型，重新开始拆装">
+          带阵列卡<small>2 NVMe · 22 SATA</small>
+        </button>
+      </div>
+      <nav class="modes" aria-label="实训模式">
+        <button id="explore" data-command="mode" data-id="explore"><i data-icon="compass"></i>自由探索</button>
+        <button id="train" data-command="mode" data-id="train"><i data-icon="course"></i>拆装训练</button>
+      </nav>
+      <div class="header-tools">
+        <a class="repo-link" href="https://github.com/thu-scc/hardware-decomposition" target="_blank"
+           rel="noopener noreferrer" aria-label="在 GitHub 查看项目源码" title="在 GitHub 查看项目源码">
+          <img src="###GITHUB###" width="19" height="19" alt=""><span>GitHub</span>
+        </a>
+        <div class="popup">
+          <button id="speed" aria-label="调整动画速度" aria-expanded="false" aria-controls="speed-menu" title="调整动画速度">
+            <span class="speed-label">速度</span><b id="speed-value">1×</b><i data-icon="down"></i>
+          </button>
+          <div id="speed-menu" role="group" aria-label="动画速度" class="flyout" hidden></div>
+        </div>
+        <button id="reset" data-command="reset" title="恢复完整装机" aria-label="重置工作台">
+          <i data-icon="reset"></i><span>重置</span>
+        </button>
+        <button id="fullscreen" title="进入全屏" aria-label="进入全屏" hidden><i data-icon="expand"></i></button>
+        <button id="guide" aria-haspopup="dialog" aria-label="操作指南" title="操作指南">
+          <i data-icon="help"></i><span>操作指南</span>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section class="workspace" aria-label="三维硬件工作台">
+        <div id="stage"><canvas id="scene" tabindex="0" aria-label="服务器与工作台三维模型"></canvas></div>
+        <div class="model-title">
+          <h1>Supermicro <span>AS-4125GS-TNRT</span></h1>
+          <p><span>4U 服务器</span><span>双路 AMD EPYC</span><span>8 × H100 · 教学配置</span></p>
+        </div>
+        <div class="places segmented" role="group" aria-label="查看区域">
+          <button data-command="camera" data-id="iso" id="server" title="服务器"><i data-icon="server"></i><span>服务器</span></button>
+          <button data-command="camera" data-id="rack" id="rack" title="机架"><i data-icon="rack"></i><span>机架</span></button>
+          <button data-command="camera" data-id="table" id="bench" title="工作台"><i data-icon="tools"></i><span>工作台</span></button>
+        </div>
+        <div id="hints" role="group" aria-label="推荐查看的部件"></div>
+        <div id="hover-name" hidden></div>
+        <svg id="work-line" aria-hidden="true" hidden><path/><circle r="3.75"/></svg>
+        <div id="risk-mark" aria-hidden="true" hidden>
+          <svg viewBox="-48 -48 96 96">
+            <circle class="risk-halo" r="31"/>
+            <circle class="risk-ring" r="22"/>
+            <g class="arc">
+              <path class="arc-glow" d="M-23 10 -14 4 -11 8 -5 -3 2 1 8 -7 13 -4 22 -12"/>
+              <path d="M-23 10 -14 4 -11 8 -5 -3 2 1 8 -7 13 -4 22 -12 M-5 -3 -9 -9 -7 -15 M8 -7 11 1 17 4"/>
+            </g>
+          </svg>
+          <span></span>
+        </div>
+        <div id="work-action" role="group" aria-labelledby="work-name" hidden>
+          <div class="work-heading">
+            <strong id="work-name"></strong>
+            <button data-command="focus" class="square" id="work-focus" aria-label="定位到所选部件" title="定位到所选部件 (F)"><i data-icon="focus"></i></button>
+            <button data-command="dismiss" class="square" id="work-dismiss" aria-label="取消选择" title="取消选择 (Esc)"><i data-icon="close"></i></button>
+          </div>
+          <p id="work-warning" hidden></p>
+          <div id="work-choices" role="group" aria-label="可选操作"></div>
+        </div>
+        <div id="notice" role="status" aria-live="polite" hidden></div>
+        <div class="dock">
+          <div class="toolbar" role="group" aria-label="模型工具">
+            <div class="popup">
+              <button id="view" aria-label="切换视角" aria-expanded="false" aria-controls="views"></button>
+              <div id="views" role="group" aria-label="预设视角" class="flyout" hidden></div>
+            </div>
+            <div class="separator"></div>
+            <button id="explode" data-command="camera" data-id="explode" aria-pressed="false" aria-label="分解视图" title="分解视图">
+              <i data-icon="layers"></i><span>分解视图</span>
+            </button>
+            <button id="focus" data-command="focus" aria-label="定位到所选部件" title="定位到所选部件 (F)" disabled>
+              <i data-icon="focus"></i><span>定位部件</span>
+            </button>
+            <div class="separator"></div>
+            <button class="square" id="zoom-out" data-command="camera" data-id="zoom-out" aria-label="缩小" title="缩小"><i data-icon="minus"></i></button>
+            <button class="square" id="zoom-in" data-command="camera" data-id="zoom-in" aria-label="放大" title="放大"><i data-icon="plus"></i></button>
+            <button class="square" id="fit" data-command="camera" data-id="fit" aria-label="适应窗口" title="适应窗口"><i data-icon="fit"></i></button>
+          </div>
+          <div class="gestures">
+            <span><i data-icon="drag"></i>左键旋转</span>
+            <span><i data-icon="pan"></i>右键平移</span>
+            <span><i data-icon="scroll"></i>滚轮缩放</span>
+            <span><i data-icon="keyboard"></i>W/S 前后 · A/D 左右 · Q 下移 · E 上移 · F 定位</span>
+          </div>
+        </div>
+      </section>
+
+      <aside id="inspector" aria-label="硬件与训练">
+        <section id="session" hidden aria-labelledby="session-heading">
+          <div class="section-heading">
+            <h2 id="session-heading">拆装训练</h2>
+            <button id="pick-task" class="link" aria-haspopup="dialog">更换任务<i data-icon="right"></i></button>
+          </div>
+          <div id="lesson" hidden>
+            <h3 id="task-title"></h3>
+            <div class="progress-line"><progress id="task-progress"></progress><span id="task-count"></span></div>
+            <div id="recommendation" role="status">
+              <strong><i data-icon="tip"></i><span id="recommend-label">推荐操作</span></strong>
+              <p id="recommend-action"></p>
+              <p id="recommend-reason"></p>
+            </div>
+            <div class="segmented" role="group" aria-label="训练方式">
+              <button id="practice" data-command="practice"><i data-icon="hand"></i>动手实操</button>
+              <button id="demo" data-command="demo"><i data-icon="play"></i>自动演示</button>
+            </div>
+          </div>
+          <div id="task-list" class="directory"></div>
+        </section>
+        <section id="playback" hidden>
+          <div class="section-heading"><h2 id="playback-heading">正在演示</h2><span id="batch-count" class="muted"></span></div>
+          <h3 id="batch-title"></h3>
+          <progress id="batch-progress"></progress>
+          <div class="pair">
+            <button id="pause" data-command="pause" class="primary"></button>
+            <button id="takeover" data-command="takeover" class="secondary"><i data-icon="hand"></i>停止并接管</button>
+          </div>
+        </section>
+        <section id="hardware">
+          <div class="section-heading">
+            <h2>硬件说明</h2>
+            <button id="pick-part" class="link" aria-haspopup="dialog" hidden><i data-icon="search"></i>部件目录</button>
+          </div>
+          <div id="overview">
+            <p class="instruction">点选模型中的部件，在部件旁选择操作。</p>
+            <dl class="specs">
+              <div><dt>处理器</dt><dd>AMD EPYC × 2</dd></div>
+              <div><dt>加速卡</dt><dd>NVIDIA H100 × 8</dd></div>
+              <div><dt>存储</dt><dd id="storage-spec"></dd></div>
+            </dl>
+          </div>
+          <div id="detail" hidden>
+            <div class="part-header">
+              <img id="part-image" alt="" width="82" height="58" draggable="false" hidden>
+              <div><h3 id="part-name"></h3><p id="part-status"></p></div>
+            </div>
+            <p id="part-spec" class="muted"></p>
+            <p id="part-description"></p>
+          </div>
+        </section>
+        <section id="batch">
+          <div class="section-heading">
+            <h2>批量拆装</h2>
+            <button id="dag" class="link" data-command="graph" aria-haspopup="dialog" title="查看拆装依赖图（DAG）"><i data-icon="graph"></i>依赖图</button>
+          </div>
+          <div class="select-wrap"><select id="scope" aria-label="拆装范围"><option value="all">整机</option></select><i data-icon="down"></i></div>
+          <div class="pair">
+            <button id="batch-remove" data-command="remove" data-id="all" class="primary"><i data-icon="remove"></i><span>拆卸整机</span></button>
+            <button id="batch-install" data-command="install" data-id="all" class="secondary"><i data-icon="install"></i><span>装配整机</span></button>
+          </div>
+        </section>
+        <section id="preset-area" hidden>
+          <div class="section-heading"><h2>拆装预设</h2><span class="muted">替换当前进度</span></div>
+          <div id="presets"></div>
+        </section>
+      </aside>
+    </main>
+
+    <dialog id="directory" aria-labelledby="directory-title">
+      <header class="dialog-top"><h2 id="directory-title"></h2><button class="square" data-close title="关闭" aria-label="关闭"><i data-icon="close"></i></button></header>
+      <label class="search"><i data-icon="search"></i><input type="search" id="filter" aria-label="搜索" autocomplete="off"></label>
+      <div id="results" class="directory"></div>
+    </dialog>
+    <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-reason">
+      <header class="dialog-top"><h2 id="confirm-title"></h2><button class="square" data-close title="取消" aria-label="取消"><i data-icon="close"></i></button></header>
+      <p id="confirm-reason">装配前还需拆下以下部件。请核对清单，再决定是否继续。</p>
+      <ol id="removals"></ol>
+      <div class="dialog-actions">
+        <button class="secondary" data-close id="cancel" autofocus>取消</button>
+        <button class="primary" id="proceed">确认拆卸并装配</button>
+      </div>
+    </dialog>
+    <dialog id="flow-dialog" aria-labelledby="flow-title">
+      <header class="dialog-top"><h2 id="flow-title">拆装依赖图 <small>DAG</small></h2><button class="square" data-close title="关闭" aria-label="关闭依赖图"><i data-icon="close"></i></button></header>
+      <p>选择节点，查看它的直接前置和后续动作。点击相邻节点可继续追踪依赖。</p>
+      <div id="graph-body"></div>
+    </dialog>
+    <dialog id="help" aria-labelledby="help-title">
+      <header class="dialog-top"><h2 id="help-title">操作指南</h2><button class="square" data-close aria-label="关闭操作指南"><i data-icon="close"></i></button></header>
+      <div class="instructions">
+        <h3><i data-icon="cube"></i>观察模型</h3>
+        <p>按住鼠标左键旋转，右键拖动平移，滚轮缩放。在右上角切换服务器、机架和工作台视角。底栏可切换正面、背面和俯视角度。</p>
+        <h3><i data-icon="tools"></i>选择和操作</h3>
+        <p>点击部件，在旁边的菜单选择文字动作。有多个可用位置时，直接选择目标位置。双击部件或按 F 定位。点击空白处或按 Esc 取消选择。需要找到小部件时，可在部件目录中搜索名称并定位。</p>
+        <h3><i data-icon="graph"></i>批量拆装</h3>
+        <p>选择整机或部件组，再选择拆卸或装配。依赖图可查看动作之间的先后关系。预设会直接切换拆装状态，替换当前进度。切换机型后将从完整装机开始。</p>
+        <h3><i data-icon="course"></i>拆装训练</h3>
+        <p>选择任务后，可以观看演示，也可以自己操作。黄色标记和说明是建议。若某个动作无法执行，请根据提示检查前置条件。顶栏的速度适用于两种模式。</p>
+        <h3><i data-icon="keyboard"></i>快捷键</h3>
+        <dl class="keymap">
+          <div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>前进、后退</dd></div>
+          <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>向左、向右</dd></div>
+          <div><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>下移、上移</dd></div>
+          <div><dt><kbd>F</kbd></dt><dd>定位部件</dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd>取消选择</dd></div>
+        </dl>
+        <p class="reference">RackLab · ###REVISION###　此模型用于断电状态下的拆装教学，配置和行程为示意。维护实机前请核对设备型号及原厂说明。</p>
+        <details><summary>字体许可</summary><pre>Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+</pre></details>
+      </div>
+    </dialog>
+  </body>
+</html>
+
+<!--
+The MIT License
+
+Copyright © 2010-2025 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+-->

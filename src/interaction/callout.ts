@@ -1,0 +1,199 @@
+import { icon, type Icon } from './icons.js'
+
+export type Point = {x: number, y: number}
+export type Hint = Point & {id: string, label: string}
+export type Action = {id: string, label: string, auto?: boolean, blocked?: string, suggestion?: string}
+export type Menu = {id: string, name: string, actions: Action[], note?: string}
+
+function actionRow(action: Action) {
+  const row = document.createElement('button')
+  row.dataset.command = 'action'
+  row.dataset.id = action.id
+  row.dataset.action = action.id
+  const direction: Icon = /^(拆|取|拔|松|抬|卸|移|拉|断|抽|旋出|解)/.test(action.label) ? 'remove' :
+    /^(插|放|接|装|推|锁|合|拧|扣|复|压)/.test(action.label) ? 'install' : 'tools'
+  // Blocked actions remain inspectable. The controller rechecks the live
+  // constraints on activation and can explain exactly what would collide.
+  row.innerHTML = icon(action.blocked ? 'warning' : action.auto ? 'play' : direction)
+  const content = document.createElement('span')
+  content.textContent = action.label
+  if (action.auto) row.classList.add('auto')
+  if (action.blocked || action.suggestion) {
+    const reason = document.createElement('small')
+    reason.textContent = action.blocked || action.suggestion || ''
+    content.append(reason)
+    row.classList.add(action.blocked ? 'blocked' : 'suggested')
+  }
+  row.append(content)
+  return row
+}
+
+const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value))
+
+export function createCallout(canvas: HTMLCanvasElement) {
+  const box = document.getElementById('work-action')!
+  const line = document.getElementById('work-line')!
+  const path = line.querySelector('path')!
+  const dot = line.querySelector('circle')!
+  const choices = document.getElementById('work-choices')!
+  const warning = document.getElementById('work-warning')!
+  const hintsLayer = document.getElementById('hints')!
+  const focus = document.querySelector<HTMLButtonElement>('#focus')!
+  const dock = document.querySelector<HTMLElement>('.dock')!
+  const places = document.querySelector<HTMLElement>('.places')!
+  const heading = document.querySelector<HTMLElement>('.model-title')!
+  let selected = '', lastMenu = '', previousSide = ''
+  let lastPoint: Point | null = null
+  let left = 0, top = 0, width = 0, height = 0, w = 0, h = 0
+  let low = 0, high = 0
+  let hintItems: Hint[] = []
+  const hintButtons = new Map<string, HTMLButtonElement>()
+
+  function placeHints() {
+    for (const hint of hintItems) {
+      const button = hintButtons.get(hint.id)!
+      const {x, y} = hint
+      const covered = selected && x >= left - 12 && x <= left + width + 12 && y >= top - 12 && y <= top + height + 12
+      const hide = !!covered || !Number.isFinite(x + y) || x < 8 || x > w - 8 || y < 8 || y > h - 8
+      if (button.hidden !== hide) button.hidden = hide
+      if (!hide) {
+        const transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)'
+        if (button.style.transform !== transform) button.style.transform = transform
+        button.classList.toggle('flip', x > w * .63)
+      }
+    }
+  }
+
+  function hints(items: Hint[]) {
+    hintItems = items
+    const ids = new Set(items.map(item => item.id))
+    for (const [key, button] of hintButtons) if (!ids.has(key)) {
+      button.remove()
+      hintButtons.delete(key)
+    }
+    for (const item of items) {
+      let button = hintButtons.get(item.id)
+      if (!button) {
+        button = document.createElement('button')
+        button.dataset.command = 'part'
+        button.dataset.id = item.id
+        button.className = 'hint'
+        button.append(document.createElement('span'))
+        hintsLayer.append(button)
+        hintButtons.set(item.id, button)
+      }
+      if (button.firstChild!.textContent !== item.label) {
+        button.firstChild!.textContent = item.label
+        button.setAttribute('aria-label',item.label)
+      }
+    }
+    placeHints()
+  }
+
+  function position(point: Point | null) {
+    if (!selected) return
+    const visible = point && point.x >= 0 && point.y >= 0 && point.x <= w && point.y <= h
+    const x = visible ? point.x : 0
+    const y = visible ? point.y : 0
+    const gap = clamp(w * .052, 26, 65)
+    const pad = Math.min(12, .025 * w)
+    const lower = Math.max(pad, Math.min(low, high - height))
+    const upper = Math.max(lower, high - height)
+    let score = Infinity, bestSide = ''
+    function candidate(px: number, py: number, side: string) {
+      const a = clamp(px, pad, w - width - pad), b = clamp(py, lower, upper)
+      const dx = Math.max(a - x, 0, x - (a + width)), dy = Math.max(b - y, 0, y - (b + height))
+      const proximity = Math.hypot(dx, dy)
+      // Hysteresis avoids side-to-side oscillation during an orbit. Prefer
+      // short leaders without ever obscuring the picked point when space allows.
+      const cost = Math.abs(a - px) + .5 * Math.abs(b - py) +
+        (side === previousSide ? -32 : 0) + (side === 'top' || side === 'bottom' ? 16 : 0) +
+        (proximity < 16 ? 3000 + (16 - proximity) * 4 : 0)
+      if (cost < score) {
+        score = cost
+        bestSide = side
+        left = Math.round(a)
+        top = Math.round(b)
+      }
+    }
+    if (visible) {
+      const offset = Math.min(62, height * .45)
+      candidate(x + gap, y - offset, 'right')
+      candidate(x - width - gap, y - offset, 'left')
+      candidate(x - width / 2, y - height - gap, 'top')
+      candidate(x - width / 2, y + gap, 'bottom')
+    } else {
+      // A directory selection can be behind the camera. Keep its commands
+      // and focus button available, without inventing an on-screen target.
+      candidate(w - width - pad, lower, '')
+    }
+    previousSide = bestSide
+    box.style.transform = 'translate3d(' + left + 'px,' + top + 'px,0)'
+    const inside = x > left && x < left + width && y > top && y < top + height
+    const draw = visible && !inside
+    if (line.hasAttribute('hidden') === !!draw) line.toggleAttribute('hidden', !draw)
+    if (draw) {
+      const outsideX = x < left || x > left + width
+      const endX = outsideX ? (x < left ? left : left + width) : clamp(x, left + 12, left + width - 12)
+      const endY = outsideX ? clamp(y, top + 12, top + height - 12) : (y < top ? top : top + height)
+      const midX = outsideX ? endX - Math.sign(endX - x) * 12 : endX
+      const midY = outsideX ? endY : endY - Math.sign(endY - y) * 12
+      path.setAttribute('d', 'M' + x + ' ' + y + 'L' + midX + ' ' + midY + 'L' + endX + ' ' + endY)
+      dot.setAttribute('cx', String(x))
+      dot.setAttribute('cy', String(y))
+    }
+    placeHints()
+  }
+
+  function measure() {
+    w = canvas.clientWidth
+    h = canvas.clientHeight
+    low = Math.max(heading.offsetTop + heading.offsetHeight, places.offsetTop + places.offsetHeight) + 12
+    high = dock.offsetTop - 12
+    if (!selected) return placeHints()
+    box.style.maxHeight = Math.max(Math.min(170, h - 20), high - low) + 'px'
+    width = box.offsetWidth
+    height = box.offsetHeight
+    position(lastPoint)
+  }
+
+  const observer = new ResizeObserver(measure)
+  for (const node of [canvas, box, heading, places, dock]) observer.observe(node)
+  measure()
+
+  function menu(item: Menu | null) {
+    const value = item ? JSON.stringify(item) : ''
+    if (value === lastMenu) return
+    lastMenu = value
+    const changed = selected !== item?.id
+    selected = item?.id ?? ''
+    box.hidden = !item
+    focus.disabled = !item
+    if (changed) {
+      lastPoint = null
+      previousSide = ''
+    }
+    if (!item) {
+      line.setAttribute('hidden', '')
+      choices.replaceChildren()
+      placeHints()
+      return
+    }
+    box.dataset.part = item.id
+    document.getElementById('work-name')!.textContent = item.name
+    warning.textContent = item.note || ''
+    warning.hidden = !item.note
+    const scroll = changed ? 0 : choices.scrollTop
+    choices.replaceChildren(...item.actions.map(actionRow))
+    choices.hidden = !item.actions.length
+    choices.scrollTop = scroll
+    measure()
+  }
+
+  function anchor(point: Point | null) {
+    if (!selected || (lastPoint?.x === point?.x && lastPoint?.y === point?.y)) return
+    lastPoint = point && {x: point.x, y: point.y}
+    position(lastPoint)
+  }
+  return {menu, anchor, hints}
+}

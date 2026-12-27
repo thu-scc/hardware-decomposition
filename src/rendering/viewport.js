@@ -1,0 +1,474 @@
+// One camera and one scene for the whole room. Draw only on a change, or
+// while the operator is moving. The application owns the assembly clock.
+const camera = new mn(32, 1, 1, 20000);
+const renderer = new Ug({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+renderer.setClearColor(0, 0);
+renderer.toneMapping = Ic;
+renderer.toneMappingExposure = .99;
+const hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
+if (hdr) scene.environment = G_(renderer);
+scene.environmentIntensity = .87;
+for (const [colour, strength, x, y, z] of [[0xfffbf1, 2.35, -.5, 1, .58], [0xd3e8ff, 1.52, .5, .62, -1], [0xeaf5ff, .94, 1, .28, .82]]) {
+  const light = new Ro(colour, strength);
+  light.position.set(x, y, z);
+  scene.add(light);
+}
+scene.add(new Yf(0xf4f8ff, 0xb9c4d2, hdr ? .68 : 2.5));
+const orbit = new Fg(camera, canvas);
+orbit.rotateSpeed = .67;
+orbit.zoomSpeed = 1.25;
+orbit.zoomToCursor = true;
+orbit.minDistance = 12;
+orbit.maxDistance = 11200;
+orbit.touches.TWO = Ti.DOLLY_PAN;
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const input = new AbortController(), signal = input.signal;
+const keys = new Set(), ray = new jf(), ndc = new it();
+let focusId = null, hovered = null, highlightId = null, pointer, flight, frame = 0, clock = 0;
+let width = 1, height = 1, disposed = false, dirty = true, dirtyPick = true;
+let currentView = 'iso', pickQueue = null;
+const cameraVector = (yaw, tilt) => new I().setFromSphericalCoords(1, Math.PI / 2 - tilt, yaw);
+const serverCentre = () => chassis.position.clone().add(new I(0, 89, 0));
+function mark() {
+  dirty = true;
+  if (!disposed && !frame) frame = requestAnimationFrame(tick);
+}
+function tick(now) {
+  frame = 0;
+  if (disposed) return;
+  const dt = Math.min(.05, (now - clock) * .001 || 1 / 60);
+  clock = now;
+  if (flight) {
+    const { start, end, time, duration } = flight;
+    const t = Ze((now - time) / duration, 0, 1);
+    orbit.target.copy(start.c).lerp(end.c, t);
+    const direction = cameraVector(fs(start.yaw, end.yaw, t), fs(start.tilt, end.tilt, t));
+    camera.position.copy(orbit.target).addScaledVector(direction, fs(start.d, end.d, t));
+    if (t >= 1) flight = null;
+    orbit.update();
+    dirty = true;
+  }
+  if (keys.size) {
+    const axis = new I(0, 1, 0);
+    const forward = camera.getWorldDirection(new I());
+    const right = new I().crossVectors(forward, camera.up).normalize();
+    const step = new I().addScaledVector(right, +keys.has('KeyD') - +keys.has('KeyA'))
+      .addScaledVector(axis, +keys.has('KeyE') - +keys.has('KeyQ'))
+      .addScaledVector(forward, +keys.has('KeyW') - +keys.has('KeyS'));
+    const speed = Kg(camera.position.distanceTo(orbit.target) * .72, 22, 2600);
+    step.normalize().multiplyScalar(speed * dt * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.15 : 1));
+    camera.position.add(step);
+    orbit.target.add(step);
+    orbit.update();
+    dirty = true;
+  }
+  if (dirty) {
+    dirty = false;
+    camera.near = Kg(camera.position.distanceTo(orbit.target) * .0025, .12, 7);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    updateCutaway(dt);
+    renderer.render(scene, camera);
+    canvas.dispatchEvent(new Event('racklab-view'));
+  }
+  if (pickQueue && !pointer) {
+    const { x, y } = pickQueue;
+    pickQueue = null;
+    const id = pick(x, y);
+    canvas.style.cursor = id ? 'pointer' : 'grab';
+    hovered = id;
+    hover?.(id, x, y);
+  }
+  if (flight || keys.size || dirty) mark();
+}
+function navigate(c, yaw, tilt, d, instant = false) {
+  const startDir = camera.position.clone().sub(orbit.target);
+  const start = { c: orbit.target.clone(), d: startDir.length(), yaw: Math.atan2(startDir.x, startDir.z),
+    tilt: Math.asin(Kg(startDir.normalize().y, -1, 1)) };
+  yaw = start.yaw + Math.atan2(Math.sin(yaw - start.yaw), Math.cos(yaw - start.yaw));
+  tilt = Kg(tilt, -Math.PI / 2 + .001, Math.PI / 2 - .001);
+  const end = { c, yaw, tilt, d: Kg(d, orbit.minDistance, orbit.maxDistance) };
+  if (instant || motion.matches) {
+    flight = null;
+    orbit.target.copy(c);
+    camera.position.copy(c).addScaledVector(cameraVector(yaw, tilt), end.d);
+    orbit.update();
+    updateCutaway(1);
+  } else {
+    const duration = Kg(280 + Math.abs(start.yaw - yaw) * 115 + Math.abs(Math.log(end.d / start.d)) * 88, 280, 820);
+    flight = { start, end, time: performance.now(), duration };
+  }
+  mark();
+}
+function fitBox(b, yaw, tilt, padding = 1.26, instant = false) {
+  const forward = cameraVector(yaw, tilt), right = new I(Math.cos(yaw), 0, -Math.sin(yaw));
+  const up = new I().crossVectors(forward, right), mid = b.getCenter(new I());
+  const p = new I(), slope = Math.tan(on(camera.fov) * .5);
+  let d = 12;
+  for (let i = 0; i < 8; i++) {
+    p.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).sub(mid);
+    const half = Math.max(Math.abs(p.dot(right)) / camera.aspect, Math.abs(p.dot(up)));
+    d = Math.max(d, p.dot(forward) + padding * half / slope);
+  }
+  navigate(mid, yaw, tilt, d, instant);
+}
+function setView(view) {
+  currentView = view;
+  canvas.dispatchEvent(new CustomEvent('racklab-camera', { detail: {view, spread} }));
+}
+function view(mode, instant = false) {
+  const box = (c, x, y, z) => new ln().setFromCenterAndSize(c, new I(x, y, z));
+  if (mode === 'zoom-in' || mode === 'zoom-out') {
+    const delta = camera.position.clone().sub(orbit.target);
+    navigate(orbit.target.clone(), Math.atan2(delta.x, delta.z), Math.asin(delta.y / delta.length()),
+      delta.length() * (mode === 'zoom-in' ? .76 : 1.32));
+    return;
+  }
+  if (mode === 'explode') {
+    spread = !spread;
+    refresh();
+    mode = 'iso';
+  }
+  setView(mode === 'fit' ? 'iso' : mode);
+  focusId = null;
+  if (currentView === 'table') return fitBox(box(desk.table.position.clone().add(new I(277, 63, lab ? 147 : -85)),
+    deskW + 600, 190, deskD + (lab ? 716 : 204)), 0, on(76), 1.11, instant);
+  if (currentView === 'rack') return fitBox(box(new I(85, 75, 45), 940, 2040, 1240), on(-26), on(13), 1.21, instant);
+  const c = serverCentre();
+  if (spread) return fitBox(box(c.add(new I(0, 235, 0)), 820, 785, 1450), on(-31), on(33), 1.24, instant);
+  const size = box(c, 520, 212, 790);
+  if (currentView === 'front') return fitBox(size, 0, 0, 1.35, instant);
+  if (currentView === 'rear') return fitBox(size, Math.PI, .012, 1.37, instant);
+  if (currentView === 'top') return fitBox(size, 0, on(89.9), 1.29, instant);
+  fitBox(size, on(-30), on(26), 1.31, instant);
+}
+function targetBox(id) {
+  if (!id) return;
+  if (lab?.visible && id === 'gpu-1') return new ln().setFromCenterAndSize(
+    lab.position.clone().add(new I(-94, 21, 0)), new I(645, 74, 421));
+  if (id === 'chassis') return new ln().setFromCenterAndSize(serverCentre(), new I(482, 182, 785));
+  const slot = openings.get(id);
+  if (slot) return slot.box;
+  const node = bindings.get(id);
+  if (node) {
+    let b = boxes.get(node);
+    if (!b || b.version !== version) {
+      b = bounds(node, b || new ln());
+      b.version = version;
+      boxes.set(node, b);
+    }
+    if (!b.isEmpty()) return b;
+  }
+  const end = cableEnds.get(id)?.[0];
+  if (end && end !== id) return targetBox(end);
+}
+function focus(id) {
+  if (id === 'rack' || id === 'chassis' || id === 'bench') return view(id === 'rack' ? 'rack' : id === 'bench' ? 'table' : 'iso');
+  const box = targetBox(id)?.clone();
+  if (!box) return;
+  const c = box.getCenter(new I()), local = c.clone().sub(chassis.position);
+  const onTable = c.x > 325, inServer = Math.abs(local.x) < 263 && Math.abs(local.z) < 460;
+  const outerFace = /^(ocp|sfp|lan|lc|dac|ac|psu|riser|nic)-|\/aiom|\/port\d|\/lc$/.test(id);
+  const front = /^(drive|intake|trim)-|\/bay\d/.test(id);
+  const bolt = /bolt|hole/.test(id);
+  let yaw = on(-14), tilt = on(64);
+  if (onTable && !inServer) { yaw = 0; tilt = on(73); }
+  else if (bolt && Math.abs(local.x) > 212) { yaw = Math.sign(local.x) * on(83); tilt = on(15); }
+  else if (outerFace && !/bolt/.test(id) || id.includes('/far')) { yaw = Math.PI + on(9); tilt = on(10); }
+  else if (front && !bolt) { yaw = on(4); tilt = on(9); }
+  else if (/^(dimm|wire|gpu|cpu|sink|bridge)-/.test(id)) { yaw = on(10); tilt = on(76); }
+  if (inServer && (/^drive-\d+$/.test(id) || /^psu-\d+$/.test(id) || id === 'ocp-1')) {
+    c.z = front ? box.max.z - 6 : box.min.z + 8;
+    box.setFromCenterAndSize(c, new I(id === 'ocp-1' ? 130 : 115, 105, 38));
+  }
+  if (/^drive-\d+\/(left|right)$/.test(id)) {
+    yaw = on(-71);
+    tilt = on(34);
+    inspectTip(id, c);
+  }
+  const size = box.getSize(new I()).max(new I(35, 27, 38));
+  box.setFromCenterAndSize(c, size);
+  setView(inServer ? 'iso' : onTable ? 'table' : 'rack');
+  focusId = id;
+  fitBox(box, yaw, tilt, 1.6);
+}
+function inspectTip(id, point) {
+  const target = targets.get(definitions.get(id)?.mesh);
+  if (target?.g) point.copy(target.g.localToWorld(target.point.clone()));
+}
+function anchor(id) {
+  const box = targetBox(id);
+  if (!box) return null;
+  const p = box.getCenter(new I());
+  if (/^drive-\d+\/(left|right)$/.test(id)) inspectTip(id, p);
+  const local = p.clone().sub(chassis.position);
+  if (Math.abs(local.x) < 260 && Math.abs(local.z) < 420) {
+    if (/^drive-\d+$/.test(id)) p.z = box.max.z - 2;
+    if (/^psu-\d+$/.test(id) || id === 'ocp-1') p.z = box.min.z + 3;
+  }
+  camera.updateMatrixWorld();
+  p.project(camera);
+  if (!Number.isFinite(p.x + p.y + p.z) || p.z < -1 || p.z > 1) return null;
+  return { x: (p.x + 1) * width / 2, y: (1 - p.y) * height / 2 };
+}
+
+// Keep the closest solid as the occluder. A work surface or a metal wall
+// can block a click even if that surface has no action of its own.
+const pickList = [], candidates = [], hit = [], point = new I();
+const localRay = ray.ray.clone(), inverse = new ae();
+function rebuildPickList() {
+  let i = 0;
+  root.updateMatrixWorld(true);
+  root.traverseVisible(mesh => {
+    if (!mesh.isMesh || !mesh.material.visible || mesh.userData.ignorePick) return;
+    const g = mesh.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const record = pickList[i] ??= { b: new ln() };
+    record.mesh = mesh;
+    record.b.copy(g.boundingBox).applyMatrix4(mesh.matrixWorld);
+    i++;
+  });
+  pickList.length = i;
+  dirtyPick = false;
+}
+function hitId(result) {
+  const { object, faceIndex } = result;
+  const terminal = object.userData.terminals?.find(r => 3 * faceIndex >= r.start && 3 * faceIndex < r.end)?.key;
+  if (terminal && terminalSlots.has(terminal)) {
+    const slot = terminalSlots.get(terminal);
+    if (openings.has(slot)) return slot;
+  }
+  for (let n = object; n; n = n.parent) {
+    if (identifiers.has(n)) return identifiers.get(n);
+    const key = n.userData.control;
+    if (controls.has(key)) return controls.get(key);
+  }
+  return null;
+}
+function pick(x, y) {
+  if (dirtyPick) rebuildPickList();
+  camera.updateMatrixWorld();
+  ray.setFromCamera(ndc.set(x / width * 2 - 1, 1 - y / height * 2), camera);
+  candidates.length = 0;
+  for (const record of pickList) {
+    if (ghosts.has(record.mesh) || !ray.ray.intersectBox(record.b, point)) continue;
+    record.d = record.b.containsPoint(camera.position) ? 0 : point.distanceTo(camera.position);
+    candidates.push(record);
+  }
+  candidates.sort((a, b) => a.d - b.d);
+  let closest;
+  hit.length = 0;
+  for (const { mesh, d } of candidates) {
+    if (closest && d > closest.distance) break;
+    const ranges = mesh.userData.pickRanges;
+    if (ranges) {
+      localRay.copy(ray.ray).applyMatrix4(inverse.copy(mesh.matrixWorld).invert());
+      const geo = mesh.geometry;
+      try {
+        for (const r of ranges) if (localRay.intersectsBox(r.box)) {
+          geo.setDrawRange(r.start, r.count);
+          mesh.raycast(ray, hit);
+        }
+      } finally { geo.setDrawRange(0, Infinity); }
+    } else mesh.raycast(ray, hit);
+    for (const h of hit) if (h.distance >= camera.near && (!closest || h.distance < closest.distance)) closest = h;
+    hit.length = 0;
+  }
+  let distance = closest?.distance ?? Infinity, chosen = closest && hitId(closest);
+  for (const [id, opening] of openings) {
+    if (!ray.ray.intersectBox(opening.box, point)) continue;
+    const d = point.distanceTo(camera.position);
+    if (d > distance + opening.tolerance) continue;
+    chosen = id;
+    distance = d;
+  }
+  return chosen || null;
+}
+// A transparent obstructing member must also stop hiding the component
+// from the hit test. Its position and all mechanical constraints stay intact.
+const ghosts = new Map(), faded = new Map(), fadeLevel = new Map();
+const routes = patch.rack.children.filter(m => m.userData.route);
+// Keep progress separate from mesh materials. A pose update can restore or
+// highlight a mesh while the camera is still easing past the obstruction.
+function transparentCopy(material) {
+  if (Array.isArray(material)) return material.map(transparentCopy);
+  const copy = material.clone();
+  copy.transparent = true;
+  copy.depthWrite = false;
+  return copy;
+}
+function setOpacity(material, original, factor) {
+  if (Array.isArray(material)) material.forEach((m, i) => setOpacity(m, original[i], factor));
+  else material.opacity = original.opacity * factor;
+}
+function updateCutaway(dt) {
+  const delta = camera.position.clone().sub(orbit.target);
+  const target = orbit.target, distance = delta.length();
+  const projected = Math.hypot(delta.x, delta.z);
+  const frame = Math.abs(target.x) < 338 && Math.abs(target.z) < 739 && distance < 3100;
+  const required = new Set();
+  const fade = node => node?.traverseVisible(mesh => { if (mesh.isMesh) required.add(mesh); });
+  if (frame && projected > 0) {
+    for (const [key, node] of columns) {
+      const [x, z] = key.split('/').map(Number);
+      const dx = x * 261 - target.x, dz = (z > 0 ? 374 : -444) - target.z;
+      const lateral = Math.abs(dx * delta.z - dz * delta.x) / projected;
+      const depth = (dx * delta.x + dz * delta.z) / projected;
+      if (depth > 0 && depth < projected && lateral < Math.min(233, distance * .34)) fade(node);
+    }
+  }
+  if (focusId && distance < 950) {
+    if (target.z < chassis.position.z - 255 || /^(lc|sfp|ac|dac|lan)-/.test(focusId)) {
+      for (const m of routes) if (m.userData.route !== focusId) required.add(m);
+    }
+    const local = target.clone().sub(chassis.position);
+    if (Math.abs(local.x) < 223 && Math.abs(local.z) < 359 && delta.y > 0 && local.y < 164) {
+      if (!focusId.startsWith('cover-')) fade(parts.get('cover-1'));
+      if (/^(wire|gpu|bridge|dimm|sink|daughter|cpu|main)-/.test(focusId)) fade(parts.get('brace-1'));
+    }
+  }
+  const deltaFade = motion.matches ? 1 : Math.min(1, dt / .24);
+  for (const mesh of new Set([...required, ...fadeLevel.keys()])) {
+    const amount = fadeLevel.get(mesh) || 0;
+    const next = required.has(mesh) ? Math.min(1, amount + deltaFade) : Math.max(0, amount - deltaFade);
+    if (!next) {
+      if (ghosts.has(mesh)) mesh.material = ghosts.get(mesh);
+      ghosts.delete(mesh);
+      fadeLevel.delete(mesh);
+      continue;
+    }
+    fadeLevel.set(mesh, next);
+    if (!ghosts.has(mesh)) ghosts.set(mesh, mesh.material);
+    const source = ghosts.get(mesh);
+    let copy = faded.get(mesh);
+    if (!copy || copy.source !== source) {
+      if (copy) for (const material of [copy.material].flat()) material.dispose();
+      copy = {source, material: transparentCopy(source)};
+      faded.set(mesh, copy);
+    }
+    mesh.material = copy.material;
+    setOpacity(copy.material, source, 1 - .82 * Ze(next, 0, 1));
+    if (next < 1) mark();
+  }
+}
+const painted = new Map(), paints = new Map();
+function repaint() {
+  for (const [mesh, material] of ghosts) mesh.material = material;
+  ghosts.clear();
+  for (const [mesh, material] of painted) mesh.material = material;
+  painted.clear();
+  const active = highlightId && bindings.get(highlightId);
+  if (active && highlightId !== 'rack') active.traverseVisible(m => {
+    if (!m.isMesh || Array.isArray(m.material) || !m.material.emissive) return;
+    const original = m.material;
+    let mat = paints.get(original);
+    if (!mat) {
+      mat = original.clone();
+      mat.emissive.setHex(0x0368bf);
+      mat.emissiveIntensity = .35;
+      paints.set(original, mat);
+    }
+    painted.set(m, original);
+    m.material = mat;
+  });
+  mark();
+}
+function changed() {
+  dirtyPick = true;
+  repaint();
+}
+function endFlight() {
+  flight = null;
+  focusId = null;
+}
+function mouse(e) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+canvas.addEventListener('pointerdown', e => {
+  flight = null;
+  pointer = { ...mouse(e), id: e.pointerId, button: e.button, dragged: !e.isPrimary };
+  pickQueue = null;
+  hover?.(null, 0, 0);
+  canvas.style.cursor = 'grabbing';
+}, { signal });
+canvas.addEventListener('pointermove', e => {
+  const at = mouse(e);
+  if (pointer) {
+    if (Math.hypot(at.x - pointer.x, at.y - pointer.y) > 4) pointer.dragged = true;
+    return;
+  }
+  if (e.pointerType === 'touch') return;
+  pickQueue = at;
+  if (!frame) frame = requestAnimationFrame(tick);
+}, { signal });
+canvas.addEventListener('pointerup', e => {
+  if (!pointer || pointer.id !== e.pointerId) return;
+  const at = mouse(e), click = !pointer.dragged && pointer.button === 0 && Math.hypot(at.x - pointer.x, at.y - pointer.y) < 5;
+  pointer = null;
+  canvas.style.cursor = 'grab';
+  if (click) select(pick(at.x, at.y));
+}, { signal });
+canvas.addEventListener('pointercancel', () => { pointer = null; }, { signal });
+canvas.addEventListener('pointerleave', () => {
+  pickQueue = null;
+  hovered = null;
+  hover?.(null, 0, 0);
+}, { signal });
+canvas.addEventListener('dblclick', e => {
+  const at = mouse(e), id = pick(at.x, at.y);
+  if (id) focus(id);
+}, { signal });
+canvas.addEventListener('wheel', endFlight, { passive: true, signal });
+orbit.addEventListener('change', mark);
+window.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.target?.closest?.('input,textarea,select,[contenteditable=true]') || document.querySelector('dialog[open]')) return;
+  if (e.code === 'KeyF') {
+    const id = highlightId || hovered;
+    if (id && !e.repeat) focus(id);
+    return;
+  }
+  if (!/^Key[WASDQE]$|^Shift(Left|Right)$/.test(e.code)) return;
+  endFlight();
+  keys.add(e.code);
+  mark();
+}, { signal });
+window.addEventListener('keyup', e => { keys.delete(e.code); }, { signal });
+window.addEventListener('blur', () => { keys.clear(); pointer = null; }, { signal });
+function resize() {
+  width = Math.max(1, canvas.clientWidth);
+  height = Math.max(1, canvas.clientHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2, Math.sqrt(8294400 / (width * height))));
+  renderer.setSize(width, height, false);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  mark();
+}
+const resizeObserver = new ResizeObserver(resize);
+resizeObserver.observe(canvas);
+resize();
+view('iso', true);
+function dispose() {
+  disposed = true;
+  input.abort();
+  cancelAnimationFrame(frame);
+  resizeObserver.disconnect();
+  orbit.dispose();
+  const resources = new Set([...paints.values(), ...Array.from(faded.values(), entry => entry.material), ...painted.values(), ...ghosts.values()].flat());
+  scene.traverse(n => {
+    if (!n.isMesh) return;
+    resources.add(n.geometry);
+    for (const m of [n.material].flat()) {
+      resources.add(m);
+      if (m.map) resources.add(m.map);
+    }
+  });
+  for (const resource of resources) resource.dispose();
+  scene.environment?.dispose();
+  renderer.dispose();
+}
+return {
+  render(world) { place(world, world, null, 1); },
+  transition: place, anchor, focus, view, dispose,
+  highlight(id) { if (id !== highlightId) { highlightId = id; repaint(); } },
+};

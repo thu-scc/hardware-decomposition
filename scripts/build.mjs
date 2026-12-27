@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { Script } from 'node:vm';
+import { buildSync } from 'esbuild';
+import { visualLibrary } from '../src/rendering/library.mjs';
 
 const root = new URL('../', import.meta.url);
 const dist = new URL('dist/', root);
@@ -19,8 +21,7 @@ function asset(path, content = readFileSync(new URL(path, root))) {
   return url;
 }
 
-const css = ['base', 'training'].map(name => read('src/styles/' + name + '.css'))
-  .join('\n').replace(/url\(["']?\.\.\/\.\.\/(assets\/[\w./-]+)["']?\)/g, (_, path) =>
+const css = read('src/interaction/style.css').replace(/url\(["']?\.\.\/\.\.\/(assets\/[\w./-]+)["']?\)/g, (_, path) =>
     'url("' + posix.relative('assets', asset(path)) + '")');
 const thumbs = Object.fromEntries(json('src/ui/thumbs.json').map(key => [
   key, asset('assets/thumbnails/' + key + '.webp'),
@@ -31,15 +32,13 @@ const thumbs = Object.fromEntries(json('src/ui/thumbs.json').map(key => [
 const bindings = json('src/vendor/exports.json').join(', ');
 const vendor = 'const RackLabVendor = (() => {\n"use strict";\n' + read('src/vendor/vendor.js') +
   '\nreturn { ' + bindings + ' };\n})();\n';
-const entries = json('src/entry.json');
-if (new Set(entries).size !== entries.length) throw new Error('Duplicate source entry');
-const app = [
-  '(() => {\n"use strict";',
-  'const { ' + bindings + ' } = RackLabVendor;',
-  'const modelThumbs = ' + JSON.stringify(thumbs) + ';',
-  ...entries.map(path => '// RackLab / ' + path + '\n' + read('src/' + path)),
-  '})();\n',
-].join('\n');
+const js = buildSync({
+  entryPoints: ['src/main.ts'],
+  bundle: true, format: 'iife', platform: 'browser', target: 'es2022',
+  define: { MODEL_THUMBS: JSON.stringify(thumbs) },
+  write: false,
+}).outputFiles[0].text;
+const app = visualLibrary(read) + '\n' + js;
 new Script(vendor, { filename: 'vendor.js' });
 new Script(app, { filename: 'app.js' });
 
@@ -51,7 +50,7 @@ const fields = {
   VENDOR: asset('assets/vendor.js', vendor),
   APP: asset('assets/app.js', app),
 };
-const html = read('src/template.html').replace(/###(\w+)###/g, (_, key) => {
+const html = read('src/interaction/index.html').replace(/###(\w+)###/g, (_, key) => {
   if (!Object.hasOwn(fields, key)) throw new Error('Unknown template field ' + key);
   return fields[key];
 });

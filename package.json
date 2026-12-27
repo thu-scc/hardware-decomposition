@@ -7,8 +7,11 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "deploy": "npm run build && node scripts/deploy.mjs",
-    "check": "node scripts/build.mjs --check",
-    "test": "npm run build && node --test --test-concurrency=1 tests/*.test.mjs"
+    "check": "tsc -p tsconfig.json && node scripts/build.mjs --check",
+    "test": "npm run build && npm run test:logic && npm run test:browser",
+    "test:logic": "tsc -p tsconfig.json --noEmit false --outDir .checks && node --test .checks/tests/v11/*.test.js",
+    "test:browser": "node --test --test-concurrency=1 tests/v11/*.test.mjs",
+    "test:v10": "node scripts/build-v10.mjs && node --test --test-concurrency=1 tests/*.test.mjs"
   },
   "engines": {
     "node": ">=20"
