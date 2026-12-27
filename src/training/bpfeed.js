@@ -121,6 +121,7 @@ function bpMovingEnds(g,h,lanes,label){
   let mat;
   const line=samples.map(p=>p.clone());
   sections.push({line,arc,laid,samples,mesh});
+  mesh.userData.bpStation=arc;
   // BP_PWR2 passes beneath 19. Let the first elbow turn inward and
   // toward the rear as the latch lifts, keeping the flat run in its slot.
   const source=lower?length.map(d=>1-Ze(d,3,42)):samples.map(p=>1-Ze(p.z,-74,-17));

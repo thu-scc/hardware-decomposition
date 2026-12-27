@@ -200,3 +200,90 @@ test('装回用就位实物取景，起始空座不替代整块主板，测温�
   assert.equal(result.faded,0)
   assert.ok(result.obstructions>0)
 })
+
+test('两颗 CPU 换座后，压框和导轨都保留实际载架，抽插途中不会从画面上沿消失',async t=>{
+  const page=await instrumentAssembly(t)
+  await page.locator('[data-command=preset][data-id=open]').click()
+  await page.waitForFunction(()=>window.room&&window.pose)
+  const result=await page.evaluate(()=>{
+    const stage=stageUnderTest,{I,ln}=RackLabVendor
+    const parts=new Map(),joints=new Map()
+    room.traverse(n=>{
+      if(n.userData.partId)parts.set(n.userData.partId,n)
+      if(n.userData.control)joints.set(n.userData.control,n)
+    })
+    const world={...pose,'sink-1':'bench','sink-2':'bench','cpu-1':'main-1/cpu2','cpu-2':'main-1/cpu1'}
+    const failures=[]
+    for(const n of [1,2]){
+      const frame='cpu-'+n,part='cpu-'+(3-n),chip=parts.get(part),slot=world[part]
+      const force=frame+'/force',rail=frame+'/rail'
+      world[frame+'/bolt']='open'
+      for(const [key,to] of [[force,'open'],[rail,'open'],[part,'bench'],[part,slot],[rail,'closed'],[force,'closed']]){
+        const next={...world,[key]:to}
+        stage.render(world)
+        stage.frameAction([to===slot?slot:key],{instant:true,destination:to,moving:[key],after:next})
+        for(const u of [0,.25,.5,.6,.65,.7,.75,1]){
+          stage.transition(world,next,key,to===slot?1-u:u)
+          let visible=0
+          chip.traverseVisible(m=>{
+            if(!m.isMesh)return
+            if(m.material.stencilWrite||m.material.opacity<.99)failures.push([key,to,u,'faded'])
+            visible++
+          })
+          if(!visible)failures.push([key,to,u,'hidden'])
+          if(key!==part)continue
+          const box=new ln().setFromObject(chip)
+          const centre=box.getCenter(new I()).project(orbit.object)
+          if((u<=.6&&Math.abs(centre.x)>1)||centre.y>1)failures.push([key,to,u,'outside'])
+          if(u===.5&&box.min.y<=new ln().setFromObject(joints.get(rail)).max.y)
+            failures.push([key,to,u,'still inside rail'])
+        }
+        stage.endAction()
+        world[key]=to
+      }
+    }
+    return failures
+  })
+  assert.deepEqual(result,[])
+})
+
+test('背板供电线换插后线签不漂移，桌上张开的托架把手避开 SSD',async t=>{
+  const page=await instrumentAssembly(t)
+  await page.locator('[data-command=preset][data-id=open]').click()
+  await page.evaluate(()=>{window.openMachine=pose})
+  await page.locator('[data-command=preset][data-id=full]').click()
+  await page.waitForFunction(()=>window.room&&window.pose?.['drive-21']==='bench')
+  const result=await page.evaluate(()=>{
+    const {I,ln}=RackLabVendor,stage=stageUnderTest
+    const parts=new Map(),joints=new Map()
+    room.traverse(n=>{
+      if(n.userData.partId)parts.set(n.userData.partId,n)
+      if(n.userData.control)joints.set(n.userData.control,n)
+    })
+    const box=node=>new ln().setFromObject(node)
+    const gap=box(joints.get('drive-1/ssd')).min.z-box(parts.get('drive-21')).max.z
+    const swap={...openMachine,
+      'wire-39/lift':'main-1/bp2','wire-40/lift':'main-1/bp1',
+      'wire-39/pull':'backplane-1/power2','wire-40/pull':'backplane-1/power1'}
+    const tags=['wire-39','wire-40'].map(id=>parts.get(id).children.find(n=>!n.isMesh&&n.userData.control===id+'/carry'))
+    const draw=()=>{
+      stage.render(swap)
+      return tags.map(n=>box(n).getCenter(new I()))
+    }
+    const start=draw()
+    for(let i=0;i<10;i++)draw()
+    const channel=new ln(),point=new I()
+    for(const tag of tags)for(const m of tag.parent.children){
+      if(!m.isMesh||m.userData.control!==tag.userData.control)continue
+      const pos=m.geometry.attributes.position
+      for(let i=0;i<pos.count;i++){
+        point.fromBufferAttribute(pos,i)
+        if(point.z>-35&&point.z<144)channel.expandByPoint(point)
+      }
+    }
+    return {gap,drift:draw().map((p,i)=>p.distanceTo(start[i])),left:channel.min.x,right:channel.max.x}
+  })
+  assert.ok(result.gap>2,'托架与 SSD 的间隙 '+result.gap+' mm')
+  assert.deepEqual(result.drift,[0,0])
+  assert.ok(result.left>=209&&result.right<=216&&result.left<result.right,'背板供电线应留在右侧线槽内')
+})

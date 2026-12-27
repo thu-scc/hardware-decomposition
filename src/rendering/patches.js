@@ -301,6 +301,19 @@ function alignGpuFeeds(phase, mounted) {
     }
   }
 }
+// Labels and sleeves can use the same cached geometry on several leads.
+// A deformation must never write into another mesh's rest shape. Keep
+// unique strand buffers in place: the cable solvers update them directly.
+const sharedLoomBuffers = new WeakSet();
+{
+  const seen = new WeakSet();
+  root.traverse(node => {
+    const pos = node.geometry?.attributes.position;
+    if (!pos) return;
+    if (seen.has(pos)) sharedLoomBuffers.add(pos);
+    seen.add(pos);
+  });
+}
 const shifted = [], stretched = [];
 function restoreLooms() {
   for (const { plug, position } of shifted) plug.position.copy(position);
@@ -313,6 +326,23 @@ function restoreLooms() {
     geo.computeBoundingSphere();
   }
   stretched.length = shifted.length = 0;
+}
+// The long run is clipped to the right wall. Take up changes in length
+// in the two legs of the front U bend, leaving the label and side run
+// fixed. The two layers turn at different distances along the ribbon.
+function redirectFeed(pos, stations, lower, board, front) {
+  const ring = pos.count / stations.length;
+  for (const [k, f] of stations.entries()) {
+    const root = 1 - Ze(f, .014, .112);
+    const turn = lower ? Kg((f - .56) / .34, 0, 1) : Kg((f - .52) / .25, 0, 1);
+    const tip = lower ? Kg((f - .945) / .035, 0, 1) : Kg((f - .82) / .157, 0, 1);
+    const dx = front.x * tip + (front.x - board.z) * .5 * (turn - tip);
+    if (!root && !dx) continue;
+    for (let i = k * ring; i < (k + 1) * ring; i++) {
+      pos.setX(i, pos.getX(i) + dx);
+      pos.setZ(i, pos.getZ(i) + board.z * root);
+    }
+  }
 }
 function fitLooms(phase, mounted) {
   for (const [wire, sockets] of wireEnds) {
@@ -344,14 +374,17 @@ function fitLooms(phase, mounted) {
       heads.push({ centre: host.localToWorld(new I(...end)), change: new I() });
     }
     host.updateWorldMatrix(true, true);
+    const mainEnd = sockets.findIndex(end => end.slot.startsWith('main-1/bp'));
     const deform = mesh => {
       if (heads.some(h => h.plug === mesh)) return;
       if (!mesh.isMesh) {
         for (const child of mesh.children) deform(child);
         return;
       }
+      const stations = mesh.userData.bpStation;
+      if (!mesh.visible || !mesh.geometry.attributes.position || (mainEnd >= 0 && !stations)) return;
+      if (sharedLoomBuffers.has(mesh.geometry.attributes.position)) mesh.geometry = mesh.geometry.clone();
       const geo = mesh.geometry, pos = geo.attributes.position;
-      if (!pos || !mesh.visible) return;
       const inverse = mesh.matrixWorld.clone().invert();
       const local = heads.map(({centre, change}) => {
         const from = centre.clone().applyMatrix4(inverse);
@@ -361,7 +394,9 @@ function fitLooms(phase, mounted) {
       stretched.push({ mesh, vertices: pos.array.slice(), ranges: mesh.userData.pickRanges });
       mesh.userData.pickRanges = null;
       const point = new I(), shift = new I();
-      for (let i = 0; i < pos.count; i++) {
+      if (stations) {
+        redirectFeed(pos, stations, wire === 'wire-40', local[mainEnd].offset, local[1 - mainEnd].offset);
+      } else for (let i = 0; i < pos.count; i++) {
         point.fromBufferAttribute(pos, i);
         shift.set(0, 0, 0);
         let sum = 0;

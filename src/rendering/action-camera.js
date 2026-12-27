@@ -3,6 +3,7 @@
 // The shot belongs to the current stroke. A manual preset can leave the
 // shot without ending the stroke, including just before the Pause click.
 let playbackShot = null, actionFrame = null, closeup = null;
+const sp5Frame = /^cpu-(\d+)\/(?:force|rail)$/;
 function frameAction(ids, { instant = false, destination, moving = ids, after } = {}) {
   if (spread) { spread = false; refresh(); }
   playbackShot = closeup = null;
@@ -74,6 +75,10 @@ function frameAction(ids, { instant = false, destination, moving = ids, after } 
   for (const { part, node } of entries) {
     protect(node);
     protect(bindings.get(part));
+    // The rail lifts the actual occupant of this socket. A carrier can
+    // change sockets, and an empty frame must still work independently.
+    const frame = sp5Frame.exec(part);
+    if (frame) protect(bindings.get(occupied.get('main-1/cpu' + frame[1])));
   }
   // A lead is one continuous assembly even when just one boot is moving.
   // The live pose may rebind a plug or screw from its tray to a new seat.
@@ -195,6 +200,7 @@ function actionAngles(entries, group, view, destination, subject) {
   if (/^rear-(com|vga)/.test(kind)) return [-65, 35];
   if (/^(wire|inlet)-/.test(id)) return [9, 67];
   if (/^dimm-/.test(id)) return [0, 83];
+  if (sp5Frame.test(id)) return [13, 58];
   if (/^cpu-/.test(id)) return [13, 40];
   return [-13, 56];
 }
@@ -356,10 +362,13 @@ function actionBlockers(entries, eye, right, up, blockers) {
       bindings.get(id)?.traverseVisible(m => { if (m.isMesh) protectedMeshes.add(m); });
     }
   }
+  // Rays through the open centre of either SP5 frame must stop ahead
+  // of the socket. Hitting its pin field also ghosts the batched PCB.
+  const standOff = sp5Frame.test(first) ? 14 : 1.2;
   const sight = new jf(), hits = [];
   sight.ray.origin.copy(eye);
   const probe = point => {
-    sight.far = eye.distanceTo(point) - 1.2;
+    sight.far = eye.distanceTo(point) - standOff;
     sight.ray.direction.copy(point).sub(eye).normalize();
     for (const { mesh, b } of pickList) {
       if (blockers.has(mesh) || protectedMeshes.has(mesh) || !sight.ray.intersectsBox(b)) continue;

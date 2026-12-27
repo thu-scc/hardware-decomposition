@@ -59,6 +59,10 @@ for(const raid of [false,true]){
     assert.equal(s.chassis,'rack/seated')
     assert.equal(s['cover-1'],'chassis/cover')
     assert.equal(b.occupancy(s).size,b.occupancy(initial).size)
+    for(const i of [1,2]){
+      assert.equal(s['wire-'+(38+i)+'/lift'],'main-1/bp'+i)
+      assert.equal(s['wire-'+(38+i)+'/pull'],'backplane-1/power'+i)
+    }
   })
   test(name+' · 换插和半接的外线按现状保留机柜端，单独收线仍可拆两端',()=>{
     const start=b.snapshot({...initial,

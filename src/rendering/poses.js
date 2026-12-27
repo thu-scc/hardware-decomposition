@@ -52,7 +52,7 @@ const unplugged = .55;
 // Separate the short removal from the transfer across the room. Both the
 // lens and the mechanic use these clearances, in model millimetres.
 const drawOut = { drive: 167, intake: 92, cage: 172, trim: 49, psu: 234, ocp: 163 };
-const liftOut = { bridge: 19, battery: 9, dimm: 27, cpu: 19, fan: 99, sink: 51, blank: 124,
+const liftOut = { bridge: 19, battery: 9, dimm: 27, cpu: 108, fan: 99, sink: 51, blank: 124,
   cover: 84, gpu: 114, nic: 105, raid: 105, daughter: 66, main: 46, brace: 32, backplane: 45 };
 function unseatCell(node, u) {
   // Lift the left edge while the opposite side is still retained in BT1.
@@ -234,6 +234,10 @@ function place(before, after, action, progress) {
           const bay = anchor?.n ?? n;
           node.position.y += 70 * Ze(u, low, .46) + 148 * Ze(u, .55, .71);
           if (bay >= 5 && bay <= 18) node.position.z += 20 * Ze(u, .41, .56);
+        } else if (kind === 'cpu') {
+          // Slide the whole carrier out of the upright SP5 guides before
+          // turning it. Hold it just above the sidewall during transfer.
+          node.position.y += clearance * Ze(u, low, .5) + 57 * Ze(u, .48, .62);
         } else {
           node.position.y += clearance * Ze(u, low, .5);
           if (kind !== 'cover' && kind !== 'backplane') node.position.y += (218 - clearance) * Ze(u, .5, .71);
@@ -255,7 +259,11 @@ function place(before, after, action, progress) {
         destination = { at: at.clone().lerp(stow.at, free), q: q.clone().slerp(stow.q, free) };
         destination.at.y += 49 * Math.sin(free * Math.PI);
       }
-      toDesk(node, destination.at, destination.q, exit ? Ze(u, .76, 1) : transit, 207);
+      if (kind === 'cpu') {
+        const height = node.position.y;
+        toDesk(node, destination.at, destination.q, Ze(u, .55, .92));
+        node.position.y = fs(height, deskPoint(node, destination.at).y, Ze(u, .80, 1));
+      } else toDesk(node, destination.at, destination.q, exit ? Ze(u, .76, 1) : transit, 207);
     }
     if (spread && !u) {
       const tier = { cover: 620, brace: 514, bridge: 408, gpu: 246, nic: 233, raid: 233,

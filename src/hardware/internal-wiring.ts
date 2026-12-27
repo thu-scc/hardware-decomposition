@@ -5,7 +5,7 @@ import {
   indexOfSlot, latch, main, port, riser, support, underside, upper, wire,
 } from './server-parts.js'
 
-type End = [flag:string, slot:string, name:string, kind:string]
+type End = [flag:string, slot:string, name:string, kind:string, preferredPeer?:string]
 
 // Connector identity stays with the cable. Slot names (including lane
 // numbers) belong only to the destination, which may change after servicing.
@@ -17,9 +17,9 @@ const endNames:Record<string,string>={
 
 function loom(b: Blueprint, n: number, title: string, ...ends: End[]) {
   const id = wire(n), label = String(n).padStart(2, '0') + ' 号'
-  const plugs = ends.map(([flag,slot,name,kind]) => {
+  const plugs = ends.map(([flag,slot,name,kind,preferredPeer]) => {
     const key = id + '/' + flag
-    b.slot(slot, name, kind, slot.split('/')[0])
+    b.slot(slot, name, kind, slot.split('/')[0], preferredPeer ? {preferredPeer} : {})
     b.part(key, label + ' · ' + (endNames[kind]??name), kind, slot, {group:'wire',mesh:key})
     return key
   })
@@ -138,9 +138,12 @@ function signals(b: Blueprint, raid: boolean) {
 }
 
 function feeds(b: Blueprint, raid: boolean) {
-  for (const i of [1,2]) {
-    loom(b, i + 38, ' 背板供电线', ['lift',main + '/bp' + i,'BP_PWR' + i,'bp-root'],
-      ['pull',backplane + '/power' + i,'背板电源 ' + i,'bp-power'])
+  // Install the lower run first. Offer its sockets first when both runs
+  // are empty, or follow the connected end when only one plug is loose.
+  for (const i of [2,1]) {
+    const root = main + '/bp' + i, power = backplane + '/power' + i
+    loom(b, i + 38, ' 背板供电线', ['lift',root,'BP_PWR' + i,'bp-root',power],
+      ['pull',power,'背板电源 ' + i,'bp-power',root])
   }
   for (const kind of ['bp-root','bp-power']) b.rule(kind, c => {
     if (kind === 'bp-root') boardAccess(c)

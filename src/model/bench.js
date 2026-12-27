@@ -381,7 +381,8 @@ function fixtureBoard(root,parts){
    case 'cpu':return [377+214*ix,83];
    case 'sink':return [377+214*ix,-156];
    case 'dimm':return [297+(ix%8)*53,300+Math.floor(ix/8)*196,Math.PI/2];
-   case 'drive':return [781+(ix%5)*94,-713+Math.floor(ix/5)*161];
+   // Leave space for the open levers in row five above the loose SSDs.
+   case 'drive':return [781+(ix%5)*94,-734+Math.floor(ix/5)*161];
    case 'wire':{
     if(i>=21&&i<=28)return [-1058+299*((i-21)%4),-950+70*Math.floor((i-21)/4)];
     if(i>=29&&i<=36)return [793+(i-29)*53,-914];
