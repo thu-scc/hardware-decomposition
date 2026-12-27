@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 
-test('拆装箭头跟随真实螺帽和组件，手动特写与自动装回旋向相反，不遮挡拾取',async t=>{
+test('螺丝刀跟随螺帽旋转，徒手动作保留引导，箭头不遮挡拾取',async t=>{
   const browser=await chromium.launch({channel:'chrome'})
   t.after(()=>browser.close())
   const page=await browser.newPage({viewport:{width:1336,height:860},offline:true,reducedMotion:'reduce'})
@@ -44,24 +44,32 @@ test('拆装箭头跟随真实螺帽和组件，手动特写与自动装回旋�
     }
     stage.focus(key)
     const [manual]=await sample(world,loose,key,.32)
-    const tools=scene.children.filter(n=>n.name.startsWith('Driver /')).length
+    const drivers=()=>scene.children.filter(n=>n.visible&&n.name.startsWith('Driver /'))
+    const active=()=>drivers().map(n=>n.userData.fastener)
+    const unscrew=active(),rotation=drivers()[0]?.quaternion.clone()
     const [later]=await sample(world,loose,key,.52)
+    const turned=rotation?.angleTo(drivers()[0].quaternion)
+    await sample(world,loose,key,.82)
+    const travelling=active()
     const done=await sample(world,loose,key,1)
     const slot=world[key]
     stage.frameAction([slot],{instant:true,moving:[key],destination:slot,after:world})
     const [mount]=await sample(loose,world,key,.56)
+    const install=active()
     stage.endAction()
-    const cleared=!document.querySelector('.motion-guide')
+    const cleared=!document.querySelector('.motion-guide')&&!drivers().length
     stage.render(world)
     const keys=Array.from({length:10},(_,i)=>'main-1/bolt'+(i+1))
     const batch={...world,...Object.fromEntries(keys.map(k=>[k,'bench']))}
     stage.frameAction(keys,{instant:true,moving:keys,destination:'bench',after:batch})
     const group=await sample(world,batch,keys[0],.36)
+    const parallel=active().sort()
     stage.endAction()
     stage.render(world)
     const lid={...world,'cover-1':'bench'}
     stage.frameAction(['cover-1'],{instant:true,destination:'bench',after:lid})
     const [lift]=await sample(world,lid,'cover-1',.33)
+    const byHand=active()
     stage.render(lid)
     const reset=!document.querySelector('.motion-guide')
     stage.endAction()
@@ -70,10 +78,15 @@ test('拆装箭头跟随真实螺帽和组件，手动特写与自动装回旋�
     stage.render(atStop)
     stage.frameAction([release],{instant:true,destination:'open',after:pressed})
     const paddles=await sample(atStop,pressed,release,.5)
-    return {manual,tools,later,done,mount,cleared,group,lift,reset,paddles}
+    return {unscrew,turned,travelling,install,parallel,byHand,manual,later,done,mount,cleared,group,lift,reset,paddles}
   })
-  const {manual,tools,later,done,mount,cleared,group,lift,reset}=result
-  assert.equal(tools,0)
+  const {manual,later,done,mount,cleared,group,lift,reset}=result
+  assert.deepEqual(result.unscrew,['cover-1/bolt1'])
+  assert.ok(result.turned>.01,'工具应随螺帽转动')
+  assert.deepEqual(result.travelling,[],'收纳螺钉前应退出螺丝刀')
+  assert.deepEqual(result.install,result.unscrew)
+  assert.deepEqual(result.parallel,Array.from({length:10},(_,i)=>'main-1/bolt'+(i+1)).sort())
+  assert.deepEqual(result.byHand,[])
   assert.equal(manual.id,'cover-1/bolt1')
   assert.equal(manual.turn,'ccw')
   assert.equal(mount.turn,'cw')

@@ -94,7 +94,7 @@ function projectGuide() {
     if (m.side && m.side * (camera.position.x - chassis.position.x) < -Math.abs(point.x - chassis.position.x)) continue;
     const u = release ? progress : 1 - progress;
     const screw = seat || id === 'ocp-1/bolt';
-    const stop = !seat || seat.captive || id.startsWith('h100/tension') ? 1 : seat.card ? .5 : unthreaded;
+    const stop = turnEnd(id, seat);
     const away = screw && u > stop;
     // Use successive 3D positions, never the displacement of screen pixels.
     // Retain the last tangent during a latch hold or when playback pauses.

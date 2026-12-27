@@ -334,6 +334,7 @@ function place(before, after, action, progress) {
   solveAccessories(phase, mounted);
   solveCables(phase, mounted);
   if (lab) solveCard(id => cardPhase(id, phase(id)), mounted);
+  solveDrivers(before, after, phase);
   solveSockets();
   changed();
 }

@@ -862,6 +862,6 @@ return {
   },
   anchor, focus, view, dispose,
   aimTargets, targetPoint, frameAction, guideOutOfView, suspendAction,
-  endAction(keepView) { clearGuide(); playbackShot = null; endAction(keepView); },
+  endAction(keepView) { clearGuide(); clearDrivers(); playbackShot = null; endAction(keepView); },
   highlight(id) { if (id !== highlightId) { highlightId = id; repaint(); } },
 };
