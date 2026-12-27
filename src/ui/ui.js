@@ -619,6 +619,19 @@ function shortcutsBlocked(event) {
 // Read the same safe full-piece plan and individual stroke as the inspector.
 function workCommands(s){
  const box=document.getElementById('work-action'),step=document.getElementById('work-step'),piece=document.getElementById('work-piece');
+ // Power-down and ESD checks have no physical hit target. Keep the
+ // same explicit confirmation in the stage, even with labels hidden.
+ const check=s.step!==null&&An[s.step];
+ if(check?.safety&&!check.key){
+  const resume=check.part!==s.selected;
+  box.hidden=s.busy||s.solo||s.exploded||!resume&&!!s.blocked;
+  box.removeAttribute('data-blocked');
+  box.firstElementChild.textContent='安全检查';
+  piece.hidden=document.getElementById('work-member').hidden=true;
+  step.hidden=false;
+  step.textContent=resume?check.returnLabel:check.button??check.label;
+  return;
+ }
  box.hidden=!s.selected||s.busy||s.solo||s.rack&&(!rackWorkbench(s)||s.patch)||s.exploded||s.step!==null||!!s.fastRails;
  if(box.hidden)return;
  const op=currentOp(s),plan=s.fastKey||s.cableEnd?null:piecePlan(s);
@@ -736,7 +749,7 @@ ${sv}`));
     document.addEventListener("keydown", (_) => {
       // A held Enter key must not activate the next step or its completion action.
       if (_.repeat && (_.key === "Enter" || _.key === " ") &&
-          _.target.matches?.("#hotspot, #single-part, #inspector #toggle, #inspector.training .complete button")) _.preventDefault();
+          _.target.matches?.("#hotspot, #single-part, #work-action button, #inspector #toggle, #inspector.training .complete button")) _.preventDefault();
       if (_.repeat || shortcutsBlocked(_)) return;
       if (_.key === "Escape") {
         if(!s.hidden){u(!1);r.focus();return}

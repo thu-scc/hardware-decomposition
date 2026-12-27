@@ -254,10 +254,12 @@ function benchStroke(s){
  // The card remains where it was set down during plate changes and
  // contact inspection. Only the following alignment lifts it to the slot.
  if(matSlotCard(s,id))return true;
- // After checking a bay or the four posts, pick up the actual component
- // on the desk. The table overview never pre-positions it over its seat.
- if(s.step===null&&s.table&&(!s.rack||rackWorkbench(s))&&!s.solo&&!s.exploded&&
-    (id==='daughter-1'||id?.startsWith('psu-'))&&onMat(s,id))return true;
+ // A bench inspection (Pin 1, thermal material, bracket screws, etc.)
+ // never picks up the subject. Keep its actual pose until the first
+ // guide/seat stroke, even after the inspection left the table overview.
+ // A drive has a separate turn from its mat to the upright position.
+ if(id&&s.step===null&&(s.table||s.benchPass===id)&&!id.startsWith('drive-')&&
+    (!s.rack||rackWorkbench(s))&&!s.solo&&!s.exploded&&onMat(s,id))return true;
  return !!id&&(!s.rack||s.benchPass===id&&(id.startsWith('drive-')||id.startsWith('bridge-')))&&!s.solo&&!s.exploded&&onMat(s,id)&&
    (s.step!==null||s.benchPass===id)&&
    (id.startsWith('drive-')?s.flags[id+'/bench']:
@@ -479,6 +481,15 @@ function finishMove(wide=false){
  restoreStepFocus(restoreFocus,!upcoming);
  if(!upcoming&&!isH100Lab(re))we.notify('已完成「'+taskTitle(re)+'」，保持断电。');
 }
+// Return and confirm can share a physical button. A double-click must
+// not confirm a safety step while its view is still returning.
+function repeatStroke(event){
+ if(!event?.isTrusted||event.detail===0&&['toggle','hotspot','work-step'].includes(event.currentTarget?.id))return false;
+ const now=performance.now();
+ if(now-lastPress<290&&Math.hypot(event.clientX-pressX,event.clientY-pressY)<12)return true;
+ lastPress=now;pressX=event.clientX;pressY=event.clientY;
+ return false;
+}
 function performTarget(event){
  const port=fanFramePort(re,currentOp(re));
  if(port)return cablePick(port,true);
@@ -585,15 +596,7 @@ const Ah = {
     togglePart(event) {
       if(re.busy)return;
       if(re.exploded)return we.notify("请先合并视图，待部件复位后再操作。");
-      // Repeated keydown events are already filtered on the step button.
-      // A fresh keypress can follow an instant inspection immediately.
-      if(event?.isTrusted&&!(event.detail===0&&['toggle','hotspot'].includes(event.currentTarget?.id))){
-       const now=performance.now();
-       // Suppress a double tap in place, never a deliberate press on
-       // another screw (especially with reduced motion enabled).
-       if(now-lastPress<290&&Math.hypot(event.clientX-pressX,event.clientY-pressY)<12)return;
-       lastPress=now;pressX=event.clientX;pressY=event.clientY;
-      }
+      if(repeatStroke(event))return;
       const { selected: n, step: t, blocked: e } = re;
       if (re.solo)return Ah.inspect();
       if (!n) return we.notify("请先选择要拆装的部件。");
@@ -604,6 +607,8 @@ const Ah = {
         re={...re,benchPass:n};
       const a=currentOp(re)??{part:n,remove:!re.removed.has(n)};
       const next=operate(re,a);next.fastKey=null;next.trayTurn=null;
+      if(t===null&&browsingMat(re)&&!a.remove&&!a.sfpLoose&&!n.startsWith('drive-')&&onMat(next,n))
+        re={...re,benchPass:n};
       if(a.park)next.openPorts=takeParking(re,a);
       if(t===null&&a.key===fanGuide&&a.remove)next.openPorts=liftFanHeaders(re);
       if(t===null&&fanLoomIds.includes(n)&&!a.remove&&a.key===n+'/lock/b'&&next.cursor[n]===1)
@@ -847,7 +852,17 @@ const Ah = {
   });
 document.getElementById("hotspot").onclick=performTarget;
 document.getElementById("work-piece").onclick=Ah.singlePart;
-document.getElementById("work-step").onclick=Ah.togglePart;
+document.getElementById("work-step").onclick=event=>{
+ const check=Th();
+ if(check?.safety&&!check.key){
+  if(event.detail>1)return;
+  if(re.selected!==check.part){
+   if(!repeatStroke(event))Ah.select(check.part,true);
+   return;
+  }
+ }
+ Ah.togglePart(event);
+};
 document.getElementById("work-member").onclick=()=>{
  const stow=parkingChoice(re);
  if(stow)cablePick(stow.flag);

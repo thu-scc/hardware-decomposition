@@ -8,7 +8,7 @@ const parkJobs=withRaid?raidLeads.map((id,i)=>{
  const flag=id+'/park',port=i?'J18':'J17';
  const step=remove=>({...act((remove?'向前理开 ':'取回 ')+port+' 插头',remove?
   '握稳已拔出的 '+port+' 插壳，托住编织护套，沿中间空隙把余线向机头翻回，避开子板前沿。背板端保持连接。':
-  '确认子板已经落稳锁定。托住弯曲段和 '+port+' 插壳，沿原来的中间通路送回卡槽一侧，先不要插进阵列卡。',
+  '确认子板已锁定或已移至工作台。托住弯曲段和 '+port+' 插壳，沿原来的中间通路送回卡槽一侧，先不要插进阵列卡。',
   flag,{[flag]:+remove}),part:id,key:flag,remove,park:true});
  const out=step(true),back=step(false);
  out.title=out.label;back.title=back.label;
@@ -20,6 +20,19 @@ function waitForParking(s){return parkJobs.find(p=>!onMat(s,p.id)&&!s.flags[p.fl
 // Only a vertical lift or a reach under the frame needs the front gap.
 function fanSideTurn(id,op){return id===fanFrameId&&op?.key?.startsWith(id+'/bolt')}
 function trayInHand(s){return withRaid&&!daughterAnchored(s)&&!onMat(s,'daughter-1')}
+// The two folded runs straddle the centre aisle. Only the cartridges
+// still inside the chassis and the two innermost DIMMs on each side
+// traverse a parked run. J18 lies over J17 at the crossing.
+function parkingPath(s,id){
+ if(!withRaid)return;
+ const fan=!s.removed.has(fanFrameId);
+ return id==='dimm-1'||id==='dimm-2'||fan&&(id==='fan-3'||id==='fan-7')?parkJobs[1]:
+  id==='dimm-23'||id==='dimm-24'||fan&&(id==='fan-2'||id==='fan-6')?parkJobs[0]:null;
+}
+function parkedOver(s,id){
+ const job=parkingPath(s,id);
+ if(job&&s.flags[job.flag])return job;
+}
 function parkingChoice(s){
  if(!withRaid||!onMat(s,raidId)||!onMat(s,'brace-1'))return;
  const id=s.selected,op=currentOp(s);
@@ -29,6 +42,7 @@ function parkingChoice(s){
  // waiting card or crossbar. Only offer the reverse stroke to a part
  // that can be fitted now, or to clear access to the fan bank.
  if(trayInHand(s))return;
+ if(parkedOver(s,id))return parkJobs.findLast(p=>s.flags[p.flag]);
  if(!daughterAnchored(s)&&id!==fanFrameId&&
    (!raidLeads.includes(id)||!op?.remove&&!op?.move))return;
  if([raidId,'brace-1',fanFrameId].includes(id)||raidLeads.includes(id)&&!op?.park)
@@ -40,7 +54,11 @@ function parkingBlock(s,id){
  if(op?.park){
   if(s.removed.has(id)||!s.flags[id+'/lift'])return '请先断开这根线的阵列卡端。';
   if(!s.removed.has(raidId)||!s.removed.has('brace-1'))return '先移出阵列卡和 GPU 横梁，给插头留出转向空间。';
-  if(trayInHand(s))return '请先放平子板并合上中央锁柄。';
+  if(trayInHand(s))return '请先将子板放平并锁定，或移至工作台。';
+  if(op.remove){
+   const held=Object.keys(s.flags).find(k=>k.endsWith('/seat')&&s.flags[k]&&parkingPath(s,k.slice(0,-5))?.id===id);
+   if(held)return '先压入正在对位的'+Dn(held.slice(0,-5))+'，再理开 '+id.slice(5)+' 号线。';
+  }
   const other=parkJobs[op.remove?0:1];
   if(other.id!==id&&!s.removed.has(other.id)&&!!s.flags[other.flag]!==op.remove)
    return '请先'+(op.remove?'理开 ':'取回 ')+other.port+' 插头。';
@@ -51,8 +69,8 @@ function parkingBlock(s,id){
   if(loose)return '先将 '+loose.port+' 的插壳和线束理到风扇架一侧，避开子板前沿。';
  }
  const parked=parkJobs.findLast(p=>s.flags[p.flag]);
- if(parked&&(id===fanFrameId||id===raidId||id==='brace-1'||raidLeads.includes(id))){
-  if(trayInHand(s))return '请先放平子板并合上中央锁柄。';
+ if(parked&&(parkedOver(s,id)||id===fanFrameId||id===raidId||id==='brace-1'||raidLeads.includes(id))){
+  if(trayInHand(s))return '请先将子板放平并锁定，或移至工作台。';
   if(onMat(s,'daughter-1')&&[raidId,'brace-1'].includes(id))return '先装回扩展子板并锁定，保留已理开的插头。';
   return '先取回理在风扇架一侧的 '+parked.port+' 插头。';
  }

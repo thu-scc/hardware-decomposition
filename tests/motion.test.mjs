@@ -29,6 +29,12 @@ before(async () => {
       return {surface:p.surfaceKey(),near:depth-p.hitDistance(),x:v.x,y:v.y};
     };
     window.carriers = {
+      selectBoard(){Ah.select('backplane-1',true,'backplane-1')},
+      rackMat(){
+        jumpToStop(5);
+        rn({rack:true,extended:true,railStage:2,table:true},false,true);
+        Ah.select('backplane-1');
+      },
       rackView(target,eye){
         const center=new I(...target),delta=new I(...eye).sub(center);
         const shot={center,yaw:Math.atan2(delta.x,delta.z),tilt:Math.asin(delta.y/delta.length()),distance:delta.length(),fov:25};
@@ -543,6 +549,37 @@ test('从单个盘架进入整组拆卸，镜头从机头跟到桌面 SSD', asyn
   assert.equal(positions.length, 6);
   for (const [stage, role, x, y, z] of positions) {
     assert.ok(Math.max(Math.abs(x),Math.abs(y),Math.abs(z)) < 1, JSON.stringify({ stage, role, x, y, z }));
+  }
+});
+
+test('机柜侧桌拆装背板时，镜头始终能看见正在移动的板身',async t=>{
+  const page=await openScene(t);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.evaluate(()=>carriers.rackMat());
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  for(const install of [true,false]){
+    if(!install)await page.evaluate(()=>carriers.selectBoard());
+    await page.locator('#work-piece').dispatchEvent('click');
+    const points=await page.evaluate(async install=>{
+      const {steps,duration,seek}=motion,step=steps.find(s=>s.stage==='backplane');
+      const travel=step.spans.find(s=>!s.key),views=[];
+      for(const f of [.04,.12,.2,.4,.6,.8,.95]){
+        const u=travel.at+(travel.until-travel.at)*(install?1-f:f);
+        let low=step.begin,high=step.finish;
+        for(let i=0;i<24;i++){
+          const mid=(low+high)/2;
+          if(motion.batchClock(step.peers[0],mid)<u)low=mid;
+          else high=mid;
+        }
+        seek(install?duration-high:high);
+        await new Promise(requestAnimationFrame);
+        views.push(frameProbe('backplane-1/grip').point);
+      }
+      seek(duration);
+      return views;
+    },install);
+    for(const xy of points)assert.ok(Math.max(...xy.map(Math.abs))<1,JSON.stringify(xy));
+    await page.waitForFunction(()=>!carriers.status().busy);
   }
 });
 

@@ -463,7 +463,12 @@ for(const storage of ['direct','raid']){
         Ah.select(null);Ah.select(id);
         if(currentOp(state())?.key!==id+'/b'||!state().blocked?.includes('支架'))throw Error('没有保留背板端');
         Ah.select(null);deskBatch('back','bpframe');Ah.select(id);
-        if(!state().flags[remote]||state().blocked||currentOp(state())?.key!==id+'/b')throw Error('回装支架误接了预留端');
+        if(!state().flags[remote]||currentOp(state())?.key!==id+'/b')throw Error('回装支架误接了预留端');
+        if(id==='wire-39'&&state().removed.has('wire-40')){
+          if(!state().blocked?.includes('40'))throw Error('整线应给下方线束留路');
+          cablePick(remote);
+        }
+        if(state().blocked)throw Error('指定的背板端未开放 '+state().blocked);
         Ah.togglePart();
         if(state().flags[remote]||state().cursor[id])throw Error('背板端未完成');
       }
@@ -702,7 +707,7 @@ for(const storage of ['direct','raid']){
     });
   });
 
-  test(storage+' 43 号待机线只在子板放平并锁住后允许布回和接入板端',async t=>{
+  test(storage+' 43 号待机线保留主板插头，子板放平锁好前不得接回板端',async t=>{
     const page=await open(t,storage);
     await page.evaluate(()=>{
       const {Ah,state,jumpToStop,cablePick}=ports,board='daughter-1',wire='wire-43';
@@ -712,12 +717,18 @@ for(const storage of ['direct','raid']){
         if(!state().blocked?.includes('放平并锁定'))throw Error('子板还未锁定就允许回插 43');
         Ah.select(null);
       };
-      jumpToStop(3);pending();press(board);press(board);pending();
+      jumpToStop(3);
+      if(state().removed.has(wire)||state().flags[wire+'/lift']||!state().flags[wire+'/pull'])
+        throw Error('仅为移板而拆掉整根 43 号线');
+      pending();
+      cablePick(wire+'/lift');Ah.togglePart();Ah.togglePart();Ah.select(null);
+      if(!state().flags[wire+'/lift'])throw Error('移板后不能处理独立的 JPW_STBY1');
+      press(board);press(board);pending();
       for(const n of ['wire-10','wire-9','wire-20'])if(state().flags[n+'/pull']){
         if(state().removed.has(n)||state().flags[n+'/lift'])throw Error('移板误拆主板端 '+n);
         cablePick(n+'/pull');Ah.togglePart();Ah.select(null);
       }
-      press(board);pending();press(board);press(wire);
+      press(board);pending();press(board);
       cablePick(wire+'/pull');
       if(state().blocked)throw Error(state().blocked);
       Ah.togglePart();

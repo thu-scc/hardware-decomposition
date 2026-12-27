@@ -613,24 +613,30 @@ lead('control','JF1','TB826 · JP1',[
  [-207,24,21.46],[-212.45,34.3,62],[-212.45,34.3,68],[-211.75,30,80],
  [-207.75,28.5,87],[-207.75,28.5,91],[-204.7,28.5,128]
 ],'CBL-0071L 两端均为 16 位插头。JF1 的 1–16 脚接入插头，17、18 位无针，19、20 脚留在插头外。本例将 75 cm 排线的余量沿侧壁折返收好，具体走线以原机为准。');
-// CBL-PWEX-1080-10. Bow height (mm) and twist at each bend (rad).
-// Sampled for 100 mm of exposed wire, plus 3.4 mm inside each crimp.
-// The two inside cores take a slightly shorter path than the outside pair.
-const standbyBends=[
- [6.966,-0.4907,-0.0638],[8.307,-0.4251,0.0288],[9.531,-0.346,0.1267],
- [10.643,-0.2571,0.2288],[11.639,-0.1674,0.3322],[12.51,-0.0959,0.4313],
- [13.247,-0.0762,0.5167],[13.837,-0.1399,0.5801],[14.246,-0.2817,0.6245],
- [14.432,-0.4697,0.6613],[14.357,-0.6788,0.7008]
-];
-function standbyRoute(d,bow){
+// CBL-PWEX-1080-10. Clear the 9.6 mm nose by another 2 mm. The
+// motherboard plug lifts independently of the horizontal STBY plug.
+const standbyStroke=11.6;
+function standbyRoute(a,d){
+ // Spline controls in chassis coordinates, measured in mm. The two
+ // strokes and their combined deflection leave the label below 07/08.
+ // The last two terms take up mid-stroke slack to keep the four crimps
+ // at 106/107.6 mm including the contact tails. Twist is in radians.
+ const v=(home,lift,slide,both,bowA,bowB)=>home+lift*a+slide*d+both*a*d+bowA*a*(1-a)+bowB*d*(1-d);
  const z=standbyEnds[1][2]+6.6+28*d;
- return [[-57.7,34.4,-120.6],[-57.7,39,-120.6],[-57.7,44.15,-120.6],
-  [-51,50.4,-117.5],[-33,50.4,-112.352],[-17+d,50.4+.83*bow+2*d,-107.776+5.5*d],
-  [-5-4*d,53+bow,-109+14.5*d],[1.75*d,54+(.45+.125*d)*bow,-114+18.5*d],
-  [0,54.8-3*d,-123+19.5*d],
-  [0,54.8,z+5.8],[0,54.8,z]];
+ return {points:[
+  [-57.7,34.4+standbyStroke*a,-120.6],
+  [-57.7,v(39,9.14,-.664,.816,3.367,-.261),-120.6],
+  [-57.7,v(44.15,8.222,-.608,.713,3.352,-.272),-120.6],
+  [-51,v(50.4,7.293,-.756,.971,2.116,-.358),v(-117.5,-3.262,.729,-.591,-4.284,.478)],
+  [-33,v(50.4,-3.417,-3.275,3.293,-2.006,-.665),v(-112.352,-6.432,-2.69,2.598,2.914,.289)],
+  [v(-17,12.147,7.271,-.763,.552,3.414),v(56.18178,11.162,2.208,-1.757,3.979,-.402),v(-107.776,-1.549,4.007,6.906,5.423,4.197)],
+  [v(-5,6.87,3.569,-.627,1.438,6.482),v(59.966,-11.573,-.511,.175,7.185,1.277),v(-109,-7.594,14.037,4.646,8.95,.209)],
+  [v(0,-3.334,5.55,-.584,5.47,4.393),v(57.1347,-6.616,-4.075,-.255,-2.541,.622),v(-114,-13.06,17.695,1.684,7.696,1.485)],
+  [v(0,-4.716,5.943,-.044,-3.157,6.199),v(54.8,-3.1,-5.807,4.955,-.422,-1.301),v(-123,-7.043,19.301,-.637,-.239,3.679)],
+  [0,54.8,z+v(5.8,-1.313,.995,-1.098,6.363,.949)],[0,54.8,z]
+ ],near:v(-.4907,.5766,-.0317,.0087,.2585,.0397),far:v(-.0638,.5526,.6637,-.1429,-.218,.1123)};
 }
-lead('standby','JPW_STBY1','子板 STBY PWR',[standbyEnds[0],...standbyRoute(0,standbyBends[0][0]),standbyEnds[1]],'CBL-PWEX-1080-10，双排 4 针 MiniFit，10 cm，16 AWG。线色和走线仅供辨认，复接时请核对原机线签和锁扣方向。');
+lead('standby','JPW_STBY1','子板 STBY PWR',[standbyEnds[0],...standbyRoute(0,0).points,standbyEnds[1]],'CBL-PWEX-1080-10，双排 4 针 MiniFit，10 cm，16 AWG。线色和走线仅供辨认，复接时请核对原机线签和锁扣方向。');
 // Storage-side links of the S8 upgrade. Numbering is independent of the
 // host cable (20) and of the motherboard's two SATA lanes (41).
 if(withRaid){
@@ -933,7 +939,7 @@ function drawHarness(parts,body){
   if(isGPU)target(joints.get(h.device+'/plug').g,h.id+'/b',-4.99,5.6,-3.83);
   else if(signal){
    const below=h.below;
-   target(h.ioHead||g,h.id+'/b',end[0]+(below?-2.55:5.8),end[1]+(below?-1.42:2.55),end[2]+(below?5.8:1.42));
+   target(h.ioHead||g,h.id+'/b',end[0]+(below?-2.55:h.type==='signal'&&index%2?11.28:5.8),end[1]+(below?-1.42:2.55),end[2]+(below?5.8:1.42));
   }
  }
 }
@@ -1513,12 +1519,17 @@ function hpwrTail(plug,id){
 function mcioPullTab(g,source,index,single,teeth){
  const h=harness[index],key=h.id+(source?'/clipA':'/clipB');
  const tape=single?0x237dc6:0xe6e3da,neck=single?0x226db2:0xd9dbd2;
- const fold=source&&!single,half=single?4.74:5.82,depth=single?2.45:2.69;
+ // The B receptacle sits underneath A's return. A dogleg in the flat
+ // pull strip puts the grip outside that fold, level with the plug side.
+ const reach=!source&&!single&&index%2?14.6:0;
+ const fold=source&&!single,half=reach?4.06:single?4.74:5.82,depth=reach?3.1:single?2.45:2.69;
  let held=0,travel=0;
- const pad=joint(g,key,0,3.84,7.65,(_,t)=>{held=t;pose()},[0,.194,0]);
+ const pad=joint(g,key,reach,3.84,7.65,(_,t)=>{held=t;pose()},[0,.194,0]);
  // The broad, rounded grip and its branch mark are one moving surface.
  const edge=[],r=single?.68:1.08;
  for(let i=0;i<4;i++)for(let j=0;j<=4;j++){
+  if(reach&&i===2&&!j)edge.push([-half-.9,1.52],[-reach+.16,.78],
+   [-reach-1.52,-.7],[-reach-1.52,-depth],[-reach+1.52,-depth],[-reach+1.94,-2.4],[-half-.9,-1.58]);
   const a=(i+j/4)*Math.PI/2;
   edge.push([(i===0||i===3?1:-1)*(half-r)+r*Math.cos(a),
              (i<2?1:-1)*(depth-r)+r*Math.sin(a)]);
@@ -1544,7 +1555,7 @@ function mcioPullTab(g,source,index,single,teeth){
   const angle=bend-(fold?.065:.14)*draw;
   const length=4.85+2.35*draw,show=length-depth+.14;
   const c=Math.cos(angle),s=Math.sin(angle);
-  pad.position.set(0,3.84-length*s,2.8+length*c);
+  pad.position.set(reach,3.84-length*s,2.8+length*c);
   strip.position.set(0,3.84-show*s/2,2.8+show*c/2);
   strip.scale.z=show;
   strip.rotation.x=pad.rotation.x=angle;
@@ -1895,10 +1906,40 @@ function standbyTail(g,rocker){
  C(g,shell,0,6.41,6.18,3.98,.8,4.65,.13).rotation.x=-.115;
  for(const z of [5.91,6.9,7.89])C(g,shade,0,6.84+(z-6)*.115,z,3.82,.34,.38,.07);
 }
+// Take the loose loom out through the gap beside 08. The horizontal
+// shell leads the turn, below the storage bundle. Both connector shells,
+// the cores and the label travel together until clear of the card cage.
+function standbyCarry(owner,h){
+ const pivot=new I(-30,48,-119),frame=Xe(owner),offset=new I(),angles=new I();
+ frame.userData.joint=true;
+ // Translation from the midpoint (mm), then local pitch, yaw and roll.
+ const keys=[
+  [0,0,0,0,0,0],[7.94,-3.27,8.32,-9.17,-18.56,-7.24],
+  [13.21,-0.79,14.11,-3.66,-40.34,1.13],[15.3,4.26,19.04,10.65,-62.97,9.35],
+  [13.67,13.36,23.99,31.04,-78.36,10.45],[12.71,29.48,28.02,48.15,-80.17,12.22],
+  [11.83,50.16,29.25,56.62,-73.4,12.36],[9.98,74.43,26.12,53.01,-62.06,11.1],
+  [7.72,100.54,20.83,43.25,-48.09,8.91],[5.24,127.64,14.37,30.17,-32.66,6.22],
+  [2.65,155.23,7.31,15.41,-16.48,3.21],[0,183,0,0,0,0]
+ ];
+ function path(first,scale){
+  const points=keys.map(k=>new I().fromArray(k,first).multiplyScalar(scale));
+  return new Qa([points[0],...points,points.at(-1)],false,'catmullrom');
+ }
+ const slide=path(0,1),turn=path(3,Math.PI/180);
+ h.poseStandby=t=>{
+  const k=(1+t*(keys.length-1))/(keys.length+1);
+  turn.getPoint(k,angles);
+  frame.rotation.set(angles.x,angles.y,angles.z,'YXZ');
+  slide.getPoint(k,frame.position).add(pivot).sub(offset.copy(pivot).applyQuaternion(frame.quaternion));
+  frame.position.y-=183*t;
+ };
+ return frame;
+}
 let flexStandby;
 function standbyBundle(owner,h){
- const g=joint(owner,h.id+'/lift',0,0,0,(p,t)=>{
-  p.position.y=16*t;
+ const frame=standbyCarry(owner,h);
+ const g=joint(frame,h.id+'/lift',0,0,0,(p,t)=>{
+  p.position.y=standbyStroke*t;
   joints.get(h.id+'/clipA').apply();
  });
  joint(owner,h.id+'/pull',0,0,0,()=>{});
@@ -1915,7 +1956,9 @@ function standbyBundle(owner,h){
   const key=h.id+(frame===a?'/clipA':'/clipB');
   const rocker=joint(frame,key,0,6.26,2.1,(node,t)=>{
    const d=frame===a?g.position.y:slide.position.z;
-   node.rotation.x=Math.max(.16*t,.135*Ze(d,.12,.58)*(1-Ze(d,1.38,4.15)));
+   // Only 0.195 mm separates the tooth from the square shoulder
+   // at rest. Keep the hook above it until it can spring fully home.
+   node.rotation.x=Math.max(.16*t,.135*Ze(d,0,.18)*(1-Ze(d,1.38,4.15)));
   },[0,.75,4.8]);
   standbyTail(frame,rocker);
  }
@@ -1930,6 +1973,7 @@ function standbyBundle(owner,h){
  const loop=[[3.13,-2.6],[3.31,-2.6],[3.31,2.6],[3.13,2.6],[3.13,-2.6]];
  sl(holder,new $r(loop.map(v=>new it(...v)),28),paper,0,0,0).rotation.z=Math.PI/2;
  const flag=Xe(holder,0,2.74,-1.83);
+ flag.userData.joint=true;
  flag.rotation.set(.336,.135,-.07,'ZYX');
  C(flag,paper,0,0,-8.15,24.2,.19,16.3,.075);
  const mark=Ks(24,16,14,c=>{
@@ -1953,15 +1997,13 @@ function standbyBundle(owner,h){
   last=q;lastRise=rise;
   // The 9.6 mm noses must clear both the header and the PCB edge
   // 16.13 mm ahead of it before the board can move vertically.
-  const d=q*(1+q)/2,step=q*(standbyBends.length-1),j=Math.min(standbyBends.length-2,Math.floor(step));
-  const [bow,near,far]=standbyBends[j].map((v,k)=>fi.lerp(v,standbyBends[j+1][k],step-j));
+  const d=q*(1+q)/2;
   slide.position.z=28*d;
-  // Free exploration can release the motherboard end first. Leave the
-  // other plug in its socket and take up the rise in the loose wire.
-  slide.position.y=-rise*(1-Ze(d,.58,1));
+  slide.position.y=-rise;
+  flag.rotation.x=.336-.56*Ze(rise,0,10);
   latch.apply(Math.max(latch.t,previewPress));
-  const route=standbyRoute(d,bow);
-  for(let i=0;i<route.length;i++)route[i][1]+=slide.position.y*Ze(i,2,8);
+  const {points:route,near,far}=standbyRoute(rise/standbyStroke,d);
+  for(const point of route)point[1]-=rise;
   const p=ribbonPath(route,10),n=p.length-1,arc=[0],u=[new I(1,0,0)];
   const tangent=(line,k)=>line[Math.min(k+1,n)].clone().sub(line[Math.max(0,k-1)]).normalize();
   const t=p.map((v,k)=>tangent(p,k));

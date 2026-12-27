@@ -102,7 +102,8 @@ function deskLinks(groups){
   if(raidLeads.includes(id))needs(fanFrameId);
   if(id==='wire-45')needs('wire-44');
   if(kind==='daughter'){
-   needs(raidId,'nic-1',...groups.find(g=>g.kind==='gpu').ids,...upperLeads);
+   needs(raidId,'nic-1',...groups.find(g=>g.kind==='gpu').ids,...cardLeads);
+   links.push([id,standbyPort]);
    for(const w of lowerLeads)links.push([id,w+'/pull']);
    for(const job of parkJobs)links.push([id,job.flag]);
   }
@@ -207,6 +208,18 @@ function movesFanFrame(s,ids,install){
 function needsFrontGap(s,ids,install=false){
  return movesFanFrame(s,ids,install)||!install&&withRaid&&raidLeads.some(id=>ids.has(id)&&!s.removed.has(id));
 }
+// While the tray is away, a local fan or memory pass may need only
+// one folded head. Leave both backplane plugs and all other leads alone.
+function borrowParked(s,ids,install){
+ if(!withRaid||needsFrontGap(s,ids,install))return [];
+ let first=parkJobs.length;
+ for(const id of ids){
+  if(s.removed.has(id)!==install)continue;
+  const job=parkedOver(s,id);
+  if(job)first=Math.min(first,parkJobs.indexOf(job));
+ }
+ return parkJobs.slice(first).filter(job=>s.flags[job.flag]);
+}
 // A tray which is already unlocked must clear the front of the deck
 // before its parked leads can be retrieved for a fan-frame lift.
 function supportedTray(s){
@@ -236,6 +249,14 @@ function batchSchedule(waves,install,before){
    result=inPlaceFanOrder(result,row=>row[0],raised);
   }
   result.reverse();
+ }
+ // A round trip around an in-place DIMM pass must span the entire
+ // vertical stroke. In the normal deck sequence DIMMs come after stow.
+ if(waves.some(w=>w.id.startsWith('dimm-'))&&waves.some(w=>w.id.startsWith('unstow-'))&&
+    waves.some(w=>w.id.startsWith('stow-'))&&!waves.some(w=>w.id==='daughter-1')){
+  const at=result.findIndex(([stage])=>stage==='stow');
+  const [stow]=result.splice(at,1);
+  result.splice(result.findLastIndex(([stage])=>stage==='dimm')+1,0,stow);
  }
  for(const w of waves)w.level=result.findIndex(([stage])=>stageOwner(stage)===deskNode(w.id)&&(!w.stages||w.stages.has(stage)));
  return result;
@@ -333,6 +354,7 @@ function applyBatchAction(q,op,log){
 // A returning harness can still have a card or backplane on the mat.
 // Never pulse a latch or insert a plug against an absent mating surface.
 function missingSocket(q,id){
+ if(id==='wire-43'&&!daughterAnchored(q))return standbyPort;
  if(lowerLeads.includes(id)&&q.removed.has('daughter-1'))return id+'/pull';
  if(withRaid&&raidLeads.includes(id)&&(q.removed.has(raidId)||q.cursor[raidId]))return id+'/lift';
  if(q.removed.has(frontFrameId))return bpEnds.get(id)?.flag;
@@ -356,6 +378,8 @@ function restoreBenchPart(q,id,pr,log){
 }
 function resolveBatch(q,ids,install,groups,links,keepDisks=false,log,requested=ids,openPorts=new Map()){
  const order=serviceGraph(groups,links);
+ const loan=borrowParked(q,ids,install);
+ for(const job of loan.slice().reverse())runPort(q,job,true,log);
  // Split only the card's refit. The first pass removes the temporary
  // fillers and seats the pair. The second uses the same screws after NVLink.
  const refit=install&&order.reverse().flatMap(node=>node.name==='gpu'?[node,{...node,name:'gpuBolts'}]:node);
@@ -546,6 +570,7 @@ function resolveBatch(q,ids,install,groups,links,keepDisks=false,log,requested=i
   }
   if(feedJob)runPort(q,feedJob,true,log);
  }
+ for(const job of loan)runPort(q,job,false,log);
 }
 // A visual check advances the lesson cursor without moving hardware.
 // Such a part still belongs to the group that actually takes it out.
@@ -728,7 +753,7 @@ function openAccess(s,id,open){
 // may close the last opening to a plug, in which case it must be seated.
 // An omitted insertion gets no joint track in the animation.
 function keepOpen(q,open,log){
- const unsupported=new Set([...bpEnds.keys(),...raidLeads,...lowerLeads].map(id=>missingSocket(q,id)).filter(Boolean));
+ const unsupported=new Set([...bpEnds.keys(),...raidLeads,...lowerLeads,'wire-43'].map(id=>missingSocket(q,id)).filter(Boolean));
  const omitted=new Set();
  for(const flag of new Set([...open.keys(),...unsupported])){
   if(parkJob(flag)||open.get(flag)?.waitForCard||open.get(flag)?.fanBay)continue;
@@ -911,7 +936,7 @@ function deskBatch(mode,kind=re.batchKind){
  if(install&&!ids.has('daughter-1')&&trayInHand(start)&&
     storagePorts.some(({id,flag})=>start.removed.has(id)&&(ids.has(id)||ids.has(flag))))
   return we.notify('先将子板放平并锁定，或移至工作台，再从前缘布放数据线。');
- if(!ids.has('daughter-1')&&supportedTray(start)&&needsFrontGap(start,ids,install))
+ if(!ids.has('daughter-1')&&supportedTray(start)&&(needsFrontGap(start,ids,install)||borrowParked(start,ids,install).length))
   return we.notify('先将子板放平并锁定，或移至工作台，再取回理开的阵列卡端线束。');
  // A partly inserted fan has no independent support. On a bench refit
  // the fan pass may finish seating it before the frame travels.
@@ -933,7 +958,7 @@ function deskBatch(mode,kind=re.batchKind){
   retainLooseMounts(q,borrowedMounts,autoParts,log);
   // Another job may still hold the cage or S8. Once the cable is
   // back in its channel, keep only the missing end with that job.
-  for(const id of [...bpEnds.keys(),...raidLeads,...lowerLeads]){
+  for(const id of [...bpEnds.keys(),...raidLeads,...lowerLeads,'wire-43']){
    const flag=missingSocket(q,id);
    if(flag&&!q.removed.has(id)&&q.flags[flag]&&!openPorts.has(flag)&&
       (start.autoParts.has(id)||start.autoParts.has(flag)))autoParts.add(flag);

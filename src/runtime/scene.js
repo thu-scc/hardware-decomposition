@@ -420,7 +420,8 @@ function V_() {
           if(lead.posePanel){lead.posePanel(w,prep.t?0:T);break}
           if(lead.poseBP){lead.poseBP(w,prep.t?0:P,prep.t?0:Ze(frontPair.t,0,1));break}
           if(lead.poseY&&!prep.t&&T>0){moveYLead(lead,w,P);break}
-          if((lead.follow||lead.type==='standby')&&!prep.t&&T>0){
+          if(lead.poseStandby)lead.poseStandby(carry);
+          if((lead.follow||lead.poseStandby)&&!prep.t&&T>0){
             w.y+=lowerLeads.includes(lead.id)?lowerCarryRise(carry):183*carry;
             break;
           }
@@ -1138,9 +1139,12 @@ function X_(n, t) {
     if(!frames[0])return;
     if(w.width!==_||w.height!==m||!w.poses){
       w.width=_;w.height=m;
-      l.chassis.updateWorldMatrix(true,false);
+      // The detached backplane lies beside its carrier on the service
+      // table. In a rack the table has an independent horizontal offset.
+      const basis=step.stage==='backplane'&&rackWorkbench(d)?l.workbench.table:l.chassis;
+      basis.updateWorldMatrix(true,false);
       w.poses=frames.map(frame=>{
-        const boxes=frame.local?frame.bounds.map(b=>b.clone().applyMatrix4(l.chassis.matrixWorld)):frame.bounds;
+        const boxes=frame.local?frame.bounds.map(b=>b.clone().applyMatrix4(basis.matrixWorld)):frame.bounds;
         return Qg({...frame,shot:true},o,_,m,boxes,g,p.partBounds,toolbarClearance);
       });
     }
@@ -1642,12 +1646,14 @@ function X_(n, t) {
       if(d.rack&&d.step===null&&!d.busy&&!d.exploded&&!d.solo&&p.surfaceKey().startsWith('patch/')){
        const jack=p.surfaceKey().slice(6);
        const link=rackLinkById(jack.split('/')[0]);
-       if(!d.patch&&!d.blocked&&link?.owner===d.selected&&jack.endsWith('/near')&&
-          /\/(tab|plug|jack)[12]$/.test(key)){
-         const target=key.replace(/\/(tab|jack)/,'/plug');
+       // The board and the rack share a physical plug. Match its actual
+       // operation (including the unnumbered OSFP loop) before switching
+       // panels, or the switch would release a latch still held down.
+       const end=cableBySurface.get(key);
+       if(!d.patch&&!d.blocked&&link?.owner===d.selected&&jack.endsWith('/near')&&end?.link){
          const surface=p.panelKey();
-         if(link.nearKey!==target)pickRackLead(jack);
-         else if(surface===key||key.includes('/jack')&&surface===target)t.perform(ut);
+         if(link!==end.link)pickRackLead(jack);
+         else if(surface===key||key===end.insert.key&&surface===end.flag)t.perform(ut);
          $t=null;return;
        }
        if(d.patch===jack&&!d.blocked&&p.hitPoint().distanceTo(targets.get('patch/'+jack).g.localToWorld(targets.get('patch/'+jack).point.clone()))<29)t.perform(ut);
@@ -1662,7 +1668,7 @@ function X_(n, t) {
       const jack=near?near.end.link.id+'/near':rackSocket(d,p);
       if(jack){
        $t=null;
-       if(!d.blocked&&d.patch===jack)t.perform(ut);
+       if(!d.blocked&&(d.patch===jack||near&&near.host===d.selected&&key===near.end.insert.key))t.perform(ut);
        else pickRackLead(jack);
        return;
       }
@@ -2029,7 +2035,12 @@ function X_(n, t) {
           const movingPlate=plate&&op.flags?.[plate.plate]!==undefined;
           const screw=l.drivers.shot();
           const repeat=l.drivers.repeating()&&d.step!==null&&d.playing;
-          if(screw||repeat){
+          if(d.step===null&&op?.key?.endsWith('/tim')){
+            // Finish the pan from the cooler pocket before the contact
+            // layer starts to change on the processor.
+            st({focus:op.part});
+            if(P)P.hold=true;
+          }else if(screw||repeat){
             const shot=screw??{focus:d.playing.part};
             const dest=Qg(shot,o,_,m,shot.bounds??p.bodies,g,p.partBounds,toolbarClearance);
             st(null,dest);

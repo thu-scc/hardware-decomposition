@@ -315,9 +315,9 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
    if(op==='edge'&&!gpu)return q.y<-43.45&&abs(q.z-pcieKey)<7.45;
    if(op==='fingers')return q.y<=-46.62&&abs(q.z+46)<43.1;
    if(op==='depth')return q.y<-33;
-   if(op==='hole')return delta().lengthSq()<34;
   }
-  if(op==='hole'&&action===id+'/bolt')return true;
+  // A ray through the bracket bore can hit the sheet metal below it.
+  if(op==='hole')return action===id+'/bolt'||delta().lengthSq()<34;
  }
  if(id==='ocp-1'&&item){
   const q=local(part);
@@ -596,7 +596,10 @@ function cameraAtStep(id,box,extension){
  }
  else if(k.startsWith('cpu-')||k.startsWith('sink-')){
    width=156;depth=151;yaw=0;tilt=86;
-   if(k.endsWith('/guide')||k.endsWith('/handle')){
+   // The coating scales and slides across the IHS. Frame its fixed
+   // contact centre, including at the fully cleared end of the stroke.
+   if(k.endsWith('/tim'))center.copy(mark.g.parent.localToWorld(new I(0,mark.g.position.y,0)));
+   else if(k.endsWith('/guide')||k.endsWith('/handle')){
     const held=k.endsWith('/handle')&&re.removed.has(id);
     yaw=id==='cpu-1'?13:-13;tilt=32;depth=119;height=217;
     center.y+=held?-99:k.endsWith('/guide')?40:47;
@@ -684,7 +687,8 @@ function cameraAtStep(id,box,extension){
     center.x-=h.from==='BP_PWR1'?68:101;center.z+=h.from==='BP_PWR1'?60:-17;
     center.y+=re.removed.has(id)?-86:86;
    }else{
-    yaw=board?-64:-119;tilt=board?46:43;width=47;depth=48;height=34;
+    // Sight above the open SP5 loading frame, even before CPU 1 returns.
+    yaw=board?-64:-119;tilt=board?54:43;width=47;depth=48;height=34;
     center.x+=2.4;center.y+=board?1.5:0;
    }
   }

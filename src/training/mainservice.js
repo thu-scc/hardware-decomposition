@@ -21,7 +21,7 @@ function mainFixings(g,pan){
  }
  joint(g,mainId+'/clear',0,0,0,()=>{});joints.get(mainId+'/clear').duration=.83;
  target(g,mainId+'/clear',-187,15.1,106.35);
- target(g,mainId+'/carry',185,15.1,106.35);
+ target(g,mainId+'/carry',194,15.1,105.25);
 }
 const mainClearance=17;
 function mainPose(w,t,preview){

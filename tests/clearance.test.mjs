@@ -394,6 +394,56 @@ test('单独拔出 44、45 任一端，编织套从就位姿态连续起弯',asy
   }
 });
 
+for(const storage of ['direct','raid'])test(storage+' 背板 MCIO 两排触片分别吻合，双钩缩回后能越过止挡',async t=>{
+  const page=await open(t,storage,'reduce');
+  await page.evaluate(storage=>{
+    const {jumpToStop,joints,I,scene,ray}=lab;
+    jumpToStop(1);scene.root.updateMatrixWorld(true);
+    for(const id of storage==='raid'?['wire-44']:['wire-44','wire-45']){
+      const clip=joints.get(id+'/clipB'),frame=clip.g.parent,socket=scene.parts.get('backplane-1');
+      const inverse=frame.matrixWorld.clone().invert(),hit=new I();
+      // Evaluate the actual metal faces in the plug frame. The spring
+      // crest and gold finger should meet, with room between contacts.
+      function section(node){
+        node.updateWorldMatrix(true,true);
+        const triangles=[];
+        node.traverse(m=>{
+          if(!m.isMesh)return;
+          const map=inverse.clone().multiply(m.matrixWorld);
+          const p=m.geometry.attributes.position,index=m.geometry.index;
+          const point=k=>new I().fromBufferAttribute(p,index?index.getX(k):k).applyMatrix4(map);
+          for(let i=0;i<(index?.count??p.count);i+=3){
+            const a=point(i),b=point(i+1),c=point(i+2);
+            if(Math.min(a.z,b.z,c.z)>-.8||Math.max(a.z,b.z,c.z)<-4.12||
+               Math.min(a.x,b.x,c.x)>12||Math.max(a.x,b.x,c.x)<-12)continue;
+            triangles.push([a,b,c]);
+          }
+        });
+        return (x,y,z,sign)=>{
+          ray.origin.set(x,y,z);ray.direction.set(0,sign,0);
+          let first=Infinity;
+          for(const [a,b,c] of triangles)if(ray.intersectTriangle(a,b,c,false,hit))first=Math.min(first,(hit.y-y)*sign);
+          return y+first*sign;
+        };
+      }
+      const seat=section(socket),plug=section(joints.get(id+'/pull').g);
+      for(const side of [-1,1])for(let i=-18;i<=18;i++){
+        const x=i*.6+.015,y=seat(x,side*1.15,-3.46,-side);
+        if(Math.abs(y-side*1.085)>.001||Math.abs(plug(x,0,-3.46,side)-y)>.001||
+           i<18&&Math.abs(seat(x+.29,side*1.15,-3.46,-side))>1)
+          throw Error(id+' 背板端触片错位 '+[side,i]);
+      }
+      clip.apply(1);const held=section(frame);
+      for(const x of [-3.43,3.43]){
+        const lip=seat(x,2.55,-2.13,1);
+        if(!(held(x,3.6,-3.44,-1)<lip&&lip<plug(x,3.6,-3.44,-1)))
+          throw Error(id+' 锁钩未扣入或无法越过止挡 '+x);
+      }
+      clip.apply(0);
+    }
+  },storage);
+});
+
 test('直连 44、45 主板端的双面金手指进入插槽，锁钩可退出压窗',async t=>{
   const page=await open(t,'direct','reduce');
   await page.evaluate(()=>{
@@ -729,4 +779,46 @@ test('机架前后立柱不侵入电源、网卡与桥片的搬运路径',async 
     },id);
     await page.close();
   }
+});
+
+for(const storage of ['direct','raid'])test(storage+' 同槽 A 排线仍在时，B 拉带露在折返边缘外，按住拉带可沿轴线拔出',async t=>{
+  const page=await open(t,storage,'reduce');
+  await page.evaluate(()=>{
+    const {jumpToStop,scene,joints,Ah,I,ray,read,cablePick}=lab;
+    const hit=new I(),at=new I();
+    for(let slot=1;slot<=8;slot++){
+      jumpToStop(1);
+      const first=1+3*Math.floor((slot-1)/2);
+      for(const part of ['brace-1',...[0,1,2].map(i=>'bridge-'+(first+i)),'gpu-'+slot]){
+        Ah.select(part);Ah.singlePart();
+      }
+      const n=2*slot+(slot>4?2:0),id='wire-'+n,mate='wire-'+(n-1);
+      if(!read().removed.has('gpu-'+slot)||read().removed.has(mate))throw Error('未保留同槽 A 排线 '+id);
+      scene.root.updateMatrixWorld(true);
+      const tab=joints.get(id+'/clipB').g,faces=[];
+      // Include A's physical ribbon even if the service view cuts it away.
+      scene.parts.get(mate).traverse(m=>{
+        if(!m.isMesh)return;
+        const p=m.geometry.attributes.position,index=m.geometry.index;
+        const vertices=Array.from({length:p.count},(_,i)=>new I().fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld));
+        const vertex=i=>vertices[index?index.getX(i):i];
+        for(let i=0;i<(index?.count??p.count);i+=3)faces.push([vertex(i),vertex(i+1),vertex(i+2)]);
+      });
+      const check=()=>{
+        tab.getWorldPosition(at);
+        ray.direction.set(0,1,0);
+        for(let j=-1;j<8;j++){
+          ray.origin.copy(at);
+          if(j>=0){ray.origin.x+=3.5*Math.cos(j*Math.PI/4);ray.origin.z+=3.5*Math.sin(j*Math.PI/4)}
+          if(faces.some(([a,b,c])=>ray.intersectTriangle(a,b,c,false,hit)))
+            throw Error(id+' 拉带上方被 '+mate+' 挡住');
+        }
+      };
+      cablePick(id+'/pull');check();
+      Ah.togglePart();check();
+      Ah.togglePart();check();
+      if(!read().flags[id+'/pull']||read().flags[mate+'/pull']||read().flags[id+'/lift'])
+        throw Error(id+' 未能单独断开子板端');
+    }
+  });
 });

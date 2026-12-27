@@ -412,6 +412,9 @@ function fixtureBoard(root,parts){
    // The board remains upright. Once the support has cleared the board,
    // lower its own bottom edge onto the same mat, without tilting the PCB.
    const j=joints.get(part.id+'/bracket');
+   // Register the vertical board by its card edge. Recentring the
+   // combined bounds makes the PCB slide as the bracket moves away.
+   c.x=ptgEdge.x;
    if(j.t>.71){
     const dy=preciseBounds(j.g,new ln()).min.y-bounds.min.y;
     j.g.position.y-=dy*Ze(j.t,.71,1);

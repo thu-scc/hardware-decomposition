@@ -18,6 +18,7 @@
 .pathlabel{font-size:13px;margin:0 0 8px;color:#1555b4}
 .model-title{transition:opacity .15s}
 #stage.inside~.model-title{display:none}
+#work-action:not([hidden])~.model-title{visibility:hidden}
 body:has(.detail,.training) .model-title{opacity:0;pointer-events:none}
 button.part-art{position:relative;display:flex;align-items:center;justify-content:center;cursor:zoom-in;width:100%}
 @container inspector (height < 485px) or (width < 255px){

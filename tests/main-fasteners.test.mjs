@@ -500,3 +500,73 @@ for(const storage of ['direct','raid'])test(storage+' 支架无固定点时先�
       [3,4,5,6].every(n=>!state().flags[bolt(n)]),'回架时应只补齐四个底脚固定点');
   },storage==='raid');
 });
+
+test('阵列卡的两个停放插头只让受阻的四条内存和四只机内风扇等待',async t=>{
+  const page=await open(t,'raid');
+  await page.evaluate(()=>{
+    const {Ah,state,jumpToStop,cablePick,deskBatch}=mainLab;
+    const left=['dimm-1','dimm-2','fan-3','fan-7'],right=['dimm-23','dimm-24','fan-2','fan-6'];
+    function check(ids,port){
+      for(const id of ids){
+        Ah.select(id);
+        const member=document.getElementById('work-member');
+        if(port&&(!state().blocked?.includes(port)||member.hidden||!member.textContent.includes(port)))
+          throw Error([id,state().blocked,member.textContent].join(' '));
+        if(!port&&state().blocked)throw Error('无关位置被拦 '+id+' '+state().blocked);
+        if(port){
+          Ah.singlePart();
+          if(state().removed.has(id))throw Error('穿过 '+port+' 移走了 '+id);
+        }
+        Ah.select(null);
+      }
+    }
+    jumpToStop(3);
+    check([...left,...right],'J18');
+    check(['dimm-3','dimm-22','fan-1','fan-4','fan-5','fan-8']);
+    Ah.select('dimm-1');document.getElementById('work-member').click();
+    if(state().cableEnd!=='wire-45/park')throw Error('无法直接选择挡路的 J18');
+    Ah.togglePart();Ah.select(null);check(left);check(right,'J17');
+    cablePick('wire-44/park');Ah.togglePart();Ah.select(null);check(right);
+    for(const id of [...left,...right]){
+      Ah.select(id);Ah.singlePart();
+      if(!state().removed.has(id))throw Error('让线后未能取下 '+id);
+      Ah.select(id);Ah.singlePart();
+      if(state().removed.has(id))throw Error('让线后未能装回 '+id);
+    }
+    deskBatch('out','fanframe');
+    for(const id of ['wire-44','wire-45']){cablePick(id+'/park');Ah.togglePart();Ah.select(null)}
+    if(!state().flags['wire-45/park'])throw Error('未能准备工作台拆架场景');
+    check(['fan-2','fan-3','fan-6','fan-7']);
+  });
+});
+
+test('整组风扇和内存往返时先逐只取回插头，移完再原样停放',async t=>{
+  const page=await open(t,'raid');
+  await page.evaluate(()=>mainLab.jumpToStop(3));
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  for(const kind of ['fan','dimm'])for(const mode of ['out','back']){
+    await page.evaluate(({mode,kind})=>{
+      const {deskBatch,state,joints}=mainLab;
+      deskBatch(mode,kind);
+      const {steps,install,seek,duration,caption}=frameTrace;
+      const order=install?steps.slice().reverse():steps;
+      const path=order.filter(x=>['stow','unstow'].includes(x.stage)||x.stage===kind);
+      const ids=path.map(x=>x.stage===kind?'*':x.peers[0].id.slice(-2)).join();
+      if(!/^45,44,(?:\*,)+44,45$/.test(ids))throw Error(kind+' 顺序错误 '+ids);
+      for(const step of path){
+        const mid=(step.begin+step.finish)/2;
+        seek(install?duration-mid:mid);
+        if(step.stage===kind){
+          for(const n of [44,45])if(joints.get('wire-'+n+'/park').t>.001)throw Error(kind+' 穿过 '+n+' 号线');
+        }else if(!caption(step).includes(path.indexOf(step)<2?'取回':'理开'))throw Error('动作说明反向 '+caption(step));
+      }
+      seek(duration);
+      for(const n of [44,45]){
+        const key='wire-'+n+'/';
+        if(!state().flags[key+'park']||state().flags[key+'pull']||state().flags[key+'liftB'])throw Error('改变了原先的插接状态');
+      }
+      if(state().removed.has(kind+'-1')===install)throw Error(kind+' 未完成 '+mode);
+    },{mode,kind});
+    await page.waitForFunction(()=>!mainLab.state().busy);
+  }
+});

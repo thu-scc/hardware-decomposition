@@ -214,6 +214,39 @@ async function hitSurface(page,key,surfaces=[key],ring=false){
   await frame(page);
 }
 
+test('机架里对准板卡操作时，实点 OSFP 拉环与插壳、五个空口都不跳到配线面板',async t=>{
+  const page=await open(t);
+  await page.setViewportSize({width:1440,height:900});
+  await page.locator('#rack').click();
+  await page.locator('.part-row[data-part="nic-1"]').click();
+  await page.evaluate(()=>{if(lab.state().labels)lab.Ah.toggleLabels()});
+  async function stroke(key){
+    await frame(page);
+    const {xy,active}=await page.evaluate(()=>({xy:lab.point(),active:lab.op()?.key}));
+    assert.equal(active,key);
+    await page.mouse.click(...xy);
+    await frame(page);
+    assert.equal(await page.evaluate(()=>lab.state().patch),null,'不应切换到机柜线缆 '+key);
+  }
+  await stroke('nic-1/tab');
+  await stroke('nic-1/plug');
+  assert.deepEqual(await page.evaluate(()=>['tab','plug'].map(k=>lab.state().flags['nic-1/'+k])),[0,1]);
+  await page.evaluate(()=>{
+    for(const name of ['lan1','lan2','lc1','lc2']){
+      lab.Ah.patch(name+'/near');lab.Ah.togglePart();
+    }
+  });
+  for(let i=0;i<5;i++)await page.locator('#slide').click();
+  for(const [board,keys] of [['riser-1',['jack2','jack1']],['ocp-1',['jack2','jack1']],['nic-1',['port']]]){
+    await page.evaluate(id=>lab.Ah.select(id,true),board);
+    for(const key of keys){
+      await stroke(board+'/'+key);
+      const flag=board+'/plug'+(key==='port'?'':key.at(-1));
+      assert.equal(await page.evaluate(k=>lab.state().flags[k],flag),0,flag);
+    }
+  }
+});
+
 test('关闭标注时，机架 18 个空插口能按实际落点逐一接回',async t=>{
   const page=await open(t);
   const ids=['ac1','ac4','ac2','ac3','lan2','lan1','lc2','lc1','ib'];
@@ -447,6 +480,131 @@ test('从桌面点托架和背板螺钉仅操作原孔，换点同盘位的另�
   }
 });
 
+test('左侧关机与防静电检查需单独确认，返回时连按或按住回车均不会跳步',async t=>{
+  const page=await open(t);
+  await page.evaluate(()=>{
+    lab.Ah.training(true,'gpu','out');
+    if(lab.state().labels)lab.Ah.toggleLabels();
+  });
+  const stroke=page.locator('#work-step');
+  for(const i of [0,2]){
+    const title=i?'检查断电与防静电':'确认系统完全关机';
+    assert.equal(await stroke.innerText(),title);
+    await page.evaluate(()=>lab.Ah.select('psu-4'));
+    assert.match(await stroke.innerText(),/^返回/);
+    if(i)await stroke.dblclick({delay:75});
+    else{
+      await stroke.focus();
+      await page.keyboard.down('Enter');
+      await page.keyboard.down('Enter');
+      await page.keyboard.up('Enter');
+    }
+    assert.equal(await page.evaluate(()=>lab.state().step),i);
+    assert.equal(await stroke.innerText(),title);
+    await stroke.press('Enter');
+    assert.equal(await page.evaluate(()=>lab.state().step),i+1);
+    assert.equal(await stroke.isVisible(),false);
+    if(!i){
+      assert.equal(await page.evaluate(()=>lab.op().key),'ac/1');
+      await page.locator('#hotspot').dispatchEvent('click');
+    }
+  }
+});
+
+test('桌面预备动作只检查或固定附件，载架、散热器、转接板和 AIOM 从原格连续入机',async t=>{
+  const page=await open(t);
+  await page.evaluate(()=>{
+    lab.jumpToStop(5);
+    lab.Ah.select('main-1');lab.Ah.singlePart();
+  });
+  for(const [id,op] of [['cpu-2','guide'],['sink-2','seat'],['riser-1','seat'],['ocp-1','seat']]){
+    const initial=await page.evaluate(id=>{
+      lab.Ah.tableView(false);lab.Ah.select(id);return lab.datum(id).body;
+    },id);
+    for(let i=0;i<8;i++){
+      const {parked,body,key,why}=await page.evaluate(id=>({
+        ...lab.datum(id),key:lab.op()?.key,why:lab.state().blocked
+      }),id);
+      assert.ok(!why,id+' '+why);
+      assert.ok(parked&&Math.hypot(body[0]-initial[0],body[2]-initial[2])<.01,id+' '+key);
+      if(key===id+'/'+op)break;
+      assert.ok(i<7,id+' 没有进入对准步骤');
+      await page.locator('#work-step').dispatchEvent('click');
+    }
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    const stroke=await page.evaluate(id=>{
+      const at=lab.datum(id).body;
+      document.getElementById('work-step').click();
+      const motion=lab.state().batchMotion;
+      return [motion?.single,motion?.install,Math.hypot(...lab.datum(id).body.map((x,i)=>x-at[i]))];
+    },id);
+    assert.deepEqual(stroke.slice(0,2),[id,true]);
+    assert.ok(stroke[2]<13,id+' 起步跳动 '+stroke[2]);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.waitForFunction(()=>!lab.state().busy);
+    await page.evaluate(id=>{
+      lab.Ah.select(id);
+      if(lab.state().cursor[id])lab.Ah.singlePart();
+      if(lab.state().removed.has(id)||lab.state().cursor[id])throw Error(id+' 未完成 '+lab.state().blocked);
+    },id);
+  }
+});
+
+test('裸板状态下误取未就位部件的螺钉只在原格轻抬，放回主板的握持点避开 FAN1',async t=>{
+  const page=await open(t);
+  await page.evaluate(()=>{
+    lab.jumpToStop(5);
+    if(lab.state().labels)lab.Ah.toggleLabels();
+  });
+  for(const id of ['daughter-1','drive-3','brace-1','main-1']){
+    const before=await page.evaluate(id=>{
+      lab.Ah.select(null);lab.Ah.tableView(true);
+      return {at:lab.datum(id).body,sign:lab.deskSignature(lab.state())};
+    },id);
+    const key=id+(id==='brace-1'?'/bolt-1-front':id==='main-1'?'/bolt4':'/bolt1');
+    await page.evaluate(k=>lab.fastSelect(k,true),key);await frame(page);
+    const after=await page.evaluate(id=>({
+      at:lab.datum(id).body,sign:lab.deskSignature(lab.state()),choice:lab.state().benchChoice
+    }),id);
+    assert.equal(after.choice,id);
+    assert.equal(after.sign,before.sign);
+    const delta=after.at.map((x,i)=>x-before.at[i]);
+    assert.ok(Math.hypot(delta[0],delta[2])<.001&&delta[1]>0&&delta[1]<=12.01,JSON.stringify({id,delta}));
+  }
+  const ray=await page.evaluate(()=>lab.ray(...lab.point()));
+  assert.equal(ray[0],'main-1');
+  assert.doesNotMatch(ray[1],/^wire-/);
+});
+
+for(const mode of ['raid','direct'])test(mode+' CPU 压框打开时，39、40 号两根供电线都能实点主板端解锁、拔出和接回',async t=>{
+  const page=await open(t,mode);
+  await page.evaluate(()=>{
+    const {Ah}=lab;
+    lab.jumpToStop(5);
+    if(lab.state().labels)Ah.toggleLabels();
+    for(const id of ['main-1','cage-1','backplane-1','bpframe-1','wire-40','wire-39']){
+      Ah.select(id);Ah.singlePart();
+      if(lab.state().removed.has(id))throw Error('未就位 '+id);
+    }
+  });
+  for(const id of ['wire-40','wire-39']){
+    await page.evaluate(id=>lab.cablePick(id+'/lift',true),id);
+    for(const [suffix,lock,out] of [['clipA',1,0],['a',0,1],['a',0,0]]){
+      await frame(page);
+      const key=id+'/'+suffix;
+      const {pt,surface}=await page.evaluate(()=>{
+        const pt=lab.point();return {pt,surface:lab.ray(...pt)[1]};
+      });
+      assert.equal(surface,key);
+      await page.mouse.click(...pt);
+      await frame(page);
+      assert.deepEqual(await page.evaluate(id=>['clipA','lift','pull'].map(k=>+!!lab.state().flags[id+'/'+k]),id),[lock,out,0]);
+      // Each stroke is aimed at nearly the same screen pixel.
+      await page.waitForTimeout(310);
+    }
+  }
+});
+
 test('翻面后从螺钉盘取 SATA 底钉，选孔前后盘托都留在桌面原位',async t=>{
   const page=await open(t);
   await page.evaluate(()=>{
@@ -565,6 +723,25 @@ test('转接板支架可单独贴回，不插板、不转动螺钉或连接相�
   await hitSurface(page,key);
   const actual=await page.evaluate(()=>[lab.op().key,lab.state().flags,lab.state().removed.has('riser-1')]);
   assert.deepEqual(actual,['riser-1/bolt3',{...initial[1],[key]:0},true]);
+  // Reopen the worktop between turns. Selecting the screw must not
+  // pre-position the riser over JSLOT1 while still attaching its bracket.
+  for(const n of [2,3,1]){
+    const screw='riser-1/bolt'+n;
+    const {old,next,active}=await page.evaluate(k=>{
+      lab.Ah.select(null);lab.Ah.tableView(true);
+      const old=lab.datum('riser-1');
+      lab.fastSelect(k,true);
+      return {old,next:lab.datum('riser-1'),active:lab.op().key};
+    },screw);
+    assert.equal(active,screw);
+    assert.ok(next.parked);
+    assert.deepEqual(next.body,old.body);
+    await frame(page);
+    await page.mouse.click(...await page.evaluate(()=>lab.point()));
+    assert.equal(await page.evaluate(k=>lab.state().flags[k],screw),0);
+    await page.waitForTimeout(300);
+  }
+  assert.equal(await page.evaluate(()=>lab.op().key),'riser-1/seat');
 });
 
 test('机架退课后重新选盘，翻面、开两侧扣、取出盘体都留在原车位',async t=>{
@@ -659,6 +836,7 @@ test('机尾缩远后，在 LAN1 的操作环内点击 LAN2 不会拔错或接�
 test('隐藏标注后可直接点击 S8 缺口、电源插座与导轨和上盖',async t=>{
   const page=await open(t);
   for(const [lesson,phase,key] of [
+    ['nic','back','nic-1/hole'],['raid','back','raid-1/hole'],
     ['raid','back','raid-1/edge'],['lid','out','lid/slide'],['psu','out','psu-1/input'],
     ...['pins','bay','rail','engage'].map(op=>['psu','back','psu-1/'+op]),
     ['lid','back','lid/home'],['lid','back','lid/bolt1'],['lid','back','lid/track'],

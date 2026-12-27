@@ -136,10 +136,24 @@ function fastSelect(key,fromTray=false){
  const id=row.id,base=serviceOperation({...re,selected:id},procedures.get(id));
  const available=fastCandidate(re,row,base);
  we.notify('');
+ // An empty fixing hole does not exist until its part is in place.
+ // Follow the same selection path as a tap on the loose part. Otherwise
+ // merely checking a screw would lift a board off the mat into midair.
+ if(!available&&onMat(re,id)&&(!re.rack||rackWorkbench(re))){
+  // A second pick aimed at a screw ends the raised selection, without
+  // treating it as a request to install the whole part underneath.
+  if(re.benchChoice===id)
+   rn({selected:id,benchChoice:null,benchMember:null,table:false,benchPass:id,fastKey:null,cableEnd:null});
+  else Ah.select(id,false);
+  if(!re.blocked)we.notify('请先完成「'+currentOp(re).label+'」。');
+  rs.focus(id);
+  return true;
+ }
  const trayTurn=fromTray&&available&&!available.remove&&!row.spare.includes(available)?physical:null;
- // Picking a screw from the bin resumes work on the tray where it
- // was turned over, before the first frame of the socket close-up.
- const parked=id.startsWith('drive-')&&re.flags[id+'/bench']&&onMat(re,id);
+ // A tray screw may also belong to an assembly still on the bench
+ // (for example the I/O bracket). Preserve its pose through refocus.
+ const parked=onMat(re,id)&&(!re.rack||rackWorkbench(re))&&
+  (!id.startsWith('drive-')||re.flags[id+'/bench']);
  rn({selected:id,fastKey:available?physical:null,trayTurn,cableEnd:null,patch:null,table:false,
   ...(parked?{benchPass:id}:{})},true);
  if(re.blocked)we.notify(re.blocked);

@@ -25,8 +25,16 @@ const upperFeedPort='wire-39/pull',lowerFeedId='wire-40';
 function holdsLowerFeed(s){
  return !s.removed.has('wire-39')&&!s.flags[upperFeedPort];
 }
+// When returning the whole harness, do not close the path of a lead
+// still on the mat. A deliberate choice of the upper plug stays independent.
+function reserveFeedPath(s,id){
+ return id==='wire-39'&&s.step===null&&!s.cableEnd&&!s.busy&&onMat(s,lowerFeedId);
+}
 function bpServiceBlock(s,id,phase){
  if(currentOp(s)?.inspection)return;
+ if(reserveFeedPath(s,id)&&currentOp(s)?.key===id+'/b'&&!currentOp(s).remove&&
+    !s.removed.has(frontFrameId)&&!frontFrameLoose(s))
+  return '先放回下层 40 号线束，再接回 39 号线的背板端。主板端保持连接。';
  const over=['wire-19',withRaid?'wire-20':'wire-41','wire-45'];
  if(bpFeeds.some(h=>h.id===id)&&phase>=4&&phase<=5){
   const w=over.find(k=>!s.removed.has(k));

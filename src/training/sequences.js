@@ -110,6 +110,8 @@ function cableSequence(run,ops){
    const text='请同伴水平托稳子板。'+ports+'。主板端保持连接。'+(out?'拉紧拉带，握住插壳垂直拔出，理开插头，避开 BT1 电池。':(withRaid?'按 10、09、20 的顺序':'对准原插座，')+'从板底垂直插入，确认锁齿扣牢。');
    return ids.length===1?orderedSequence(ops,label,text):cableBankDemo(run,ids.map(id=>ops.filter(op=>op.part===id)),label,text);
   }
+  if(run==='wire-43')return orderedSequence(ops,verb+' 43 号线的子板 STBY PWR 插头',
+   ops.map(op=>op.text).join('')+'主板侧 JPW_STBY1 保持连接。');
   const header=ops.at(-1).label.replace(/^(\d+ · )?拔下 /,'');
   return orderedSequence(ops,verb+' '+header,ops.map(op=>op.text).join(''));
  }

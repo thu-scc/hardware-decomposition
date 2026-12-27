@@ -56,6 +56,33 @@ function frontBackplaneSurface(key,hit,action,point,mark,flags,ray){
   if(t<=0||t>r.origin.distanceTo(mark.g.worldToLocal(point.clone()))+.08)return false;
   return r.at(t,new I()).distanceTo(mark.point)<1.86;
 }
+// Rear MCIO receptacle. Keep the keyed plug's shoulder and the picking
+// plane at the same datum, with the contacts recessed behind the rim.
+function nvmeBackplaneSocket(parent,x,resin,gold){
+ const socket=Xe(parent,x,38.2,234.1);
+ socket.rotation.y=Math.PI;
+ registerSocket(socket,8.22,26.9);
+ C(socket,Xn,0,0,-10.13,8.22,26.9,.13);
+ for(const d of Li){
+  C(socket,resin,d*3.63,0,-5.1,.96,26.9,10.2);
+  C(socket,resin,0,d*12.96,-5.1,6.36,.98,10.2);
+  C(socket,Re,d*3.73,0,-.78,.8,25.1,1.59);
+  C(socket,qn,0,d*12.93,-.48,7.22,.83,1.03);
+ }
+ // Match the plug frame. Its two jaws close around this tongue. Each
+ // row has 37 springs on a 0.6 mm pitch, meeting the pads at |Y|=1.085.
+ const face=Xe(socket);face.rotation.z=Math.PI/2;
+ C(face,resin,0,0,-5.61,23.36,1.92,9.18,.06);
+ const spring=[[-9.82,.95],[-4.18,.95],[-3.78,1.005],[-3.24,1.005],[-2.62,.95],[-1.16,.95],
+  [-1.12,1.018],[-2.62,1.018],[-3.24,1.085],[-3.78,1.085],[-4.18,1.018],[-9.82,1.018]];
+ for(const d of Li){
+  const pin=netSheet(face,gold,-10.8,0,0,spring.map(([z,y])=>[z,y*d]),[],[],.27,'x');
+  for(let i=1;i<37;i++){const next=pin.clone();next.position.x+=.6*i;face.add(next)}
+  // At rest the hooks sit behind these shoulders. Pulling the tab
+  // retracts them by 0.31 mm so they pass under the inner ramps.
+  netSheet(face,Re,d*3.43,0,0,[[-2.46,3.18],[-2.46,2.87],[-1.97,2.87],[-.31,3.15],[-.31,3.18]],[],[],1.81,'x');
+ }
+}
 function driveBackplane(parts){
   const n=makePart(parts,frontBoardId),frame=makePart(parts,frontFrameId);
   frontCarrier(frame);
@@ -162,29 +189,7 @@ function driveBackplane(parts){
   sl(n,geo,mask,0,0,244.3);
   // The same physical receptacle accepts both 68-contact and 22-contact plugs.
   for(let i=0;i<24;i++)u2Socket(n,slot(i),resin,gold);
-  // Rear connectors. Leave the physical socket in place when a lead is hidden.
-  const ports=(x,y,w,h,depth,metal)=>{
-    const front=244.3-depth,z=244.3-depth/2;
-    const socket=Xe(n,x,y,front);
-    socket.rotation.y=Math.PI;
-    registerSocket(socket,w,h);
-    const box=(material,u,v,t,...size)=>C(socket,material,x-u,v-y,front-t,...size);
-    box(Xn,x,y,244.23,w,h,.13);
-    for(const d of Li){
-      box(resin,x+d*(w/2-.48),y,z,.96,h,depth);
-      box(resin,x,y+d*(h/2-.49),z,w-1.86,.98,depth);
-      if(metal){
-        box(Re,x+d*(w/2-.38),y,front+.78,.8,h-1.8,1.59);
-        box(qn,x,y+d*(h/2-.52),front+.48,w-1,.83,1.03);
-      }
-    }
-    if(metal){
-      box(resin,x,y,z+.51,1.97,h-3.54,depth-1.01);
-      box(gold,x,y,front+.94,1.21,h-4.26,.22);
-      box(Ke,x,y+1.62,front+.86,2.03,.79,.55);
-    }
-  };
-  for(let j=0;j<(withRaid?1:12);j++)ports(mid+(2*j-11)*pitch,38.2,8.22,26.9,10.2,true);
+  for(let j=0;j<(withRaid?1:12);j++)nvmeBackplaneSocket(n,mid+(2*j-11)*pitch,resin,gold);
   for(let j=0;j<6;j++){
     if(withRaid&&j!==1&&j!==2)continue;
     const x=j===5?171:mid+(4*j-10)*pitch, y=[64,64,69,64,69,70][j];

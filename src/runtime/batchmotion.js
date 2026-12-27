@@ -98,7 +98,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   // A loose RAID plug can start and finish at the same position but
   // must stay clear for the entire support interval. Drive the two
   // strokes on either side of the board motion, using the same joint.
-  if(install&&key.endsWith('/park')&&a===b&&log.get(key)?.some(step=>step.value!==a)){
+  if(key.endsWith('/park')&&a===b&&log.get(key)?.some(step=>step.value!==a)){
    const n=owner(key).slice(5);
    // A second kind of round trip clears a parked lead just long
    // enough to seat the frame, then returns it to its prior position.
@@ -312,7 +312,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   }
   // Keep the tray level and at its actual height on partial starts.
   const board=kind==='daughter',low=lowerLeads.includes(t.id);
-  const feed=yLeads.includes(t.id),aiom=aiomLeads.includes(t.id),folded=cardLeads.includes(t.id);
+  const feed=yLeads.includes(t.id),vertical=aiomLeads.includes(t.id)||t.id==='wire-43',folded=cardLeads.includes(t.id);
   if(u<=0){
    if(heldTray&&single===t.id){node.position.copy(on.origin);node.quaternion.copy(on.q)}
    return;
@@ -327,7 +327,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   const bp=bpEnds.has(t.id),upper=t.id==='wire-39';
   const sata=t.id==='wire-41',panel=t.id==='wire-42';
   const clearVertical=bp||board||sata||['main','dimm','gpu','fan','cpu','sink','riser','nic','raid'].includes(kind);
-  const run=smooth(u,panel?.52:low?.42:feed||aiom||folded?.38:clearVertical?.406:slide?.35:.295,low?.9:.86);
+  const run=smooth(u,panel?.52:low?.42:feed||vertical||folded?.38:clearVertical?.406:slide?.35:.295,low?.9:.86);
   const lift=smooth(u,bp?bpFoldEnd:panel?.21:slide?.26:sata?.09:.015,panel?.51:slide?.51:.405);
   // Let adjacent GPUs spread before rolling onto their backs. The two
   // banks cross on their way to different rows of the mat, but the rack
@@ -361,7 +361,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   // the mat. In particular, the two Y returns share space with the posts.
   if(feed)moveYLead(harness[index],at,part.wireCarry);
   else if(folded)moveFoldedLead(t.id,at,part.wireCarry);
-  else if(aiom)at.y+=183*part.wireCarry;
+  else if(vertical)at.y+=183*part.wireCarry;
   // Lift 39 first and leave the lower return under it until both plugs
   // clear the apron. Keep the two levels separated through the turn.
   if(upper)at.y+=18*smooth(u,0,bpFoldStart);
@@ -390,7 +390,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    if(kind==='fan')at.z=fs(on.c.z,off.c.z,smooth(u,.39,.59));
   }
   // The braid solver threads the loose S6 / S8 heads back past the PCB.
-  const raised=low?initialY+lowerCarryRise(part.wireCarry):feed||aiom||folded?initialY:fs(initialY,height,lift);
+  const raised=low?initialY+lowerCarryRise(part.wireCarry):feed||vertical||folded?initialY:fs(initialY,height,lift);
   at.y=fs(raised,off.c.y,land);
   // The PSU clears the rear lip at 210 mm. The next strip of the mat
   // belongs to the brace and NVLink links, so lift before crossing it.
@@ -438,7 +438,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    if(row.tail)part.movingTail=off.t===1&&u>0&&u<.5;
    if(row.kind==='wire'){
     const low=lowerLeads.includes(row.id);
-    if(low||aiomLeads.includes(row.id)||yLeads.includes(row.id)||cardLeads.includes(row.id))part.wireCarry=smooth(u,0,low?.42:.38);
+    if(low||row.id==='wire-43'||aiomLeads.includes(row.id)||yLeads.includes(row.id)||cardLeads.includes(row.id))part.wireCarry=smooth(u,0,low?.42:.38);
     part.wireBlend=bpEnds.has(row.id)?smooth(u,.41,.86):row.id==='wire-42'?smooth(u,.54,.9):smooth(u,low?.42:.38,.86);
    }
   }

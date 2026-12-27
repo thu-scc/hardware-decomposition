@@ -351,7 +351,7 @@ function cableOperation(s){
  // or a secured S8 card can still receive its own plug.
  if(!s.cableEnd&&i>p.split&&f[id+'/lift']&&f[id+'/pull']){
   const host=raidLeads.includes(id)&&(!withRaid||!s.removed.has(raidId)&&!s.cursor[raidId]);
-  if(bpEnds.has(id)&&(s.removed.has(frontFrameId)||frontFrameLoose(s))||host&&frontFrameLoose(s))
+  if(bpEnds.has(id)&&(s.removed.has(frontFrameId)||frontFrameLoose(s)||reserveFeedPath(s,id))||host&&frontFrameLoose(s))
    return {...ends.find(e=>e.flag===id+'/lift').insert,cableDirect:true};
  }
  // A cleared fan bay exposes JP1 even while SlimSAS covers JF1.
@@ -445,6 +445,8 @@ function cableHit(s,key,hit){
  // The loose shell is the handle for both laying out and gathering
  // this lead. Picking it again must not switch to the motherboard jack.
  if(a?.key===inletRouteKey&&key===inletKey&&!s.blocked)return false;
+ if(s.blocked&&e.flag===upperFeedPort&&s.selected===e.id&&reserveFeedPath(s,e.id))
+  return cablePick(e.flag,true);
  // A loose blind socket and its keeper screw share an endpoint. If
  // tightening was refused, a tap on the housing must select insertion.
  if(s.blocked&&e.lock&&s.cableEnd===e.catchKey&&key!==e.catchKey&&s.flags[e.flag])

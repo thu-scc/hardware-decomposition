@@ -159,7 +159,9 @@ function serviceFrames(step){
   case 'loom':{
    const tray=targets.get(fanFrameId+'/grip').g.localToWorld(new I(0,57,148));
    if(role==='rest'){
-    at(.57,tray,[452,92,155],-8,-52);
+    // Clear the crossbar between rows. Both sets of lock tabs remain
+    // exposed from below when the other seven seats move together.
+    at(.57,tray,[452,92,155],-15,-85);
    }else{
     const front=harness[Number(id.slice(5))-1].points.at(-1)[2]>148;
     at(.31,'lock/b',[28,22,24],front?-36:-145,-21,0,-1,front?2:-2);
@@ -293,7 +295,7 @@ function serviceFrames(step){
    }
    at(.68,[0,118,-99],[388,253,158],-25,46);break;
   case 'bpRelease':case 'bp':
-   if(step.spans.some(s=>s.key==='lift'||s.key==='clipA'))at(.27,'a',[53,44,53],-64,46,2.4,4);
+   if(step.spans.some(s=>s.key==='lift'||s.key==='clipA'))at(.27,'a',[53,44,53],-64,54,2.4,4);
    at(.275,'b',[53,44,53],-119,43,2.4,0,-3);
    frames.at(-1).route=true;
    break;
