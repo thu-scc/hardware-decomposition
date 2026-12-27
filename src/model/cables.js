@@ -278,6 +278,10 @@ function lowerBraid(h,spine,length,geo,N){
    [[-125,49,-154],[-70,86,-158],[-6,108,-183],[12,124,-204],[13,133,-222],[12,138,-239]]:
    [[-125,44,-139],[-66,60,-141],[5,78,-155],[18,99,-193],[13,113,-228],[12,128,-266]]
  ).map(p=>new I(...p));
+ // The direct model threads 09 between two DIMMs. Once above the
+ // modules it can pass between the left-wall IDC ribbon and GPU 1.
+ const bypass=!withRaid&&h.id==='wire-9'?
+   [[-184.87,-39],[-187,-51],[-211.5,-54],[-211.5,-73],[-211.5,-86]]:null;
  const weights=raid?[0,0,1,1,1,.6,.18]:[0,0,.1,.65,1,1,.96,.62];
  const axis=raid?'y':'x';
  const mode=ribbonPath(home.map((p,i)=>{
@@ -287,16 +291,17 @@ function lowerBraid(h,spine,length,geo,N){
  const cross=new I(),up=new I(),target=new I(),bend=new I(),v=new I();
  const ring=Array.from({length:N+1},(_,i)=>[Math.cos(i*2*Math.PI/N),Math.sin(i*2*Math.PI/N)]);
  const tangents=spine.map(()=>new I()),widths=spine.map(()=>new I()),arc=[0];
- return (t,rise,lift,pull,carry,back,forward)=>{
+ return (t,lift,pull,{rise,carry,back,forward,side,turn,lateral,aside})=>{
   const raised=Ze(t,0,1);
   const path=home.map(([x,y,z],i)=>{
    const j=i-k;
-   if(i<3)y+=lift*[1,.88,.31][i];
+   if(i<3){y+=lift*[1,.88,.31][i];x+=lateral*(1-Ze(i,1,3))}
    if(j<=0)return [x,y,z];
-   if(j>=7)return [x,y+rise-pull,z];
+   if(j>=7)return [x+side,y+rise-pull,z];
    // Draw A clear of the left PSU roof before raising that span.
    if(h.id==='wire-9'&&j<=2)z+=7*Ze(raised,0,.21);
    v.set(x,y,z).lerp(service[j-1],raised);
+   v.x+=side*(raid&&j===6?1.55:Ze(j,1,5));
    v.y-=pull*Ze(j,3,7);
    return v.toArray();
   });
@@ -305,11 +310,16 @@ function lowerBraid(h,spine,length,geo,N){
    // the cooler lead and the fan frame, then tucks aft to clear its lip.
    // A threads the PSU roof cutout. B clears the loose GPU power head.
    const free=Ze(carry,0,.05),swing=Ze(carry,.135,.34);
+   const spread=Ze(carry,.64,.735)*(1-Ze(carry,.86,.94));
    const clear=Ze(carry,.05,.24)*(1-Ze(carry,.62,.91)),draw=Ze(carry,.24,.62);
    for(let i=0;i<path.length;i++){
     const j=i-k,p=path[i];
     p[2]-=back*(1-Ze(i,2,5));
     if(h.id==='wire-9'){
+     if(bypass?.[i-9]){
+      const [x,z]=bypass[i-9];
+      p[0]=fs(p[0],x,spread);p[2]=fs(p[2],z,spread);
+     }
      if(j===-1){p[2]+=12.8*free;p[0]-=2.4*free}
      if(j===0)p[2]+=12.5*free;
      p[1]+=9*Ze(carry,0,.14)*(1-Ze(carry,.28,.52))*Ze(j,3,6)*(1-Ze(j,6,9));
@@ -324,6 +334,17 @@ function lowerBraid(h,spine,length,geo,N){
    }
   }
   const points=ribbonPath(path),end=points.length-1;
+  // On the RAID model the long S6 sleeves pass inside ribbon 42.
+  if(withRaid&&!raid&&carry){
+   const shift=14*Ze(carry,.4,.62)*(1-Ze(carry,.835,.912));
+   for(const p of points)p.x+=shift*Ze(p.z,-67,-44)*(1-Ze(p.x,-211,-184));
+  }
+  // While the tray is on the mat, route both S6 shoulders inside the
+  // driver path to motherboard hole 5, clear of the adjacent PSU socket.
+  if(withRaid&&!raid&&aside){
+   const shift=(h.id==='wire-9'?1.5:3.5)*aside;
+   for(const p of points)p.x+=shift*Ze(p.z,-153,-140)*(1-Ze(p.z,-132,-113))*(1-Ze(p.x,-174,-135));
+  }
   let reach=0;
   for(let iter=0;iter<7;iter++){
    let sum=0,slope=0;
@@ -349,9 +370,10 @@ function lowerBraid(h,spine,length,geo,N){
   target.set(0,0,1);
   const w=widths[end];
   let roll=Math.atan2(cross.crossVectors(w,target).dot(tangents[end]),w.dot(target));
-  if(roll<(carry?0:-Math.PI/2))roll+=2*Math.PI;
+  // The direct route crosses zero during the draw, not the π cut.
+  if(roll<(carry&&withRaid?0:-Math.PI/2))roll+=2*Math.PI;
   for(let j=0,n=0;j<=end;j++){
-   const a=tangents[j],u=widths[j].applyAxisAngle(a,roll*Ze(arc[j],length*.54,length-18));
+   const a=tangents[j],u=widths[j].applyAxisAngle(a,roll*Ze(arc[j],length*.54,length-18)+turn*(1-Ze(arc[j],0,43)));
    if(raid){
     // Present the thin edge in the six-millimetre riser-to-tray gap.
     const p=points[j];
@@ -434,23 +456,38 @@ function mcioBundle(g,h){
  const sleeve=sl(g,geo,mcioBundle.braid,0,0,0);sleeve.userData.joint=true;
  h.parkLong=longMcioDesk(h,sleeve,length,N);
  const flex=below?lowerBraid(h,spine,length,geo,N):null;
+ const restingX=h.id==='wire-20'?10:h.id==='wire-9'?-21:-30;
+ const restingLift=h.id==='wire-20'?.38:h.id==='wire-9'?.36:.25;
  let lastA=-1,lastB=-1,lastPre=-1,lastCarry=-1;
- h.follow=(carry=0)=>{
+ h.follow=(carry=0,tray=0)=>{
   const a=near.position.y,b=below?pull:far.position.z;
   h.nearCatch(a);h.farCatch(b);
   if(below){
-   // Once both plugs leave, the tray may return without dragging the
-   // parked lead. The desk carrier then cancels this same service frame.
-   const pre=carry?1:(joints.get('daughter-1/prelift')?.pose||0);
+   // With the tray gone, lay the loose S6 heads to the left of BT1
+   // and S8 between the cell and riser. Keep the motherboard ends fixed.
+   const away=Ze(tray,0,.82),aside=away*(1-Ze(carry,0,.22));
+   const side=restingX*aside;
+   // When taking a retained loom out later, lift it back onto the
+   // service path before drawing its two free plugs past the posts.
+   if(carry&&carry<.62)carry=fs(carry,Math.max(0,(carry-.22)*.62/.4),away);
+   const pre=fs(carry?1:(joints.get('daughter-1/prelift')?.pose||0),restingLift,aside);
    const back=3.96*Ze(carry,.096,.148);
+   // Turn the released plug about its own vertical axis. Its thin
+   // face clears the gap between the cooler lead and front data loom.
+   const turn=1.35*Ze(carry,.25,.6)*(1-Ze(carry,.744,.93));
+   const lateral=h.id==='wire-9'?3*Ze(carry,.17,.37)*(1-Ze(carry,.74,.86)):0;
    const forward=(-106-h.points.at(-1)[2])*Ze(carry,.24,.62);
    // joint.apply resets the local position even if the stroke was unchanged.
    // The stroke is measured in the plug frame, independently of tray lift.
    const rise=aomServiceRise(pre);
-   far.position.set(0,rise-b,0);
-   near.position.z=-back;far.position.z+=forward;
+   far.position.set(side,rise-b,0);
+   const [x,,z]=h.points[0],sn=Math.sin(turn),off=1-Math.cos(turn);
+   near.rotation.y=turn;
+   near.position.x=x*off-z*sn+lateral;near.position.z=z*off+x*sn-back;
+   far.position.z+=forward;
    if(lastA!==a||lastB!==b||lastPre!==pre||lastCarry!==carry){
-    lastCarry=carry;flex(pre,rise,a,b,carry,back,forward);sleeve.userData.pickRanges=null;
+    flex(pre,a,b,{rise,carry,back,forward,side,turn,lateral,aside});
+    lastCarry=carry;sleeve.userData.pickRanges=null;
     lastA=a;lastB=b;lastPre=pre;
    }
    return;
@@ -623,8 +660,19 @@ function tagTerminal(group){
  const same=v=>Math.abs(x-v[0])<.005&&Math.abs(y-v[1])<.005&&Math.abs(z-v[2])<.005;
  for(const h of activeHarness){
   const key=same(h.points[0])?'a':same(h.points.at(-1))?'b':h.branch&&same(h.branch)?'branch':null;
-  if(key){group.userData.terminal=h.id+'/'+key;return}
+  if(key)return group.userData.terminal=h.id+'/'+key;
  }
+}
+// A ray can pass between exposed pins or all the way through a slot.
+// Store the opening in its support's frame, before the housing is batched
+// into the support. +Z points out of the opening, toward the mating plug.
+const harnessSockets=new Map();
+function registerSocket(g,width,height,depth=0,key=g.userData.terminal??tagTerminal(g)){
+ if(!key)return;
+ g.userData.terminal=key;
+ g.updateMatrix();
+ harnessSockets.set(key,{owner:g.parent,local:g.matrix.clone().invert(),width,height,depth});
+ return key;
 }
 function leadName(i){return harness[i-1].from}
 function wireInfo(i){
@@ -891,8 +939,8 @@ function drawHarness(parts,body){
 }
 // Connector-local +Z always points toward the bundle. Small details batch with
 // the static part, or with the moving plug and its independently movable latch.
-function harnessFrame(parent,longitudinal=false){
- const g=Xe(parent);g.rotation.x=-Math.PI/2;if(longitudinal)g.rotation.z=Math.PI/2;return g;
+function harnessFrame(parent,longitudinal=false,point=[]){
+ const g=Xe(parent,...point);g.rotation.x=-Math.PI/2;if(longitudinal)g.rotation.z=Math.PI/2;return g;
 }
 function tailStrand(g,color,x,y,z,X,Y,Z,r){
  const d=new I(X-x,Y-y,Z-z),len=d.length();
@@ -914,7 +962,7 @@ function bpRoute(i){
 }
 // The plug datum is the mating shoulder. Local +Z faces the cable, +Y the catch.
 function bpSocket(g){
- tagTerminal(g);
+ registerSocket(g,13.84,7.69);
  const shell=0x25292e,face=0x363a40,contact=kt(0xc2b587,.64,.35);
  C(g,shell,0,0,-7.18,13.84,7.69,3.64,.19);
  for(const d of xe){
@@ -1598,9 +1646,11 @@ function panelTail(g,exit){
 function panelSpine(){
  const at=(x,y,z)=>new I(x,y,z);
  const path=left=>{
-  const lane=withRaid?-210.15:-202.4;
-  const pts=[at(-212.45,34.3,62),at(-212.1,34.4,66),at(lane-2.5,35.4,72),at(lane-.5,41,withRaid?78:75.6),
-   at(lane,55,withRaid?82:76),at(withRaid?-210.45:-204,73,withRaid?83:77.5),at(-211.5,81,65),at(-212.4,83,49)];
+  // The RAID runs leave a passage for the loose JIPMB1 housing by the
+  // wall, then turn outward again below the overlying S6 A braid.
+  const pts=[at(-212.45,34.3,62),at(-212.1,34.4,66),at(withRaid?-212.65:-204.9,35.4,72),
+   at(withRaid?-206.85:-202.9,41,withRaid?76:75.6),at(withRaid?-206.05:-202.4,55,withRaid?82.5:76),
+   at(withRaid?-210.45:-204,73,withRaid?84.3:77.5),at(-211.5,81,65),at(-212.4,83,49)];
   const r=10.5;
   for(let i=0;i<3;i++){
    const d=i===1?1:-1,z=d<0?left:39;
@@ -1611,10 +1661,10 @@ function panelSpine(){
    }
    pts.push(at(-212.4,83+(i+1)*r*2,z-12*d));
   }
-  const ret=withRaid?-207.5:-197,z=withRaid?90.4:85;
+  const ret=withRaid?-207.5:-197,z=withRaid?90.4:85,bight=withRaid?-206.25:ret;
   pts.push(at(-212.4,146,41),at(-210,144,62),at(ret-4,137,76),at(ret,120,z),
-   at(ret,81,z),at(ret,51,z));
-  if(withRaid)pts.push(at(-203.5,41,86),at(-206.5,32,84),at(-207.75,28.5,87.5));
+   at(bight,81,z),at(bight,51,withRaid?91.4:z));
+  if(withRaid)pts.push(at(-203.5,41,89),at(-206.5,32,84),at(-207.75,28.5,87.5));
   else pts.push(at(ret-.5,36,z-1),at(-201,30,84),at(-206,28.5,87.5));
   pts.push(at(-207.75,28.5,91));
   // Keep the direct model's outer lane clear for SlimSAS withdrawal.
@@ -1696,7 +1746,7 @@ function slimFrame(g,point,back){
  return socket;
 }
 function slimSocket(g,depth){
- tagTerminal(g);
+ registerSocket(g,16.14,8.27);
  const dark=kt(0x232831,.13,.53),rim=kt(0x3c434c,.19,.42),metal=kt(0xbac2c8,.64,.33);
  const fixed=3.61;
  // Recessed base, side cheeks and an unobstructed 1.61 mm throat.

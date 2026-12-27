@@ -18,7 +18,7 @@ test('底面线随托板升降，拆装时视线到达每只拉带和插壳', as
   writeFileSync(app, src.replace('function followService(batch){', `function followService(batch){
     window.freePlug = {
       prepare(){
-        Ah.reset();Ah.training(true,'battery','back');
+        Ah.reset();Ah.training(true,'riser','back');
         const group=An.findIndex(a=>a.demo?.passes.flat().some(op=>op.part==='wire-10'));
         for(let i=0;i<group;i++)Ah.togglePart();
         Ah.training(false);Ah.select('wire-10',true);

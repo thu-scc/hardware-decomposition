@@ -20,6 +20,19 @@ function fanFrameAlignment(state){
  const entering=fanFrameModules.find(n=>state.flags[n+'/seat']);
  if(entering)return '先将系统风扇 '+entering.slice(4)+' 沿导向槽压到底，再移动整架。';
 }
+// A loose board plug stays with the tray. Direct the user to the
+// unfinished bench step before suggesting a lift over the chassis.
+function fanFrameTransferBlock(state,selected){
+ const aligning=fanFrameAlignment(state);
+ if(aligning)return aligning;
+ const loose=w=>state.removed.has(w)||state.flags[w+'/pull']||state.flags[w+'/lock/b'];
+ const line=selected&&loose(selected)?selected:fanLoomIds.find(loose);
+ if(!line)return;
+ const n=line.slice(5);
+ if(state.removed.has(line))return '先在工作台装回 '+n+' 号风扇延长线和盲插座，锁紧压片。';
+ if(state.flags[line+'/pull'])return '先在工作台将 '+n+' 号线的盲插座从下方推入导槽，再拧紧压片螺钉。';
+ return '先在工作台拧紧 '+n+' 号线的盲插座压片螺钉，再托回风扇架。';
+}
 function fanFrameUnfixed(state){
  return !state.removed.has(fanFrameId)&&(state.flags[fanGuide]||fanFrameScrews.some((_,i)=>state.flags[fanFrameKey(i)]));
 }
@@ -32,10 +45,8 @@ function fanFrameBlock(state,id){
  if(op?.inspection)return null;
  const raised=state.flags[fanGuide],away=state.removed.has(fanFrameId);
  if(id===fanFrameId){
-  const aligning=fanFrameAlignment(state);
-  if(aligning)return aligning;
-  const line=fanLoomIds.find(n=>state.removed.has(n)||state.flags[n+'/pull']||state.flags[n+'/lock/b']);
-  if(line)return '先在工作台装回 '+line.slice(5)+' 号风扇延长线和盲插座，锁紧压片。';
+  const blocked=fanFrameTransferBlock(state);
+  if(blocked)return blocked;
   if(op?.move===1&&fanLoomIds.some(n=>!state.flags[n+'/lift']))return '托稳整架，先拔下 FAN1–8 的全部主板端插头。';
   if(op?.key===fanGuide&&!op.remove){
    const hidden=fanLoomIds.find(w=>state.flags[w+'/lift']&&!fanHeaderAccessible(state,w));
@@ -75,9 +86,9 @@ function fanFrameOperation(s,op,openPorts){
  if(!op.remove){
   // Borrowed assemblies retain exactly the user's accessible loose
   // headers. In free service, leave the final choice to the empty bay.
-  const keep=openPorts??s.openPorts;
+  const keep=openPorts??s.openPorts,started=pending.length<fanLoomIds.length;
   if(keep?.size)pending=pending.filter(w=>!keep.get(w+'/lift')?.fanBay||!fanHeaderAccessible(s,w));
-  if(!openPorts&&s.step===null&&pending.every(w=>fanHeaderAccessible(s,w)))pending=[];
+  if(!openPorts&&s.step===null&&started&&pending.every(w=>fanHeaderAccessible(s,w)))pending=[];
  }
  if(!pending.length)return fanFrameOps[op.index+1];
  if(pending.length===fanLoomIds.length)return op;

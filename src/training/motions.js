@@ -7,6 +7,14 @@ function joint(parent,key,x,y,z,animate,tip=[0,0,0]){
  joints.set(key,link);targets.set(key,{g,point:new I(...tip)});return g;
 }
 function target(parent,key,x,y,z){targets.set(key,{g:parent,point:new I(x,y,z)})}
+// Alignment starts at the parked card. The next press belongs to the
+// slot, whose own local datum is also used when testing an empty socket.
+function slotTarget(frame,card,id,seat,grip){
+ const slot={g:frame,point:new I(...seat)},pad=new I(...grip);
+ const pickup=()=>card.userData.parked&&matSlotCard(re,id);
+ targets.set(id+'/seat',{slot,get g(){return pickup()?card:frame},
+  get point(){return pickup()?pad:slot.point}});
+}
 function setJoints(s,instant){
  for(const j of joints.values()){
   j.target=s.flags[j.key]??0;
@@ -28,7 +36,7 @@ function currentOp(s){
  if(rackItem(s))return rackAct(s);
  if(!s.selected)return;
  if(s.step!==null)return An[s.step]?.part===s.selected?An[s.step]:undefined;
- return cableOperation(s)??fastStep(s,fanFrameOperation(s,serviceOperation(s,procedures.get(s.selected))));
+ return capOperation(s)??cableOperation(s)??fastStep(s,fanFrameOperation(s,serviceOperation(s,procedures.get(s.selected))));
 }
 function operate(s,a){
  if(a.park)return {removed:s.removed,cursor:s.cursor,flags:{...s.flags,...a.flags},exploded:false};
@@ -68,6 +76,7 @@ function operate(s,a){
  }
  if(a.move===-1&&id.startsWith('bridge-'))
   for(const gpu of bridgeCards(+id.slice(7)))resumeSeatedGpu(gpu,cursor,flags);
+ if(a.index!=null&&id.startsWith('gpu-')&&removed.has(id))cursor[id]=skipDoneCaps(id,cursor[id],flags);
  syncFanPlugs(a,cursor,flags,removed);
  cableProgress(s,a,cursor,flags,removed);
  if(a.sfpDirect)return {removed,cursor,flags,exploded:false,...sfpChoice(s,a,flags)};
@@ -295,7 +304,7 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
   }
  }
  if(id.startsWith('gpu-')||id==='nic-1'){
-  const gpu=id!=='nic-1',seat=targets.get(id+'/seat');
+  const gpu=id!=='nic-1',seat=targets.get(id+'/seat').slot;
   if(hit==='daughter-1'&&['seat','tab','lift','depth'].includes(op)){
    const q=local(seat.g).sub(seat.point);q.z-=gpu?0:29;
    return abs(q.x)<4.1&&q.y>=-9.1&&q.y<=.25&&abs(q.z-.73)<44.6&&(op!=='tab'||q.z>30);
@@ -338,11 +347,11 @@ function visibleAction(s,camera,width,height,picker){
  if(distance-picker.hitDistance()>depth&&!(a.patch&&action===a.key))return;
  return {a,mark,pos,x,y,drive};
 }
-function projectAction(s,camera,width,height,picker,bar){
+function projectAction(s,camera,width,height,picker,bar,settling=false){
  const btn=document.getElementById('hotspot');
  btn.hidden=true;
  const second=btn.querySelector('.lid-pair');if(second)second.hidden=true;
- const view=s.labels&&visibleAction(s,camera,width,height,picker);
+ const view=!settling&&s.labels&&visibleAction(s,camera,width,height,picker);
  if(!view)return;
  const {a,mark,pos,x,y,drive}=view;
  // Keep the two screws on one ear independently hittable even after zooming out.
@@ -500,7 +509,8 @@ function serviceHardware(frame,parts){
   const id='gpu-'+i,g=parts.get(id);
   for(const d of xe)screw(frame,id+'/bolt'+d,Ia[i-1]+d*10,165.83,-367.3,2.5);
   target(g,id+'/fingers',13.5,-51.55,-46+pcieKey);
-  target(g,id+'/body',0,55,61);target(g,id+'/depth',16.65,-50,-66.5);target(frame,id+'/seat',Ia[i-1]+13.5,59,-276);
+  target(g,id+'/body',0,55,61);target(g,id+'/depth',16.65,-50,-66.5);
+  slotTarget(frame,g,id,[Ia[i-1]+13.5,59,-276],[20.1,6,-30]);
   const fan=parts.get('fan-'+i);
   fanTabs(fan,i);
   target(fan,'fan-'+i+'/grip',0,47,0);
@@ -523,7 +533,7 @@ function cameraAtStep(id,box,extension){
   return {yaw:on(180),tilt:on(7)};
  }
  if(!mark||re.exploded||re.blocked||id!==re.selected||!mark.g.parent)return null;
- if(re.step!==null&&!re.rack&&id.startsWith('wire-')&&onMat(re,id)&&!re.busy){
+ if(id.startsWith('wire-')&&!re.busy&&benchStroke(re)){
   box.expandByScalar(12);
   return {yaw:on(7),tilt:on(67)};
  }
@@ -539,6 +549,16 @@ function cameraAtStep(id,box,extension){
  if(id===fanFrameId)return action.fanPlugs?fanLoomCamera(k.split('/')[0],action,center,box):fanFrameCamera(k,center,box);
  if(id===mainId)return mainCamera(k,center,box);
  if(blankControls.has(k))return blankCamera(k,center,box);
+ if(matSlotCard(re,id)&&k.endsWith('/seat')){
+  box.expandByScalar(11);
+  return {yaw:on(9),tilt:on(69)};
+ }
+ if(matSlotCard(re,id)&&/\/(edge|fingers)$/.test(k)){
+  const raid=id===raidId;
+  center.z+=raid?14:27;
+  box.setFromCenterAndSize(center,new I(54,32,raid?84:116));
+  return {yaw:on(9),tilt:on(76)};
+ }
  if(id===raidId||raidLeads.includes(id))return raidCamera(action,center,box);
  if(id==='wire-41')return slimCamera(action,center,box);
  if(fanLoomIds.includes(id))return fanLoomCamera(id,action,center,box);
@@ -705,7 +725,7 @@ function cameraAtStep(id,box,extension){
   else return null;
  }else if(k.startsWith('bridge-')){
   if(k.endsWith('/seat')){
-    if(action.demo?.kind==='bridge'&&!re.rack&&onMat(re,id)){
+    if((action.demo?.kind==='bridge'||re.benchPass===id)&&onMat(re,id)){
      box.setFromCenterAndSize(center,new I(77,27,62));
      return {yaw:on(17),tilt:on(53)};
     }
@@ -737,7 +757,7 @@ function cameraAtStep(id,box,extension){
     if(k.endsWith('/seat')){
       // In a lesson the group starts on the mat. Sight down through
       // the empty bay onto its blind socket before the example arrives.
-      if(action.demo?.kind==='fan'&&onMat(re,id)){
+      if((action.demo?.kind==='fan'||re.benchPass===id)&&onMat(re,id)){
        center.add(new I(21,30,0));
        box.setFromCenterAndSize(center,new I(149,118,140));
        return {yaw:on(27),tilt:on(81)};
@@ -766,7 +786,7 @@ function portrait(id,box){
  return {yaw:on(yaw),tilt:on(tilt)};
 }
 function cutaway(s){
- if(s.solo||!s.selected||s.exploded||s.transition||s.blocked||s.patch||s.batchMotion||browsingMat(s))return '';
+ if(s.solo||!s.selected||s.exploded||s.transition||s.blocked||s.patch||s.batchMotion||browsingMat(s)||!s.busy&&matSlotCard(s,s.selected))return '';
  if(currentOp(s)?.key?.endsWith('/pins'))return 'pins';
  if(s.rack&&s.extended&&s.selected.startsWith('psu-'))return 'supplyAccess';
  if(!s.removed.has('cover-1'))return '';
@@ -780,7 +800,7 @@ function cutaway(s){
  }
  if(kind==='bridge'){
   const op=currentOp(s),i=Number(s.selected.slice(7));
-  if(op?.demo?.kind==='bridge'&&!s.rack&&onMat(s,s.selected))return '';
+  if((op?.demo?.kind==='bridge'||s.benchPass===s.selected)&&onMat(s,s.selected))return '';
   if(op?.key?.endsWith('/seat')||op?.index===procedures.get(s.selected).ops.length-1&&i%3!==0&&!s.removed.has('bridge-'+(i+1)))return 'bridgeSeat';
  }
  if(kind==='fanframe'&&currentOp(s)?.key?.endsWith('/guide'))return 'fanFrameGuide';

@@ -830,11 +830,11 @@ ${sv}`));
     const top=Math.max(stage.top+8,Math.min(...rings.map(b=>b.top))-h-32);
     a.style.translate=dx===undefined?origin+'px '+(top-y)+'px':(origin+dx)+'px 0';
   }
-  function g(_) {
+  function g(_,inView=false) {
     followTarget.disconnect();
     // Keep feedback with its controls. A toast over the mat obscures
     // loose screws and the two longest harnesses on compact displays.
-    const feedback=l?.table&&t('desk-result');
+    const feedback=l?.table&&!inView&&t('desk-result');
     if(feedback){
      clearTimeout(h);a.classList.remove('shown');
      feedback.textContent=_||'';feedback.hidden=!_;return;

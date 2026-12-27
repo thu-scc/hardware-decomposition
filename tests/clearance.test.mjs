@@ -15,7 +15,7 @@ before(async()=>{
   // Expose the production solver and its clock only in the offline test copy.
   writeFileSync(app,readFileSync(app,'utf8')
     .replace('  function W() {',`
-      window.lab={scene:l,read:()=>re,Ah,joints,deskBatch,jumpToStop,cutGroups,I,inletSeat,
+      window.lab={scene:l,read:()=>re,Ah,joints,deskBatch,jumpToStop,cutGroups,I,inletSeat,harness,ray:new jf().ray,
         box(id,axes){
           const node=typeof id==='string'?l.parts.get(id):id, bounds=new ln(), temp=new ln();
           node.updateWorldMatrix(true,true);
@@ -219,5 +219,285 @@ test('分解和合并视图先留出测温插壳通道，关闭预览后接头�
         !joints.get('fanframe-1/bolt1').g.visible||lead.g.position.distanceTo(seat)>.001)
         throw Error('合并后未复位');
     });
+  }
+});
+
+test('阵列卡版 JIPMB1 收放不擦碰机箱左壁或 42 号护套，两只 IDC 可分别保持断开',async t=>{
+  const page=await open(t,'raid','reduce');
+  await page.evaluate(()=>{
+    const {I,scene,joints,Ah,read,jumpToStop}=lab;
+    jumpToStop(1);
+    for(const id of ['fanframe-1','wire-44','wire-45']){
+      Ah.select(id);Ah.singlePart();Ah.select(null);
+      if(!read().removed.has(id))throw Error('未清空走线通道 '+id);
+    }
+    const head=joints.get('inlet-1/plug'),guide=joints.get('inlet-1/route');
+    const sleeve=scene.parts.get('wire-42').children.find(m=>m.isMesh&&m.userData.control==='wire-42/carry');
+    const shell=[];
+    head.g.traverse(m=>{
+      if(!m.isMesh)return;
+      const a=m.geometry.attributes.position;
+      for(let i=0;i<a.count;i++)shell.push([m,new I().fromBufferAttribute(a,i)]);
+    });
+    if(!shell.length||!sleeve)throw Error('没有找到测温插壳或 42 号编织套');
+    for(const lift of [0,1])for(const pull of [0,1]){
+      const flags={...read().flags,'wire-42/lift':lift,'wire-42/pull':pull};
+      scene.update({...read(),flags,table:false},true);
+      const pos=sleeve.geometry.attributes.position,line=[];
+      for(let i=0;i<pos.count;i+=17){
+        line.push(new I().fromBufferAttribute(pos,i).lerp(new I().fromBufferAttribute(pos,i+8),.5)
+          .applyMatrix4(sleeve.matrixWorld));
+      }
+      const point=new I(),ab=new I(),delta=new I();
+      head.apply(1);
+      for(let j=70;j<=130;j++){
+        guide.apply(j/190);
+        head.g.updateWorldMatrix(true,true);
+        for(const [mesh,v] of shell){
+          point.copy(v).applyMatrix4(mesh.matrixWorld);
+          if(point.x< -216.7)throw Error('白色插壳穿过左侧板');
+          for(let i=1;i<line.length;i++){
+            const a=line[i-1],b=line[i];
+            if(a.z<45||a.y>88)continue;
+            ab.subVectors(b,a);delta.subVectors(point,a);
+            const u=Math.min(1,Math.max(0,delta.dot(ab)/ab.lengthSq()));
+            if(delta.addScaledVector(ab,-u).length()<2.63)
+              throw Error('测温插壳擦到 42 号编织套 '+[lift,pull,j,i]);
+          }
+        }
+      }
+    }
+  });
+});
+
+test('阵列卡版 44 号线出入前舱时不穿过尚未收回的测温线余圈',async t=>{
+  const page=await open(t,'raid','no-preference');
+  await page.evaluate(()=>{
+    const {I,scene,cutGroups,jumpToStop,deskBatch}=lab;
+    jumpToStop(1);deskBatch('out','bpframe');
+    const {steps,seek}=motion,travel=steps.find(s=>s.stage==='nvme');
+    const wires=cutGroups.get('inletLead').children.filter(m=>m.isMesh);
+    const region=v=>v.x>=-205&&v.x<=-175&&v.y>68&&v.y<124&&v.z>=216&&v.z<=236;
+    const v=new I(),b=new I();
+    let comparisons=0;
+    for(let i=0;i<=96;i++){
+      seek(travel.start+(travel.end-travel.start)*i/96);
+      scene.root.updateMatrixWorld(true);
+      const loop=[];
+      for(const m of wires){
+        const a=m.geometry.attributes.position;
+        for(let j=0;j<a.count;j+=7){
+          v.fromBufferAttribute(a,j).lerp(b.fromBufferAttribute(a,j+3),.5).applyMatrix4(m.matrixWorld);
+          if(region(v))loop.push(v.clone());
+        }
+      }
+      scene.parts.get('wire-44').traverseVisible(m=>{
+        const a=m.geometry?.attributes.position;if(!m.isMesh||!a)return;
+        for(let j=0;j<a.count;j++){
+          v.fromBufferAttribute(a,j).applyMatrix4(m.matrixWorld);
+          if(!region(v))continue;
+          comparisons+=loop.length;
+          if(loop.some(c=>c.distanceToSquared(v)<.35**2))throw Error('44 号线蹭到测温线余圈 '+i);
+        }
+      });
+    }
+    if(!comparisons)throw Error('未覆盖前舱左侧的交错区');
+  });
+});
+
+test('直连 44 号两端可按任一顺序拔插，主板端单拔时余线留在风扇导轨下',async t=>{
+  const page=await open(t,'direct','reduce');
+  await page.evaluate(()=>{
+    const {scene,I,harness,joints,jumpToStop}=lab;
+    jumpToStop(1);
+    const wire=harness.find(h=>h.id==='wire-44');
+    const jacket=scene.parts.get(wire.id).children.find(m=>m.isMesh&&m.userData.control===wire.id+'/carry');
+    const geom=jacket.geometry.attributes.position,v=new I(),opposite=new I(),prev=new I();
+    const rings=Array.from({length:geom.count/19},()=>new I());
+    let baseLength;
+    // Sweep the four edges of the two-plug state space, including the
+    // first fraction of a millimetre where a second bow solution can snap.
+    for(const [a,b,da,db] of [[0,0,1,0],[1,0,0,1],[1,1,-1,0],[0,1,0,-1]]){
+      for(let j=0;j<=48;j++){
+        const x=a+da*j/48,y=b+db*j/48;
+        joints.get('wire-44/lift').apply(x);joints.get('wire-44/pull').apply(y);
+        wire.poseRaid(new I(),0,0);
+        let length=0,underRail=0;
+        for(const [k,last] of rings.entries()){
+          v.fromBufferAttribute(geom,19*k).lerp(opposite.fromBufferAttribute(geom,19*k+9),.5);
+          if(k)length+=v.distanceTo(prev);
+          if(baseLength&&v.distanceTo(last)>2)throw Error('44 号弯曲跳变 '+[x,y,k]);
+          if(!y&&v.z>=124&&v.z<=160){
+            if(v.y>49)throw Error('44 号余线冲入风扇架 '+[x,y,k]);
+            underRail++;
+          }
+          prev.copy(v);last.copy(v);
+        }
+        baseLength??=length;
+        if((!y&&!underRail)||!Number.isFinite(length)||Math.abs(length-baseLength)>1)
+          throw Error('44 号线长或导轨通道异常 '+[x,y,length]);
+      }
+    }
+  });
+});
+
+test('直连 45 号主板端半拔时编织套从风扇架右下折边和 19 号之间通过',async t=>{
+  const page=await open(t,'direct','reduce');
+  await page.evaluate(()=>{
+    const {scene,I,harness,joints,jumpToStop}=lab;
+    jumpToStop(1);
+    const wire=harness.find(h=>h.id==='wire-45'),v=new I();
+    const jacket=scene.parts.get(wire.id).children.find(m=>m.isMesh&&m.userData.control===wire.id+'/carry');
+    const geom=jacket.geometry.attributes.position;
+    const faces=[],previous=geom.clone(),hit=new I(),{ray}=lab;
+    const crossing=v=>v.x>174&&v.x<209&&v.z>77&&v.z<94&&v.y>39;
+    scene.parts.get('wire-19').traverseVisible(m=>{
+      if(!m.isMesh)return;
+      const {index,attributes:{position}}=m.geometry;
+      for(let k=0;k<(index?.count??position.count);k+=3){
+        const tri=[0,1,2].map(j=>new I().fromBufferAttribute(position,index?index.getX(k+j):k+j));
+        if(tri.some(crossing))faces.push(tri);
+      }
+    });
+    if(!faces.length)throw Error('未采样 19 号交叉段');
+    // The 96 × 3.14 × 1.34 mm lip is part of the consolidated fan shelf.
+    for(let j=0;j<=64;j++){
+      joints.get('wire-45/lift').apply(j/64);
+      wire.poseRaid(new I(),0,0);
+      let near=0;
+      for(let i=0;i<geom.count;i++){
+        v.fromBufferAttribute(geom,i);
+        if(j&&crossing(v)){
+          ray.origin.fromBufferAttribute(previous,i);
+          const d=ray.direction.subVectors(v,ray.origin).lengthSq();ray.direction.normalize();
+          if(d&&faces.some(([a,b,c])=>ray.intersectTriangle(a,b,c,false,hit)&&hit.distanceToSquared(ray.origin)<=d))
+            throw Error('45 号擦到 19 号 '+[j,...v.toArray()]);
+        }
+        if(v.x<107||v.x>203||v.z<90||v.z>105)continue;
+        near++;
+        if(v.y>=63.46&&v.y<=66.6&&v.z>=95.5&&v.z<=96.84)
+          throw Error('45 号擦到右侧折边 '+[j,...v.toArray()]);
+      }
+      previous.copyArray(geom.array);
+      if(!near)throw Error('未采样右侧折边');
+    }
+  });
+});
+
+test('40 号主板端单拔及复位，八芯弯曲仍在 19 号排线下方',async t=>{
+  for(const storage of ['direct','raid']){
+    const page=await open(t,storage,'reduce');
+    await page.evaluate(()=>{
+      const {scene,I,harness,joints,jumpToStop}=lab;
+      jumpToStop(1);
+      const feed=harness.find(h=>h.id==='wire-40'),v=new I(),p=new I(),prev=new I();
+      const wires=scene.parts.get(feed.id).children.filter(m=>m.isMesh&&m.userData.control===feed.id+'/carry');
+      const crossing=v=>v.x>=207.9&&v.x<=213&&v.z>=-91&&v.z<=-56;
+      let floor=Infinity;
+      scene.parts.get('wire-19').traverseVisible(m=>{
+        if(!m.isMesh)return;
+        const attr=m.geometry.attributes.position;
+        for(let j=0;j<attr.count;j++){
+          v.fromBufferAttribute(attr,j);
+          if(crossing(v))floor=Math.min(floor,v.y);
+        }
+      });
+      if(!Number.isFinite(floor)||wires.length!==8)throw Error('未覆盖 19 和 40 号交叉处');
+      const lengths=[];
+      for(let step=0;step<=64;step++){
+        joints.get('wire-40/lift').apply(1-Math.abs(step-32)/32);
+        feed.poseBP(new I(),0,0);feed.parkBP(0);
+        let count=0;
+        for(const [index,m] of wires.entries()){
+          const pos=m.geometry.attributes.position;
+          let len=0;
+          for(let j=0;j<pos.count;j+=8){
+            p.set(0,0,0);
+            for(let i=0;i<7;i++){
+              v.fromBufferAttribute(pos,j+i);p.add(v);
+              if(!crossing(v))continue;
+              count++;
+              if(v.y>=floor)throw Error('BP_PWR2 顶入 19 号排线 '+[step,index,v.y,floor]);
+            }
+            p.divideScalar(7);
+            if(j)len+=p.distanceTo(prev);prev.copy(p);
+          }
+          lengths[index]??=len;
+          if(!Number.isFinite(len)||Math.abs(lengths[index]-len)>1)throw Error('40 号线芯突然伸缩 '+[step,index,len]);
+        }
+        if(!count)throw Error('40 号线移出原通道');
+      }
+    });
+  }
+});
+
+test('平放的支架带动测温板，收好的线头离桌，已分开的盘体、托架及转接板只抬起选中件',async t=>{
+  const page=await open(t,'raid','reduce');
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop,deskBatch,scene,joints,I}=lab;
+    const y=g=>g.getWorldPosition(new I()).y;
+    const part=id=>scene.parts.get(id);
+    const select=(id,member)=>{
+      if(id)Ah.hitPiece(id,false,member);else Ah.select(null);
+      scene.workbench.tick(.22);
+    };
+    const check=(g,height)=>{if(Math.abs(y(g)-height)>.01)throw Error([y(g),height].join(' != '))};
+    jumpToStop(1);deskBatch('out','bpframe');Ah.tableView(true);
+    const frame=part('bpframe-1'),board=part('backplane-1'),sensor=part('inlet-1');
+    let base=y(frame);
+    const point=new I();
+    sensor.updateWorldMatrix(true,true);
+    sensor.traverseVisible(m=>{
+      if(!m.isMesh)return;
+      const p=m.geometry.attributes.position;
+      for(let i=0;i<p.count;i++)
+        if(point.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld).y<0)throw Error('收好的进风线埋进桌面');
+    });
+    for(const rise of [12,0]){
+      select(rise?'bpframe-1':null);
+      for(const g of [frame,board,sensor])check(g,base+rise);
+    }
+    jumpToStop(5);
+    for(const id of ['drive-1','drive-21','riser-1']){
+      const key=id+(id==='riser-1'?'/bracket':'/ssd'),host=part(id),loose=joints.get(key).g;
+      if(joints.get(key).t!==1)throw Error('未拆分 '+id);
+      const h=y(host),l=y(loose);
+      select(id,key);check(host,h);check(loose,l+12);
+      select(id,id);check(host,h+12);check(loose,l);
+      select(null);check(host,h);check(loose,l);
+    }
+  });
+});
+
+test('机架前后立柱不侵入电源、网卡与桥片的搬运路径',async t=>{
+  for(const [id,extended] of [['psu-4',true],['nic-1',true],['bridge-1',true],['psu-2',false]]){
+    const page=await open(t,'raid','reduce');
+    await page.evaluate(([id,extended])=>{
+      const {Ah,jumpToStop}=lab;
+      jumpToStop(+extended);Ah.toggleRack();
+      if(!extended){
+        Ah.select('drive-24');
+        for(let i=0;i<5;i++)Ah.togglePart();
+        Ah.select(null);
+      }
+      if(id==='bridge-1'){Ah.select('brace-1');Ah.singlePart();Ah.select(null)}
+      Ah.select(id);
+    },[id,extended]);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(id=>{
+      const {Ah,box,scene}=lab;
+      Ah.singlePart();
+      const {duration,seek}=motion;
+      let count=0;
+      for(let i=0;i<151;i++){
+        seek(duration*i/151);
+        if(!scene.rackVisual.visible||!scene.parts.get(id).visible)continue;
+        const {min,max}=box(id);count++;
+        for(const [x,z,w,d] of [[258,325.5,14,49],[258,-395.5,14,49],[284,406,32,39],[284,-476,32,39]])
+          if(min.x<x+w/2&&max.x>x-w/2&&min.z<z+d/2&&max.z>z-d/2)throw Error([id,i,x,z].join(' '));
+      }
+      if(!count)throw Error('未测得机架上的 '+id);
+    },id);
+    await page.close();
   }
 });

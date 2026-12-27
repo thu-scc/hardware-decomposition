@@ -56,9 +56,14 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
   }
   else if(re.rack&&!re.railLab&&typeof n==='string'&&!re.exploded){
    const z=[0,370,740,740,370][re.railStage]??(+re.extended)*740;
-   if(re.table&&rackWorkbench(re))s=[new ln(
-    new I(serviceDeskX-deskW/2,-8,serviceDeskZ-deskD/2),
-    new I(serviceDeskX+deskW/2,205,serviceDeskZ+deskD/2))];
+   if(re.table&&rackWorkbench(re)){
+    s=[new ln(new I(serviceDeskX-deskW/2,-8,serviceDeskZ-deskD/2),
+     new I(serviceDeskX+deskW/2,205,serviceDeskZ+deskD/2))];
+    if(re.driveCart){
+     const {x,z,w,d}=driveCartSpec;
+     s.push(new ln(new I(x-w/2,-8,z-d/2),new I(x+w/2,96,z+d/2)));
+    }
+   }
    else if(n==='iso')s=[new ln(new I(-345,-174,-510),new I(345,365,498+z))];
    else s=[new ln(new I(-329,-993,-510),new I(329,1070,498+z))];
   }
@@ -244,7 +249,7 @@ function n_(n, t, e, renderer) {
       // Its infinite corners do not form a valid camera target.
       if(!(P.min.x<=P.max.x&&P.min.y<=P.max.y&&P.min.z<=P.max.z))return;
       // Original S5/S7/S13 covers are independent selectable parts.
-      ((!w.userData.deskLoose||re.table&&w.userData.binScrew||A?.startsWith('blank-'))&&c.push(T),
+      ((!w.userData.deskLoose||w.userData.coverSlot||re.table&&w.userData.binScrew||A?.startsWith('blank-'))&&c.push(T),
         A && s.get(A).union(P),
         !w.userData.rackTail&&(re.table||!w.userData.parked&&(A!=="cover-1"||re.solo)&&!w.userData.deskLoose&&!t.get(A)?.userData.parked) && l.push(P));
     });

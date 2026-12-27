@@ -53,7 +53,12 @@ window.visibilityAudit=()=>{
     const q=Na(),needs=extendBatch(new Set([id]),links,false);
     needs.delete(id);
     if(captiveFanIds.includes(id))needs.add('cover-1');
-    if(boardBundle.includes(id))for(const peer of boardBundle)needs.delete(peer);
+    // Reach the supported position without assuming the underside looms
+    // have already been removed from both ends.
+    if(id==='daughter-1'||lowerLeads.includes(id)){
+      needs.delete('daughter-1');
+      for(const peer of lowerLeads){needs.delete(peer);needs.delete(peer+'/pull')}
+    }
     if(yLeads.includes(id)){needs.clear();needs.add('cover-1')}
     // The rear opening gives hand access to the motherboard header.
     // Its cartridge can be different from the one above the blind end.
@@ -79,11 +84,11 @@ window.visibilityAudit=()=>{
         apply(re,splitOps(fanFrameId,false).slice(0,1));
         re.cableEnd=id+'/lift';
       }
-      if(id==='daughter-1'&&i===6)for(const lead of lowerLeads)apply(re,splitOps(lead));
-      if(id==='daughter-1'&&i===9)for(const lead of lowerLeads.toReversed())apply(re,splitOps(lead,false));
+      if(id==='daughter-1'&&(i===6||i===9))
+        apply(re,portSteps(lowerLeads.map(w=>socketJobs.get(w+'/pull')),i===6));
       if(yLeads.includes(id)&&i===2){
         cardEnd={...re,cursor:{...re.cursor,[id]:10}};
-        resolveBatch(re,extendBatch(new Set(['daughter-1']),links,false),false,groups,links);
+        resolveBatch(re,extendBatch(new Set(['daughter-1',...crossingBraids(id)]),links,false),false,groups,links);
       }
       if(yLeads.includes(id)&&i===10)re=cardEnd;
       const op=currentOp(re);

@@ -13,7 +13,7 @@ before(async()=>{
   const assets=join(dir,'assets');
   const file=join(assets,readdirSync(assets).find(name=>/^app\..+\.js$/.test(name)));
   writeFileSync(file,readFileSync(file,'utf8').replace('  function W() {',`
-  window.lab={Ah,deskBatch,jumpToStop,cablePick,deskLinks,deskGroups,resolveBatch,An,lessons,ov,
+  window.lab={Ah,deskBatch,deskSignature,jumpToStop,cablePick,deskLinks,deskGroups,resolveBatch,An,lessons,ov,
     state:()=>re,op:()=>currentOp(re),pass:()=>pending?.pass,distance:()=>a.getDistance(),walk:()=>walkKeys.size,
     go(lesson,phase,key){
       Ah.training(true,lesson,phase);
@@ -24,6 +24,32 @@ before(async()=>{
       }
     },
     ray(x,y){const q=Ot({clientX:x,clientY:y});return [p.pick(q.x,q.y,_,m),p.surfaceKey()]},
+    socket(name,u=0,v=0,z=0){
+      const {owner,local,width,height,depth}=harnessSockets.get(name);
+      return owner.localToWorld(new I(u*width,v*height,z+depth).applyMatrix4(local.clone().invert()));
+    },
+    socketChecks(){
+      const names=activeHarness.flatMap(h=>[h.id+'/a',
+        ...captiveFanIds.includes(h.id)?[]:[h.id+'/b'],...h.branch?[h.id+'/branch']:[]]);
+      for(const name of names){
+        const end=cableBySurface.get(name);
+        if(!end||!harnessSockets.has(name))throw Error('缺少座口或动作 '+name);
+        const cases=[[0,0,1],[-.49,.49,1],[.45,-.48,1],[.52,.02,1],[0,-.515,1],[0,0,-1],[0,0,1,true],[0,0,1,false,-1.5]];
+        for(const [i,[x,y,dir,seated,clearance=5]] of cases.entries()){
+          const origin=this.socket(name,x+.04,y,dir*55),at=this.socket(name,x,y);
+          const distance=origin.distanceTo(at),direction=at.sub(origin).normalize();
+          const pick={surfaceKey:()=>'',hitRay:()=>({origin,direction}),hitDistance:()=>distance+clearance};
+          const state={...re,flags:{[end.flag]:Number(!seated)}};
+          const hit=fixedHarnessEnd(state,pick,null,l.parts,.3);
+          if(hit!==(i<3?end:undefined))throw Error(name+' 案例 '+i+' 实际 '+hit?.flag);
+        }
+      }
+      return [names.length,harnessSockets.size];
+    },
+    socketCenter(key){
+      const at=this.socket(key).project(o),r=e.getBoundingClientRect();
+      return [r.x+(1+at.x)*_/2,r.y+(1-at.y)*m/2];
+    },
     port(jack){
       const [id,side]=jack.split('/'),item=rackLinkById(id);
       const flag=side==='near'?item.nearKey:item.farKey;
@@ -42,7 +68,19 @@ before(async()=>{
       return {xy,ports,y:bounds.min.y,camera:[...o.position.toArray(),...a.target.toArray()],
         surface:this.ray(...xy)[1],key:currentOp(re)?.key};
     },
+    camera:()=>[...o.position.toArray(),...a.target.toArray(),o.fov],
+    datum(id){
+      const part=l.parts.get(id),drive=joints.get(id+'/ssd')?.g;
+      return {body:part.getWorldPosition(new I()).toArray(),drive:drive?.getWorldPosition(new I()).toArray(),
+        parked:part.userData.parked===true,cart:l.workbench.driveCart.visible};
+    },
     point(key=currentOp(re).key){
+      const cap=nvCapInfo(key);
+      if(cap){
+        const root=re.flags[key]?joints.get(key).g:l.workbench.covers.find(c=>c.key===key).q;
+        const v=new ln().setFromObject(root,true).getCenter(new I()).project(o),box=e.getBoundingClientRect();
+        return [box.x+(1+v.x)*_/2,box.y+(1-v.y)*m/2];
+      }
       const target=targets.get(key);
       const v=target.g.localToWorld(target.point.clone()).project(o);
       const box=e.getBoundingClientRect();
@@ -73,7 +111,7 @@ for(const storage of ['direct','raid'])test(storage+' 前舱、待机线和主�
     for(const lesson of ['wiring','battery','riser']){
       const lift=lab.lessons.get(lesson).steps.find(op=>op.key==='daughter-1/lift');
       const leads=raid?'20、09、10':'09';
-      check(lift?.text.includes('底面的 '+leads+' 号线已移开'),lesson+' 子板底面配线说明错误');
+      check(lift?.text.includes('底面的 '+leads+' 号线均已脱离子板'),lesson+' 子板底面配线说明错误');
     }
     check(links.filter(([a,b])=>a==='wire-43'&&/^(nic|gpu)-/.test(b)).map(([,b])=>b).join()==='gpu-4','43 号线仅经过 S4 下方');
     deskBatch('out','main');
@@ -198,6 +236,34 @@ test('关闭标注时，机架 18 个空插口能按实际落点逐一接回',as
     await frame(page);
     const after=await page.evaluate(jack=>lab.port(jack),jack);
     assert.deepEqual(after.flags,before.flags.filter(key=>key!==before.flag),jack);
+  }
+});
+
+for(const storage of ['direct','raid'])test(storage+' 拾取机内空座时排除装配中、背面、越界与遮挡，实点八个 FAN 插座分别回装',async t=>{
+  const page=await open(t,storage);
+  const size=storage==='direct'?92:95;
+  assert.deepEqual(await page.evaluate(()=>lab.socketChecks()),[size,size]);
+  await page.evaluate(()=>{
+    const {Ah,An,op,state}=lab;
+    Ah.training(true,'backplane','back');
+    for(let i=0;i<An.length&&!op()?.fanPlugs;i++)Ah.togglePart();
+    if(!op()?.fanPlugs)throw Error('未到整架复接步骤');
+    Ah.training(false);
+    if(state().labels)Ah.toggleLabels();
+  });
+  for(let i=0;i<8;i++){
+    const wire='wire-'+(29+i);
+    await page.evaluate(w=>lab.cablePick(w+'/lift',true),wire);
+    await frame(page);
+    const xy=await page.evaluate(w=>lab.socketCenter(w+'/a'),wire);
+    await page.mouse.move(...xy);
+    await frame(page);
+    assert.equal(await page.locator('#hover-name').textContent(),'FAN'+(i+1));
+    await page.waitForTimeout(305);
+    await page.mouse.click(...xy);
+    await frame(page);
+    const heads=await page.evaluate(()=>Array.from({length:8},(_,j)=>!!lab.state().flags['wire-'+(29+j)+'/lift']));
+    assert.deepEqual(heads,heads.map((_,j)=>j>i));
   }
 });
 
@@ -372,6 +438,99 @@ test('从桌面点托架和背板螺钉仅操作原孔，换点同盘位的另�
     await hitSurface(page,id+'/ssd');
     assert.ok(await page.evaluate(id=>!lab.state().removed.size&&!lab.state().cursor[id],id));
   }
+});
+
+test('换手只选中另一只保护盖，卡上和收纳格复点都只移这一只',async t=>{
+  const page=await open(t);
+  const caps=['bridge-1/cap2','bridge-2/cap2','bridge-3/cap2'];
+  const status=()=>page.evaluate(keys=>{
+    const s=lab.state();
+    return {live:keys.map(k=>Number(s.flags[k]||0)),member:s.benchMember,
+      rest:Object.keys(s.flags).filter(k=>s.flags[k]&&!keys.includes(k)).sort(),removed:[...s.removed]};
+  },caps);
+  await page.evaluate(()=>{
+    lab.jumpToStop(5);
+    if(lab.state().labels)lab.Ah.toggleLabels();
+  });
+  await frame(page);
+  const start=await status(),camera=await page.evaluate(()=>lab.camera());
+  assert.deepEqual(start.live,[1,1,1]);
+  await hitSurface(page,caps[0]);await hitSurface(page,caps[2]);
+  assert.deepEqual(await status(),{...start,member:caps[2]});
+  await hitSurface(page,caps[2]);
+  let read=await status();
+  assert.deepEqual(await page.evaluate(()=>lab.camera()),camera);
+  assert.deepEqual(read.live,[1,1,0]);
+  assert.deepEqual(read.rest,start.rest);assert.deepEqual(read.removed,start.removed);
+  await page.evaluate(()=>lab.Ah.tableView(true));
+  await hitSurface(page,caps[2]);
+  assert.equal((await status()).member,caps[2]);
+  await hitSurface(page,caps[2]);
+  read=await status();
+  assert.deepEqual(read.live,[1,1,1]);
+  assert.deepEqual(read.rest,start.rest);assert.deepEqual(read.removed,start.removed);
+});
+
+test('选中处理器或内存后改点压框、导轨和卡扣，不替用户批量回装',async t=>{
+  const page=await open(t,'direct');
+  await page.evaluate(()=>{
+    const {Ah}=lab;
+    lab.jumpToStop(1);
+    for(const id of ['sink-1','cpu-1','dimm-11']){Ah.select(id);Ah.singlePart()}
+    if(lab.state().labels)Ah.toggleLabels();
+    Ah.tableView(true);
+  });
+  for(const [id,points] of [['cpu-1',['force','rail']],['dimm-11',['rear','front','slot']]]){
+    const start=await page.evaluate(id=>{
+      if(!lab.state().removed.has(id))throw Error('未拆下 '+id);
+      lab.Ah.select(id);return lab.deskSignature(lab.state());
+    },id);
+    for(const name of points){
+      const key=id+'/'+name;
+      await hitSurface(page,key);
+      const result=await page.evaluate(()=>[lab.state().benchMember,lab.deskSignature(lab.state())]);
+      assert.deepEqual(result,['socket/'+key,start],key);
+    }
+  }
+});
+
+test('转接板支架可单独贴回，不插板、不转动螺钉或连接相邻短线',async t=>{
+  const page=await open(t);
+  const key='riser-1/bracket';
+  const initial=await page.evaluate(()=>{
+    const {Ah}=lab;lab.jumpToStop(5);
+    if(lab.state().labels)Ah.toggleLabels();
+    Ah.select('riser-1');Ah.togglePart();
+    return [lab.op().key,lab.state().flags];
+  });
+  assert.equal(initial[0],key);
+  await hitSurface(page,key);
+  const actual=await page.evaluate(()=>[lab.op().key,lab.state().flags,lab.state().removed.has('riser-1')]);
+  assert.deepEqual(actual,['riser-1/bolt3',{...initial[1],[key]:0},true]);
+});
+
+test('机架退课后重新选盘，翻面、开两侧扣、取出盘体都留在原车位',async t=>{
+  const page=await open(t);
+  const id='drive-1';
+  const lesson=await page.evaluate(id=>{
+    const {Ah}=lab;
+    lab.go('all','out',id+'/face');
+    Ah.toggleRack();
+    if(lab.state().labels)Ah.toggleLabels();
+    return lab.datum(id);
+  },id);
+  assert.ok(lesson.cart&&lesson.parked);
+  const left=await page.evaluate(id=>{lab.Ah.training(false);return lab.datum(id)},id);
+  assert.deepEqual(left,lesson);
+  await page.evaluate(id=>{lab.Ah.tableView(true);lab.Ah.select(id);lab.Ah.togglePart()},id);
+  await hitSurface(page,id+'/retainer1');
+  assert.equal(await page.evaluate(()=>lab.op().key),id+'/retainer-1');
+  await hitSurface(page,id+'/retainer-1');
+  await hitSurface(page,id+'/ssd');
+  const end=await page.evaluate(id=>[lab.datum(id),!!lab.state().flags[id+'/ssd']],id);
+  assert.ok(end[0].cart&&end[0].parked&&end[1]);
+  assert.ok(Math.abs(end[0].body[2]-lesson.body[2])<30);
+  assert.ok(end[0].drive[2]>lesson.drive[2]+250);
 });
 
 test('换选后从压框、导轨、内存卡扣和空槽回到对应部件',async t=>{

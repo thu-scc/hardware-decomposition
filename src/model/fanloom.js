@@ -14,7 +14,7 @@ function fanLoomBlock(state,id){
  if(currentOp(state)?.inspection)return null;
  if(fanLoomIds.includes(id)){
   if(currentOp(state)?.key===id+'/a'){
-   if(state.removed.has(fanFrameId))return '先把风扇架托回机箱上方，保持微抬，再接回主板端。';
+   if(state.removed.has(fanFrameId))return fanFrameTransferBlock(state,id)||'先把风扇架托回机箱上方，保持微抬，再接回主板端。';
    const fan=fanAccessFan(id);
    if(!state.flags[fanGuide]&&!onMat(state,fan))return '先微抬整架，或取出系统风扇 '+fan.slice(4)+'，露出下方的 '+id.slice(5)+' 号主板端插头。';
    return null;
@@ -293,7 +293,12 @@ function trayHarness(g,h,body){
  }
  for(const a of [-4.8,2.26])C(plug,ivory,a,-.68,2.81,.74,9.96,1.31,.12);
  C(plug,edge,-1.27,2.51,2.74,7.54,1.23,1.12,.13);
- const holder=Xe(cutGroup(body,id+'/blind'),x,0,z),leaves=[];
+ const guide=cutGroup(body,id+'/blind'),holder=Xe(guide,x,0,z),leaves=[];
+ // The grey connector exits downward. Its keeper bolt sits outside the
+ // slot and remains a separate target even when the connector is absent.
+ const seat=Xe(guide,x,56.31,z);
+ seat.rotation.x=Math.PI/2;
+ registerSocket(seat,9.18,15.22,0,id+'/b');
  C(head,edge,0,-2.35,0,8.6,6.7,14.74,.36);
  C(head,ivory,0,-5.38,0,9.18,.78,15.22,.22);
  C(head,base,0,.89,0,6.64,.29,11.84);

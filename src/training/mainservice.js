@@ -60,8 +60,8 @@ function mainDependencies(){
   ...activeHarness.filter(h=>!h.device?.startsWith('sink-')&&!fanLoomIds.includes(h.id)).map(h=>h.id)];
 }
 // A vertical driver needs only the path over the particular mounting
-// hole. The loose head and the shaft fit inside a 4 mm radius. Leads on
-// the underside leave with the tray service, before its holes are exposed.
+// hole. The loose head and the shaft fit inside a 4 mm radius. When the
+// tray leaves, its loose leads clear the driver path beside the PSU socket.
 const mainObstructions=new Map([
  [fanFrameId,'wire-44',...sataLeads,'wire-42'],[fanFrameId],[fanFrameId],[fanFrameId,'wire-45'],
  ['daughter-1'],['daughter-1','wire-19'],['daughter-1'],['daughter-1','riser-1'],

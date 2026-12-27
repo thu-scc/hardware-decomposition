@@ -116,6 +116,7 @@ test('逆序单拔线缆或 VGA 后，按实际剩余端点继续拆下整件', 
     if (!state().flags['wire-41/liftA'] || state().flags['wire-41/liftB']) throw Error('SATA 端点状态');
     remove('wire-41');
     jumpToStop(3);
+    Ah.select('wire-9'); remove('wire-9');
     Ah.select('wire-19'); remove('wire-19');
     Ah.select('riser-1');
     for (let n=0; n<4; n++) Ah.togglePart();

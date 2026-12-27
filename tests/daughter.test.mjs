@@ -69,7 +69,7 @@ test('子板托起、移走与复装期间的线缆权限，背板只断开供�
   }
   await click('#back');
   await click('.part-row[data-part="daughter-1"]');
-  await blocked(/09、10/);
+  assert.ok(await page.locator('#toggle').isEnabled(), '只脱开底面插头即可提板');
   await click('#desk-out[data-scope="daughter"]');
   await openWires();
   await wire(19);

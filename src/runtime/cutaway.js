@@ -2,7 +2,7 @@
 // outside the next cutaway. Retain that solid pose while the lens
 // starts to move. Restore the real picking scene before projecting UI.
 function lessonTransition(assembly){
- const sources=[assembly.workbench.sideCart,assembly.workbench.plateCart,assembly.rackVisual,...assembly.parts.values()];
+ const sources=[assembly.workbench.sideCart,assembly.workbench.driveCart,assembly.workbench.plateCart,assembly.rackVisual,...assembly.parts.values()];
  const paints=new WeakMap();
  let held=[];
  function keep(){
@@ -64,12 +64,17 @@ function lessonTransition(assembly){
 // without adding a second copy of the vertex buffers or changing shared paint.
 function panelFades(chassis){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const panels=['shell','rearShelf','fanShelf','ears','braceMounts'].map(name=>{
+ const shelf=cutGroups.get('fanShelf'),dividers=cutGroups.get('fanDividers');
+ const leaves=[...cutGroups.keys()].filter(name=>name==='fanChannel'||name.startsWith('fanWall/'));
+ const panels=['shell','rearShelf','fanShelf','ears','braceMounts','fanDividers',...leaves].map(name=>{
   const metal=cutGroups.get(name);
   // The shelf travels with the removable frame. Its silhouette must
   // follow the same transform and visibility all the way to the mat.
-  const parent=name==='fanShelf'?metal.parent:chassis.parent;
-  return {metal,parent,shown:true,t:1,layer:null,paints:null};
+  // Each guide can be peeled back separately. Attach its translucent
+  // copy outside both cut groups so the parent cannot suppress its fade.
+  const nested=metal===dividers||metal.parent===dividers;
+  const parent=nested||metal===shelf?shelf.parent:chassis.parent;
+  return {metal,parent,nested,shown:true,t:1,layer:null,paints:null};
  });
  function copy(panel){
   const {metal}=panel,paints=new Map(),layer=Xe(panel.parent);
@@ -87,6 +92,9 @@ function panelFades(chassis){
   for(const mesh of metal.children){
    if(!mesh.isMesh||mesh.userData.joint||!mesh.visible)continue;
    const ghost=mesh.clone(false);
+   if(panel.nested)for(let g=metal;g!==panel.parent;g=g.parent){
+    g.updateMatrix();ghost.applyMatrix4(g.matrix);
+   }
    ghost.material=Array.isArray(mesh.material)?mesh.material.map(paint):paint(mesh.material);
    ghost.userData={workSurface:true};ghost.castShadow=ghost.receiveShadow=false;
    layer.add(ghost);
@@ -108,8 +116,11 @@ function panelFades(chassis){
  }
  return {
   sync(solo){
+   // Read the cut request before draw() replaces the opaque parent.
+   const throughShelf=shelf.visible,throughGuides=throughShelf&&dividers.visible;
    for(const panel of panels){
-    const shown=chassis.visible&&panel.metal.visible;
+    const shown=chassis.visible&&panel.metal.visible&&
+      (!panel.nested||(panel.metal===dividers?throughShelf:throughGuides));
     if(solo){panel.t=1;panel.shown=true;if(panel.layer)panel.layer.visible=false;continue}
     panel.shown=shown;
     if(reduced.matches)panel.t=+shown;

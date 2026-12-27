@@ -94,7 +94,10 @@ function bpMovingEnds(g,h,lanes,label){
   const {position:pos,normal}=geo.attributes,installed=pos.array.slice(),normals=normal.array.slice();
   let mat;
   const point=new I(),tmp=new I();
-  const source=samples.map(p=>1-Ze(p.z,-74,-17));
+  // BP_PWR2 passes beneath 19. Let the first elbow turn inward and
+  // toward the rear as the latch lifts, keeping the flat run in its slot.
+  const source=lower?length.map(d=>1-Ze(d,3,42)):samples.map(p=>1-Ze(p.z,-74,-17));
+  const elbow=lower&&length.map(d=>Ze(d,3,19)*(1-Ze(d,19,48)));
   const dest=samples.map(p=>!lower?Ze(p.z,200,211)*Ze(p.x,77,116):Ze(p.z,193,211));
   // During a bracket swap the two transverse U bends open towards
   // the vacant fan bay. Keep the layers apart as the lower one passes
@@ -126,8 +129,9 @@ function bpMovingEnds(g,h,lanes,label){
     const raised=Ze(aside,0,58),loop=aside?takeUp(aside,raised):0;
     pos.array.set(installed);normal.array.set(normals);
     for(let k=0;k<=last;k++){
-     const x=-fold[k]*loop,y=source[k]*lift+slack(samples[k].z)*carry+rise[k]*raised,
-       z=-dest[k]*pull-aside*slackRun[k];
+     const turn=elbow?lift*elbow[k]:0;
+     const x=-fold[k]*loop-.45*turn,y=source[k]*lift+slack(samples[k].z)*carry+rise[k]*raised,
+       z=-dest[k]*pull-aside*slackRun[k]-.61*turn;
      for(let i=k*8;i<k*8+8;i++){
       if(x)pos.setX(i,pos.getX(i)+x);
       pos.setY(i,pos.getY(i)+y);

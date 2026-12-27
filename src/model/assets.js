@@ -1575,13 +1575,16 @@ function b_(n,parts) {
     for(const s of Li)C(a,Ke,x,0,-4.16,2.83,.54,.15).rotation.z=.32+s*.785;
   }
   // Keyed shroud. With panelTail mounted the IDC nose seats at local Z=-3.2.
-  C(a,ink,0,0,-4.29,25.14,8.7,2.12,.17);
-  C(a,resin,0,3.72,-.75,25.14,1.26,5.22,.12);
+  const socket=Xe(n,px,py,pz);
+  socket.quaternion.copy(a.quaternion);
+  registerSocket(socket,25.14,8.7,1.86);
+  C(socket,ink,0,0,-4.29,25.14,8.7,2.12,.17);
+  C(socket,resin,0,3.72,-.75,25.14,1.26,5.22,.12);
   for(const d of Li){
-    C(a,ink,d*11.69,0,-.75,1.76,6.32,5.22,.09);
-    C(a,resin,d*7.3,-3.72,-.75,10.54,1.26,5.22,.12);
-    C(a,ink,d*11.69,0,1.94,1.64,5.78,.26);
-    for(let j=0;j<8;j++)C(a,gold,(j-3.5)*2.54,d*1.27,-.72,.6,.6,5.02,.04);
+    C(socket,ink,d*11.69,0,-.75,1.76,6.32,5.22,.09);
+    C(socket,resin,d*7.3,-3.72,-.75,10.54,1.26,5.22,.12);
+    C(socket,ink,d*11.69,0,1.94,1.64,5.78,.26);
+    for(let j=0;j<8;j++)C(socket,gold,(j-3.5)*2.54,d*1.27,-.72,.6,.6,5.02,.04);
   }
   C(a,ink,11,-8.48,-4.68,11.66,3.28,1.33,.1);
   C(a,0xe3dcc9,11,-8.12,-3.98,11.23,2.18,.66,.12);
@@ -2478,6 +2481,7 @@ function O_(n, t) {
   passiveH100(template,i);
   for (const [l,h] of Ia.entries()) {
     const u=template.clone();u.position.set(h,108,-230); t.set('gpu-'+(l+1),u);
+    registerSocket(Xe(u,11.92,42,134.78),10.2,20.04,0,'wire-'+(21+l)+'/b');
   }
   buildLinks(t);
   const a = connectX7(i,e); rearAIOM(t,n);

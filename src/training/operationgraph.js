@@ -3,6 +3,7 @@
 // all drive the same joints. The opposite end is never implied.
 const socketJobs=new Map();
 const panelCarry='wire-42/carry';
+const routeJobs=new Map(['wire-42',...bpEnds.keys()].map(id=>[id+'/carry',id]));
 function socketJob(id,flag,release){
  const pr=procedures.get(id),key=id+'/'+flag,catchKey=release&&id+'/'+release;
  const steps=out=>pr.ops.filter(op=>op.remove===out&&(
@@ -18,6 +19,7 @@ const hostPorts=raidLeads.map(id=>socketJob(id,'lift','clipA'));
 const storagePorts=raidLeads.map(id=>socketJob(id,'pull','clipB'));
 if(withRaid)storagePorts.push(socketJob('wire-45','liftB','clipC'));
 else storagePorts.push(socketJob('wire-41','liftB','clipB'));
+const frontSockets=[...storagePorts,...Array.from(bpEnds.values(),e=>socketJobs.get(e.flag))];
 for(const id of [...upperLeads,...lowerLeads,...aiomLeads]){
  socketJob(id,'lift','clipA');
  socketJob(id,'pull','clipB');
@@ -46,7 +48,7 @@ function runPort(s,job,install,log){
 // Resolve only the required portion of a loom. If a second task later
 // requests the entire cable, that task supersedes the socket-only work.
 function serviceOwner(token){
- if(token===panelCarry)return 'wire-42';
+ if(routeJobs.has(token))return routeJobs.get(token);
  if(token===inletKey||token===inletRouteKey)return inletId;
  return socketJobs.get(token)?.id??parkJob(token)?.id??token;
 }
@@ -61,7 +63,7 @@ function requestedPorts(s,id,targets,install,log){
  // Feed just the backplane sockets if they would be covered by the
  // carrier. The S8 ends may still have no card to plug into.
  if(install&&s.removed.has(id)&&(jobs.some(job=>storagePorts.includes(job))||
-    id==='wire-42'&&targets.has(panelCarry)))
+    targets.has(id+'/carry')))
   applyBatchAction(s,procedures.get(id).ops.find(op=>op.move===-1),log);
  for(const job of install?jobs.reverse():jobs)runPort(s,job,install,log);
 }
@@ -267,11 +269,9 @@ function operationGraph(install,state){
    task=storagePorts.filter(e=>e.id===t).map(e=>boundary(e.flag,!install)[0]);
    if(install)task.push(carry(t));
   }
-  if(t==='wire-45'&&p==='wire-44'||bpEnds.has(t)&&p!=='cover-1'){
+  if(t==='wire-45'&&p==='wire-44'||t==='wire-41'&&p==='wire-45'||bpEnds.has(t)&&p!=='cover-1'){
    task=[carry(t)];clear=[carry(p)];
   }
-  if(t==='wire-41'&&p==='wire-45')task=install?
-   ['liftA','liftB'].map(k=>ports.get(t+'/'+k).at(-1)):[ports.get(t+'/liftB')[0]];
   if(t==='wire-41'&&p===fanFrameId)task=boundary(t+'/liftB',!install);
   if(t==='wire-42'&&p==='wire-41')task=[step(t,'a')];
   const panelPath=t==='wire-42'&&(p===fanFrameId||p==='wire-44');
@@ -322,11 +322,16 @@ function operationGraph(install,state){
    task=matches.filter(n=>![...(install?n.next:n.prev)].some(k=>matches.includes(k)));
   }
   if(lowerLeads.includes(t)&&lowerLeads.includes(p))task=[carry(t)];
+  if(crossingBraids(t).includes(p)){task=[carry(t)];clear=[carry(p)]}
   // Step-scoped prerequisites drive batch expansion. Carrying a cable
   // includes its sockets; requesting one socket never requests its body.
   for(const n of install?clear:task)if(n){
-   if(install&&withRaid&&raidLeads.includes(t)&&p===fanFrameId){
+   if(install&&p===fanFrameId&&storagePorts.some(end=>end.id===t)){
     for(const end of storagePorts)if(end.id===t)n.requires.add(end.flag);
+   }else if(install&&t==='wire-42'&&p==='wire-41'){
+    // The SATA jacket covers JF1 only. JP1 remains reachable.
+    n.requires.add(panelCarry);
+    n.requires.add('wire-42/lift');
    }else if(install&&panelPath)n.requires.add(panelCarry);
    else n.requires.add(install?target:prereq);
   }
@@ -347,7 +352,7 @@ function operationGraph(install,state){
  // A stored backplane feed needs both ends free. A port-only job
  // follows just the pin and its latch, without absorbing nearby tasks.
  function goals(token){
-  if(token===panelCarry)return [carry('wire-42')];
+  if(routeJobs.has(token))return [carry(routeJobs.get(token))];
   if(token===inletKey||token===inletRouteKey)return boundary(token,true);
   return ports.get(token)??owners.get(token)??[];
  }
@@ -361,11 +366,17 @@ function operationGraph(install,state){
    // A lead already on the mat has no parked card plug in the chassis.
    // Returning a crossbar must not reinstall that entire cable.
    if(install&&state?.removed.has(id)&&parkJob(token))return;
-   if(token===panelCarry){
+   if(routeJobs.has(token)){
     if(!state||state.removed.has(id))ids.add(token);
     return;
    }
-   const storageEnd=install&&storagePorts.some(p=>p.flag===token);
+   // A crossing lead requires the feed beneath it to be routed, not
+   // its far plug or the bracket. An explicit wiring job still has both ends.
+   if(install&&state&&bpEnds.has(token)&&!ids.has(token)&&!ids.has('cover-1')){
+    if(state.removed.has(token))ids.add(token+'/carry');
+    return;
+   }
+   const storageEnd=install&&(token==='wire-42/lift'||storagePorts.some(p=>p.flag===token));
    if(install&&token===inletRouteKey){
     if(state?.flags[inletRouteKey])ids.add(token);
     return;
@@ -375,16 +386,18 @@ function operationGraph(install,state){
   // Sets visit newly added goals. The support stand remains engaged
   // for the entire service interval of the underside leads.
   for(const id of ids){
-   if(boardBundle.includes(id))for(const peer of boardBundle)ids.add(peer);
+   // A held tray needs its own plugs, not the motherboard plugs or
+   // entire looms. Restore a complete lead only if it is on the mat.
+   if(install&&id===board)for(const w of lowerLeads)request(w+'/pull');
    const steps=goals(id);
    const owner=serviceOwner(id);
    if(install&&state?.removed.has(owner)&&storagePorts.some(p=>p.flag===id))
     for(const t of carry(owner).requires){
-     if(withRaid&&t==='wire-45'){
-      // Routing cable 44 over 45 needs the lower run in the channel.
-      // It never requires the loose J18 plug to be on a fitted card.
-      for(const p of storagePorts)if(p.id===t)request(p.flag);
-     }else request(t);
+     // A returning frame covers the lower runs' backplane ends.
+     // A loose motherboard or card end stays accessible behind the rail.
+     const lower=storagePorts.filter(p=>p.id===t);
+     if(lower.length)for(const p of lower)request(p.flag);
+     else request(t);
     }
    for(const n of steps)for(const t of n.requires)request(t);
   }

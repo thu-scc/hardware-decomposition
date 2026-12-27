@@ -168,10 +168,10 @@ function aiomSocket(main){
 // share a frame: +Z = cable exit, +Y = latch side. Dimensions in mm.
 function mcioSocket(parent,x,y,z,style){
  const g=Xe(parent,x,y,z),vertical=style==='cpu'||style==='below';
- tagTerminal(g);
  if(style==='cpu')g.rotation.set(-Math.PI/2,0,-Math.PI/2);
  if(style==='below')g.rotation.set(Math.PI/2,0,Math.PI/2);
  if(style==='side')g.rotation.set(0,-Math.PI/2,Math.PI);
+ registerSocket(g,25.3,style==='side'?6.8:6.94);
  const body=0x1c2025,lining=0x32373f,metal=kt(0xccc7b8,.57,.33);
  // The side-facing S13 pair fits under the board above the right PSU.
  // Keep the mating slot and the 74 springs at full size. The thinner
@@ -249,9 +249,9 @@ function gpuFeedShapes(){
  return gpuFeedDie={pins,socket,spigots,housing,lip};
 }
 function gpuFeedSocket(parent,x,z,i){
- const g=harnessFrame(Xe(parent,x,mainY+9,z));
- tagTerminal(g);
+ const g=harnessFrame(parent,false,[x,mainY+9,z]);
  if(i%2)g.rotation.z=Math.PI;
+ registerSocket(g,16.03,7.58);
  const {socket,pins}=gpuFeedShapes(),resin=0x21252a,rim=0x363a3f,metal=kt(0xc9bea1,.69,.32);
  C(g,resin,0,0,-7.13,16.03,7.58,3.74,.13);
  sl(g,socket,0x2b3036,0,0,-5.26);
@@ -321,6 +321,7 @@ function standbyKey(x,y,s){
 }
 function standbySocket(parent,side){
  const g=standbyFrame(parent,side),resin=0xe4dcc6,metal=kt(0xbdbcb4,.72,.33);
+ registerSocket(g,9.9,9.6);
  const depth=side?14.3:12.8,front=new Zs();
  front.moveTo(-4.95,-4.8);front.lineTo(4.95,-4.8);front.lineTo(4.95,4.8);front.lineTo(-4.95,4.8);front.closePath();
  C(g,resin,0,0,-(depth+9.95)/2,9.9,9.6,depth-9.95);
@@ -676,27 +677,30 @@ function cpuBoard(g,pan){
  }
  for(let i=0;i<3;i++){
   const z=-87-19*i;
-  bpSocket(harnessFrame(Xe(g,204,mainY+9,z),true));
+  bpSocket(harnessFrame(g,true,[204,mainY+9,z]));
   Nn(g,'BP_PWR'+(i+1),'#ecf9e3',i===2?193.2:203.3,mainY+.16,z-9.5,13.4,2.51,'top');
  }
  // The off-centre key fits between two guide ribs on the grey fan plug.
  fanHeaders.forEach((x,i)=>{
-  const z=103.2;
-  C(g,Gr,x,mainY+1.57,z,11.18,3.14,5.74,.15);
-  C(g,Gr,x-1.27,mainY+5.22,z+2.89,6.1,10.44,.85,.13);
-  for(let j=0;j<4;j++)C(g,0xd1b775,x+(j-1.5)*2.54,mainY+5.67,z,.61,5.06,.61);
+  const z=103.2,header=harnessFrame(g,false,[x,mainY+9,z]);
+  registerSocket(header,11.18,5.74,-.8);
+  C(header,Gr,0,0,-7.43,11.18,5.74,3.14,.15);
+  C(header,Gr,-1.27,-2.89,-3.78,6.1,.85,10.44,.13);
+  for(let j=0;j<4;j++)C(header,0xd1b775,(j-1.5)*2.54,0,-3.33,.61,.61,5.06);
   Nn(g,'FAN'+(i+1),'#fff',x+[-11.7,-11.7,11.7,-11.7,11.7,-11.7,11.7,11.7][i],mainY+.2,z,9,2.4,'top');
  });
  // H13DSG-O-CPU, MNL-2614 fig. 4-1. The two exposed posts beyond the
  // unpopulated 17/18 position are 19 and 20. JF1 is an unshrouded header.
+ const jf1=Xe(g);
+ jf1.userData.terminal=registerSocket(harnessFrame(g,false,panelLead.points[0]),5.05,20.32,-.78);
  for(let row=0;row<10;row++){
-  const z=24+(row-4.5)*2.54;
-  C(g,0x25272a,-207,mainY+1.25,z,5.05,2.5,2.54,.14);
+  const z=24+(row-4.5)*2.54,pins=row<8?jf1:g;
+  C(pins,0x25272a,-207,mainY+1.25,z,5.05,2.5,2.54,.14);
   if(row===8)continue;
   for(const d of xe){
    const x=-207+d*1.27;
-   C(g,0xd1b36e,x,mainY+5.27,z,.60,5.54,.60,.052);
-   C(g,0xe5ca87,x,mainY+8.12,z,.52,.20,.52,.07);
+   C(pins,0xd1b36e,x,mainY+5.27,z,.60,5.54,.60,.052);
+   C(pins,0xe5ca87,x,mainY+8.12,z,.52,.20,.52,.07);
   }
  }
  Nn(g,'JF1','#f6f9e8',-206.8,15.2,40.6,6.5,2.8,'top');
@@ -705,12 +709,14 @@ function cpuBoard(g,pan){
  // FAN9/FAN10: blades go inside the crimp pockets. The offset guide
  // sits on the +X side between the two raised keys of the PWM plug.
  for(const [x,z] of [[-207,60],[207,74]]){
-  C(g,Gr,x,mainY+2.97,z,4.69,5.94,10.84,.13);
-  C(g,Gr,x+2.86,mainY+4.12,z+1.18,.64,8.24,6.13,.09);
+  const header=Xe(g);
+  header.userData.terminal=registerSocket(harnessFrame(g,false,[x,mainY+9,z]),4.69,10.84,-1.53);
+  C(header,Gr,x,mainY+2.97,z,4.69,5.94,10.84,.13);
+  C(header,Gr,x+2.86,mainY+4.12,z+1.18,.64,8.24,6.13,.09);
   for(let j=0;j<4;j++){
    const v=z+(j-1.5)*2.5;
-   C(g,Ae,x,mainY+5.951,v,1.55,.034,1.72);
-   C(g,0xd2b875,x,mainY+6.69,v,.63,1.56,.65,.052);
+   C(header,Ae,x,mainY+5.951,v,1.55,.034,1.72);
+   C(header,0xd2b875,x,mainY+6.69,v,.63,1.56,.65,.052);
   }
  }
  for(const x of [-207,207])Nn(g,x<0?'FAN10':'FAN9','#ffffff',x,15.12,x<0?69:64,7.65,2.24,'top');

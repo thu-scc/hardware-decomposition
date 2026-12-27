@@ -165,6 +165,10 @@ function driveBackplane(parts){
   // Rear connectors. Leave the physical socket in place when a lead is hidden.
   const ports=(x,y,w,h,depth,metal)=>{
     const front=244.3-depth,z=244.3-depth/2;
+    const socket=Xe(n,x,y,front);
+    socket.rotation.y=Math.PI;
+    registerSocket(socket,w,h);
+    const box=(material,u,v,t,...size)=>C(socket,material,x-u,v-y,front-t,...size);
     box(Xn,x,y,244.23,w,h,.13);
     for(const d of Li){
       box(resin,x+d*(w/2-.48),y,z,.96,h,depth);
@@ -316,14 +320,16 @@ function frontCarrierLead(g){
     // First clear the entire shroud. Feed the plug down the cable's own
     // guide path rather than interpolating through the DIMMs or fan wall.
     const lift=Ze(t,0,.26),drawn=fi.clamp((t-.28)/.72,0,1);
-    const gather=Ze(drawn,.08,.94),cy=88+41*gather;
+    // In the RAID layout the 44 harness swings below the deployed
+    // service loop. Raise the loose turns, keeping the stowed height.
+    const gather=Ze(drawn,.08,.94),cy=fs(withRaid?102:88,129,gather);
     const run=new Qa([start.clone().addScaledVector(up,9.4*lift),
       new I(x,34.3+6.1*lift,z),new I(-210.4,38+3.1*lift,-119),new I(-212.8,35,-103),
       // Climb along the outboard edge of JF1 and cross over TB826
       // below the fan frame's folded returns.
       new I(-213.5,31,-60),new I(-214.45,45,-30),new I(-214.4,52,6),new I(-214.4,54,45),
       new I(-214.4,58,88),new I(-213.5,60,133),new I(-213.1,57,165),new I(-213.1,54,182),new I(-212,51,197),
-      new I(-208,55+8*gather,213),new I(-198,cy-6,219),new I(-191,cy+9,223),new I(-184,cy+10,224)]);
+      new I(-208,55+8*gather,213),new I(-198,cy-6,219),new I(-191,cy+9,223+6*gather),new I(-184,cy+10,224+5*gather)]);
     const line=[],length=run.getLength();
     const steps=Math.max(1,Math.ceil((1-drawn)*94));
     for(let i=0;i<=steps;i++){
@@ -336,13 +342,18 @@ function frontCarrierLead(g){
       const lane=-211-.94*Ze(p.z,86,135)+2.19*Ze(p.z,182,209);
       const height=withRaid?45+13*Ze(p.z,-103,-62):
         45+17*Ze(p.z,-109,-78)+4*Ze(p.z,53,100)*(1-Ze(p.z,154,193));
-      p.x+=open*Math.max(0,lane-p.x);
-      p.y+=open*Math.max(0,height-p.y);
+      // Follow the outboard gap below the first bend of the 42 sleeve.
+      // The fixed run and the vertical JIPMB1 stroke do not move sideways.
+      const bypass=withRaid?Ze(p.z,46,70)*(1-Ze(p.z,98,124)):0;
+      p.x+=open*Math.max(0,fs(lane,-212.75,bypass)-p.x);
+      p.y+=open*(Math.max(0,height-p.y)-3.75*bypass);
       line.push(p);
       if(drawn===1)break;
     }
     if(line.length===2&&line[0].distanceTo(line[1])<.1)line.pop();
-    line.push(new I(-176,cy+10,224),new I(-170,cy+7,224),new I(-168,cy,224));
+    // Stow the wide housing inside the depth of the bracket. When the
+    // frame is on its back, the two feet, not the plug, support its weight.
+    line.push(new I(-176,cy+10,224+5*gather),new I(-170,cy+7,224+2*gather),new I(-168,cy,224));
     // Keep the tip pointing down until it clears the overlying S6 braid.
     const dir=line[1].clone().sub(line[0]).normalize().lerp(up,1-Ze(length*drawn,11,29)).normalize();
     if(drawn*length<34){

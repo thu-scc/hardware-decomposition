@@ -117,6 +117,31 @@ function openOutlet(s,pick){
   if(type==='ib'?dx<6.1&&dy<11.71:type==='lan'?dx<5.72&&dy<6.12:dx<5.73&&dy<2.79)return c;
  }
 }
+// A fixed socket may be on a moving support. Transform the ray into
+// the support's own frame, preserving the depth of the first solid hit.
+const faceRay=new ae(),localRay=new I(),faceDirection=new I();
+function fixedHarnessEnd(d,p,hit,parts,near){
+  if(d.step!==null||d.busy||d.exploded||d.solo||d.railLab||d.fastRails||d.patch)return;
+  const ray=p.hitRay(),key=p.surfaceKey();
+  let best=p.hitDistance()+.12,found;
+  for(const [name,{owner,local,width,height,depth}] of harnessSockets){
+    const end=cableBySurface.get(name);
+    if(!end||!d.flags[end.flag]||!owner.visible||owner.userData.parked)continue;
+    // The loose plug and the fixed shroud can share a surface key.
+    // Only a shroud belonging to the support is a socket hit.
+    if(name===key&&(!hit||owner===parts.get(hit)))return end;
+    faceRay.copy(owner.matrixWorld).invert().premultiply(local);
+    localRay.copy(ray.origin).applyMatrix4(faceRay);
+    faceDirection.copy(ray.direction).transformDirection(faceRay);
+    if(faceDirection.z>-.12)continue;
+    const dist=(depth-localRay.z)/faceDirection.z;
+    if(dist<near||dist>best)continue;
+    localRay.addScaledVector(faceDirection,dist);
+    if(Math.abs(localRay.x)>width/2||Math.abs(localRay.y)>height/2)continue;
+    found=end;best=dist;
+  }
+  return found;
+}
 function lineSurface(key){
  return key.startsWith('lead/')?cableByCode.get(key.slice(5))?.lead:cableBySurface.get(key)?.lead;
 }
@@ -144,6 +169,11 @@ function cableReturnIndex(ends,flags){
   if(e.lock&&flags[e.catchKey])todo.push(e.lock.index);
  }
  return todo.length?Math.min(...todo):0;
+}
+// A different outlet may have been seated by hand before a sequential
+// insertion. Advance the stored cursor as well as the displayed action.
+function fittedPortStep(ends,op,flags){
+ return op?.flags&&ends.some(e=>e.insert===op||e.lock===op)&&Object.keys(op.flags).every(k=>!flags[k]);
 }
 // Resume removal at an actual seated socket, in the procedure's order.
 // The first socket in the panel need not be the first one unplugged.
@@ -229,7 +259,9 @@ function cableProgress(s,op,cursor,flags,removed){
   // can finish the physical installation before its last numbered step.
   if(s.step!==null||op.remove||op.move||!wire||op.index==null)return;
   const ends=cableByPart.get(id),p=procedures.get(id);
-  if(!ends.some(e=>flags[e.flag]||flags[e.catchKey])&&
+  if(cursor[id]>p.split&&fittedPortStep(ends,p.ops[cursor[id]],flags))
+   cursor[id]=cableReturnIndex(ends,flags);
+  else if(!ends.some(e=>flags[e.flag]||flags[e.catchKey])&&
      p.ops.slice(op.index+1).some(a=>Object.keys(a.flags).length))cursor[id]=0;
   return;
  }
@@ -300,11 +332,18 @@ function cableOperation(s){
   return {...a,cableDirect:true};
  }
  if(!id.startsWith('wire-'))return;
- // The board plug can be seated while the backplane bracket is still
- // on the mat or resting on its feet without an anchor.
- if(!s.cableEnd&&bpEnds.has(id)&&i>p.split&&f[id+'/lift']&&f[id+'/pull']&&
-    (s.removed.has(frontFrameId)||frontFrameLoose(s)))
-  return {...ends.find(e=>e.flag===id+'/lift').insert,cableDirect:true};
+ // After the tray is brought back and supported, the retained braid
+ // needs only its tray end. Selecting a particular plug still wins.
+ if(!s.planningRemoval&&!s.cableEnd&&lowerLeads.includes(id)&&s.cursor['daughter-1']===9&&
+    f[id+'/pull']&&!f[id+'/lift']&&!f[id+'/clipA'])
+  return {...ends.find(e=>e.flag===id+'/pull').insert,cableDirect:true};
+ // A loose bracket cannot take insertion force. The motherboard
+ // or a secured S8 card can still receive its own plug.
+ if(!s.cableEnd&&i>p.split&&f[id+'/lift']&&f[id+'/pull']){
+  const host=raidLeads.includes(id)&&(!withRaid||!s.removed.has(raidId)&&!s.cursor[raidId]);
+  if(bpEnds.has(id)&&(s.removed.has(frontFrameId)||frontFrameLoose(s))||host&&frontFrameLoose(s))
+   return {...ends.find(e=>e.flag===id+'/lift').insert,cableDirect:true};
+ }
  // If SlimSAS still crosses JF1, JP1 is the only accessible loose
  // head. Picking its jacket should allow that one connection back.
  if(!s.planningRemoval&&!s.cableEnd&&!withRaid&&id===panelLead.id&&f[id+'/pull']&&!f[id+'/lift']&&!onMat(s,'wire-41'))
@@ -326,13 +365,8 @@ function cableOperation(s){
   }
   if(next!==step)return next;
  }
- if(i>p.split&&p.ops[i]?.flags){
-  const op=p.ops[i],port=ends.find(e=>e.insert===op||e.lock===op);
-  if(port&&Object.keys(op.flags).every(k=>!f[k])){
-   const next=cableReturnIndex(ends,f);
-   return {...p.ops[next],cableDirect:true};
-  }
- }
+ if(i>p.split&&fittedPortStep(ends,p.ops[i],f))
+  return {...p.ops[cableReturnIndex(ends,f)],cableDirect:true};
 }
 function cableBlock(s,id){
  if(id==='daughter-1'&&s.removed.has(id)&&
@@ -369,7 +403,7 @@ function cablePick(code,fromScene=false){
  // A loose lead cannot be reinserted into a missing module. Keep the
  // working port and its close-up when a neighbouring plug is blocked.
  const wait=fromScene&&e?.link&&re.flags[e.flag]&&outletBlock(re,e.link);
- if(wait){we.notify(wait);return true}
+ if(wait){we.notify(wait,true);return true}
  we.notify('');
  rn({selected:id,cableEnd:code||null,leadFocus:fromScene&&e?.lead?.id||null,fastKey:null,patch:null,table:false,solo:false},true);
  if(re.blocked)we.notify(re.blocked);
@@ -380,15 +414,17 @@ function cableHit(s,key,hit){
  if(key.startsWith('lead/')){
   const lead=lineSurface(key);
   if(!lead||s.rack)return false;
-  if(s.removed.has(lead.host)){we.notify('请先装回'+Dn(lead.host)+'，再接回'+lead.name+'。');return true}
+  if(s.removed.has(lead.host)){we.notify('请先装回'+Dn(lead.host)+'，再接回'+lead.name+'。',true);return true}
   // The jacket is selectable but never acts as the release tab.
   return activeCord(s)===lead||cablePick(lead.flag,true);
  }
  const e=cableBySurface.get(key);
  if(!e)return false;
  if(s.removed.has(e.id)){
-  if(!e.lead||!e.link)return false;
-  we.notify('请先装回'+Dn(e.id)+'，再接回'+e.lead.name+'。');return true;
+  // A free VGA or COM plug belongs to the same independent lead as
+  // its jacket. Neither can seat the missing I/O board by itself.
+  if(!e.lead)return false;
+  we.notify('请先装回'+Dn(e.id)+'，再接回'+e.lead.name+'。',true);return true;
  }
  // Leave a matching live hotspot to the normal hit test. In particular, a
  // GPU's plug can be advanced from the GPU or from its numbered Y lead.
@@ -396,6 +432,10 @@ function cableHit(s,key,hit){
  // The loose shell is the handle for both laying out and gathering
  // this lead. Picking it again must not switch to the motherboard jack.
  if(a?.key===inletRouteKey&&key===inletKey&&!s.blocked)return false;
+ // A loose blind socket and its keeper screw share an endpoint. If
+ // tightening was refused, a tap on the housing must select insertion.
+ if(s.blocked&&e.lock&&s.cableEnd===e.catchKey&&key!==e.catchKey&&s.flags[e.flag])
+  return cablePick(e.flag,true);
  if(a?.key===key||a&&cableBySurface.get(a.key)===e||fanSeatSurface(s.selected,a?.key,hit,key)||a?.park&&a.part===e.id)return false;
  if(withRaid&&raidLeads.includes(e.id)&&e.flag===e.id+'/lift'&&s.flags[e.flag]&&s.removed.has(raidId))
   return cablePick(e.id+'/park');

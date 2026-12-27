@@ -4,12 +4,19 @@ const frontTrays=Array.from({length:24},(_,i)=>'drive-'+(i+1));
 const frontLeads=['wire-39','wire-40',...sataLeads,...raidLeads];
 // The sensor stays on the bracket. Only its JIPMB1 plug crosses to the
 // motherboard, so it needs a separate service pass but no place on the mat.
-const inletAccess=[fanFrameId,...raidLeads,...sataLeads];
+// The guide passes under the fan rail but outside the data looms.
+const inletAccess=[fanFrameId];
 function frontFrameFixed(s){
  return !s.removed.has(frontFrameId)&&!frontMounts[frontFrameId].some((_,i)=>s.flags[frontBoltKey(frontFrameId,i)]);
 }
 function frontFrameLoose(s){
  return !s.removed.has(frontFrameId)&&frontMounts[frontFrameId].every((_,i)=>s.flags[frontBoltKey(frontFrameId,i)]);
+}
+// Removing the last screw does not stop unloading. Pushing a tray
+// or a keyed plug into the board does need one fixing against the load.
+function pressesBackplane(op){
+ return op&&!op.remove&&(op.key===op.part+'/bay'||
+  frontSockets.some(({id,flag})=>op.part===id&&op.flags?.[flag]===0));
 }
 function frontBoltOwners(op){
  if(op?.part!==frontFrameId||!op.key?.includes('/bolt'))return null;
@@ -54,13 +61,8 @@ function frontBlock(s,id){
  // A withdrawn carrier can be serviced on the mat with the cage absent.
  // Only the step that brings it back to the guide needs a complete bay.
  if(id.startsWith('drive-')&&off(id)&&!currentOp(s)?.key?.endsWith('/bay'))return null;
- // A completely unfastened bracket can still be unloaded. Secure
- // it against the insertion force before pushing a drive or plug home.
- if((id.startsWith('drive-')||bpEnds.has(id))&&frontFrameLoose(s)){
-  const op=currentOp(s);
-  if(op&&!op.remove&&(op.key===id+'/bay'||op.key===id+'/b'))
-   return '先固定硬盘背板支架，再将托架或插头推入接座。';
- }
+ if(frontFrameLoose(s)&&pressesBackplane(currentOp(s)))
+  return '先固定硬盘背板支架，再将托架或插头推入接座。';
  const need=bayAccess.get(id)?.find(k=>!off(k)&&!(bpEnds.has(k)&&s.flags[bpEnds.get(k).flag]));
  if(bpEnds.has(need))return '请先拔下 '+need.slice(5)+' 号供电线的背板端，主板端留在原位。';
  if(need)return '先移开'+Dn(need)+'。'+(id===frontBoardId?'背板要随支架取出，在工作台上拆分。':

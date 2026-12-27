@@ -365,7 +365,11 @@ function cableHarness(frame,host,ports){
  for(const item of rackLinks){
   const {id,type,n,nearKey,farKey}=item,j=joints.get(nearKey);
   const nose=j.g,origin=nose.getWorldPosition(new I()),axis=nose.rotation.z;
-  const near=Xe(rack),far=joint(rack,farKey,...ports[id],()=>{});
+  // Restoring the other workstation reapplies every joint's home pose.
+  // Keep the far plug's travel in the joint itself, even on a cached path.
+  const drive=t=>Ze(t,type==='ac'?0:.13,.76);
+  const distance={ib:-79,ac:44,lc:29,lan:34}[type];
+  const near=Xe(rack),far=joint(rack,farKey,...ports[id],(g,t)=>g.position.z-=drive(t)*distance);
   const nearId='patch/'+id+'/near',farId=farKey;
   j.g.traverse(obj=>{if(obj.userData.rackTail)obj.userData.control='lead/'+nearKey});
   const nearTabs=cloneCordHead(nose,near,nearId);near.rotation.z=axis;
@@ -431,13 +435,11 @@ function cableHarness(frame,host,ports){
    if(a===prior.a&&b===prior.b&&tab===prior.tab)return;
    prior.tab=tab;
    prior.a=a;prior.b=b;
-   const drive=t=>Ze(t,type==='ac'?0:.13,.76);
    const pull=drive(a),end=drive(b),move=Ze(a,.71,1);
    near.position.copy(origin);
    near.position.z-=pull*({ib:89,ac:72,lc:42,lan:45})[type];
    near.position.y+=({ib:55,ac:-110,lc:-29,lan:41})[type]*move;
    if(type==='ac')near.position.x+=(n<=2?-1:1)*move*13;
-   far.position.set(...ports[id]);far.position.z-=end*({ib:-79,ac:44,lc:29,lan:34})[type];
    release(nearTabs,a,j.target,tab);release(farTabs,b,farJ.target);
    const tip=(p,x,y,z)=>new I(x,y,z).applyQuaternion(p.quaternion).add(p.position).toArray();
    if(type==='ac'){

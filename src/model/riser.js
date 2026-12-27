@@ -114,7 +114,7 @@ function ptgHit(op,item,hit,action,point,parts,ray){
   const q=parts.get('main-1').worldToLocal(point.clone());
   return Math.abs(q.x-ptgEdge.x)<3.65&&Math.abs(q.z+146.9)<32.3&&q.y>=15&&q.y<24;
  }
- if(!item)return false;
+ if(!item||/^riser-1\/(com|vga)Socket$/.test(action))return false;
  if(op==='edge'){
   const q=parts.get('riser-1').worldToLocal(point.clone());
   return Math.abs(q.z+146.9)<31.7&&q.y<=24.7;

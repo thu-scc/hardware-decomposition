@@ -96,12 +96,14 @@ function raidBlock(s,id){
  }
  if(withRaid&&id==='daughter-1'&&!daughterBoltCard(currentOp(s))&&!out(raidId))return '请先移走 S8 阵列卡。';
  if(!withRaid){
-  if(id==='wire-41'&&!out('wire-45')){
+  if(id==='wire-41'){
+   // The overlying NVMe run crosses only the jacket. The SATA
+   // backplane plug is in the opposite bay, beyond the fan rail.
    const op=currentOp(s);
-   if(op?.move||!op?.key.endsWith('/a')&&!op?.key.endsWith('/clipA'))
-    return '请先移开上层 44、45 号 NVMe 线，再操作 41 号线的背板端和走线。';
+   if(!out(fanFrameId)&&!/\/(a|clipA)$/.test(op?.key))return '先移开风扇架，露出 41 号 SATA 线的背板端。';
+   if(op?.move&&!out('wire-45'))return '请先移开上层 44、45 号 NVMe 线，再取放整条 41 号 SATA 线。';
   }
-  if(id==='wire-45'&&out(id)&&!ready('wire-41'))return '先接好下层 41 号 SATA 线，再布放 45 号 NVMe 线。';
+  if(id==='wire-45'&&out(id)&&out('wire-41'))return '先放回下层 41 号 SATA 线，再布放 45 号 NVMe 线。';
  }
  if(raidLeads.includes(id)){
   const op=currentOp(s);
@@ -115,7 +117,13 @@ function raidBlock(s,id){
   if(id==='wire-45'&&op?.move&&!out('wire-44'))return '先移开上层 44 号线，再取放下层 45 号线。';
   if(id==='wire-44'&&out(id)&&out('wire-45'))return '先放回下层 45 号线，再布放 44 号线。';
  }
- if(id===fanFrameId&&out(id)&&storagePorts.some(p=>portComplete(s,p)))return '请先接好背板端，再放回风扇架。';
+ if(id===fanFrameId&&out(id)){
+  const missing=storagePorts.find(p=>portComplete(s,p));
+  if(missing){
+   const end=cableByCode.get(missing.flag);
+   return '请先接好 '+missing.id.slice(5)+' 号线的背板端（'+end.name+'），再放回风扇架。';
+  }
+ }
 }
 function arrayHead(stage,t){
  return withRaid&&stage==='sas'?(t<.22?'a':t<.47?'b':t<.73?'branch':'carry'):(t<.27?'a':t<.61?'b':'carry');

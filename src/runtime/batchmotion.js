@@ -1,8 +1,48 @@
 // A shared clock drives the existing parts and their hardware in parallel.
 // Both directions share guide geometry. Their controls and timing come
 // from the operations for the requested direction and the actual endpoints.
+// Route a part to the mat beside the rack. In rack coordinates the
+// front upright ends at +426 and the rear at -496. Pass beyond their
+// outside faces before crossing the right edge of the cabinet (x=300).
+function rackPass({on,off,kind}){
+ if(off.world.x<=300||on.world.x>=300)return;
+ const depth=Math.max(on.depth,off.depth),half=Math.max(on.half,off.half);
+ const shift=on.world.z-on.c.z;
+ const rear=kind==='psu'||kind==='ocp',behind=rear&&shift<400;
+ // Work in the direction of exit. Only rear modules on a closed rack go
+ // around the back. Extended modules clear the top and leave at the front.
+ const sign=behind?-1:1,edge=323+half;
+ const limit=(behind?496:426)+depth+26-sign*shift;
+ const endZ=off.c.z*sign;
+ if(!behind&&Math.min(endZ,on.c.z-(rear?221:0))>=limit)return;
+
+ // Integrating a short linear ramp rounds a corner with continuous
+ // velocity. Limit rounding to less than the margin around the upright.
+ const corner=(d,r)=>!r||Math.abs(d)>=r?Math.max(0,d):(d+r)*(d+r)/(4*r);
+ return (at,u,begin)=>{
+  if(u<=begin)return;
+  const f=Ze(u,begin,.89),z=at.z*sign,dx=off.c.x-at.x;
+  const exit=fi.clamp(edge-at.x,0,dx);
+  if(z>=limit&&(endZ>=limit||z+(endZ-z)*exit/dx>=limit)){
+   at.x+=dx*f;at.z=fs(at.z,off.c.z,f);return;
+  }
+  // First clear the near side, then cross the post, then lower onto
+  // the mat. The first and middle legs have zero length if unnecessary.
+  const forward=Math.max(0,limit-z),cross=endZ<limit?exit:0;
+  const side=cross?limit-z-forward:0;
+  const lastZ=endZ-z-forward-side;
+  const middle=Math.hypot(cross,side),last=Math.hypot(dx-cross,lastZ);
+  const distance=f*(forward+middle+last);
+  const p=corner(distance-forward,Math.min(58,.4*forward,.4*(middle||last)));
+  const q=middle?corner(distance-forward-middle,Math.min(58,.4*middle,.4*last)):p;
+  const mid=middle?(p-q)/middle:0,finish=last?q/last:0;
+  at.x+=cross*mid+(dx-cross)*finish;
+  at.z+=sign*(distance-p+side*mid+lastZ*finish);
+ };
+}
 function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  const {before,install,log,single,heldTray}=state.batchMotion;
+ const handCap=state.batchMotion.finish?.cap,capLift=handCap?desk.height(handCap):0;
  const benchLift=desk.height(before.benchChoice);
  const neutral=s=>({...s,selected:null,solo:false,patch:null,batchMotion:null,
   table:true,exploded:false,busy:false,transition:false});
@@ -76,7 +116,11 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  }
  const {example,bankPass}=state.batchMotion;
  if(state.rack&&example==='fan')loose.rackFans=true;
- if(state.rack&&example==='drive')loose.rackDrives=true;
+ if(state.rack&&(example==='drive'||single?.startsWith('drive-'))){
+   loose.rackDrives=true;
+   if(single)seated.rackDrives=true;
+ }
+ if(state.rack&&(example==='bridge'||single?.startsWith('bridge-')))loose.rackBridges=true;
  solve(seated);
  const {steps,duration}=batchTimeline(waves,levels,install,bankPass??example,single,step=>{
   if(example&&!bankPass)step.role=state.batchMotion.lessonRole;
@@ -131,7 +175,8 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    });
    if(box.isEmpty())node.getWorldPosition(center);else box.getCenter(center);
   }
-  return {t:part.t,world:center.clone(),c:node.parent.worldToLocal(center.clone()),q:node.quaternion.clone(),
+  const half=deck?47:Math.max(0,box.max.x-center.x),depth=deck?98:Math.max(0,box.max.z-center.z);
+  return {t:part.t,half,depth,world:center.clone(),c:node.parent.worldToLocal(center.clone()),q:node.quaternion.clone(),
    offset:node.worldToLocal(center),origin:node.position.clone()};
  }
  for(const t of tracks){
@@ -181,6 +226,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  for(const t of tracks){
   t.off??=capture(t);
   if(install&&t.id===before.benchChoice)t.off.c.y+=benchLift;
+  if(state.rack&&rackWorkbench(loose))t.passage=rackPass(t);
   t.rot=t.node.quaternion.clone();
   t.clock.path={start:t.on.world,end:t.off.world,length:t.on.world.distanceTo(t.off.world)};
  }
@@ -304,7 +350,11 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   else if(folded)moveFoldedLead(t.id,at,part.wireCarry);
   else if(aiom)at.y+=183*part.wireCarry;
   const initialY=at.y;
-  if(drive&&loose.rackDrives){
+  const clear=kind==='trim'?53:kind==='cage'?158:kind==='intake'?71:rear?(kind==='psu'?-210:-183):0;
+  if(t.passage){
+   at.z+=(drive?174:clear)*smooth(u,.012,.27);
+   t.passage(at,u,rear?.474:panel?.54:slide?.36:low?.42:clearVertical?.406:.39);
+  }else if(drive&&loose.rackDrives){
    // The rack cart stands just beyond the slides. Give the two banks
    // their full depth before turning and spreading within each row.
    const z=fs(at.z,part.home.z+174,smooth(u,.012,.27));
@@ -328,8 +378,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   at.y=fs(raised,off.c.y,land);
   // The PSU clears the rear lip at 210 mm. The next strip of the mat
   // belongs to the brace and NVLink links, so lift before crossing it.
-  const clear=kind==='trim'?53:kind==='cage'?158:kind==='intake'?71:rear?(kind==='psu'?-210:-183):0;
-  at.z+=clear*smooth(u,.012,.27)*(1-run);
+  if(!t.passage)at.z+=clear*smooth(u,.012,.27)*(1-run);
   const original=delta.copy(node.position);
   // Rotations are around the piece itself, not the origin of the chassis.
   if(deck){
@@ -462,11 +511,12 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    node.visible=!cap.visible;
    if(!node.visible)continue;
    const lift=smooth(c.clock.u,c.start-.015,c.start);
+   if(handCap===c.key)node.position.y=home.y+capLift;
    if(lift===0)continue;
    const dest=node.parent.worldToLocal(cap.getWorldPosition(tmp));
    node.position.copy(home).lerp(dest,lift);
    node.rotation.z=Math.PI/2*lift;
-   node.position.y+=185*4*lift*(1-lift);
+   node.position.y+=185*4*lift*(1-lift)+(handCap===c.key?capLift*(1-lift):0);
   }
   for(const {c,node,to} of modules){
    // Keep the optical paddle on the cage axis until it is fully clear.

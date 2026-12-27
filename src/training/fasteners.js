@@ -70,6 +70,7 @@ function fastAdvance(s,group,chosen){
  return nextIndex===(op.index+1)%group.length?op:{...op,nextIndex};
 }
 function fastBatchOp(s,op){
+ const cap=pendingCap(s,op);if(cap)return cap;
  const group=op&&fastHardware.parts.get(op.part)?.runs.get(op.index);
  return group?fastAdvance(s,group)||op:op;
 }

@@ -400,7 +400,7 @@ function V_() {
         case "wire": {
           const lead=harness[Number(v.userData.partId.split('-')[1])-1],device=lead?.device;
           const carry=wireCarry??(prep.t?0:P);
-          if(lead.long&&lead.follow)lead.follow(carry);
+          if(lead.long&&lead.follow)lead.follow(carry,daughterPart.t);
           if(lead.follow&&!lead.long){
             lead.follow(prep.t?0:carry);
             if(prep.t)w.y+=trayLift;
@@ -588,12 +588,9 @@ function V_() {
     if(reset)workbench.clear();
     // A finished removal stays flat on the mat. Only free exploration
     // raises a selected part above its pocket.
-    const guided=f.step!==null&&!f.rack&&!f.solo&&!f.exploded&&f.selected&&onMat(f,f.selected)&&
-      (f.selected.startsWith('drive-')?f.flags[f.selected+'/bench']:
-        (!cutaway(f)||f.selected.startsWith('wire-')||f.selected.startsWith('psu-')||
-         currentOp(f)?.demo?.kind==='fan'));
-    const stored=guided||browsingMat(f);
-    choice=benchOptic(f)?.optic??(stored&&f.step===null?f.selected:null);
+    const browsing=browsingMat(f),stored=benchStroke(f)||browsing;
+    const cap=chosenCap(f);
+    choice=cap?(f.flags[cap.key]?null:cap.key):benchOptic(f)?.optic??(browsing&&f.step===null?f.selected:null);
     inspectState=stored?{...f,selected:null}:f;
     setJoints(f,!p);drivers.start(f);
     ((h = f.rack), (lever.target=Number(h&&f.railStage===3)),(c.target = h&&!f.railLab?([0,.5,1,1,.5][f.railStage]??Number(f.extended)):0), (u = f.exploded));
@@ -1249,7 +1246,7 @@ function X_(n, t) {
       const Jt = h(p.bodies);
       (g !== Jt && f && !P && w && !w.service && st(w), (g = Jt), (S = !1), (E = v = A = !0));
     }
-    if(j&&d.batchMotion?.step)followService(d.batchMotion);
+    if(j&&d.batchMotion?.step&&!d.batchMotion.finish?.cap)followService(d.batchMotion);
     if(j&&d.busy&&w?.inlet){w.pose=followInlet();E=true}
     if(j&&d.busy&&w?.plate){
       w.pose=followBlanks(w.from,[w.plate]);E=true;
@@ -1283,8 +1280,10 @@ function X_(n, t) {
     ) {
       const { x: Jt, y: D } = z;
       z = null;
-      const tag=t.pin(Jt,D),et=tag??surfaceOwner(p.pick(Jt,D,_,m));
-      const title=!tag&&!d.busy&&!d.solo&&!d.exploded&&d.step===null&&contactTitle();
+      const pin=t.pin(Jt,D),hit=p.pick(Jt,D,_,m);
+      const tag=pin&&hit===pin&&onMat(d,pin)?null:pin;
+      const end=!tag&&emptyHarnessEnd(hit),et=tag??end?.id??surfaceOwner(hit);
+      const title=end?.name||(!tag&&!d.busy&&!d.solo&&!d.exploded&&d.step===null&&contactTitle());
       (et !== U && (T = !0),
         (U = et),
         (e.style.cursor = et||title ? "pointer" : "grab"),
@@ -1316,7 +1315,8 @@ function X_(n, t) {
     if(A || refineAnchors && !moving){
       const hide=!d.batchMotion&&!browsingMat(d)&&currentOp(d)?.key&&!d.blocked&&!d.exploded;
       t.project(hide?[]:p.anchors(d, _, m, moving));
-      projectAction(d,o,_,m,p,barBounds);
+      // Keep a moving marker from promising a click at a stale screen point.
+      projectAction(d,o,_,m,p,barBounds,d.step!==null&&!!P&&!P.zoom);
       refineAnchors=moving&&!hide;
       A=false;
     }
@@ -1352,6 +1352,39 @@ function X_(n, t) {
       }
     }
   }
+  function chooseSocket(owner,op,event){
+    const surface=p.surfaceKey()||owner+'/slot';
+    if(!onMat(d,owner))return t.hitPiece(owner,false,owner);
+    // One motherboard socket has several distinct handles. Changing
+    // from a DIMM to a latch (or from one latch to the other) is a new
+    // selection, not permission to finish every remaining operation.
+    const member='socket/'+surface;
+    if(!browsingMat(d)||d.selected!==owner||d.benchMember!==member)
+      return t.select(owner,false,member);
+    if(!d.blocked&&op&&fittingSurface(owner,op.key,mainId,surface,p.hitPoint(),l.parts,d.flags,p.hitRay()))
+      return t.perform(event);
+    we.notify(d.blocked||(op?'请先'+op.label+'。':'请先取回桌面上的部件。'),true);
+  }
+  function emptyHarnessEnd(hit){
+    return fixedHarnessEnd(d,p,hit,l.parts,o.near);
+  }
+  function chooseHarnessEnd(end,op,event){
+    if(onMat(d,end.id)){
+      // A click on a jack is never a second click on the entire cable.
+      // Distinguish both branches even when their shared loom is parked.
+      if(fanLoomIds.includes(end.id)&&end.flag===end.id+'/lift'){
+        we.notify('先将延长线固定到风扇架，再托回整架接主板端。',true);
+        return;
+      }
+      if(browsingMat(d)&&d.selected===end.id&&d.benchMember===end.flag){
+        if(op?.move===-1&&!op.remove)t.perform(event);
+        else we.notify(d.blocked||'请先取回这根线缆，再接这个端口。');
+      }else t.hitPiece(end.id,false,end.flag);
+      return;
+    }
+    if(!d.blocked&&op?.key===end.insert.key&&!op.remove&&!op.fanPlugs)t.perform(event);
+    else cablePick(end.flag,true);
+  }
   function contactTitle(){
     const key=p.surfaceKey();
     if(d.rack){
@@ -1363,6 +1396,8 @@ function X_(n, t) {
         if(link)return link.name+' · '+(side==='near'?link.port:link.far);
       }
     }
+    const end=cableBySurface.get(key);
+    if(end?.id.startsWith('wire-')&&onMat(d,end.id))return end.name+' · 插头';
     const module=sfpUnit(key);
     if(module)return 'P'+module.n+' SFP28 光模块'+(key===module.bail?'拉环':'');
   }
@@ -1446,6 +1481,10 @@ function X_(n, t) {
     const q=Ot(source),hit=p.pick(q.x,q.y,_,m);
     // At low zoom the ring can cover a different rear screw, link or cap.
     const surface=p.surfaceKey(),other=blankControls.get(surface),cap=nvCapInfo(key);
+    const end=emptyHarnessEnd(hit);
+    if(end&&end.insert.key!==key){
+      ev.stopImmediatePropagation();chooseHarnessEnd(end,op,ev);return;
+    }
     // Two sockets can fit in a single ring. The frontmost plug (or the
     // mouth of an open jack) determines which port the user actually hit.
     const selectedEnd=cableBySurface.get(key);
@@ -1557,15 +1596,20 @@ function X_(n, t) {
       if (((Nt = null), j >= 4)) return;
       // A small badge may extend past its underlying cable or socket.
       // Resolve taps only after orbit/pan has rejected a drag.
-      const pin=t.pin(H.x,H.y);
-      if(pin&&!d.busy&&d.step===null&&!d.railLab&&!d.fastRails){
+      const pin=t.pin(H.x,H.y),pt=p.pick(H.x,H.y,_,m);
+      // A badge above its own parked cable must preserve the plug below.
+      // The marker can move away as the selected part rises on the mat.
+      if(pin&&!(pt===pin&&onMat(d,pin))&&!d.busy&&d.step===null&&!d.railLab&&!d.fastRails){
         const owner=deskOwner(d,pin);$t=null;t.hitPiece(owner,!onMat(d,owner),pin);return;
       }
-      const pt = p.pick(H.x, H.y, _, m),
-        Et = ut.timeStamp;
+      const Et = ut.timeStamp;
       // Use the first visible surface. A plug belongs to its cable in the
       // model, but operating it must keep the device selected for this step.
       const op=currentOp(d),key=op?.key;
+      const end=emptyHarnessEnd(pt);
+      if(end){
+        $t=null;chooseHarnessEnd(end,op,ut);return;
+      }
       // An empty threaded seat has no triangles. Intersect its mounting
       // plane before dispatching a click to a lead or mat visible behind
       // the bore. Each seat also checks the first actual surface depth.
@@ -1627,8 +1671,49 @@ function X_(n, t) {
        }
       }
       if(!d.busy&&d.step===null&&!d.exploded&&(!d.rack||rackWorkbench(d))&&!d.solo&&!d.fastRails){
-       const item=deskOwner(d,pt);
-       const capStep=item===d.selected&&nvCapInfo(key)&&!browsingMat(d);
+       const item=deskOwner(d,pt),contact=p.surfaceKey();
+       const cap=nvCapInfo(contact);
+       if(cap){
+        $t=null;
+        if(!onMat(d,cap.id))return we.notify('请先将 H100 '+cap.gpu+' 放到工作台，再取放保护盖。',true);
+        if(!browsingMat(d)&&key===contact&&!d.blocked)t.perform(ut);
+        else{
+         const point=p.hitPoint();
+         t.hitPiece(cap.id,false,contact);
+         if(chosenCap(d)?.key===contact)matContact={id:cap.id,point,member:contact};
+        }
+        return;
+       }
+       if(captiveFanIds.includes(pt)&&onMat(d,item)){
+        // A cooler's fixed tail is a cable, including the insulation
+        // immediately behind its plug. It cannot lift the heat sink.
+        $t=null;cablePick(item+'/plug',true);return;
+       }
+       if(/^riser-1\/(com|vga)Socket$/.test(contact)){
+        const port=contact.slice(0,-6);
+        if(d.removed.has('riser-1')){
+          $t=null;we.notify('请先将后置 I/O 转接板压入 JSLOT1，再连接短线。',true);return;
+        }
+        if(d.flags[port]){
+          $t=null;
+          if(key===port&&!d.blocked)t.perform(ut);
+          else cablePick(port,true);
+          return;
+        }
+       }
+       if(contact==='riser-1/bracket'&&d.flags[contact]&&onMat(d,'riser-1')){
+        $t=null;
+        if(key===contact&&!d.blocked)t.perform(ut);
+        else if(d.selected==='riser-1'&&op)we.notify(d.blocked||'请先'+op.label+'。',true);
+        else t.select('riser-1',false,contact);
+        return;
+       }
+       // A parked part can be mid-procedure when the user leaves a lesson.
+       // Its actual service point must do the same thing as its ring before
+       // a second tap on the mat can request a complete installation.
+       const serviceStep=item&&item===d.selected&&!browsingMat(d)&&(nvCapInfo(key)||
+         matSlotCard(d,item)&&/\/(edge|fingers|seat)$/.test(key)||
+         d.benchPass===item&&key&&(!item.startsWith('wire-')||key===p.surfaceKey()));
        const surface=p.surfaceKey(),bolt=fastPhysical(surface),end=cableBySurface.get(surface);
        // A thin lead rises clear of the pointer on selection. Accept its
        // exact original footprint only on the bare mat, in the same view.
@@ -1637,19 +1722,23 @@ function X_(n, t) {
         if(Math.abs(q.z)<1&&Math.hypot(H.x-(1+q.x)*_*.5,H.y-(1-q.y)*m*.5)<3){
          $t=null;
          if(matContact.module)t.hitOptic(matContact.module.optic);
-         else t.hitPiece(matContact.id);
+         else t.hitPiece(matContact.id,false,matContact.member);
          return;
         }
        }
        // A mounted screw or captive plug on a parked assembly still has
        // its own operation. A detached cable is picked up by either end.
-       const attachedEnd=end&&item!==end.id;
-       if(item&&!capStep&&!bolt&&!attachedEnd&&onMat(d,item)&&(l.parts.get(item)?.userData.parked||
+       const parkedSocket=item&&harnessSockets.get(surface)?.owner===l.parts.get(pt);
+       const attachedEnd=end&&item!==end.id&&!parkedSocket;
+       if(item&&!serviceStep&&!bolt&&!attachedEnd&&onMat(d,item)&&(l.parts.get(item)?.userData.parked||
            item.startsWith('blank-')||item!==pt)){
         const point=p.hitPoint();
-        const member=p.isDisk()&&d.flags[pt+'/ssd']?pt+'/ssd':pt;
+        // A loose Y harness has three plugs but one storage pocket.
+        // A click on a different end changes the grip, never the wiring.
+        const plug=end?.id===item&&item.startsWith('wire-');
+        const member=plug?'plug/'+end.flag:p.isDisk()&&d.flags[pt+'/ssd']?pt+'/ssd':pt;
         $t=null;t.hitPiece(item,false,member);
-        if(browsingMat(d)&&d.selected===item)matContact={id:item,point};
+        if(browsingMat(d)&&d.selected===item)matContact={id:item,point,member};
         return;
        }
       }
@@ -1664,7 +1753,7 @@ function X_(n, t) {
       if(physical&&(physical!==fastPhysical(key)||d.step!==null&&!d.labels||browsingMat(d)||d.table&&d.fastKey!==physical)&&fastSelect(physical,p.binScrew())){$t=null;return}
       const socket=!d.busy&&socketOwner(pt);
       if(socket&&(socket!==d.selected||browsingMat(d))){
-        $t=null;t.hitPiece(socket,false,socket);return;
+        $t=null;chooseSocket(socket,op,ut);return;
       }
       const mouth=!d.rack&&openOutlet(d,p);
       if(mouth){
@@ -1797,6 +1886,9 @@ function X_(n, t) {
           workView={pose:W(),width:_,height:m,state:{view:H?.view??'iso',table:!!H?.table,nearWork:!!H?.nearWork,autoOverhead:!!H?.autoOverhead}};
         else if(d.rack&&!rackWorkbench(d)||d.step!==null||d.exploded||reset&&!H?.selected&&!d.selected)workView=null;
         if(browsingMat(d)&&(!browsingMat(H)||H.selected!==d.selected))P=w=null;
+        // Leaving a demonstration changes which fastener the detail view
+        // would centre. Keep the actual lens until the next manual stroke.
+        if(H?.step!=null&&d.step===null&&d.benchPass&&d.benchPass===H.selected)P=w=null;
         const j =
             !H ||
             H.rack !== d.rack || H.railStage!==d.railStage||H.table!==d.table||
@@ -1807,7 +1899,7 @@ function X_(n, t) {
         // Measuring a parked part uses its origin. Always refit the picking
         // matrices on the same frame when a physical pose does change.
         if(reset||j||pt||H.fastKey!==d.fastKey||H.cableEnd!==d.cableEnd||H.patch!==d.patch||H.flags!==d.flags||H.solo!==d.solo||
-           H.selected!==d.selected||H.benchChoice!==d.benchChoice||H.step!==d.step||H.cursor!==d.cursor||
+           H.selected!==d.selected||H.benchChoice!==d.benchChoice||H.benchMember!==d.benchMember||H.step!==d.step||H.cursor!==d.cursor||
            H.busy!==d.busy||H.transition!==d.transition||H.blocked!==d.blocked||
            H.railLab!==d.railLab||H.lesson!==d.lesson||H.phase!==d.phase){
           // A rack/bench toggle inside a lesson swaps presentation space.
@@ -1841,7 +1933,8 @@ function X_(n, t) {
             revealDesk=!d.batchMotion.single&&!d.batchMotion.install&&d.batchKind==="all"&&d.view==="iso";
             // A detail panel uses a free camera, even before the user
             // moves it. Start every automatic run with the active mechanism.
-            st(serviceView('iso',true));
+            if(d.batchMotion.finish?.cap)P=w=null;
+            else st(serviceView('iso',true));
           }
         }
         else if(H?.batchMotion&&!d.busy&&H.removed===d.removed){

@@ -103,6 +103,13 @@ function cableRun(a){
 function cableSequence(run,ops){
  const out=ops[0].remove,verb=out?'断开':'接回';
  if(ops.every(op=>op.portOnly)){
+  if(run==='under'){
+   const ids=[...new Set(ops.map(op=>op.part))];
+   const label=verb+'子板底面线 '+ids.map(w=>w.slice(5).padStart(2,'0')).join('、');
+   const ports='09 对应 P2-PCIe5A_VPP 与 S6 A'+(withRaid?'，10 对应 P2-PCIe5B 与 S6 B，20 对应 P1-PCIe5B 与 S8 A':'');
+   const text='请同伴水平托稳子板。'+ports+'。主板端保持连接。'+(out?'拉紧拉带，握住插壳垂直拔出，理开插头，避开 BT1 电池。':(withRaid?'按 10、09、20 的顺序':'对准原插座，')+'从板底垂直插入，确认锁齿扣牢。');
+   return ids.length===1?orderedSequence(ops,label,text):cableBankDemo(run,ids.map(id=>ops.filter(op=>op.part===id)),label,text);
+  }
   const header=ops.at(-1).label.replace(/^(\d+ · )?拔下 /,'');
   return orderedSequence(ops,verb+' '+header,ops.map(op=>op.text).join(''));
  }

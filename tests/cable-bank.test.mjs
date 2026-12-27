@@ -76,15 +76,15 @@ test('按端示范、同端同步、整组换镜，机内布线课和工作台�
     assert.equal(await page.evaluate(()=>bankLab.read().removed.size),0);
     await page.emulateMedia({reducedMotion:'reduce'});
     for(const phase of ['out','back']){
-      if(storage==='raid'){
-        await page.evaluate(phase=>{
+      if(storage==='raid')for(const lesson of ['battery','riser']){
+        await page.evaluate(([phase,lesson])=>{
           const {Ah,op,read}=bankLab;
-          Ah.training(true,'battery',phase);
+          Ah.training(true,lesson,phase);
           while(op()?.demo?.kind!=='under'){
             if(!op()||read().blocked)throw Error(read().blocked??'未找到子板底面线');
             Ah.togglePart();
           }
-        },phase);
+        },[phase,lesson]);
         await page.emulateMedia({reducedMotion:'no-preference'});
         const passes=await page.evaluate(async()=>{
           const {Ah,op,read}=bankLab,passes=[],start=read().step;
@@ -108,7 +108,8 @@ test('按端示范、同端同步、整组换镜，机内布线课和工作台�
           Ah.training(false);Ah.reset();
           return passes;
         });
-        assert.equal(passes.length,7);
+        if(lesson==='battery')assert.deepEqual(passes,['b','b']);
+        else assert.equal(passes.length,7);
         await page.emulateMedia({reducedMotion:'reduce'});
       }
       // Exercise all prerequisite guards and cursors, including starts

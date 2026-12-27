@@ -75,6 +75,14 @@ function leadAccess(id,op){
  const crossing=!end&&aiomLeads.includes(id)?'riser-1':'';
  return {end,board,cards,above,below,crossing};
 }
+// These paths cross only when the entire loom is lifted. The two
+// sockets on 19 and the three plugs of each Y cable move independently.
+function crossingBraids(id){
+ if(aiomLeads.includes(id))return lowerLeads;
+ if(!yLeads.includes(id))return [];
+ const n=+id.slice(5);
+ return lowerLeads.filter(w=>w==='wire-20'?n>=25:w==='wire-10'?n<=24:n===23||n===24);
+}
 function leadAccessBlock(s,id,op){
  const {board,cards,above,below,crossing}=leadAccess(id,op);
  const away=s.removed.has('daughter-1');
@@ -91,8 +99,8 @@ function leadAccessBlock(s,id,op){
  // seating. The two sockets themselves are independent of the riser.
  if(crossing&&!op.remove&&s.removed.has(crossing))return '先将后置 I/O 转接板压入 JSLOT1，再布回横跨插槽的 19 号 MCIO 线。';
  if(board==='supported'){
-  if(away)return '请先取回扩展子板，在机箱上方水平托稳，露出底面插座。';
-  if(!s.flags['daughter-1/prelift'])return '先卸四颗螺钉，扳起机尾中央锁柄，再保持整板水平，沿前缘四根直柱垂直上提。';
+  if(away&&!op.move)return '请先取回扩展子板，在机箱上方水平托稳，露出底面插座。';
+  if(!away&&!s.flags['daughter-1/prelift'])return '先卸四颗螺钉，扳起机尾中央锁柄，再保持整板水平，沿前缘四根直柱垂直上提。';
   const missing=(op.remove?above:below).find(token=>{
    const [wire,end]=token.split('/');
    const free=s.removed.has(wire)||!!(end&&s.flags[token]);
@@ -122,14 +130,17 @@ function addBoardLessons(){
  const out=ids=>ids.flatMap(id=>splitOps(id)),back=ids=>ids.slice().reverse().flatMap(id=>splitOps(id,false));
  const board=procedures.get('daughter-1').ops;
  const host=withRaid?hostPorts:[];
- const off=[...out(['cover-1']),...portSteps(host,true),...out(escalation),...portSteps(parkJobs,true),...board.slice(0,6),...out(lowerLeads),board[6]];
- const on=[...board.slice(7,9),...back(lowerLeads),...board.slice(9),...portSteps(parkJobs,false),...back(escalation),...portSteps(host,false),...back(['cover-1'])];
+ // Only riser work removes 19 from below the braids. Save the
+ // motherboard plugs and routes during a battery replacement.
+ const sockets=lowerLeads.map(w=>socketJobs.get(w+'/pull'));
+ const off=full=>[...out(['cover-1']),...portSteps(host,true),...out(escalation),...portSteps(parkJobs,true),...board.slice(0,6),...(full?out(lowerLeads):portSteps(sockets,true)),board[6]];
+ const on=full=>[...board.slice(7,9),...(full?back(lowerLeads):portSteps(sockets,false)),...board.slice(9),...portSteps(parkJobs,false),...back(escalation),...portSteps(host,false),...back(['cover-1'])];
  const riser=procedures.get('riser-1').ops;
  lesson('battery','更换主板纽扣电池',batteryId,'移开扩展子板，释放 BT1 弹片，换装 CR2032',
-   [...safety,...off,...procedures.get(batteryId).ops.map(a=>a.key===batteryKey+'pick'?
-    {...a,title:'取用新 CR2032',label:'取用新 CR2032',text:'左侧旧电池单独留存，按当地规定回收。取右侧的新 CR2032，核对 3 V 和正极标记。'}:a),...on]);
+   [...safety,...off(false),...procedures.get(batteryId).ops.map(a=>a.key===batteryKey+'pick'?
+    {...a,title:'取用新 CR2032',label:'取用新 CR2032',text:'左侧旧电池单独留存，按当地规定回收。取右侧的新 CR2032，核对 3 V 和正极标记。'}:a),...on(false)]);
  lesson('riser','拆装后置 I/O 转接板','riser-1','双绞线、COM、VGA 与 JSLOT1',
-   [...safety,...riser.slice(0,4),...off,...out(aiomLeads),...riser.slice(4,20),...back(aiomLeads),...on,...riser.slice(20)]);
+   [...safety,...riser.slice(0,4),...off(true),...out(aiomLeads),...riser.slice(4,20),...back(aiomLeads),...on(true),...riser.slice(20)]);
 }
 function looseMcio(state,w){
  return state.removed.has(w)||state.cursor[w]||['pull','lift','clipA','clipB'].some(k=>state.flags[w+'/'+k]);
@@ -173,6 +184,14 @@ function serviceBlock(state,id){
  const fanBlock=fanLoomBlock(state,id);if(fanBlock)return fanBlock;
  const bpBlock=bpServiceBlock(state,id,phase);if(bpBlock)return bpBlock;
  const feedBlock=yServiceBlock(state,id);if(feedBlock)return feedBlock;
+ if(currentOp(state)?.move){
+  const over=crossingBraids(id).find(w=>!off(w));
+  if(over)return '先移开上方的 '+over.slice(5).padStart(2,'0')+' 号线束，再取放 '+id.slice(5)+' 号整线。';
+  if(off(id)&&lowerLeads.includes(id)){
+   const under=[...aiomLeads,...yLeads].find(w=>off(w)&&crossingBraids(w).includes(id));
+   if(under)return '先放回下方的 '+under.slice(5)+' 号线束，再布放 '+id.slice(5).padStart(2,'0')+' 号线。';
+  }
+ }
  if((isMcioLead(id)||id==='wire-43')&&!currentOp(state)?.inspection){
   const issue=leadAccessBlock(state,id,currentOp(state));if(issue)return issue;
  }
@@ -195,7 +214,7 @@ function serviceBlock(state,id){
   if(!off('nic-1'))return '请先拆除 S6 的 ConnectX-7 网卡。';
   for(let i=1;i<=8;i++)if(!off('gpu-'+i))return '请先拆除 H100 '+i+' 及其桥片。';
   for(const w of upperLeads)if(!off(w))return '请先拆下 '+w.slice(5).padStart(2,'0')+' 号线束，复核板面全部插头。';
-  if((phase===6||phase===8)&&lowerLeads.some(w=>!off(w)))return '托稳子板，先断开并移走底面的 '+(withRaid?'20、09、10':'09')+' 号线。';
+  if((phase===6||phase===8)&&lowerLeads.some(w=>!off(w)&&!state.flags[w+'/pull']))return '托稳子板，先断开底面的 '+(withRaid?'20、09、10':'09')+' 号线的子板端。';
   if(off(id)&&aiomLeads.some(w=>looseBoardEnd(state,w)))return '先接牢 19 号 AIOM 排线的 JMCIO-RA1 端，再装回上方的子板。';
   if(phase===9&&lowerLeads.some(w=>looseBoardEnd(state,w)))return '水平托稳子板，先接牢 '+(withRaid?'10、09、20':'09')+' 号线的子板端，确认底面锁齿回弹后再落板。';
   if(off('riser-1')||state.cursor['riser-1']>=5&&state.cursor['riser-1']<20)return '先装回后置 I/O 转接板并接好两根短线。';

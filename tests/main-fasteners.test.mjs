@@ -455,3 +455,48 @@ test('批量图只记录真实动过的端点，跳过预先手动拔下的 MCIO
     await page.waitForFunction(()=>!mainLab.state().busy);
   }
 });
+
+for(const storage of ['direct','raid'])test(storage+' 支架无固定点时先布回数据线和主机端，任意一孔固定后再接背板端',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(raid=>{
+    const {Ah,deskBatch,jumpToStop,state,op,cablePick,fastSelect,frontFrameId:id,fanFrameId}=mainLab;
+    const wires=raid?['wire-45','wire-44']:['wire-41','wire-45','wire-44'];
+    const ends=[raid?'wire-45/liftB':'wire-41/liftB','wire-45/pull','wire-44/pull','wire-39/pull','wire-40/pull'];
+    const check=(ok,msg)=>{if(!ok)throw Error(msg+' '+op()?.key+' '+(state().blocked||''))};
+    const bolt=n=>id+'/bolt'+n;
+    function turn(n){
+      const before=!!state().flags[bolt(n)];
+      fastSelect(bolt(n));Ah.togglePart();Ah.select(null);
+      check(!!state().flags[bolt(n)]!==before,'未转动支架螺钉 '+n);
+    }
+    function insert(key,allowed){
+      cablePick(key);
+      check(allowed?!state().blocked:state().blocked?.includes('支架'),'背板端固定条件错误 '+key);
+      Ah.togglePart();Ah.select(null);
+      check(!!state().flags[key]!==allowed,'背板端插入状态错误 '+key);
+    }
+    jumpToStop(1);deskBatch('out','bpframe');
+    Ah.select(id);Ah.togglePart();Ah.select(null);
+    check(!state().removed.has(id)&&[1,2,3,4,5,6].every(n=>state().flags[bolt(n)]),'未形成支架刚落位状态');
+    for(const wire of wires){
+      Ah.hitPiece(wire);Ah.hitPiece(wire);Ah.select(null);
+      const host=wire+(wire==='wire-41'?'/liftA':'/lift');
+      check(!state().removed.has(wire)&&!state().flags[host],'未在主机端停稳 '+wire);
+    }
+    for(const flag of ends)insert(flag,false);
+    for(const n of [2,5]){
+      turn(n);
+      for(const flag of ends)insert(flag,true);
+      turn(n);
+      for(const flag of ends){
+        cablePick(flag);
+        for(let i=0;i<2&&!state().flags[flag];i++)Ah.togglePart();
+        check(state().flags[flag],'松开最后一颗螺钉后无法卸载 '+flag);
+        Ah.select(null);insert(flag,false);
+      }
+    }
+    deskBatch('back','fanframe');
+    check(!state().removed.has(fanFrameId)&&[1,2].every(n=>state().flags[bolt(n)])&&
+      [3,4,5,6].every(n=>!state().flags[bolt(n)]),'回架时应只补齐四个底脚固定点');
+  },storage==='raid');
+});

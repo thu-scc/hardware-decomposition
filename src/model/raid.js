@@ -269,7 +269,7 @@ function raidShield(parent){
 // Right-angle, 74-contact SlimSAS socket. Local +Y points toward the latch.
 // The cable shoulder stops at Z=0, the 0.94 mm paddle enters the sprung slit.
 function raidSocket(parent,i){
- const g=Xe(parent,...raidPorts[i]);g.rotation.z=Math.PI/2;tagTerminal(g);
+ const g=Xe(parent,...raidPorts[i]);g.rotation.z=Math.PI/2;registerSocket(g,29.14,10.66);
  const dark=kt(0x21242b,.13,.53),steel=kt(0xc9c9be,.59,.34),fixed=5.65;
  const half=14.57,depth=15.96;
  C(g,dark,0,0,-(depth+fixed)/2,half*2,10.66,depth-fixed);
@@ -302,7 +302,7 @@ function raidCard(parts,frame){
  screw(frame,'raid-1/bolt',25.36,165.83,-367.3,2.5);
  target(g,'raid-1/grip',x,121.17,raidBack+124.1);
  target(g,'raid-1/edge',x,56.45,-276+pcieKey);
- target(frame,'raid-1/seat',x,slotY+8.88,-276+pcieKey);
+ slotTarget(frame,g,'raid-1',[x,slotY+8.88,-276+pcieKey],[x+7,111,raidBack+88]);
  target(g,'raid-1/hole',25.36,164.93,-367.3);
  return g;
 }

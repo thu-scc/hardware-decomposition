@@ -110,14 +110,14 @@ function storageCamera(id,box,extension){
       return key==='frame'?fit(pivot,112,106,178,38,23):fit(pivot,111,110,223,closeAngle?13:49,28);
     }
     if(key==='bench'){
-      if(re.step!==null&&!re.rack&&re.flags[id+'/bench'])return fit(center,119,75,155,24,54);
+      if(benchStroke(re)||re.rack&&re.flags[id+'/bench'])return fit(center,119,75,155,24,54);
       // The open handle travels another 191 mm before the tray rolls flat.
       const side=Number(id.slice(6))<=12?1:-1;
       if(!joints.has(id+'/ssd')&&joints.get(id+'/bench').t>.5)
         return fit(center,116,66,148,26,51);
       return fit(pos('slide').add(new I(side*21.5,2,78)),154,116,364,36,41);
     }
-    if(key==='inspect'&&re.step!==null&&!re.rack&&re.flags[id+'/bench']&&re.flags[id+'/ssd']){
+    if(key==='inspect'&&(benchStroke(re)||re.rack&&re.flags[id+'/bench'])&&re.flags[id+'/ssd']){
       // The replacement is in its own mat pocket, sometimes a metre
       // away from the empty carrier. Frame the same body as the marker.
       return fit(pos('ssd'),108,51,140,isNvmeBay(Number(id.slice(6))-1)?-96:22,57);
@@ -149,7 +149,7 @@ function storageCamera(id,box,extension){
   if(id.startsWith('psu-')){
     // See the inner supply from below the two hanging LC pairs.
     const inner=re.rack&&id==='psu-2';
-    if(key==='rail'&&re.step!==null&&!re.rack&&onMat(re,id))
+    if(key==='rail'&&benchStroke(re))
       return fit(p,126,88,266,-24,59);
     // Keep the full stroke in frame and the S6 lead clear of the third bay.
     if((key==='handle'&&a.move===1)||key==='bay'||key==='rail')

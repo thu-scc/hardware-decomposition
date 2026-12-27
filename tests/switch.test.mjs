@@ -13,7 +13,7 @@ test('三台交换机各接两路 PDU，U42 朝向冷通道，双股 DAC 绕过�
   const assets=join(dir,'assets');
   const app=join(assets,readdirSync(assets).find(n=>/^app\..+\.js$/.test(n)));
   writeFileSync(app,readFileSync(app,'utf8').replace('  function W() {',`
-    window.fixture={I,ln,Ah,links:l.patchwork,camera:o,targets,joints,state:()=>re,pan:()=>P,frame:W};
+    window.fixture={I,ln,Ah,jumpToStop,links:l.patchwork,camera:o,targets,joints,state:()=>re,pan:()=>P,frame:W};
     function W() {`).replace(' return {set,table,sideCart,tray,fast,covers',`
     window.carts=[stand,sideCart];return {set,table,sideCart,tray,fast,covers`).replace(' return {pose,inner,outer};',`
     window.liftTable=support;return {pose,inner,outer};`));
@@ -207,5 +207,33 @@ test('三台交换机各接两路 PDU，U42 朝向冷通道，双股 DAC 绕过�
   assert.equal(half[0],1);
   assert.match(half[1],/推至两侧机耳贴合/);
   assert.doesNotMatch(half[1],/上盖/);
+
+  // The independent rack example may have the same cached routing
+  // parameters before and after the bench has restored all joint homes.
+  const gapsAfterSwap=await page.evaluate(async()=>{
+    const {Ah,links:{items},jumpToStop,state,targets,joints}=fixture;
+    Ah.reset();jumpToStop(5);Ah.toggleRack();
+    for(const {item} of items){
+      if(!state().flags[item.farKey]){
+        Ah.patch(item.id+'/far');Ah.togglePart();
+      }
+      if(!state().flags[item.farKey])throw Error('未拔下 '+item.id);
+    }
+    const read=()=>items.map(({item,far})=>{
+      if(!state().rack||!state().flags[item.farKey]||joints.get(item.farKey).t!==1)throw Error(item.id);
+      return far.position.z-targets.get('patch/'+item.id+'/far').face.z;
+    });
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    const before=read();
+    Ah.toggleRack();
+    if(state().rack||!state().removed.has('main-1'))throw Error('工作台丢失');
+    Ah.toggleRack();
+    await new Promise(requestAnimationFrame);
+    return [before,read(),items.map(({item})=>({ac:-44,lan:-34,lc:-29,ib:79})[item.type])];
+  });
+  assert.equal(gapsAfterSwap[0].length,9);
+  assert.deepEqual(gapsAfterSwap[0],gapsAfterSwap[2]);
+  assert.deepEqual(gapsAfterSwap[1],gapsAfterSwap[2]);
   assert.deepEqual(errors,[]);
 });

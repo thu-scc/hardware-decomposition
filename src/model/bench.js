@@ -8,6 +8,7 @@ function rackWorkbench(s){
   !!(s.extended||s.table||s.removed.size>0||s.batchMotion?.single||s.playing?.move||
     s.flags['ocp-1/optic1']||s.flags['ocp-1/optic2']);
 }
+const driveCartSpec={x:-258,z:1635,w:1152,d:596};
 function fixtureBoard(root,parts){
  const table=Xe(root),top=Xe(table),tray=Xe(table),trayBody=Xe(tray),hardware=Xe(tray),loose=Xe(table);
  const edge=kt(0x54737b,.39,.54),al=kt(0xbac7cb,.51,.37),feet=kt(0x353e45,.08,.59);
@@ -202,22 +203,29 @@ function fixtureBoard(root,parts){
  C(stand,al,38,-683,trayZ,350,12,depth-2,2);
  // A removed backplane uses the same two resting places in rack service.
  // Its support follows the extended chassis coordinates, as does the BT1 tray.
- const sideCart=Xe(parts.get(frontFrameId).parent,-734,0,1156);
- C(sideCart,al,0,-13,0,1000,21,356,4);
- C(sideCart,0x9bbdbb,0,-1.34,0,994,2.4,350,1.1);
- C(sideCart,edge,-1,-.06,0,1.2,.12,314);
- for(const side of xe)for(const z of [-140,140]){
-  C(sideCart,edge,side*456,(footTop-23.5)/2,z,28,-23.5-footTop,28,2);
-  yt(sideCart,feet,side*456,rackFloor+7.5,z,19,15,'y',16);
+ function cart(parent,x,z,width,depth){
+  const g=Xe(parent,x,0,z),leg=width/2-44;
+  C(g,al,0,-13,0,width,21,depth,4);
+  C(g,0x9bbdbb,0,-1.34,0,width-6,2.4,depth-6,1.1);
+  C(g,edge,-1,-.06,0,1.2,.12,depth-42);
+  for(const side of xe)for(const end of xe){
+   const at=end*(depth/2-38);
+   C(g,edge,side*leg,(footTop-23.5)/2,at,28,-23.5-footTop,28,2);
+   yt(g,feet,side*leg,rackFloor+7.5,at,19,15,'y',16);
+  }
+  C(g,al,0,-685,0,width-74,12,depth-63,2);
+  Fo(g);g.visible=false;return g;
  }
- C(sideCart,al,0,-685,0,926,12,293,2);
- Fo(sideCart);sideCart.visible=false;
+ const sideCart=cart(parts.get(frontFrameId).parent,-734,1156,1000,356);
+ // This cart stays on the floor when the chassis slides or a lesson ends.
+ // Leave a full latch width per bay, and two separate rows for removed SSDs.
+ const driveCart=cart(root,driveCartSpec.x,driveCartSpec.z,driveCartSpec.w,driveCartSpec.d);
  Fo(stand);Fo(trayBody);stand.visible=false;
  // The plates park aft of the chassis, separate from the card trolley.
  const plateCart=sideCart.clone();
  plateCart.position.set(-929,0,-651);plateCart.scale.set(.56,1,.62);
  sideCart.parent.add(plateCart);
- for(const g of [stand,trayBody,sideCart,plateCart])g.traverse(v=>{v.userData.workSurface=true;v.receiveShadow=true});
+ for(const g of [stand,trayBody,sideCart,plateCart,driveCart])g.traverse(v=>{v.userData.workSurface=true;v.receiveShadow=true});
  function copy(src,parent){
   const mesh=src.clone(true);mesh.traverse(v=>{v.userData={deskLoose:true};v.castShadow=v.receiveShadow=true});
   mesh.visible=true;mesh.position.set(0,0,0);mesh.rotation.set(0,0,0);parent.add(mesh);return mesh;
@@ -227,6 +235,7 @@ function fixtureBoard(root,parts){
   const cap=nvCapInfo(key);
   if(cap){
     const q=copy(capSample,loose),i=(cap.i-1)*2+cap.side-1;
+    q.traverse(n=>{n.userData.control=key;n.userData.coverSlot=true});
     q.position.set(117+9.5*(i%12),.1,-753+59*Math.floor(i/12));covers.push({q,key});continue;
   }
   const site=sites.get(key);
@@ -250,13 +259,22 @@ function fixtureBoard(root,parts){
  // A selection lifts the existing model slightly above its own footprint.
  // Project the offset from an absolute base, including interrupted changes.
  const optics=[],raised=new Map();
- function height(id){return (id===batteryId||sfpUnit(id)?5:12)*Ze(raised.get(id)?.t??0,0,1)}
+ function height(id){return (id===batteryId||sfpUnit(id)||nvCapInfo(id)?5:12)*Ze(raised.get(id)?.t??0,0,1)}
+ function place(id,r){
+  const rise=height(id);
+  for(const [node,y] of r.items)node.position.y=y+rise;
+  // An SSD and a detached I/O support still use their parent joint for
+  // assembly. On the mat they have separate absolute resting heights.
+  const loose=r.loose;
+  if(loose)loose.g.position.copy(loose.home).addScaledVector(loose.up,12*Ze(loose.t,0,1)-rise);
+ }
  function tick(dt){
   let moved=false;
   for(const [id,r] of raised){
-   if(!Rr(r,r.target,dt/.17))continue;
-   for(const [node,y] of r.items)node.position.y=y+height(id);
-   if(!r.t)raised.delete(id);
+   const changed=Rr(r,r.target,dt/.17);
+   if(!(r.loose&&Rr(r.loose,r.loose.target,dt/.17))&&!changed)continue;
+   place(id,r);
+   if(!r.t&&!r.loose?.t)raised.delete(id);
    moved=true;
   }
   return moved;
@@ -264,17 +282,29 @@ function fixtureBoard(root,parts){
  function lift(s,choice){
   if(choice&&!raised.has(choice))raised.set(choice,{t:0});
   for(const [id,r] of raised){
-   const unit=sfpUnit(id),node=unit?joints.get(unit.optic).g:parts.get(id);
-   if(!visible||!(unit?s.flags[unit.optic]:onMat(s,id))||!node?.visible||!(node.userData.parked||id.startsWith('blank-'))){
+   const unit=sfpUnit(id),cap=nvCapInfo(id);
+   const node=unit?joints.get(unit.optic).g:cap?covers.find(row=>row.key===id).q:parts.get(id);
+   const loose=unit?s.flags[unit.optic]:cap?!s.flags[id]:onMat(s,id);
+   if(!visible||!loose||!node?.visible||!(cap||node.userData.parked||id.startsWith('blank-'))){
     raised.delete(id);continue;
    }
-   r.target=+(id===choice);
+   const key=id==='riser-1'?id+'/bracket':id.startsWith('drive-')?id+'/ssd':null;
+   const detached=key&&s.flags[key]&&joints.get(key)?.t===1;
+   const individual=detached&&s.benchMember===key;
+   if(detached){
+    const g=joints.get(key).g;
+    const up=g.parent.getWorldPosition(new I());up.y++;
+    r.loose={g,home:g.position.clone(),up:g.parent.worldToLocal(up),
+     t:r.loose?.t??0,target:+(id===choice&&individual)};
+   }else r.loose=null;
+   r.target=+(id===choice&&!individual);
    const nodes=[node];
    if(id===fanFrameId)for(const child of fanFrameContents)if(fanOnFrame(s,child))nodes.push(parts.get(child));
    if(id===frontFrameId&&!s.removed.has(frontBoardId))nodes.push(parts.get(frontBoardId));
    if(id.startsWith('sink-'))nodes.push(parts.get('wire-'+(36+Number(id.slice(5)))));
    r.items=nodes.map(n=>[n,n.position.y]);
-   for(const [n,y] of r.items)n.position.y=y+height(id);
+   if(id===frontFrameId)r.items.push([parts.get(inletId),node.position.y]);
+   place(id,r);
   }
  }
  let visible=true;
@@ -282,7 +312,7 @@ function fixtureBoard(root,parts){
  // operator see through the mat to the plug. Never tint shared paint.
  let below=false;
  const surfaces=[];
- for(const group of [top,sideCart,trayBody])group.traverse(mesh=>{
+ for(const group of [top,sideCart,trayBody,driveCart])group.traverse(mesh=>{
   if(mesh.isMesh)surfaces.push({mesh,solid:mesh.material,shadow:mesh.castShadow});
  });
  function display(camera){
@@ -363,7 +393,7 @@ function fixtureBoard(root,parts){
   });
   return out;
  }
- function storePart(part,x,z,rz=0,rx=0){
+ function storePart(part,x,z,rz=0,rx=0,world=false){
   const node=part.node;
   (part.onLift??=node.rotation.clone()).copy(node.rotation);
   moved.push(part);node.userData.parked=true;node.visible=true;
@@ -387,7 +417,27 @@ function fixtureBoard(root,parts){
     j.g.position.y-=dy*Ze(j.t,.71,1);
    }
   }
-  node.position.set(x-c.x,.26-bounds.min.y,z-c.z).add(table.position);
+  node.position.set(x-c.x,.26-bounds.min.y,z-c.z);
+  if(!world)node.position.add(table.position);
+ }
+ function parkCarrier(part,x,z,cartSlot){
+  const disk=joints.get(part.id+'/ssd'),g=disk?.g;
+  const free=disk&&(disk.t===1||part.separating);
+  if(free)g.visible=false;
+  storePart(part,x,z,0,0,!!cartSlot);
+  if(!free)return;
+  g.visible=true;
+  if(part.separating){disk.apply();return}
+  // Keep the SSD under its own carrier in the scene hierarchy, but give
+  // the detached body its own resting point. Never move the empty tray.
+  g.rotation.set(0,0,0);g.position.set(0,0,0);g.updateWorldMatrix(true,true);
+  const d=preciseBounds(g,new ln()),c=d.getCenter(new I());
+  const order=occupiedBays.indexOf(Number(part.id.slice(6))-1);
+  const slot=cartSlot??new I(772+(order%6)*79,0,
+    (order<12?70:1060)+Math.floor(order%12/6)*106).add(table.position);
+  slot.sub(c);slot.y=.28-d.min.y;
+  g.position.copy(g.parent.worldToLocal(slot.add(g.getWorldPosition(new I()))));
+  drives.push(disk);
  }
  function parkGpu(part,x,z){
   // A cover clearing the pocket must not shift the stationary board's
@@ -419,19 +469,34 @@ function fixtureBoard(root,parts){
     (state.removed.has(fanFrameId)||all.find(p=>p.id===fanFrameId).t>0);
   // Use the same two rows for the static example, the first carrier
   // and the remaining 23. Keep each handle over the cart on both passes.
-  const carriers=state.rack&&(state.rackDrives||currentOp(state)?.demo?.kind==='drive');
-  sideCart.position.set(carriers?0:benchFan?73:-734,0,carriers?775:benchFan?956:1156);
-  sideCart.visible=state.rack&&!adjacent&&!state.solo&&!state.railLab&&!state.exploded&&
-   (carriers||rackCards||benchFan||benchGpu||state.rackFront||(state.selected===frontFrameId||state.selected===frontBoardId)&&
+  const resumeCart=state.rack&&state.step===null?state.benchPass:null;
+  const carriers=state.rack&&(state.driveCart||state.rackDrives||currentOp(state)?.demo?.kind==='drive'||
+    state.selected?.startsWith('drive-')&&state.flags[state.selected+'/bench']);
+  const bridges=state.rack&&(resumeCart?.startsWith('bridge-')||state.rackBridges||currentOp(state)?.demo?.kind==='bridge'||
+    state.selected?.startsWith('bridge-')&&onMat(state,state.selected));
+  driveCart.visible=!!(carriers&&(!adjacent||state.driveCart)&&!state.solo&&!state.railLab&&!state.exploded);
+  sideCart.position.set(benchFan?73:-734,0,benchFan?956:bridges?-90:1156);
+  sideCart.visible=state.rack&&!driveCart.visible&&(!adjacent||!!resumeCart)&&!state.solo&&!state.railLab&&!state.exploded&&
+   (bridges||rackCards||benchFan||benchGpu||state.rackFront||(state.selected===frontFrameId||state.selected===frontBoardId)&&
     (state.removed.has(frontFrameId)||all.find(p=>p.id===frontFrameId).t>0));
   // Use the two free strips beside the cage. Keep the same socket order
   // through the crossover from the side close-up to the overhead view.
-  if(sideCart.visible&&carriers){
+  if(driveCart.visible){
    for(const part of all){
     if(part.kind!=='drive'||part.t!==1||!state.removed.has(part.id)||!state.flags[part.id+'/bench'])continue;
     const i=Number(part.id.slice(6))-1;
-    const center=sideCart.localToWorld(new I((i%12-5.5)*82,0,i<12?-85:85));
-    storePart(part,center.x,center.z);
+    const x=(i%12-5.5)*96;
+    const center=driveCart.localToWorld(new I(x,0,i<12?-205:-35));
+    parkCarrier(part,center.x,center.z,driveCart.localToWorld(new I(x,0,i<12?111:225)));
+   }
+  }else if(sideCart.visible&&bridges){
+   // Twelve bridges in GPU-pair order. The next group can start from
+   // its real home even when the active camera was on a single bridge.
+   for(const part of all){
+    if(part.kind!=='bridge'||part.t!==1||!onMat(state,part.id))continue;
+    const i=Number(part.id.slice(7))-1;
+    const center=sideCart.localToWorld(new I(237+62*Math.floor(i/3),0,(i%3-1)*61));
+    storePart(part,center.x,center.z,0,0,true);
    }
   }else if(sideCart.visible&&benchFan){
    // The socket bank is already fitted when we bring in the cartridges.
@@ -487,23 +552,13 @@ function fixtureBoard(root,parts){
   }
   if(visible)for(const p of all){
    if(p.t<1||!state.removed.has(p.id)||p.kind==='blank'||p.id===batteryId)continue;
+   if(p.node.userData.parked&&(p.kind==='drive'&&driveCart.visible||p.kind==='bridge'&&sideCart.visible))continue;
    if(p.kind!=='cover'&&p.id===state.selected&&!state.table&&!benchGpu)continue;
    const slot=landing(p.kind,Number(p.id.split('-')[1]));
    if(!slot)continue;
    if(p.kind==='gpu'){parkGpu(p,...slot);continue}
-   const disk=p.kind==='drive'&&joints.get(p.id+'/ssd');
-   if(disk&&(disk.t===1||p.separating)){
-    // Keep the drive in the same hierarchy, with its own mat location.
-    const order=occupiedBays.indexOf(Number(p.id.slice(6))-1);
-    const g=disk.g;
-    g.visible=false;storePart(p,...slot);g.visible=true;
-    if(p.separating){disk.apply();continue}
-    g.rotation.set(0,0,0);g.position.set(0,0,0);g.updateWorldMatrix(true,true);
-    const d=preciseBounds(g,new ln()),c=d.getCenter(new I());
-    const to=new I(772+(order%6)*79-c.x,.28-d.min.y,(order<12?70:1060)+Math.floor(order%12/6)*106-c.z).add(table.position);
-    g.position.copy(g.parent.worldToLocal(to.add(g.getWorldPosition(new I()))));
-    drives.push(disk);
-   }else storePart(p,...slot);
+   if(p.kind==='drive')parkCarrier(p,...slot);
+   else storePart(p,...slot);
   }
   for(const p of all)if(p.kind==='wire'&&p.id.match(/^wire-(37|38)$/)){
    const lead=harness[Number(p.id.slice(5))-1],device=lead.device,host=parts.get(device);
@@ -537,8 +592,8 @@ function fixtureBoard(root,parts){
    const joint=joints.get(key);
    q.visible=hardware.visible&&joint.t>0&&!joint.g.visible;
   }
-  for(const {key,q} of covers)q.visible=!state.flags[key]&&joints.get(key).t===0;
+  for(const {key,q} of covers){q.position.y=.1;q.visible=!state.flags[key]&&joints.get(key).t===0}
   lift(state,choice);
  };
- return {set,table,sideCart,tray,fast,covers,plateCart,restore,tick,height,clear:()=>raised.clear(),display};
+ return {set,table,sideCart,tray,fast,covers,plateCart,driveCart,restore,tick,height,clear:()=>raised.clear(),display};
 }

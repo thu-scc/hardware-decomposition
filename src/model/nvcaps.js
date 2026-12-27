@@ -11,6 +11,35 @@ function nvCapInfo(key){
  const i=Number(match[1]),side=Number(match[2]),gpu=2*Math.floor((i-1)/3)+side,j=(i-1)%3;
  return {i,j,side,gpu,id:'gpu-'+gpu,key,z:bridgePositions[j],letter:bridgeKey[j]};
 }
+// The two sets of three covers are addressed by bridge position *and*
+// card side. A loose cap and the shell it came off share only that key.
+function chosenCap(s){
+ if(s.step!==null||!s.benchMember||s.benchChoice!==s.selected||s.busy)return;
+ const cap=nvCapInfo(s.benchMember);
+ if(cap&&cap.id===s.selected&&onMat(s,cap.id))return cap;
+}
+function capOperation(s){
+ const cap=chosenCap(s);
+ if(!cap)return;
+ const key=cap.key,fit=!s.flags[key],pr=procedures.get(cap.id);
+ const op=pr.ops.find(a=>a.key===key&&a.remove===fit);
+ // Preserve progress at the rear bracket. Moving one cover never moves
+ // another cover or changes a screw's state, even in the reverse direction.
+ return {...op,capDirect:true,nextIndex:s.cursor[cap.id]};
+}
+function pendingCap(s,op){
+ if(!op?.part?.startsWith('gpu-')||op.remove||!onMat(s,op.part)||nvCapInfo(op.key))return;
+ // A user can protect a card again after starting on its rear plates.
+ // Before the next alignment return to just the remaining fitted cover.
+ const cap=procedures.get(op.part).ops.find(a=>!a.remove&&nvCapInfo(a.key)&&s.flags[a.key]);
+ if(cap)return {...cap,nextIndex:op.index};
+}
+function skipDoneCaps(id,index,flags){
+ const {ops,split}=procedures.get(id);
+ const boundary=index<split?split:ops.length;
+ while(index<boundary&&nvCapInfo(ops[index].key)&&!!flags[ops[index].key]===ops[index].remove)index++;
+ return index;
+}
 function nvWindows(points,base,corner=.39){
  const top=points[0][1],a=nvPocket.half;
  return [points[0],...bridgePositions.flatMap(z=>[

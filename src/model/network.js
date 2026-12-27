@@ -1028,7 +1028,7 @@ function networkHardware(frame,parts){
  screw(frame,'nic-1/bolt',u.x+x,u.y+y+.30,u.z+z,2.92);
  target(nic,'nic-1/hole',x,y,z);target(nic,'nic-1/port',...cxPort);
  target(nic,'nic-1/grip',6.86,12.82,27);target(nic,'nic-1/edge',7.6,-51.55,pcieKey);
- target(frame,'nic-1/seat',slotsX[5],59,-305);
+ slotTarget(frame,nic,'nic-1',[slotsX[5],59,-305],[10,-12,19]);
  joint(frame,'nic-1/lift',0,0,0,()=>{});target(nic,'nic-1/lift',6.9,12.8,-23);
  for(let i=0;i<2;i++)sfpTransceiver(frame,ocp,i);
  const bolt=joint(ocp,'ocp-1/bolt',aiomBoltX,0,-62,(g,t)=>{g.position.z-=4.7*t;g.rotation.z=-Math.PI*5*t},[0,0,-2.48]);

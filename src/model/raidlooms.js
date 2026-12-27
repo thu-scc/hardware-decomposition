@@ -211,17 +211,20 @@ function raidRun(g,h,route,leg,start,end,braid){
  if(!leg)target(tag,h.id+'/carry',0,4.24,0);
  const delta=new I(),wide=new I(),thin=new I(),axis=new I(),basis=new ae();
  const half=Math.PI/2,turns=[],slack=[],fold=[];
+ const shoulder=h.direct&&h.id==='wire-44'?[]:null;
  for(let k=0;k<=N;k++){
   // The bare corridor between the coolers is free to take the extra
   // length from J17/J18. The branches bow independently above the tray.
   const s=k*step;
   slack.push(h.direct?Ze(s,16,L*.45)*(1-Ze(s,L*.45,L-22)):leg?Ze(s,10,L*.48)*(1-Ze(s,L*.48,L-21)):Ze(s,30,99)*(1-Ze(s,99,174)));
+  if(shoulder)shoulder.push(Ze(s,8,26)*(1-Ze(s,26,48)));
   fold.push(Ze(s,161,246)*(1-Ze(s,246,353)));
   turns.push(new I());
  }
  // Solve the height of a bow against the actual jacket length. The shape
  // weights vanish at both ferrules and on the splitter.
- function takeUp(weights,dy,dz){
+ function takeUp(weights,dy,dz,share=1){
+  if(!share)return;
   let lo=0,hi=53;
   for(let pass=0;pass<12;pass++){
    const bend=(lo+hi)/2;
@@ -234,13 +237,23 @@ function raidRun(g,h,route,leg,start,end,braid){
    }
    if(length<L)lo=bend;else hi=bend;
   }
+  lo*=share;
   for(let k=1;k<N;k++){line[k].y+=dy*lo*weights[k];line[k].z+=dz*lo*weights[k]}
  }
  function relax(a,b){
+  // With the front MCIO still in its socket the direct 44 lead runs
+  // beneath a fan rail. Keep slack at the outboard shoulder until the
+  // front end clears, then transfer it into the free vertical span.
+  const exit=h.direct?Math.min(1,b/8.5):1,free=shoulder?exit:1;
+  const reach=fs(shoulder?35:54,61,exit);
+  // The opposite rail has a folded lip over the right-hand bend.
+  // Draw it toward the rear as the motherboard plug rises.
+  const tuck=shoulder?0:.65*a*(1-exit);
   for(let k=0;k<=N;k++){
    const s=k*step,t=L-s,p=line[k].copy(base[k]);
-   const lift=a*(1-Ze(s,7,61));
+   const lift=a*(1-Ze(s,7,reach));
    if(h.direct)p.y+=lift;else p.z+=lift;
+   if(tuck)p.z-=tuck*Ze(s,8,27)*(1-Ze(s,27,54));
    p.z-=b*(1-Ze(t,5,leg?49:46));
    if(!leg&&end&&b){
     const roll=b*Ze(t,7,21)*(1-Ze(t,24,54));
@@ -250,7 +263,8 @@ function raidRun(g,h,route,leg,start,end,braid){
   if(!(a||b))return;
   // Redistribute slack by solving for one smooth bow with fixed shoulders.
   // Keep the lower SAS branch away from the upper one when only P0 is free.
-  takeUp(slack,leg===1?0:1,leg===1?-1:0);
+  takeUp(slack,leg===1?0:1,leg===1?-1:0,free);
+  if(free<1)takeUp(shoulder,0,-1);
  }
  // Interpolate tangents, then integrate segment lengths. A pointwise blend
  // would collapse the long hairpin and turn the two SAS exits inside out.
