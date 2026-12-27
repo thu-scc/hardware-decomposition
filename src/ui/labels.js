@@ -40,7 +40,7 @@ function nv(stage,select){
   const key=[w,h,state.rack,state.railStage,state.extended,state.selected,state.blocked,currentOp(state)?.key,state.busy,!!state.railLab,stage.className].join('/');
   if(boundsKey===key)return;
   boundsKey=key;safe.length=0;mountBottom=0;
-  for(const item of ['.model-title','.mount-controls','.toolbar','#context-view','#work-action']){
+  for(const item of ['.model-title','.mount-controls','.toolbar','#context-view']){
    const el=document.querySelector(item);
    if(!el.offsetWidth||item==='.model-title'&&state.selected)continue;
    let x=el.offsetLeft,y=el.offsetTop;
@@ -79,6 +79,7 @@ function nv(stage,select){
   const w=stage.clientWidth,h=stage.clientHeight,small=w<935||h<490;
   exclusions(w,h);hits.length=0;
   const boxes=safe.slice();
+  if(workRect)boxes.push(workRect);
   const portrait=w<585&&h>w*.76,phone=w<550||h<445;
   // Both portrait rows and side columns position labels by their centres.
   const halfHeight=small?13:15,baseTop=phone?78:h<510?83:112;
@@ -89,7 +90,7 @@ function nv(stage,select){
   const playing=!!state.batchMotion;
   const familyOf=id=>state.batchMotion?.stage==='drive'&&id.startsWith('drive-')?'drive':pinFamily(id);
   const visible=state.labels&&!state.solo&&(playing||browsingMat(state)||!(currentOp(state)?.key&&!state.blocked&&!state.exploded));
-  const points=visible?anchors.filter(p=>p.x>=3&&p.x<=w-3&&p.y>=3&&p.y<=h-3&&!under(safe,p.x,p.y,2,2)):[];
+  const points=visible?anchors.filter(p=>p.x>=3&&p.x<=w-3&&p.y>=3&&p.y<=h-3&&!under(boxes,p.x,p.y,2,2)):[];
   const families=new Map(),live=new Set(),leaders=new Set();
   const dense=small||points.length>80;
   dots.classList.toggle('dense',dense);
@@ -140,7 +141,10 @@ function nv(stage,select){
     role==='rest'?name+' ×'+state.batchMotion.activeIds.length:name+(size>1&&!playing?' ×'+size:'');
    c.button.disabled=playing;
    const width=small?92:128;
-   boxes.push([x-(side<0?width:side?0:width/2),y-halfHeight,x+(side>0?width:side?0:width/2),y+halfHeight]);
+   const x0=x-(side<0?width:side?0:width/2);
+   c.root.hidden=!!workRect&&under([workRect],x0+width/2,y,width/2,halfHeight);
+   if(c.root.hidden)return;
+   boxes.push([x0,y-halfHeight,x0+width,y+halfHeight]);
    if(c.button.textContent!==text)c.button.textContent=text;
    c.button.dataset.pin=id;c.button.title=title+(size>1?'，同类可见 '+size+' 件':'');
    c.button.setAttribute('aria-label','选择'+title);

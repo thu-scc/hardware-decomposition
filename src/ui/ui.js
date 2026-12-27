@@ -17,6 +17,7 @@ function yh(kind,id=''){
  return '<img class="hardware" alt="" draggable="false" width="320" height="224" src="'+modelThumbs[key]+'">';
 }
 const $_ = {
+  tools:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.7-3.7a6 6 0 0 1-7.7 7.7l-7.1 7.1a2.12 2.12 0 1 1-3-3l7.1-7.1a6 6 0 0 1 7.7-7.7Z"/>',
   compass:
     '<circle cx="12" cy="12" r="9.3"/><path d="m16.8 7.2-3 6.6-6.6 3 3-6.6z"/>',
   course: '<path d="m2 9 10-5 10 5-10 5zm4 2.2V17q6 5 12 0v-5.8M22 9v7"/>',
@@ -109,9 +110,17 @@ function actionIcon(a,back){
  if(/^(装|插|接|推|拧紧|锁紧|扣回|盖|压入|放回|放入|压紧|合上|复位|将.*(?:装回|放回|压入|推入))/.test(label))return 'install';
  return (a?.move?a.move<0:a?.remove!==undefined?!a.remove:back)?'install':'remove';
 }
+function singleMotionName(s){
+ const {finish,log,install}=s.batchMotion;
+ const last=log.steps?.at(-1);
+ // Each port shares the OCP card's procedure, but the card stays
+ // put when moving a transceiver, its bail or an LC connector.
+ if(finish?.stepOnly&&last)return last.button??last.label;
+ return (finish?.label??(install?'装回':'拆下'))+' · '+Dn(s.selected);
+}
 function bh(n) {
   if(n.batchMotion?.single)return `<div class="actions">
-    <div class="batch-range"><strong>正在${n.batchMotion.finish?.label??(n.batchMotion.install?'装回':'拆下')} · ${Dn(n.selected)}</strong></div>
+    <div class="batch-range"><strong>正在${singleMotionName(n)}</strong></div>
     <progress id="batch-progress" aria-label="当前部件拆装进度" max="1" value="0"></progress>
     <div id="batch-names" role="status">准备操作</div>
   </div>`;
@@ -127,14 +136,14 @@ function bh(n) {
         : `<button id="toggle" class="primary" ${n.blocked||n.busy||n.exploded ? "disabled" : ""}>
         ${Te(actionIcon(currentOp(n),i))}${currentOp(n)?.button ?? currentOp(n)?.label ?? s+(e ? Dn(t) : "部件")}
       </button>`;
-  const plan=piecePlan(n),{install,finish,reason}=plan??{};
+  const {plan,same,piece}=partActions(n),{install,finish,reason}=plan??{};
   const warning=(text,scope='')=>text?`<p class="warning">${Te("info")}${scope}${text}</p>`:'';
   const shared=reason===n.blocked;
   const mainWarning=plan?warning(reason,shared?'':'整件操作 · '):warning(n.blocked);
   const stepWarning=plan&&!shared?warning(n.blocked,'逐步操作 · '):'';
   const title=finish?.label?finish.label+' · '+selectedPartName(n,t):'只'+(install?'装回':'拆下')+Dn(t)+'，按顺序完成本件操作';
-  const single=plan?`<button id="single-part" class="primary" ${reason||n.busy?"disabled":""}
-    title="${title}">${Te(finish?.icon??(install?'install':'remove'))}${finish?.label??(install?'装回原位':'拆下此件')}</button>`:'';
+  const single=plan&&!same?`<button id="single-part" class="primary" ${reason||n.busy?"disabled":""}
+    title="${title}">${Te(finish?.icon??(install?'install':'remove'))}${piece||finish?.label||(install?'装回原位':'拆下此件')}</button>`:'';
   return `<div class="actions">${mainWarning}
     <div>
       <button id="focus" class="secondary" title="定位所选部件 (F)">${Te("focus")}定位</button>
@@ -193,7 +202,7 @@ function operationText(op,state){
  return op.demo?op.text:op.liveText?.(state)??op.text;
 }
 function choiceButtons(s){
- return partChoices(s).map(a=>'<button type="button" class="secondary" data-part-choice="'+a.code+'">'+a.label+'</button>').join('');
+ return partActions(s).items.filter(a=>a.kind!=='endpoint').map(a=>'<button type="button" class="secondary" data-part-choice="'+a.code+'">'+a.label+'</button>').join('');
 }
 function choicePanel(s){
  const html=choiceButtons(s);
@@ -339,12 +348,12 @@ function Q_(n, t) {
     e.querySelectorAll('[data-desk]').forEach(btn=>btn.onclick=()=>deskBatch(btn.dataset.desk,btn.dataset.scope)),
     e.querySelector("#table-view")?.addEventListener("click",t.tableView),
     e.querySelector("#back")?.addEventListener("click", () => t.select(null)),
-    e.querySelector("#focus")?.addEventListener("click", () => n.patch?t.patch(n.patch):t.select(r, !0)),
+    e.querySelector("#focus")?.addEventListener("click", t.focus),
     e.querySelector("#isolate")?.addEventListener("click",t.inspect),
     e.querySelector("#inspect-model")?.addEventListener("click",t.inspect),
     e.querySelector("#h100-lab")?.addEventListener("click",()=>t.training(true,'h100','out')),
     e.querySelector("#separate")?.addEventListener("click",t.toggleExploded),
-    e.querySelector("#toggle")?.addEventListener("click", t.togglePart),
+    e.querySelector("#toggle")?.addEventListener("click", performStep),
     e.querySelector("#single-part")?.addEventListener("click", t.singlePart),
     e.querySelector("#start")?.addEventListener("click", () => n.step===null?pickLesson(t):t.training(true,n.lesson,n.phase)),
     e.querySelector("#next-phase")?.addEventListener("click",()=>t.training(true,n.lesson,"back",true)),
@@ -630,50 +639,6 @@ function shortcutsBlocked(event) {
     event.target?.isContentEditable || event.target?.matches?.("input, textarea, select, #speed-menu button") ||
     document.querySelector("dialog[open]");
 }
-// The viewport must remain usable when the inspector is off screen.
-// Read the same safe full-piece plan and individual stroke as the inspector.
-function workCommands(s){
- const box=document.getElementById('work-action'),step=document.getElementById('work-step'),piece=document.getElementById('work-piece');
- // Power-down and ESD checks have no physical hit target. Keep the
- // same explicit confirmation in the stage, even with labels hidden.
- const choices=document.getElementById('work-choices');
- choices.innerHTML=choiceButtons(s);
- const check=s.step!==null&&An[s.step];
- if(check?.safety&&!check.key){
-  const resume=check.part!==s.selected;
-  box.hidden=s.busy||s.solo||s.exploded||!resume&&!!s.blocked;
-  box.removeAttribute('data-blocked');
-  box.firstElementChild.textContent='安全检查';
-  piece.hidden=document.getElementById('work-member').hidden=true;
-  step.hidden=false;
-  step.textContent=resume?check.returnLabel:check.button??check.label;
-  return;
- }
- box.hidden=!s.selected||s.busy||s.solo||s.rack&&(!rackWorkbench(s)&&s.selected!=='ocp-1'||s.patch)||s.exploded||s.step!==null||!!s.fastRails;
- if(box.hidden)return;
- const op=currentOp(s),plan=s.fastKey||s.cableEnd?null:piecePlan(s);
- const whole=plan&&!plan.reason;
- piece.hidden=!whole;
- if(whole)piece.innerHTML=Te(plan.finish?.icon??(plan.install?'install':'remove'))+
-  (plan.finish?.label??(plan.install?'装回原位':'拆下此件'));
- step.hidden=!op||!!s.blocked||whole&&op.label===piece.textContent;
- if(!step.hidden)step.textContent=op.button??op.label;
- const member=document.getElementById('work-member');
- const wire=!!s.cableEnd&&s.selected.startsWith('wire-')&&!captiveFanIds.includes(s.selected);
- const inlet=s.selected===inletId&&s.flags[inletKey]&&!s.flags[inletRouteKey];
- const stow=parkingChoice(s),under=undersideChoice(s);
- member.hidden=!stow&&!under&&!inlet&&!wire&&(!browsingMat(s)||!s.benchMember||deskOwner(s,s.benchMember)!==s.selected);
- if(!member.hidden)member.textContent=under?under.label:stow?(s.flags[stow.flag]?'取回 ':'理开 ')+stow.port+' 插头':inlet?(op.key===inletRouteKey?'切到主板插头':'切到沿侧壁收线'):wire?'整线操作':'单独操作'+Dn(s.benchMember);
- const warning=!whole&&step.hidden&&member.hidden&&!choices.childElementCount&&(s.blocked||plan?.reason);
- box.toggleAttribute('data-blocked',!!warning);
- const optic=sfpUnit(s.cableEnd),plate=blankControls.get(op?.key);
- const grip=browsingMat(s)&&s.benchMember?.startsWith('plug/')&&cableByCode.get(s.benchMember.slice(5));
- box.firstElementChild.textContent=warning||s.blocked||activeCord(s)?.name||
-  (grip&&grip.id===s.selected?'已选插头 · '+grip.name:'')||
-  (plate&&op.key.startsWith(s.selected+'/blank')?slotName(plate):optic?'P'+optic.n+' SFP28 光模块':selectedPartName(s,s.selected));
- box.hidden=piece.hidden&&step.hidden&&member.hidden&&!warning&&!choices.childElementCount;
- if(whole)piece.title=browsingMat(s)?'再次点击桌面上的'+selectedPartName(s,s.selected)+'也可执行此操作':'按顺序完成本件操作';
-}
 function rv(n) {
   const t = (_) => document.getElementById(_),
     e = t("stage"),
@@ -685,6 +650,11 @@ function rv(n) {
     c = nv(e, n.hitPiece);
   let l, h;
   bindSpeedMenu();
+  const toolsPanel=bindWorkTools(n);
+  t('work-next').onclick=()=>n.training(true,l.lesson,'back',true);
+  t('work-restart').onclick=()=>n.training(true,l.lesson,l.phase);
+  t('work-tasks').onclick=()=>pickLesson(n);
+  t('work-exit').onclick=()=>n.training(false);
   (document.querySelectorAll("[data-icon]").forEach((_) => {
       _.outerHTML = Te(_.dataset.icon);
     }),
@@ -771,6 +741,7 @@ ${sv}`));
           _.target.matches?.("#hotspot, #single-part, #work-action button, #inspector #toggle, #inspector.training .complete button")) _.preventDefault();
       if (_.repeat || shortcutsBlocked(_)) return;
       if (_.key === "Escape") {
+        if(toolsPanel.dismiss())return;
         if(!s.hidden){u(!1);r.focus();return}
         if(document.fullscreenElement||!l.selected||l.busy||l.step!==null&&!Th())return;
         if(l.solo)n.inspect();
@@ -781,12 +752,14 @@ ${sv}`));
       (/^[1-4]$/.test(m) && p(Bo[Number(m) - 1]),
         m === "l" && n.toggleLabels(),
         m === "x" && !t("explode").disabled && n.toggleExploded(),
-        m === "f" && l.selected && (l.patch?n.patch(l.patch):n.select(l.selected, !0)));
+        m === "f" && l.selected && n.focus());
     }));
   // Demo passes keep the current row and its live caption mounted.
   // Publish control state without rebuilding the syllabus between passes.
   function syncBusy(state){
     const busy=!!state.busy,locked=busy||state.railLab||isH100Lab(state);
+    toolsPanel.sync(state);
+    if(busy){workMenu.hidden=true;clearWorkAnchor()}
     t('inspector').setAttribute('aria-busy',String(busy));
     t('bench').disabled=locked;
     t('rack').disabled=locked||trainingRackBlocked(state);
@@ -848,8 +821,9 @@ ${sv}`));
   // the camera settles. Keep both hands of a paired action clear.
   const hotspot=t('hotspot'),followTarget=new MutationObserver(placeNotice);
   function placeNotice(){
-    if(hotspot.hidden)return;
-    const rings=[hotspot,...hotspot.querySelectorAll('.lid-pair:not([hidden])')].map(el=>el.getBoundingClientRect());
+    const rings=[hotspot,...hotspot.querySelectorAll('.lid-pair:not([hidden])'),workMenu]
+     .filter(el=>!el.hidden).map(el=>el.getBoundingClientRect());
+    if(!rings.length){a.style.translate='';return}
     const stage=e.getBoundingClientRect(),w=a.offsetWidth,h=a.offsetHeight;
     const x=stage.left+(stage.width-w)/2,y=a.parentElement.getBoundingClientRect().top+a.offsetTop;
     const clear=dx=>rings.every(b=>x+dx+w+24<b.left||x+dx>b.right+24||y+h+24<b.top||y>b.bottom+24);
@@ -876,6 +850,7 @@ ${sv}`));
     a.textContent=_;
     a.style.translate='';
     a.classList.add("shown");
+    followTarget.observe(workMenu,{attributeFilter:['hidden','style']});
     followTarget.observe(hotspot,{subtree:true,attributeFilter:['hidden','style']});
     followTarget.observe(s,{attributeFilter:['hidden']});
     placeNotice();

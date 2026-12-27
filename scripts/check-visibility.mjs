@@ -40,7 +40,52 @@ const probe = `
 const audit = `
 window.visibilityAudit=()=>{
   const errors=[];
-  let course=0,free=0,marked=0;
+  let course=0,free=0,marked=0,menus=0;
+  // Use the same reachable hardware state for both surfaces, then vary
+  // only the selected object. This also exercises end and screw pickers
+  // which are skipped by the linear training cursor.
+  const inspector=document.createElement('section');
+  const text=node=>node?.textContent.trim()||'';
+  function checkMenu(snapshot,label){
+    const s={...snapshot},id=s.selected;
+    s.blocked=ov(s);
+    workCommands(s);
+    inspector.innerHTML=K_(s,id);
+    const buttons=[...workMenu.querySelectorAll('button:enabled')].filter(b=>!b.closest('[hidden]')&&text(b));
+    const local=name=>text(buttons.find(b=>b.id===name));
+    const side=name=>text(inspector.querySelector('#'+name+':enabled'));
+    const report=msg=>errors.push(id+' '+label+' '+msg);
+    if(!buttons.length)report('视图区没有可用动作');
+    if(new Set(buttons.map(text)).size!==buttons.length)report('视图区动作重名');
+    if(local('work-step')!==side('toggle')||local('work-piece')!==side('single-part'))report('左右操作不一致');
+    for(const b of inspector.querySelectorAll('[data-part-choice]:enabled')){
+      if(!buttons.some(a=>a.dataset.partChoice===b.dataset.partChoice&&text(a)===text(b)))
+        report('视图区缺少 '+text(b));
+    }
+    const {op,plan}=partActions(s);
+    if(local('work-step')&&local('work-piece')&&deskSignature(plan.next)===deskSignature(operate(s,op)))
+      report('单步和整件指向相同结果');
+    menus++;
+  }
+  function checkSelections(s,id,i){
+    checkMenu(s,i);
+    const mat=onMat(s,id);
+    const base={...s,fastKey:null,cableEnd:null,benchChoice:null,benchMember:null};
+    base.blocked=ov(base);
+    if(mat&&!s.benchChoice)checkMenu({...base,benchChoice:id},i+' 桌面');
+    if(mat&&looseSSD(s,id))for(const key of ['carrier','ssd'])
+      checkMenu({...base,benchChoice:id,benchMember:id+'/'+key},i+' '+key);
+    for(const row of fastOptions(base).items)if(!row.disabled)
+      checkMenu({...base,fastKey:row.key},i+' '+row.key);
+    if(!mat||id==='ocp-1')for(const end of cableByPart.get(id)??[]){
+      checkMenu({...base,cableEnd:end.flag},i+' '+end.flag);
+      if(end.lock&&!s.flags[end.flag])checkMenu({...base,cableEnd:end.catchKey},i+' '+end.catchKey);
+    }
+    if(id==='ocp-1')for(const port of sfpUnits){
+      checkMenu({...base,cableEnd:port.optic},i+' '+port.optic);
+      if(s.flags[port.plug])checkMenu({...base,cableEnd:port.bail},i+' '+port.bail);
+    }
+  }
   const inspect=(label,op)=>{
     if(!op||re.blocked)throw Error(label+' '+(re.blocked||'缺少动作'));
     if(op.key)marked++;
@@ -57,6 +102,12 @@ window.visibilityAudit=()=>{
     }
   }
   Ah.reset();
+  const intact=Na(),stripped={...Na(),...stopStates()[5],table:true};
+  for(const state of [intact,stripped])for(const id of Nr.flatMap(Eh)){
+    const parked=onMat(state,id);
+    checkMenu({...state,selected:id,benchChoice:parked?id:null,
+      cableEnd:id===inletId&&!parked?inletKey:null},state===intact?'装机':'全拆');
+  }
   const groups=deskGroups(),links=deskLinks(groups);
   const apply=(s,ops)=>{for(const op of ops)Object.assign(s,operate(s,op))};
   for(const [id,procedure] of procedures){
@@ -109,10 +160,11 @@ window.visibilityAudit=()=>{
       if(op?.index!==i)throw Error('自由操作顺序错误 '+id+' '+i+' → '+op?.index);
       re.blocked=ov();
       inspect(id+' '+i,op);
+      checkSelections(re,id,i);
       Object.assign(re,operate(re,op));free++;
     }
   }
-  return {course,free,marked,errors};
+  return {course,free,marked,menus,errors};
 };
 `;
 
@@ -133,10 +185,10 @@ try {
     await page.goto(pathToFileURL(join(dir, 'index.html')).href + '?storage=' + storage);
     await page.waitForFunction(() => window.visibilityAudit && document.querySelector('#stage canvas'));
     await page.evaluate(() => new Promise(requestAnimationFrame));
-    const { course, free, marked, errors } = await page.evaluate(() => visibilityAudit());
+    const { course, free, marked, menus, errors } = await page.evaluate(() => visibilityAudit());
     await page.close();
     failures.push(...errors);
-    console.log(storage, '课程', course, '步，自由操作', free, '步，物理标记', marked, '个，异常', failures.length);
+    console.log(storage, '课程', course, '步，自由操作', free, '步，物理标记', marked, '个，菜单', menus, '种，异常', failures.length);
     if (failures.length) {
       console.error(failures.join('\n'));
       process.exitCode = 1;

@@ -821,12 +821,14 @@ function includeBenchParts(goals){
  if(goals.has('ocp-1'))for(const unit of sfpUnits)goals.add(unit.optic);
  if(goals.has('riser-1'))goals.add('riser-1/bracket');
 }
-function deskBatch(mode,kind=re.batchKind,member=null){
- if(re.rack||re.busy||re.step!==null)return;
+// Resolve a request without changing the workspace. A local menu can then
+// offer exactly the same validated plan that will run when it is pressed.
+function planDeskBatch(state,mode,kind,member=null){
+ if(state.rack||state.busy||state.step!==null)return;
  if(mode!=='out'&&mode!=='back')return;
  // Selecting a group lets go of a momentary latch. Ownership, hand
  // clearance and the work list must all see that same released state.
- const start=parkedSession(re);
+ const start=parkedSession(state);
  const install=mode==='back';
  const groups=deskGroups(),all=groups[0].ids,active=groups.find(g=>g.kind===kind);
  if(!active||member&&!active.ids.includes(member))return;
@@ -846,8 +848,19 @@ function deskBatch(mode,kind=re.batchKind,member=null){
  let tailsOut=start.tailsOut;
  if(wiring)tailsOut=!install;
  if(kind==='all'||kind==='sink')tailsOut=false;
- if(Object.keys(disconnected).some(k=>start.flags[k]!==1))return we.notify('先完成四路交流断电。');
+ if(Object.keys(disconnected).some(k=>start.flags[k]!==1))return {reason:'先完成四路交流断电。'};
  const links=deskLinks(groups);
+ // A partially inserted fan has to settle before its frame can move.
+ // Each upper fan also closes the hand opening for the lower row's
+ // motherboard plug. Only take the loose ends in this particular opening.
+ if(install&&member===fanFrameId){
+  for(const id of fanFrameModules)if(start.flags[id+'/seat'])ids.add(id);
+ }
+ if(install&&fanFrameModules.includes(member)&&!start.removed.has(fanFrameId)){
+  if(fanFrameUnfixed(start))ids.add(fanFrameId);
+  for(const id of fanLoomIds)
+   if(fanAccessFan(id)===member&&start.flags[id+'/lift'])ids.add(id);
+ }
  extendBatch(ids,links,install,install?start:undefined);
  // No card-end parking is needed when the tray is already on the mat.
  // A separate frame job may still be holding those plugs out of the way.
@@ -931,6 +944,9 @@ function deskBatch(mode,kind=re.batchKind,member=null){
     waitingCards.add(id);
     continue;
    }
+   // A single requested card can be seated without its partner. Leave
+   // the retention screws and power open until the bridges can be fitted.
+   if(missingMate&&id===member){waitingCards.add(id);continue}
    if(missingMate){ids.delete(id);continue}
    for(const bridge of bridges)ids.add(bridge);
   }
@@ -979,23 +995,27 @@ function deskBatch(mode,kind=re.batchKind,member=null){
  // even when there is no parked card plug left in the chassis.
  if(install&&!ids.has('daughter-1')&&trayInHand(start)&&
     storagePorts.some(({id,flag})=>start.removed.has(id)&&(ids.has(id)||ids.has(flag))))
-  return we.notify('先将子板放平并锁定，或移至工作台，再从前缘布放数据线。');
+  return {reason:'先将子板放平并锁定，或移至工作台，再从前缘布放数据线。'};
  if(!ids.has('daughter-1')&&supportedTray(start)&&(needsFrontGap(start,ids,install)||borrowParked(start,ids,install).length))
-  return we.notify('先将子板放平并锁定，或移至工作台，再取回理开的阵列卡端线束。');
+  return {reason:'先将子板放平并锁定，或移至工作台，再取回理开的阵列卡端线束。'};
  // A partly inserted fan has no independent support. On a bench refit
  // the fan pass may finish seating it before the frame travels.
  if(movesFanFrame(start,ids,install)){
   const aligning=fanFrameAlignment(start);
-  if(aligning&&(!install||fanFrameModules.some(id=>start.flags[id+'/seat']&&!ids.has(id))))return we.notify(aligning);
+  if(aligning&&(!install||fanFrameModules.some(id=>start.flags[id+'/seat']&&!ids.has(id))))
+   return {reason:aligning,target:fanFrameModules.find(n=>start.flags[n+'/seat'])};
  }else if(fanFrameUnfixed(start)&&!ids.has(fanFrameId)&&fanFrameModules.some(id=>ids.has(id)&&start.removed.has(id)===install))
-  return we.notify(steadyFanFrame);
+  return {reason:steadyFanFrame,target:fanFrameId};
  // Captive tails have no mat footprint. Their header pass belongs
  // inside the open chassis, after the lid leaves and before it returns.
  if(wiring)for(const id of captiveFanIds)ids.add(id);
  // Installing a loose SSD may require a complete trip out and back for
  // its empty carrier. Give the outward stroke its own physical endpoints.
  // Access-only groups (e.g. backplane service) keep the bay's contents.
- if(install&&(kind==='all'||kind==='drive')&&retrieveEmptyTrays(start,kind,requested))return;
+ if(install&&!member&&(kind==='all'||kind==='drive')){
+  const trays=emptyTrayPlan(start,kind,requested);
+  if(trays)return trays;
+ }
  resolveBatch(q,ids,install,groups,links,kind!=='all'&&kind!=='drive',log,requested,openPorts);
  if(install&&tailsOut&&!ids.has('cover-1')){
   for(const id of captiveFanIds)if(captiveReady(q,id)&&!q.cursor[id]&&ids.has(harness[+id.slice(5)-1].device))
@@ -1057,8 +1077,12 @@ function deskBatch(mode,kind=re.batchKind,member=null){
   }
   if(!q.flags[flag]||!borrowedLead(q,autoParts,id,prior))openPorts.delete(flag);
  }
- if(log.blocked)return we.notify(log.blocked,true);
- const related=[...ids].filter(k=>!requested.has(k)&&start.removed.has(k)!==q.removed.has(k));
+ if(log.blocked)return {reason:log.blocked,inView:true};
+ if(install&&member&&onMat(q,member))return {reason:'请先完成支撑部件的安装，再装回'+Dn(member)+'。'};
+ // The graph also contains intermediate requests such as wire-39/carry.
+ // Count physical transfers, not the subset with a matching graph key.
+ const related=[...new Set([...start.removed,...q.removed])].filter(k=>
+  !requested.has(k)&&start.removed.has(k)!==q.removed.has(k));
  const table=!install||[...q.removed].some(k=>k!=='cover-1');
  // The top view used to lay out an instant preset is only a preview.
  // Honour an explicit top-view choice like any other camera gesture.
@@ -1081,18 +1105,26 @@ function deskBatch(mode,kind=re.batchKind,member=null){
     '先装回'+Dn(cardSeated(q,mate)?missing:mate)+'。每对卡装齐三片 NVLink 桥后，再锁紧挡板并接回供电');
   }else if(cards)waits.push('固定 H100 后再接回 '+cards+' 个卡端');
   // A retry while the same plugs are inaccessible has no motion to play.
-  if(waits.length&&deskSignature(q)===deskSignature(start))return we.notify(waits.join('。'));
+  if(waits.length&&deskSignature(q)===deskSignature(start))return {reason:waits.join('。')};
  }
  const message=waits.length?waits.join('。'):install?'已装回并复位紧固件':'已拆下并分类放好';
  const result=message+(related.length?'，另处理 '+related.length+' 件关联部件':'');
  const next={cursor:q.cursor,flags:q.flags,removed:q.removed,autoParts,openPorts,borrowedMounts,tailsOut:tailsOut&&!(install&&ids.has('cover-1')),table,view,nearWork:false,autoOverhead:false,batchKind:active.kind,
    patch:null,fastKey:null,cableEnd:null,selected:null,solo:false,exploded:false};
+ return {next,log,related,install,table,result,member};
+}
+function deskBatch(mode,kind=re.batchKind,member=null){
+ const plan=planDeskBatch(re,mode,kind,member);
+ if(!plan)return;
+ if(plan.reason)return we.notify(plan.reason,plan.inView);
+ const {next,log,install,table,result,refitDrives}=plan;
  if(we.stage&&we.stage.dataset.webgl!=='unavailable'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-  const batchMotion={before:re,install,result,table,log,member};
+  const batchMotion={before:re,install,result,table,log,member,refitDrives};
   rn({...next,batchMotion,busy:true,table:true},false,true);
  }else{
   rn(next,false,true);
-  we.notify(result);
+  if(refitDrives)deskBatch('back',refitDrives);
+  else we.notify(result);
  }
 }
 // Exact service positions, independent of any half-finished manual action.
@@ -1127,7 +1159,7 @@ function stageBar(s){
 function jumpToStop(index){
  const s=stopStates()[index];
  if(!s||re.rack||re.step!==null||re.busy&&!re.batchMotion)return;
- pending=null;
+ pending=null;lastPress=-Infinity;
  const table=index>=2,view=table?'top':'iso';
  const remote=Object.fromEntries(Object.entries(re.flags).filter(([k])=>k.startsWith('patch/')));
  rn({...Na(),labels:re.labels,table,view,autoOverhead:table,cursor:{...s.cursor},flags:{...s.flags,...remote},removed:new Set(s.removed)},false,true);

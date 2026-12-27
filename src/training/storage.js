@@ -98,8 +98,10 @@ function diskPicked(s,id=s.selected){
 function driveName(s,id){
  if(!looseSSD(s,id))return Dn(id);
  const slot=Number(id.slice(6))-1;
+ const pair=onMat(s,id)&&s.benchMember!==id+'/carrier'&&
+  [0,1].includes(s.cursor[id]-procedures.get(id).split);
  return '盘位 '+String(slot).padStart(2,'0')+' · '+(isNvmeBay(slot)?'U.2':'SATA')+
-  (diskPicked(s,id)?' SSD':' 空托架');
+  (diskPicked(s,id)?' SSD':pair?' SSD 与托架':' 空托架');
 }
 // Reuse the release, slide, fold and handle joints in their original order.
 // With the disk absent there is nothing for a SATA screw to engage.
@@ -163,7 +165,7 @@ function drivePiecePlan(s){
  }
  return {install,finish,reason:'请先完成托架当前的动作。'};
 }
-function retrieveEmptyTrays(start,kind,ids){
+function emptyTrayPlan(start,kind,ids){
  const q={...start},log=new Map();
  let changed=false;
  for(const id of ids){
@@ -182,13 +184,7 @@ function retrieveEmptyTrays(start,kind,ids){
  if(!changed)return false;
  const next={cursor:q.cursor,flags:q.flags,removed:q.removed,selected:null,fastKey:null,cableEnd:null,
    patch:null,exploded:false,solo:false,table:true,batchKind:kind};
- if(we.stage.dataset.webgl!=='unavailable'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-  rn({...next,busy:true,batchMotion:{before:re,install:false,log,table:true,refitDrives:kind}},false,true);
- }else{
-  rn(next,false,true);
-  deskBatch('back',kind);
- }
- return true;
+ return {next,log,install:false,table:true,refitDrives:kind};
 }
 function stagedCarrier(s){
  return s.step===null&&s.selected?.startsWith('drive-')&&s.benchPass===s.selected&&

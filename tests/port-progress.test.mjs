@@ -242,6 +242,8 @@ for(const storage of ['direct','raid']){
         Ah.tableView(true);Ah.hitOptic(optic);
         if(state().benchChoice!==optic||tuple(n)!=='111'||tuple(3-n)!=='000')throw Error('机架旁点选模块错位 P'+n);
         Ah.hitOptic(optic);
+        if(tuple(n)!=='111'||tuple(3-n)!=='000')throw Error('复点模块擅自改变拉环 P'+n);
+        document.querySelector('#work-step:not([hidden])').click();
         if(tuple(n)!=='101'||tuple(3-n)!=='000')throw Error('机架旁单独合环错位 P'+n);
         step('cage',n,'100');
         if(state().patch!==near||state().cableEnd||state().blocked||currentOp(state()).key!=='patch/'+near)
@@ -455,8 +457,8 @@ for(const storage of ['direct','raid']){
 
   test(storage+' 39、40 号线先归还主板端，背板支架离机或未固定时只保留背板端',async t=>{
     const page=await open(t,storage);
-    await page.evaluate(()=>{
-      const {Ah,state,currentOp,jumpToStop,deskBatch,cablePick}=ports,frame='bpframe-1';
+    await page.evaluate(async()=>{
+      const {Ah,state,currentOp,jumpToStop,deskBatch,deskSignature,cablePick}=ports,frame='bpframe-1';
       for(const id of ['wire-39','wire-40'])for(const mode of ['piece','loose','manual']){
         jumpToStop(4);
         if(mode==='loose'){
@@ -466,15 +468,24 @@ for(const storage of ['direct','raid']){
           Ah.select(null);
         }
         const host=id+'/lift',remote=id+'/pull',before=state();
-        Ah.hitPiece(id);
-        if(currentOp(state())?.key!==id+'/carry'||!state().removed.has(id))throw Error('首次选择改变了线束');
+        const parked=deskSignature(before);
+        for(let i=0;i<2;i++){
+          Ah.hitPiece(id);
+          if(state().selected!==id||currentOp(state())?.key!==id+'/carry'||!state().removed.has(id)||
+             deskSignature(state())!==parked)throw Error('点选线身时提前归还线束 '+id);
+        }
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const step=document.getElementById('work-step'),piece=document.getElementById('work-piece');
+        if(!step.checkVisibility({visibilityProperty:true})||!piece.checkVisibility({visibilityProperty:true})||
+           !step.textContent.includes('取回背板供电线')||
+           piece.textContent!=='接回 BP_PWR'+(+id.slice(5)-38))throw Error('未指出主板端供电插座 '+id);
         if(mode==='manual'){
-          Ah.togglePart();
+          step.click();
           if(currentOp(state())?.key!==id+'/a'||state().blocked)throw Error('未切换到可接的主板端');
           cablePick(remote);
           if(!state().blocked?.includes('支架'))throw Error('背板缺席时允许插头悬空接入');
           cablePick('');Ah.togglePart();
-        }else Ah.hitPiece(id);
+        }else piece.click();
         const after=state();
         const changed=Object.keys(before.flags).filter(k=>!!before.flags[k]!==!!after.flags[k]);
         if(after.removed.has(id)||after.removed.size!==before.removed.size-1||changed.join()!==host||
@@ -675,8 +686,12 @@ for(const storage of ['direct','raid']){
         if(currentOp(state())?.remove||!state().flags[end]||state().flags[other])throw Error('线身未指向唯一待接端');
         return prior;
       },{n,id,end,other});
-      assert.equal(await button.innerText(),'装回原位');
-      await button.click();
+      // Only one accessible end is loose. The step and whole-cable
+      // plans are identical, so keep just the specific connector action.
+      assert.equal(await button.count(),0);
+      const step=page.locator('#work-step');
+      assert.equal((await step.textContent()).trim(),(await page.locator('#inspector #toggle').textContent()).trim());
+      await step.click();
       await page.waitForFunction(()=>ports.ready());
       assert.equal(await page.evaluate(()=>ports.deskSignature(ports.state())),before);
       await page.evaluate(({n,end})=>{
@@ -690,7 +705,8 @@ for(const storage of ['direct','raid']){
         cablePick(end);
         if(!state().flags[end]||currentOp(state())?.remove||state().blocked)throw Error('独立选择已拔的一头仍应允许接回');
       },{n,end});
-      assert.equal(await button.innerText(),'拆下此件');
+      assert.equal(await button.innerText(),'拆下整线');
+      assert.equal(await page.locator('#work-piece').innerText(),'拆下整线');
       await button.click();
       await page.waitForFunction(()=>ports.ready());
       assert.ok(await page.evaluate(id=>ports.state().removed.has(id),id));

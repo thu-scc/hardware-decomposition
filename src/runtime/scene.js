@@ -1363,9 +1363,11 @@ function X_(n, t) {
       const { x: Jt, y: D } = z;
       z = null;
       const pin=t.pin(Jt,D),hit=p.pick(Jt,D,_,m);
-      const tag=pin&&hit===pin&&onMat(d,pin)?null:pin;
-      const end=!tag&&emptyHarnessEnd(hit),et=tag??end?.id??surfaceOwner(hit);
-      const title=end?.name||(!tag&&!d.busy&&!d.solo&&!d.exploded&&d.step===null&&contactTitle());
+      const tag=labelHit(pin,hit);
+      const end=!tag&&emptyHarnessEnd(hit);
+      const seat=!tag&&!end&&d.step===null&&openFastSeat(d,currentOp(d),p,hit,l.parts);
+      const et=tag??end?.id??fastHardware.controls.get(seat)?.id??surfaceOwner(hit);
+      const title=end?.name||seat&&fastTitle(d,seat)||(!tag&&!d.busy&&!d.solo&&!d.exploded&&d.step===null&&contactTitle());
       (et !== U && (T = !0),
         (U = et),
         (e.style.cursor = et||title ? "pointer" : "grab"),
@@ -1396,9 +1398,12 @@ function X_(n, t) {
     }
     if(A || refineAnchors && !moving){
       const hide=!d.batchMotion&&!browsingMat(d)&&currentOp(d)?.key&&!d.blocked&&!d.exploded;
-      t.project(hide?[]:p.anchors(d, _, m, moving));
-      // Keep a moving marker from promising a click at a stale screen point.
-      projectAction(d,o,_,m,p,barBounds,d.step!==null&&!!P&&!P.zoom);
+      const pins=hide?[]:p.anchors(d,_,m,moving);
+      // Lay out the choices before the labels so both share a single set
+      // of exclusions. A live menu never changes the camera's framing.
+      const ring=projectAction(d,o,_,m,p,barBounds,d.step!==null&&!!P&&!P.zoom);
+      placeWorkMenu(d,o,_,m,p,barBounds,ring,pins,workContact);
+      t.project(pins);
       refineAnchors=moving&&!hide;
       A=false;
     }
@@ -1472,6 +1477,17 @@ function X_(n, t) {
     if(!d.blocked&&op?.key===end.insert.key&&!op.remove&&!op.fanPlugs)t.perform(event);
     else cablePick(end.flag,true);
   }
+  // A numbered badge can extend a few pixels onto an adjacent connector.
+  // Resolve hover and click identically. The actual control wins over a
+  // family label, even when its id is the containing board or null.
+  function labelHit(pin,hit){
+    if(!pin||hit===pin&&onMat(d,pin)||d.selected&&openFastSeat(d,currentOp(d),p,hit,l.parts))return null;
+    const key=p.surfaceKey();
+    if(key&&(key.startsWith('patch/')||key.startsWith('lead/')||fastPhysical(key)||
+      sfpUnit(key)||nvCapInfo(key)||blankControls.has(key)||cableBySurface.has(key)||
+      key==='JIPMB1'||/\/(front|rear|slot|force|rail|socket|release2?|handle|tab[12]?)$/.test(key)))return null;
+    return pin;
+  }
   function contactTitle(){
     const key=p.surfaceKey();
     if(d.rack){
@@ -1485,14 +1501,27 @@ function X_(n, t) {
     }
     const plate=sparePlate(key);
     if(plate)return slotName(plate);
+    const cap=nvCapInfo(key);
+    if(cap)return capTitle(cap);
+    const screw=fastTitle(d,key);
+    if(screw)return screw;
     const end=cableBySurface.get(key);
-    if(end?.id.startsWith('wire-')&&onMat(d,end.id))return end.name+' · 插头';
+    if(end?.id.startsWith('wire-'))return Sh(end.id.slice(5))+' 号线 · '+end.name;
+    if(end?.link)return end.link.name+' · '+end.link.port;
+    if(end)return end.name;
+    if(key==='JIPMB1')return '进风温度传感器 · JIPMB1';
     const module=sfpUnit(key);
     if(module)return 'P'+module.n+' SFP28 光模块'+(key===module.bail?'拉环':'');
   }
   function surfaceOwner(id){
     if(jumperIds.includes(id)&&d.removed.has('riser-1'))return id;
     if(inletSocket(id))return inletId;
+    if(d.step===null&&!d.exploded&&!d.solo){
+      const key=p.surfaceKey(),port=cableBySurface.get(key);
+      if(port?.id.startsWith('wire-'))return port.id;
+      const fastener=fastHardware.controls.get(fastPhysical(key));
+      if(fastener)return fastener.id;
+    }
     const socket=socketOwner(id);
     if(socket)return socket;
     const lead=d.step===null&&!d.exploded&&!d.rack&&!d.solo&&(lineSurface(p.surfaceKey())??openOutlet(d,p));
@@ -1538,7 +1567,7 @@ function X_(n, t) {
     return true;
   }
   const ring=document.getElementById('hotspot');
-  let pressed=null,matContact=null;
+  let pressed=null,matContact=null,workContact=null;
   ring.addEventListener('pointerdown',ev=>{pressed=ev});
   ring.addEventListener('pointercancel',()=>{pressed=null});
   ring.addEventListener('click',ev=>{
@@ -1687,9 +1716,12 @@ function X_(n, t) {
       // A small badge may extend past its underlying cable or socket.
       // Resolve taps only after orbit/pan has rejected a drag.
       const pin=t.pin(H.x,H.y),pt=p.pick(H.x,H.y,_,m);
+      // Keep a local-space pick, not the old screen pixel. The selected
+      // object can rise off the mat, travel with its parent or be orbited.
+      workContact={id:pt,key:p.surfaceKey(),...p.contact()};
       // A badge above its own parked cable must preserve the plug below.
       // The marker can move away as the selected part rises on the mat.
-      if(pin&&!(pt===pin&&onMat(d,pin))&&!d.busy&&d.step===null&&!d.railLab&&!d.fastRails){
+      if(labelHit(pin,pt)&&!d.busy&&d.step===null&&!d.railLab&&!d.fastRails){
         const owner=deskOwner(d,pin);$t=null;t.hitPiece(owner,!onMat(d,owner),pin);return;
       }
       const Et = ut.timeStamp;
@@ -1706,11 +1738,12 @@ function X_(n, t) {
       // An empty threaded seat has no triangles. Intersect its mounting
       // plane before dispatching a click to a lead or mat visible behind
       // the bore. Each seat also checks the first actual surface depth.
-      if(key&&d.flags[key]&&!op.remove&&!d.busy&&!d.solo&&!d.exploded&&!d.blocked&&!browsingMat(d)&&
-         fastHardware.controls.get(key)?.id===d.selected&&
-         [...jumperIds,'riser-1',frontFrameId,frontBoardId,cageId,fanFrameId,mainId,'daughter-1','cover-1','brace-1'].includes(d.selected)&&
-         fittingSurface(d.selected,key,pt,p.surfaceKey(),p.hitPoint(),l.parts,d.flags,p.hitRay())){
-        $t=null;t.perform(ut);return;
+      const seat=openFastSeat(d,op,p,pt,l.parts);
+      if(seat){
+        $t=null;
+        if(seat===fastPhysical(key))t.perform(ut);
+        else fastSelect(seat);
+        return;
       }
       if(d.rack&&d.step===null&&!d.busy&&!d.exploded&&!d.solo&&p.surfaceKey().startsWith('patch/')){
        const jack=p.surfaceKey().slice(6);
@@ -1774,19 +1807,13 @@ function X_(n, t) {
           if(benchOptic(d)===module)matContact={id:module.id,point,module};
           return;
         }
-        // A duplex LC is inserted into the face of the optic. Preserve
-        // the active socket stroke before offering a different module.
-        const aligned=d.selected===module.id&&key?.endsWith(String(module.n))&&
-          sfpSurface(key,surface,pt===module.id,p.hitPoint());
-        if(aligned&&d.cableEnd&&!d.blocked){
-          $t=null;t.perform(ut);return;
-        }
-        if(!aligned){
-          $t=null;
-          if(d.selected===module.id&&d.cableEnd===module.optic&&key===module.bail&&surface===module.optic&&!d.blocked)t.perform(ut);
-          else cablePick(surface,true);
-          return;
-        }
+        // The receptacle was tested above. The rest of the shell
+        // selects this port even when the cable stroke happens to be
+        // next. Only the actual bail is a lever, not the module body.
+        $t=null;
+        if(key===module.bail&&surface===key&&d.cableEnd&&!d.blocked)t.perform(ut);
+        else if(d.cableEnd!==surface)cablePick(surface,true);
+        return;
        }
       }
       // Socket handles keep their own identity on a loose motherboard.
@@ -1799,7 +1826,8 @@ function X_(n, t) {
         $t=null;
         if(plateSelection(d)===plate||!browsingMat(d)&&d.selected===plate.id&&
            (key===plate.plate||key===plate.insert)){
-         if(d.blocked)we.notify(d.blocked);else t.perform(ut);
+         if(d.blocked)we.notify(d.blocked);
+         else if(!partActions(d).multiple)t.perform(ut);
         }else selectPlate(plate);
         return;
        }
@@ -1954,6 +1982,16 @@ function X_(n, t) {
           actionKey==='nic-1/plug'&&targets.get(actionKey).g.worldToLocal(p.hitPoint().clone()).z < -32.53)){
         $t=null;return;
        }
+       // A body first selects the part. A repeated hit on that body does
+       // not confirm an inspection or move the assembly under the pointer.
+       // The frame guide is a narrow cut-out in the body itself. Its
+       // own fittingSurface test below verifies the pin, face and height.
+       const trayBody=pt?.startsWith('drive-')&&(key===pt+'/bench'||key===pt+'/face')&&
+        (actionKey===pt+'/ssd'||actionKey===pt+'/face');
+       if(d.step===null&&pt===d.selected&&key!==fanGuide&&
+          (!actionKey||trayBody||key===pt+'/number'||key===pt+'/inspect')&&partActions(d).multiple){
+        $t=null;return;
+       }
        if(fittingSurface(d.selected,key,pt,actionKey,p.hitPoint(),l.parts,d.flags,p.hitRay())){
         $t=null;t.perform(ut);return;
        }
@@ -2032,6 +2070,15 @@ function X_(n, t) {
             d.flags!==ut.flags||d.view!==ut.view||d.table!==ut.table||d.solo!==ut.solo||
             d.exploded!==ut.exploded||d.benchChoice!==ut.benchChoice||d.childMode!==ut.childMode||ut.busy))dockAction=null;
         d=ut;
+        if(reset||d.busy||!d.selected||d.step!==null||d.exploded||d.solo)workContact=null;
+        // The part ID alone cannot distinguish two ports on one card or
+        // successive screws in the same bracket. A menu/keyboard change
+        // invalidates the old surface hit, but an orbit does not.
+        if(workContact){
+         const selection=[d.selected,d.fastKey,d.cableEnd,d.benchMember,d.patch,currentOp(d)?.key].join('|');
+         if(workContact.selection&&workContact.selection!==selection)workContact=null;
+         else workContact.selection=selection;
+        }
         if(reset||!browsingMat(d)||d.selected!==matContact?.id||matContact.module&&matContact.module!==benchOptic(d))matContact=null;
         if(reset||d.busy||H?.rack!==d.rack||H?.step!==d.step||H?.exploded!==d.exploded)stopWalk();
         nextPan=H&&!reset&&!d.solo&&!d.blocked&&changingEnds(currentOp(H),currentOp(d));
@@ -2193,7 +2240,8 @@ function X_(n, t) {
             : st(Et ? "iso" : { yaw: Tt, tilt: Wt });
         }
         ((!H || H.selected !== d.selected) && (T = A = !0),
-          (!H || H.labels !== d.labels) && (A = !0),
+          (d.selected || !H || H.labels !== d.labels || H.cableEnd !== d.cableEnd || H.benchMember !== d.benchMember ||
+            H.patch !== d.patch || H.fastKey !== d.fastKey || H.blocked !== d.blocked || H.busy !== d.busy) && (A = !0),
           k());
       },
       view(ut) {

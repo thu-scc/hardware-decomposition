@@ -31,6 +31,7 @@ const fastHardware=(()=>{
  }
  return {parts,controls};
 })();
+const captiveFastener=id=>/^(sink|cpu|ocp)-/.test(id);
 function fastPhysical(key){
  if(fastRailKeys.includes(key))return key;
  if(/^wire-(?:29|3[0-6])\/lock\/b$/.test(key))return key;
@@ -135,6 +136,43 @@ function fastStep(s,base){
  }
  return fastBatchOp(s,base);
 }
+// A removed fastener leaves no pick mesh. Reuse each mounting plane's
+// depth check, but allow a different, still reachable seat on this part.
+// Guided steps own just their current seat, never the rest of the group.
+function openFastSeat(s,op,pick,hit,parts){
+ if(s.busy||s.solo||s.exploded||s.patch||browsingMat(s)||pick.binScrew())return;
+ if(s.fastRails){
+  if(s.blocked)return;
+  for(const key of fastRailKeys){
+   if(s.flags[key])continue;
+   const seat=lessons.get('rack-in').rawSteps.find(a=>a.key===key);
+   if(openRailSeat(s,seat,pick))return key;
+  }
+  return;
+ }
+ const id=s.selected??hit,data=fastHardware.parts.get(id);
+ if(!data||s.railLab||captiveFastener(id))return;
+ const active=fastPhysical(op?.key);
+ let base;
+ for(const row of data.list){
+  if(!s.flags[row.key])continue;
+  let key;
+  if(active===row.key){
+   if(s.blocked)continue;
+   key=op.key;
+  }else{
+   if(s.step!==null)continue;
+   base??=serviceOperation(s.selected?s:{...s,selected:id},data.pr);
+   const choice=fastCandidate(s,row,base);
+   if(choice?.flags[row.key]!==0)continue;
+   key=choice.key;
+  }
+  // Card and blank share the same threaded seat. Use the fixed opening,
+  // even when the refit action has a separate camera target on the card.
+  if(blankControls.has(row.key))key=blankControls.get(row.key).fasten;
+  if(fittingSurface(id,key,hit,pick.surfaceKey(),pick.hitPoint(),parts,s.flags,pick.hitRay()))return row.key;
+ }
+}
 function fastSelect(key,fromTray=false){
  if(re.busy||re.step!==null||re.exploded||re.solo)return false;
  if(re.fastRails){
@@ -195,38 +233,75 @@ function fastName(id,i){
  if(id==='ocp-1')return '蓝色手拧螺钉';
  return '后窗挡板';
 }
-function fastPanel(s,id){
+// Both selectors and the hover text identify the physical screw, including
+// a spare plate that reuses the card's original hardware.
+function fastInfo(s,row,i){
+ const {id,key}=row,off=!!s.flags[key],captive=captiveFastener(id);
+ const label=id.startsWith('gpu-')?(i?'B':'A'):String(i+1);
+ const state=off?(captive?'已松':'已取下'):row.plate&&s.flags[row.plate]?'锁在挡板':'已锁';
+ const name=label+(jumperIds.includes(id)?' 号六角螺柱 · ':' 号螺钉 · ')+fastName(id,i);
+ return {key,label,name,state,off,action:(off?'锁回':captive?'松开':'卸下')+name};
+}
+function railFastInfo(s,key,i){
+ // Rail flags record installed screws. Component flags record removed ones.
+ const label=['左前','左后','右前','右后'][i],off=!s.flags[key],name=label+'内轨螺钉';
+ return {key,label,name,off,state:off?'已取下':'已锁',action:(off?'装入':'卸下')+name};
+}
+function fastTitle(s,key){
+ const physical=fastPhysical(key);
+ if(!physical)return '';
+ if(fastRailKeys.includes(physical)){
+  const {name,state}=railFastInfo(s,physical,fastRailKeys.indexOf(physical));
+  return name+' · '+state;
+ }
+ if(physical.startsWith('wire-'))return Dn(physical.split('/')[0])+' · 线座压片螺钉 · '+(s.flags[physical]?'已松':'已锁');
+ const row=fastHardware.controls.get(physical),i=fastHardware.parts.get(row.id).list.indexOf(row);
+ const {name,state}=fastInfo(s,row,i);
+ return Dn(row.id)+' · '+name+' · '+state;
+}
+function fastOptions(s,id=s.selected){
+ const empty={items:[],resume:false,note:''};
+ if(s.step!==null||s.solo||s.patch||s.table)return empty;
+ if(s.fastRails){
+  const items=fastRailKeys.map((key,i)=>({...railFastInfo(s,key,i),active:key===s.fastRails.key,available:true,disabled:!!s.busy}));
+  return {...empty,items};
+ }
  const data=fastHardware.parts.get(id);
- if(!data||s.step!==null||s.solo||s.patch||s.railLab||s.table)return '';
- const {list,pr}=data,base=serviceOperation(s,pr);
- const current=currentOp(s),active=fastPhysical(current?.key),captive=/^(sink|cpu|ocp)-/.test(id);
- const loose=list.filter(row=>s.flags[row.key]).length;
- let button='',any=false;
- const buttons=list.map((row,i)=>{
-  const op=fastCandidate(s,row,base),off=!!s.flags[row.key],chosen=active===row.key;
-  const place=fastName(id,i),label=id.startsWith('gpu-')?(i?'B':'A'):String(i+1);
-  const state=off?(captive?'已松':'已取下'):row.plate&&s.flags[row.plate]?'锁在挡板':'已锁';
-  const name=label+(jumperIds.includes(id)?' 号六角螺柱 · ':' 号螺钉 · ')+place;
-  if(op)any=true;
+ if(!data||s.railLab)return empty;
+ const base=serviceOperation(s,data.pr),current=currentOp(s),active=fastPhysical(current?.key);
+ const items=data.list.map((row,i)=>{
+  const op=fastCandidate(s,row,base);
   // A blocked suggested hole must not disable a different open slot,
   // including tightening the one screw just removed through that slot.
   const separate=op?.accessory||id==='daughter-1'||id===mainId||id===frontFrameId||id==='ocp-1';
   const disabled=!op||s.busy||s.exploded||(separate?ov({...s,fastKey:row.key,cableEnd:null}):s.blocked);
-  if(chosen&&op)button='<button type="button" id="fast-turn" class="fast-turn" '+(disabled?'disabled':'')+'>'+
-   (off?'锁回':captive?'松开':'卸下')+name+'</button>';
-  return '<button type="button" class="'+(off?'loose':'')+'" id="fast-pick-'+(i+1)+'" data-fast-key="'+row.key+
-   '" title="'+name+' · '+state+'" aria-label="'+name+'，'+state+'" aria-pressed="'+chosen+'" '+(disabled?'disabled':'')+'><b>'+label+'</b><small>'+state+'</small></button>';
+  return {...fastInfo(s,row,i),active:active===row.key,available:!!op,disabled:!!disabled};
+ });
+ return {items,resume:!!s.fastKey&&fastPhysical(fastBatchOp(s,base)?.key)!==active,note:current?.orderNote||''};
+}
+function fastResume(){
+ if(re.busy||!fastOptions(re).resume)return;
+ rn({fastKey:null},true);
+}
+function fastPanel(s,id){
+ const {items,resume,note}=fastOptions(s,id);
+ if(!items.length||s.fastRails)return '';
+ const loose=items.filter(row=>row.off).length,any=items.some(row=>row.available);
+ let button='';
+ const buttons=items.map(({key,label,name,state,off,active,available,disabled,action},i)=>{
+  if(active&&available)button='<button type="button" id="fast-turn" class="fast-turn" '+(disabled?'disabled':'')+'>'+action+'</button>';
+  return '<button type="button" class="'+(off?'loose':'')+'" id="fast-pick-'+(i+1)+'" data-fast-key="'+key+
+   '" title="'+name+' · '+state+'" aria-label="'+name+'，'+state+'" aria-pressed="'+active+'" '+(disabled?'disabled':'')+'><b>'+label+'</b><small>'+state+'</small></button>';
  }).join('');
  const notes=[];
  if(s.exploded)notes.push('合并视图后可操作螺钉。');
- else if(!s.blocked&&!any&&base)notes.push('请先完成「'+(current??base).label+'」。');
+ else if(!s.blocked&&!any&&currentOp(s))notes.push('请先完成「'+currentOp(s).label+'」。');
  else if(!s.blocked&&any&&!button)notes.push('点选编号可单独松开或锁回螺钉。');
  if(id.startsWith('sink-')&&any)notes.push('散热器按 6 → 1 松开，按 1 → 6 锁紧。');
- const reset=s.fastKey&&fastPhysical(fastBatchOp(s,base)?.key)!==active?
-  '<button type="button" id="fast-resume" class="fast-resume">继续原步骤</button>':'';
- return '<section class="fast-panel" aria-label="逐颗拆装螺钉"><h3>逐颗拆装 <span>'+(captive?'已松 ':'已取下 ')+loose+' / '+list.length+
+ const reset=resume?'<button type="button" id="fast-resume" class="fast-resume">继续原步骤</button>':'';
+ return '<section class="fast-panel" aria-label="逐颗拆装螺钉"><h3>逐颗拆装 <span>'+(captiveFastener(id)?'已松 ':'已取下 ')+loose+' / '+items.length+
   '</span></h3><div class="fast-grid">'+buttons+'</div>'+
-  (current?.orderNote?'<p class="fast-order" role="status">'+current.orderNote+'</p>':'')+button+reset+
+  (note?'<p class="fast-order" role="status">'+note+'</p>':'')+button+reset+
   (notes.length?'<p class="fast-note">'+notes.join('')+'</p>':'')+'</section>'+(id==='cover-1'?fastRailEntry(s):'');
 }
 function fastBind(element){
@@ -237,7 +312,7 @@ function fastBind(element){
  const turn=element.querySelector('#fast-turn');
  if(turn)turn.onclick=event=>{if(fastPhysical(currentOp(re)?.key))Ah.togglePart(event)};
  const resume=element.querySelector('#fast-resume');
- if(resume)resume.onclick=()=>{if(!re.busy)rn({fastKey:null},true)};
+ if(resume)resume.onclick=fastResume;
 }
 
 // Use the ungrouped operations for the unloaded pose and individual turns.
@@ -286,18 +361,17 @@ function fastRailExit(){
  if(!focus)rs.view(view);
 }
 function fastRailPanel(s){
- const {key,source}=s.fastRails,op=fastRailOp(s);
- const remaining=fastRailKeys.filter(k=>s.flags[k]).length;
- const buttons=fastRailKeys.map((k,i)=>{
-  const site=['左前','左后','右前','右后'][i],state=s.flags[k]?'已锁':'已取下';
-  return '<button type="button" id="fast-rail-'+i+'" data-fast-key="'+k+'" aria-pressed="'+(k===key)+
-   '" class="'+(s.flags[k]?'':'loose')+'" aria-label="'+site+'内轨螺钉，'+state+'" '+(s.busy?'disabled':'')+
-   '><b>'+site+'</b><small>'+state+'</small></button>';
- }).join('');
+ const {source}=s.fastRails,op=fastRailOp(s),{items}=fastOptions(s);
+ const loose=items.filter(row=>row.off).length;
+ const buttons=items.map(({key,label,name,active,off,state,disabled},i)=>
+  '<button type="button" id="fast-rail-'+i+'" data-fast-key="'+key+'" aria-pressed="'+active+
+   '" class="'+(off?'loose':'')+'" aria-label="'+name+'，'+state+'" '+(disabled?'disabled':'')+
+   '><b>'+label+'</b><small>'+state+'</small></button>'
+ ).join('');
  return '<div class="panel-head"><button id="fast-rail-exit" type="button">'+Te('back')+'返回'+(source.rack?'机架':'工作台')+
   '</button><span class="status">升降台支撑</span></div><div class="panel-scroll">'+
   '<h2>内轨螺钉</h2><span class="spec">离架单练 · M4 × 4 平头螺钉</span>'+
-  '<section class="fast-panel"><h3>逐颗拆装 <span>已取下 '+(4-remaining)+' / 4</span></h3><div class="fast-grid">'+buttons+
+  '<section class="fast-panel"><h3>逐颗拆装 <span>已取下 '+loose+' / 4</span></h3><div class="fast-grid">'+buttons+
   '</div><p class="fast-note">面向机头判断左右。机箱已断开外接线，完全离架，由升降台承托。</p></section>'+
   '<section class="live-op"><h3>'+op.label+'</h3><p>'+op.text+'</p></section>'+
   '<p class="description">本次单练独立于原机箱。返回后恢复进入前的拆装进度。</p></div>'+bh(s);

@@ -13,7 +13,7 @@ before(async()=>{
   const assets=join(dir,'assets');
   const file=join(assets,readdirSync(assets).find(name=>/^app\..+\.js$/.test(name)));
   writeFileSync(file,readFileSync(file,'utf8').replace('  function W() {',`
-    window.mainLab={Ah,deskBatch,jumpToStop,fastSelect,mainId,fanFrameId,frontFrameId,inletId,
+    window.mainLab={Ah,cableByPart,deskBatch,deskSignature,jumpToStop,fastSelect,mainId,fanFrameId,frontFrameId,inletId,
       cablePick,inletKey,inletRouteKey,scene:l,bpFeeds,joints,I,state:()=>re,op:()=>currentOp(re),
       boardPosition:()=>{l.update(re,true);return l.parts.get(mainId).getWorldPosition(new I())}};
     function W() {`).replace('return {tick,restore};',`
@@ -458,8 +458,8 @@ test('批量图只记录真实动过的端点，跳过预先手动拔下的 MCIO
 
 for(const storage of ['direct','raid'])test(storage+' 支架无固定点时先布回数据线和主机端，任意一孔固定后再接背板端',async t=>{
   const page=await open(t,storage);
-  await page.evaluate(raid=>{
-    const {Ah,deskBatch,jumpToStop,state,op,cablePick,fastSelect,frontFrameId:id,fanFrameId}=mainLab;
+  await page.evaluate(async raid=>{
+    const {Ah,deskBatch,deskSignature,jumpToStop,state,op,cablePick,fastSelect,frontFrameId:id,fanFrameId}=mainLab;
     const wires=raid?['wire-45','wire-44']:['wire-41','wire-45','wire-44'];
     const ends=[raid?'wire-45/liftB':'wire-41/liftB','wire-45/pull','wire-44/pull','wire-39/pull','wire-40/pull'];
     const check=(ok,msg)=>{if(!ok)throw Error(msg+' '+op()?.key+' '+(state().blocked||''))};
@@ -479,7 +479,18 @@ for(const storage of ['direct','raid'])test(storage+' 支架无固定点时先�
     Ah.select(id);Ah.togglePart();Ah.select(null);
     check(!state().removed.has(id)&&[1,2,3,4,5,6].every(n=>state().flags[bolt(n)]),'未形成支架刚落位状态');
     for(const wire of wires){
-      Ah.hitPiece(wire);Ah.hitPiece(wire);Ah.select(null);
+      const parked=deskSignature(state());
+      for(let i=0;i<2;i++){
+        Ah.hitPiece(wire);
+        check(state().selected===wire&&op()?.key===wire+'/carry'&&deskSignature(state())===parked,
+          '点选线束时提前布线 '+wire);
+      }
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const step=document.getElementById('work-step'),piece=document.getElementById('work-piece');
+      check(step.checkVisibility({visibilityProperty:true})&&piece.checkVisibility({visibilityProperty:true})&&
+        step.textContent.includes(wire.slice(5))&&
+        piece.textContent==='接回 '+mainLab.cableByPart.get(wire)[0].name,'未指出布线时可接的主机端 '+wire);
+      piece.click();Ah.select(null);
       const host=wire+(wire==='wire-41'?'/liftA':'/lift');
       check(!state().removed.has(wire)&&!state().flags[host],'未在主机端停稳 '+wire);
     }

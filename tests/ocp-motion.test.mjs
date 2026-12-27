@@ -17,7 +17,7 @@ async function open(t, reducedMotion) {
       window.flight={duration,seek(t){elapsed=t;last=undefined;return tick()}};
       return {tick,restore};`)
     .replace('  function W() {', `
-      window.optical={Ah,scene:l,Na,I,sfpPorts,sfpFace,joints,targets,cablePick,fastSelect,
+      window.optical={Ah,deskBatch,scene:l,Na,I,sfpPorts,sfpFace,joints,targets,cablePick,fastSelect,
         state:()=>re,op:()=>currentOp(re),ready:()=>!P&&!re.busy,
         hit(key,step){
           if(P||re.busy||currentOp(re)?.key!==step)return;
@@ -47,8 +47,11 @@ async function open(t, reducedMotion) {
 async function clickTarget(page,key,step=key) {
   const point=await page.waitForFunction(([key,step])=>{
     const pt=optical.hit(key,step),old=optical.last;
-    optical.last=pt;
-    return pt&&old&&pt[0]===old[0]&&pt[1]===old[1]&&pt;
+    // The same surface may still be at its previous pixel on the first
+    // frame after selection. Never borrow a sample from the last click.
+    const settled=pt&&old&&pt[0]===old[0]&&pt[1]===old[1];
+    optical.last=settled?null:pt;
+    return settled&&pt;
   },[key,step],{timeout:7000});
   await page.mouse.click(...await point.jsonValue());
 }
@@ -82,6 +85,18 @@ test('实点蓝色手拧螺钉和逐颗面板可直接松紧网卡，双口保�
   });
   await page.locator('#fast-pick-1').click({timeout:3000});
   assert.deepEqual(await selected(),[bolt,bolt,null]);
+  for(const side of ['#work-piece','#single-part']){
+    if(side==='#single-part'){
+      await page.evaluate(()=>{optical.Ah.reset();optical.Ah.select('ocp-1')});
+      await page.locator('[data-work-screw="ocp-1/bolt"]').click();
+    }
+    assert.equal(await page.locator(side).textContent(),'单独抽出网卡');
+    await page.locator(side).click();
+    assert.deepEqual(await page.evaluate(()=>{
+      const {removed,flags}=optical.state();
+      return [removed.has('ocp-1'),...['plug1','bail1','optic1','plug2','bail2','optic2'].map(k=>!!flags['ocp-1/'+k])];
+    }),[true,false,false,false,false,false,false],'选择手拧螺钉后，整卡操作也要保留两个端口');
+  }
 });
 
 test('机架中待接回 LC 时可以重新松螺钉抽卡，离座或带电时不能拧螺钉', async t => {
@@ -188,7 +203,11 @@ test('实点桌上网卡的空笼可插回带光纤的模块，另一端口保�
       await page.waitForFunction(key=>optical.ready()&&optical.op()?.key!==key,key,{timeout:4000});
     };
     await pick('plug');await click('tab');await click('plug');
-    await pick('optic');await click('bail');await click('optic');
+    await pick('optic');await click('bail');
+    await clickTarget(page,'ocp-1/optic'+n);
+    assert.equal(await page.evaluate(()=>optical.op().key),'ocp-1/optic'+n,'点外壳不能替用户拔模块');
+    await page.locator('#work-step').click();
+    await page.waitForFunction(()=>optical.ready());
     await page.evaluate(()=>optical.Ah.togglePart());
     await page.waitForFunction(()=>optical.ready());
     await pick('plug');await click('jack');
@@ -199,6 +218,106 @@ test('实点桌上网卡的空笼可插回带光纤的模块，另一端口保�
       for(const n of [1,2])for(const key of ['plug','bail','optic'])
         if(flags['ocp-1/'+key+n])throw Error('光口未恢复 '+key+n);
     });
+  }
+});
+
+test('只用视图区分别拔纤、拔模块、在笼外接纤并带纤插回，网卡留在桌上', async t => {
+  const page=await open(t,'reduce');
+  const choose=code=>page.locator('#work-choices [data-part-choice="'+code+'"]');
+  const step=page.locator('#work-step');
+  const cursor=await page.evaluate(()=>{
+    const {Ah,state}=optical;
+    if(state().labels)Ah.toggleLabels();
+    Ah.select('ocp-1');Ah.singlePart();
+    return state().cursor['ocp-1'];
+  });
+  for(const n of [1,2]){
+    const port='ocp-1/',plug=port+'plug'+n,optic=port+'optic'+n;
+    const check=async expected=>{
+      const snapshot=await page.evaluate(n=>{
+        const {removed,flags,cursor}=optical.state();
+        const port=i=>['plug','bail','optic','tab'].map(k=>Number(!!flags['ocp-1/'+k+i])).join('');
+        return [removed.has('ocp-1'),cursor['ocp-1'],port(n),port(3-n)];
+      },n);
+      assert.deepEqual(snapshot,[true,cursor,expected,'0000']);
+    };
+    await page.evaluate(()=>optical.Ah.select('ocp-1',true));
+    await clickTarget(page,plug,port+'edge');
+    assert.match(await step.innerText(),/LC 弹片/);
+    assert.equal(await choose('optic').count(),0);
+    await choose('lc').click({timeout:3000});
+    await check('1000');
+    await clickTarget(page,optic,port+'jack'+n);
+    assert.match(await step.innerText(),/翻开.*拉环/);
+    await clickTarget(page,optic,port+'bail'+n);
+    await check('1000');
+    assert.match(await choose('lc').innerText(),/接回光纤/);
+    assert.match(await choose('optic').innerText(),/拔出光模块/);
+    await choose('optic').click({timeout:3000});
+    await check('1110');
+    assert.match(await step.innerText(),/合上.*拉环/);
+    await choose('lc').click({timeout:3000});
+    await check('0010');
+    assert.match(await step.innerText(),/带光纤插入/);
+    // Keep a second press at the same coordinates outside the double-click guard.
+    if(n===2)await page.waitForTimeout(310);
+    await step.click({timeout:3000});
+    await check('0000');
+    assert.equal(await page.evaluate(()=>optical.state().benchChoice),'ocp-1');
+  }
+});
+
+test('带纤模块只提供拔纤，两个端口都能分步操作或撤回开环', async t => {
+  const page=await open(t,'reduce');
+  await page.evaluate(()=>{
+    const {Ah,cablePick,state}=optical,id='ocp-1';
+    const button=name=>document.querySelector('#work-choices [data-part-choice="'+name+'"]');
+    const run=name=>name==='step'?document.getElementById('work-step').click():button(name).click();
+    for(const n of [1,2]){
+      const plug=id+'/plug'+n,optic=id+'/optic'+n,bail=id+'/bail'+n;
+      cablePick(optic,true);
+      if(button('optic')||!state().blocked?.includes('LC'))throw Error('带纤时允许拔模块');
+      run('lc');run('bail');
+      if(!state().flags[plug]||!state().flags[bail]||state().flags[optic])throw Error('未单独开环');
+      run('lc');
+      if(state().flags[plug]||state().flags[bail]||state().flags[optic])throw Error('未合环接纤');
+      run('step');run('step');
+      if(!state().flags[plug])throw Error('弹片或拔纤分步失败');
+      run('optic');run('optic');
+      if(!state().flags[plug]||state().flags[bail]||state().flags[optic])throw Error('未把空模块装回');
+      run('step');
+      if(state().cursor[id]||state().flags[plug])throw Error('端口未完全复位');
+    }
+  });
+});
+
+test('光口快捷操作逐帧先开环再抽出、先合环再接纤，另一口不动',async t=>{
+  const page=await open(t,'reduce');
+  await page.evaluate(()=>{
+    optical.Ah.select('ocp-1');optical.Ah.singlePart();
+    optical.cablePick('ocp-1/plug2',true);
+  });
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  for(const [code,keys] of [['lc',['tab2','plug2']],['optic',['bail2','optic2']],['lc',['bail2','jack2']],['step',['cage2']]]){
+    const path=await page.evaluate(code=>{
+      const selector=code==='step'?'#work-step':'#work-choices [data-part-choice="'+code+'"]';
+      document.querySelector(selector).click();
+      return optical.state().batchMotion?.log.steps.map(a=>a.key.split('/').pop());
+    },code);
+    assert.deepEqual(path,keys);
+    const caption=await page.locator('.actions .batch-range strong').textContent();
+    assert.match(caption,/P2/);
+    assert.doesNotMatch(caption,/OCP 双口光纤网卡/);
+    await page.evaluate(code=>{
+      const get=k=>optical.joints.get('ocp-1/'+k).t;
+      for(let i=0;i<100;i++){
+        flight.seek(flight.duration*i/100);
+        if(['plug1','optic1','bail1'].some(k=>get(k)))throw Error('误动另一口');
+        if(code==='optic'&&get('optic2')>0&&get('bail2')<.999)throw Error('先拔出了模块');
+        if(code==='lc'&&get('bail2')>.001&&get('plug2')<.999)throw Error('开环接光纤');
+      }
+    },code);
+    await page.waitForFunction(()=>optical.ready(),undefined,{timeout:7000});
   }
 });
 
@@ -230,4 +349,50 @@ test('未展开机架也能直接抽出带线网卡，并实点桌上模块接�
     Ah.select(null);Ah.select('ocp-1');Ah.singlePart();
     if(state().removed.has('ocp-1')||state().flags['ocp-1/plug1'])throw Error('整卡回装失败');
   });
+});
+
+test('桌上两只模块都已取出，选游离 LC 可以合环接回同一端，保持模块在笼外',async t=>{
+  const page=await open(t,'reduce');
+  for(const n of [1,2]){
+    await page.evaluate(n=>{
+      const {Ah,deskBatch,cablePick,state}=optical;
+      Ah.reset();deskBatch('out','ocp');Ah.tableView(true);
+      if(state().labels)Ah.toggleLabels();
+      cablePick('ocp-1/plug'+n,true);
+    },n);
+    const menu=page.locator('#work-action');
+    await page.locator('#work-line:not([hidden])').waitFor({timeout:5000});
+    const button=menu.locator('[data-part-choice="lc"]');
+    const label='P'+n+' · 合上拉环并接回光纤';
+    assert.equal(await button.innerText(),label);
+    assert.equal(await page.locator('#inspector [data-part-choice="lc"]').innerText(),label);
+    assert.ok(await page.locator('#work-step').isHidden());
+    assert.ok(!await page.locator('#notice.shown').count());
+    await button.click();
+    await page.waitForFunction(()=>optical.ready());
+    assert.deepEqual(await page.evaluate(n=>{
+      const {removed,flags}=optical.state();
+      const port=i=>['plug','bail','optic'].map(key=>!!flags['ocp-1/'+key+i]);
+      return [removed.has('ocp-1'),port(n),port(3-n)];
+    },n),[true,[false,false,true],[true,true,true]]);
+  }
+});
+
+test('减弱动画时双击拔纤选项，后一次点击不会拔出模块',async t=>{
+  const page=await open(t,'reduce');
+  await page.setViewportSize({width:1024,height:640});
+  for(const bench of [false,true]){
+    await page.evaluate(bench=>{
+      const {Ah,cablePick}=optical;
+      Ah.reset();Ah.select('ocp-1',true);
+      if(bench){Ah.singlePart();Ah.select('ocp-1',true)}
+      cablePick('ocp-1/plug1',true);
+    },bench);
+    await page.locator('#work-choices [data-part-choice="lc"]').dblclick({delay:70,timeout:5000});
+    await page.waitForFunction(()=>optical.ready());
+    assert.deepEqual(await page.evaluate(()=>{
+      const {removed,flags}=optical.state();
+      return [removed.has('ocp-1'),...['plug1','bail1','optic1','plug2','bail2','optic2'].map(k=>!!flags['ocp-1/'+k])];
+    }),[bench,true,false,false,false,false,false]);
+  }
 });

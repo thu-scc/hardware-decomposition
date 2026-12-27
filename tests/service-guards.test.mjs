@@ -416,6 +416,8 @@ test('网卡离机时定位仍指向桌上单只模块，归还主板后保留�
     assert.ok(Math.abs(pose.xy[0]-box.x-box.width/2)<box.width*.12);
     await page.mouse.click(...pose.xy);
     await frame(page);
+    assert.equal((await module()).ports[n-1],'111','定位后复点模块不应替用户合环');
+    await page.locator('#work-step').click();await frame(page);
     assert.equal((await module()).ports[n-1],'101');
     const resume=await page.evaluate(()=>{
       const {Ah,deskBatch}=lab;
@@ -443,7 +445,12 @@ test('桌上两只 SFP28 分别抬起、合环和入笼，点错空笼的 LC 不
   assert.deepEqual(table.ports,['111','111']);
   assert.equal(table.surface,'ocp-1/optic1');
   for(const [i,next] of ['bail1','cage1','jack1'].entries()){
-    await page.mouse.click(...table.xy);
+    if(i===0)await page.mouse.click(...table.xy);
+    else{
+      // These are intentional, consecutive presses in the same row.
+      if(i===2)await page.waitForTimeout(310);
+      await page.locator('#work-step').click();
+    }
     await frame(page);
     const current=await inspect();
     assert.equal(current.key,'ocp-1/'+next);
@@ -460,6 +467,11 @@ test('桌上两只 SFP28 分别抬起、合环和入笼，点错空笼的 LC 不
   assert.deepEqual(denied.ports,ready.ports);
   assert.deepEqual(denied.camera,ready.camera);
   await hitSurface(page,'ocp-1/plug1',['ocp-1/plug1','lead/lc1']);
+  assert.deepEqual((await inspect()).ports,['100','111'],'选择游离插头时不应接回光纤');
+  await hitSurface(page,'ocp-1/plug1',['ocp-1/plug1','lead/lc1']);
+  assert.deepEqual((await inspect()).ports,['100','111'],'复点插头不能替用户选择接回');
+  assert.match(await page.locator('#work-step').innerText(),/接回 P1/);
+  await page.locator('#work-step').click();
   await frame(page);
   assert.deepEqual((await inspect()).ports,['000','111']);
 });
@@ -496,6 +508,8 @@ test('从桌面点托架和背板螺钉仅操作原孔，换点同盘位的另�
     await hitSurface(page,id+'/ssd');
     assert.ok(await page.evaluate(id=>lab.state().removed.has(id)&&lab.state().flags[id+'/ssd'],id));
     await hitSurface(page,id+'/ssd');
+    assert.ok(await page.evaluate(id=>lab.state().flags[id+'/ssd'],id),'复点裸盘不应代为装盘');
+    await page.locator('#work-piece').click();await frame(page);
     await page.evaluate(id=>{
       const s=lab.state();
       if(!s.removed.has(id)||s.flags[id+'/ssd']||!lab.datum(id).parked||
@@ -504,6 +518,8 @@ test('从桌面点托架和背板螺钉仅操作原孔，换点同盘位的另�
     },id);
     await hitSurface(page,id+'/handle');
     await hitSurface(page,id+'/handle');
+    assert.ok(await page.evaluate(id=>lab.state().removed.has(id),id));
+    await page.locator('#work-piece').click();await frame(page);
     assert.ok(await page.evaluate(id=>!lab.state().removed.size&&!lab.state().cursor[id],id));
   }
 });
@@ -531,10 +547,12 @@ test('左侧关机与防静电检查需单独确认，返回时连按或按住�
     assert.equal(await stroke.innerText(),title);
     await stroke.press('Enter');
     assert.equal(await page.evaluate(()=>lab.state().step),i+1);
-    assert.equal(await stroke.isVisible(),false);
+    await frame(page);
+    assert.equal(await stroke.isVisible(),true);
+    assert.equal(await stroke.innerText(),await page.locator('#toggle').innerText());
     if(!i){
       assert.equal(await page.evaluate(()=>lab.op().key),'ac/1');
-      await page.locator('#hotspot').dispatchEvent('click');
+      await stroke.click();
     }
   }
 });
@@ -756,6 +774,8 @@ test('选中处理器或内存后改点压框、导轨和卡扣，不替用户�
     assert.equal(await page.evaluate(xy=>lab.ray(...xy)[0],xy),'main-1');
     await page.mouse.click(...xy);await frame(page);
   }
+  assert.ok(await page.evaluate(()=>lab.state().removed.has('main-1')));
+  await page.locator('#work-piece').click();await frame(page);
   assert.deepEqual(await page.evaluate(()=>{
     const s=lab.state();
     return ['main-1','cpu-1','dimm-11','sink-1'].map(id=>s.removed.has(id));
@@ -1222,6 +1242,12 @@ for(const storage of ['direct','raid'])test(storage+' 后窗备用挡板能从�
       assert.equal(fast,key);
       assert.ok(Math.abs(h2-height-(lift?0:5))<.01,key);
       await page.mouse.click(x2,y2);await frame(page);
+      if(lift){
+        // A loose plate in the slot may be removed OR secured in place.
+        assert.ok(await page.evaluate(k=>lab.state().flags[k],key),key+' 复点误拔');
+        assert.equal(await page.locator('[data-part-choice="plates-on"]:visible').first().isVisible(),true);
+        await page.locator('#work-step').click();await frame(page);
+      }
       assert.equal(await page.evaluate(k=>!!lab.state().flags[k],key),!lift,key);
     }
     assert.equal(await page.evaluate(key=>{
@@ -1639,12 +1665,17 @@ test('工作台实点转接板与支架可换选，先在桌面固定三钉，�
   await clickBracket();
   await page.emulateMedia({reducedMotion:'no-preference'});
   await clickBracket();
+  assert.deepEqual(await read(),[key,...detached]);
+  await page.locator('#work-piece').click();
   await page.waitForFunction(()=>!lab.state().busy&&!lab.docking(),undefined,{timeout:25_000});
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.deepEqual((await read()).slice(1),[true,0,0,0,0,0,1,1,1,1]);
   await clickBoard();
-  assert.equal(await page.locator('#single-part').innerText(),'装入 JSLOT1');
+  assert.match(await page.locator('#work-action').innerText(),/JSLOT1/);
   await clickBoard();
+  assert.equal((await read())[1],true,'复点板体不得代为入座');
+  assert.equal(await page.locator('#work-piece').innerText(),'装入 JSLOT1');
+  await page.locator('#work-piece').click();await frame(page);
   assert.deepEqual((await read()).slice(1),[false,0,0,0,0,0,1,1,1,1]);
   await page.evaluate(()=>lab.Ah.select('riser-1'));
   assert.equal(await page.locator('#single-part').count(),0);
@@ -1661,8 +1692,12 @@ for(const storage of ['direct','raid'])test(storage+' 单件只回装网卡，�
     const ports=()=>lab.optical().ports.join();
     deskBatch('out','ocp');Ah.tableView(true);
     Ah.hitOptic('ocp-1/optic2');Ah.hitOptic('ocp-1/optic2');
+    check(ports()==='111,111','复点模块改变了拉环');
+    document.querySelector('#work-step:not([hidden])').click();
     check(ports()==='111,101','P2 单独合环');
     Ah.hitPiece('ocp-1',false,'ocp-1');Ah.hitPiece('ocp-1',false,'ocp-1');
+    check(state().removed.has('ocp-1')&&ports()==='111,101','复点网卡不应装回');
+    document.querySelector('#work-piece:not([hidden])').click();
     check(!state().removed.has('ocp-1')&&!state().flags['ocp-1/bolt']&&ports()==='111,101','装裸卡带回光模块或光纤');
     Ah.select('ocp-1');Ah.singlePart();
     check(state().removed.has('ocp-1')&&ports()==='111,101','仅抽出网卡误动附件');
@@ -1700,6 +1735,8 @@ for(const storage of ['direct','raid'])test(storage+' · 空架可先入机，�
     await disk();await commands(/装入托架/);
     await carrier();await commands(/装回空托架/);
     await carrier();
+    assert.ok(await page.evaluate(id=>lab.state().removed.has(id),id));
+    await page.locator('#work-piece').click();await frame(page);
     const checkEmpty=async()=>{
       const read=await page.evaluate(id=>{
         const s=lab.state();
@@ -1714,8 +1751,12 @@ for(const storage of ['direct','raid'])test(storage+' · 空架可先入机，�
     await page.locator('#work-piece').click();await frame(page);
     assert.deepEqual(await page.evaluate(id=>[lab.datum(id).drive,!!lab.state().flags[id+'/ssd'],lab.datum(id).parked],id),[base.disk,true,true]);
     await disk();await disk();
+    assert.ok(await page.evaluate(id=>lab.state().flags[id+'/ssd'],id));
+    await page.locator('#work-piece').click();await frame(page);
     assert.deepEqual(await page.evaluate(id=>[lab.datum(id).parked,!!lab.state().flags[id+'/ssd']],id),[true,false]);
     await hitSurface(page,id+'/handle');await hitSurface(page,id+'/handle');
+    assert.ok(await page.evaluate(id=>lab.state().removed.has(id),id));
+    await page.locator('#work-piece').click();await frame(page);
     assert.equal(await page.evaluate(()=>lab.deskSignature(lab.state())),base.sign);
     // Also exercise the global command when there are no carriers left
     // on the mat, so the regular removed count would otherwise be zero.
@@ -1788,4 +1829,30 @@ test('OCP 回到卡体入口，已接 LC 的离笼模块在主板借还中保持
     run(m,1);
     check(!state().flags[m]&&!state().flags[p]&&!state().cursor[id],'预接模块未入笼');
   });
+});
+
+test('分步或连盘抽出托架后，盘身不代选翻面、装回或拆盘',async t=>{
+  const page=await open(t,'raid');
+  for(const id of ['drive-1','drive-21'])for(const single of [true,false]){
+    const before=await page.evaluate(({id,single})=>{
+      const {Ah,state,jumpToStop}=lab;
+      jumpToStop(0);
+      if(state().labels)Ah.toggleLabels();
+      Ah.select(id,true);
+      if(single){
+        for(let i=0;i<4;i++)document.getElementById('work-step').click();
+      }else{
+        document.querySelector('#work-choices [data-part-choice="drive-tray"]').click();
+        Ah.tableView(true);Ah.select(id,true);
+      }
+      if(state().cursor[id]!==4||!state().removed.has(id))throw Error('未连盘抽出 '+id);
+      return lab.deskSignature(state());
+    },{id,single});
+    for(let n=0;n<2;n++){
+      await hitSurface(page,id+'/ssd');
+      assert.equal(await page.evaluate(()=>lab.deskSignature(lab.state())),before,id+' 误动');
+      assert.equal(await page.locator('#work-piece').innerText(),'连盘装回托架');
+      assert.ok(await page.locator('#work-choices [data-part-choice="drive-disk"]').isVisible());
+    }
+  }
 });

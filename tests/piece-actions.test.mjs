@@ -14,7 +14,7 @@ before(async () => {
   const file = join(assets, readdirSync(assets).find(name => /^app\..+\.js$/.test(name)));
   // Read the actual part and joint positions only in this temporary build.
   writeFileSync(file, readFileSync(file, 'utf8').replace('  function W() {', `
-    window.trayTest={Ah,piecePlan,state:()=>re};
+    window.trayTest={Ah,deskSignature,piecePlan,state:()=>re};
     window.piecePose = (id,keys) => {
       const controls=keys.map(key=>joints.get(id+'/'+key));
       if(controls.every(j=>j.t===j.target))return [re.removed.has(id), ...controls.map(j=>j.t)];
@@ -60,8 +60,8 @@ async function pose(page,id,...keys) {
 
 for(const storage of ['raid','direct'])test(storage+' · 取出的整托可原样装回，也可继续单步拆盘',async t=>{
   const p=await open(t,storage);
-  await p.evaluate(()=>{
-    const {Ah,piecePlan,state}=trayTest;
+  await p.evaluate(storage=>{
+    const {Ah,deskSignature,piecePlan,state}=trayTest;
     const check=(ok,msg)=>{if(!ok)throw Error(msg)};
     for(const [id,steps] of [['drive-1',4],['drive-21',4],['drive-24',4],['drive-1',5],['drive-1',6],['drive-21',5]]){
       Ah.select(id);
@@ -71,14 +71,23 @@ for(const storage of ['raid','direct'])test(storage+' · 取出的整托可原�
       const plan=piecePlan(state());
       check(plan?.install&&!plan.reason,'整托无法直接回装 '+id+' '+plan?.reason);
       check(![...plan.log.keys()].some(k=>/\/(ssd|retainer|bolt)/.test(k)),'擅自拆盘 '+id);
+      const before=deskSignature(state());
       Ah.hitPiece(id);
+      check(state().selected===id&&deskSignature(state())===before,'复点托架擅自推进了拆装 '+id);
+      const whole=document.querySelector('#work-piece');
+      const label=storage==='direct'&&id==='drive-24'?'装回原位':'连盘装回托架';
+      check(!whole.closest('[hidden]')&&whole.textContent.trim()===label,'缺少整托回装按钮 '+id);
+      whole.click();
       check(!state().removed.has(id)&&!state().cursor[id]&&
         !Object.keys(state().flags).some(k=>k.startsWith(id+'/')&&state().flags[k]),'未恢复原装状态 '+id);
     }
     Ah.select('drive-1');
-    for(let i=0;i<7;i++)Ah.togglePart();
+    for(let i=0;i<6;i++)Ah.togglePart();
+    const step=document.querySelector('#work-step');
+    check(!step.closest('[hidden]')&&step.textContent.includes('左前蓝色卡扣'),'缺少单步拆盘按钮');
+    step.click();
     check(state().flags['drive-1/retainer1']&&!piecePlan(state()).install,'已松一侧卡扣时不能直接推入');
-  });
+  },storage);
 });
 
 test('背板支架未固定时，整件复位不受端点选择影响，仍可单步整理空托架', async t => {
@@ -108,9 +117,19 @@ test('背板支架未固定时，整件复位不受端点选择影响，仍可�
 
   await select(p,'bpframe-1');
   await whole.click();
-  for (const [id,control] of [['wire-39',whole],['wire-40',step],['drive-24',whole],['drive-23',step]]) {
+  const localStep=p.locator('#work-step');
+  for (const [id,control] of [['wire-39',localStep],['wire-40',step],['drive-24',whole],['drive-23',step]]) {
     await select(p,id);
-    assert.ok(await step.isEnabled() && await whole.isEnabled(),id);
+    assert.ok(await step.isEnabled(),id);
+    if (id.startsWith('wire-')) {
+      // Only the board end remains. Both menus should name that plug once.
+      const label=id==='wire-39'?'39 · 接回背板电源 1':'40 · 接回背板电源 2';
+      assert.equal(await whole.count(),0);
+      assert.equal(await step.innerText(),label);
+      await localStep.waitFor({state:'visible'});
+      assert.ok(await p.locator('#work-piece').isHidden());
+      assert.equal(await localStep.innerText(),label);
+    } else assert.ok(await whole.isEnabled(),id);
     assert.equal(await p.locator('.actions .warning').count(),0);
     await control.dispatchEvent('click');
     if (id==='drive-23') {
@@ -145,6 +164,7 @@ test('阵列卡取出即完成，后窗挡板可单独装卸，进度和动画�
   assert.equal(await progress.innerText(),'已拆 1 / 1');
   assert.equal(await whole.innerText(),'装回原位');
   assert.deepEqual(await pose(p,'raid-1','blank','bolt'),[true,0,1]);
+  await choice('plates-on').waitFor({state:'visible'});
   assert.equal(await choice('plates-on').innerText(),'装上后窗挡板 × 1');
   assert.equal(await choice('plates-off').count(),0);
   for(const [width,height] of [[320,568],[390,844],[568,320],[740,360]]){
@@ -192,17 +212,21 @@ test('阵列卡取出即完成，后窗挡板可单独装卸，进度和动画�
   assert.equal(await progress.innerText(),'已拆 1 / 1');
 });
 
-test('散热器取出后，整件按钮、动画与完成反馈只描述剩余清理动作', async t => {
+test('散热器取出后，唯一的操作按钮、动画与完成反馈只描述剩余清理动作', async t => {
   const p=await open(t,'raid');
-  const whole=p.locator('#single-part'),status=p.locator('.status');
+  const step=p.locator('#toggle'),whole=p.locator('#single-part'),status=p.locator('.status');
   const progress=p.locator('.detail-batch .batch-range span');
   await exitAt(p,'paste','out',10,'清除旧导热材料');
   assert.equal(await status.innerText(),'已取出，待清理');
   assert.equal(await progress.innerText(),'已取出 1 / 2');
-  assert.equal(await whole.innerText(),'清除旧导热材料');
+  assert.equal(await whole.count(),0);
+  assert.equal(await step.innerText(),'清除旧导热材料');
+  await p.locator('#work-step').waitFor({state:'visible'});
+  assert.ok(await p.locator('#work-piece').isHidden());
+  assert.equal(await p.locator('#work-step').innerText(),'清除旧导热材料');
   assert.deepEqual(await pose(p,'sink-1','tim'),[true,0]);
   await p.emulateMedia({reducedMotion:'no-preference'});
-  const heading=await whole.evaluate(button=>{
+  const heading=await step.evaluate(button=>{
     button.click();
     return document.querySelector('.actions .batch-range strong').innerText;
   });

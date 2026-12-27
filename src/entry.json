@@ -62,6 +62,7 @@
   "training/cableops.js",
   "ui/dag.js",
   "ui/labels.js",
+  "ui/actionmenu.js",
   "ui/ui.js",
   "runtime/state.js"
 ]

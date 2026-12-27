@@ -14,7 +14,7 @@ before(async()=>{
   const file=join(assets,readdirSync(assets).find(name=>/^app\..+\.js$/.test(name)));
   const source=readFileSync(file,'utf8');
   writeFileSync(file,source.replace('  function W() {',`
-    window.assembly={Ah,deskBatch,jumpToStop,cablePick,fanOnFrame,fanFrameId,fanFrameModules,fanLoomIds,
+    window.assembly={Ah,deskBatch,deskSignature,jumpToStop,cablePick,fanOnFrame,fanFrameId,fanFrameModules,fanLoomIds,
       fanGuide,fanFrameStroke,fanFrameContents,fanLoomFan,fanAccessFan,deskGroups,deskLinks,resolveBatch,procedures,An,
       state:()=>re,op:()=>currentOp(re),settle:(s=re)=>l.update(s,true),
       framePoint:(id,key)=>{
@@ -24,7 +24,7 @@ before(async()=>{
         const cx=(1+at.x)*r.width/2,cy=(1-at.y)*r.height/2;
         for(const offset of [3,0,-3,6,-6]){
           const x=cx+offset,y=cy,hit=p.pick(x,y,r.width,r.height),surface=p.surfaceKey();
-          if(id==='fan-4'?hit!==id:hit!==fanFrameId||surface!==key)continue;
+          if(id==='fan-4'?hit!==id||surface:hit!==fanFrameId||surface!==key)continue;
           if(document.elementFromPoint(x+r.x,y+r.y)===canvas)return [x+r.x,y+r.y];
         }
       },
@@ -124,7 +124,7 @@ for(const storage of ['direct','raid'])test(storage+' 整架升起时主板头�
 for(const storage of ['direct','raid'])test(storage+' 背板和主板只移开总成，单独拆线座只需对应风扇',async t=>{
   const page=await open(t,storage);
   await page.evaluate(()=>{
-    const {Ah,deskBatch,jumpToStop,fanOnFrame,fanFrameId:id,fanFrameContents:children,
+    const {Ah,deskBatch,deskSignature,jumpToStop,fanOnFrame,fanFrameId:id,fanFrameContents:children,
       fanLoomIds:wires,fanLoomFan,deskGroups,deskLinks,state}=assembly;
     const check=(v,msg)=>{if(!v)throw Error(msg+' '+(state().blocked||''))};
     const links=deskLinks(deskGroups());
@@ -173,9 +173,14 @@ for(const storage of ['direct','raid'])test(storage+' 背板和主板只移开�
     deskBatch('back','fanframe');
     check([...state().removed].join()==='cover-1'&&children.every(k=>!state().cursor[k]),'单件检修后未能回装');
     Ah.select(id);Ah.singlePart();Ah.select('fan-4');Ah.singlePart();
+    const before=deskSignature(state());
     Ah.hitPiece(id);Ah.hitPiece(id);
+    check(state().selected===id&&deskSignature(state())===before,'复点架体擅自推进了整架回装');
+    const whole=document.querySelector('#work-piece');
+    check(!whole.closest('[hidden]')&&whole.textContent.trim()==='装回原位','缺少整架回装按钮');
+    whole.click();
     check([...state().removed].join()==='cover-1,fan-4'&&state().cursor['fan-4']===assembly.procedures.get('fan-4').split&&
-      !state().cursor[id]&&wires.every(w=>!state().flags[w+'/lift']),'复点架体带回了独立拆下的风扇或遗漏随架插头');
+      !state().cursor[id]&&wires.every(w=>!state().flags[w+'/lift']),'回装整架带回了独立拆下的风扇或遗漏随架插头');
   });
 });
 
@@ -295,7 +300,7 @@ test('风扇安装退出训练，点定位环和盲插配合面均继续装回�
   }
 });
 
-test('布线课程退出后，点架上的风扇和压片螺钉只推进当前单件',async t=>{
+test('布线课程退出后，复点风扇只选中，按文字核对风扇，实点压片螺钉可直接松开',async t=>{
   const page=await open(t,'raid');
   await page.setViewportSize({width:1366,height:768});
   for(const [id,key] of [['fan-4','fan-4/grip'],['wire-29','wire-29/lock/b']]){
@@ -308,8 +313,19 @@ test('布线课程退出后，点架上的风扇和压片螺钉只推进当前�
       if(state().labels)Ah.toggleLabels();
       if(op().key!==key||state().blocked)throw Error(op().key+' '+state().blocked);
     },{id,key});
-    const point=await page.waitForFunction(([id,key])=>assembly.framePoint(id,key),[id,key],{timeout:5500});
-    await page.mouse.click(...await point.jsonValue());
+    const tap=async()=>{
+      const point=await page.waitForFunction(([id,key])=>assembly.framePoint(id,key),[id,key],{timeout:5500});
+      await page.mouse.click(...await point.jsonValue());
+    };
+    if(id==='fan-4'){
+      const snapshot=()=>page.evaluate(()=>[assembly.state().selected,assembly.op().key,assembly.deskSignature(assembly.state())]);
+      const before=await snapshot();
+      await tap();await tap();
+      assert.deepEqual(await snapshot(),before);
+      const step=page.locator('#work-step');
+      assert.equal(await step.innerText(),'核对风扇 4');
+      await step.click();
+    }else await tap();
     const result=await page.evaluate(({id,key})=>{
       const s=assembly.state();
       return [s.selected,s.removed.has('fanframe-1'),s.cursor[id],!!s.flags[key],assembly.op().key];

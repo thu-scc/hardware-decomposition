@@ -109,9 +109,10 @@ test('逆序单拔线缆或 VGA 后，按实际剩余端点继续拆下整件', 
   });
   await page.evaluate(() => {
     const {Ah, jumpToStop, deskBatch, cablePick, state} = lab;
-    function remove(id) {
+    function remove(id, label='拆下此件') {
       const button = document.querySelector('#single-part:enabled');
-      if (button?.innerText !== '拆下此件') throw Error(id + ' ' + state().blocked);
+      if (button?.innerText !== label || document.querySelector('#work-piece:not([hidden])')?.innerText !== label)
+        throw Error(id + ' ' + button?.innerText + ' ' + state().blocked);
       button.click();
       if (!state().removed.has(id)) throw Error(id + ' 未移出');
     }
@@ -124,7 +125,7 @@ test('逆序单拔线缆或 VGA 后，按实际剩余端点继续拆下整件', 
     if (state().flags['wire-41/clipB']) throw Error('切换端点时未松开 SATA 锁片');
     Ah.togglePart(); Ah.togglePart();
     if (!state().flags['wire-41/liftA'] || state().flags['wire-41/liftB']) throw Error('SATA 端点状态');
-    remove('wire-41');
+    remove('wire-41','拆下整线');
     jumpToStop(3);
     Ah.select('wire-9'); remove('wire-9');
     Ah.select('wire-19'); remove('wire-19');
@@ -132,7 +133,7 @@ test('逆序单拔线缆或 VGA 后，按实际剩余端点继续拆下整件', 
     for (let n=0; n<4; n++) Ah.togglePart();
     cablePick('riser-1/vga'); Ah.togglePart();
     if (!state().flags['riser-1/vga'] || state().flags['riser-1/com']) throw Error('VGA 端点状态');
-    remove('riser-1');
+    remove('riser-1','拆下后置 I/O 转接板');
   });
 });
 

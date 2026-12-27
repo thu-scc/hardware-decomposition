@@ -13,7 +13,7 @@ before(async()=>{
   const assets=join(dir,'assets');
   const file=join(assets,readdirSync(assets).find(name=>/^app\..+\.js$/.test(name)));
   writeFileSync(file,readFileSync(file,'utf8')
-    .replace(' const related=[...ids]',' window.mountLog=log; const related=[...ids]')
+    .replace(' const related=[...new Set',' window.mountLog=log; const related=[...new Set')
     .replace('  function W() {',`
     window.mounts={Ah,deskBatch,jumpToStop,fastSelect,cablePick,withRaid,
       state:()=>re,op:()=>currentOp(re),signature:()=>deskSignature(re),
@@ -184,7 +184,8 @@ for(const storage of ['direct','raid'])test(storage+' 从桌面取螺钉时连�
   await page.mouse.click(...await pick.jsonValue());
   await page.waitForFunction(k=>mounts.state().trayTurn===k,first,{timeout:3200});
   const intent=await page.evaluate(()=>[mounts.op().key,mounts.op().remove,document.querySelector('#single-part')?.innerText]);
-  assert.deepEqual(intent,[first,false,'装回原位']);
+  assert.deepEqual(intent,[first,false,'装回 GPU 固定横梁']);
+  assert.equal(await page.locator('#work-piece').textContent(),intent[2]);
   const spot=page.locator('#hotspot');
   await spot.click({timeout:4500});
   await page.waitForFunction(k=>!mounts.state().flags[k]&&!mounts.state().busy,first,{timeout:4200});

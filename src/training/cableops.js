@@ -49,19 +49,52 @@ const sfpUnits=[1,2].map(n=>{
  return {id,n,optic,bail,plug,open:step(bail,1),close:step(bail,0),pull:step(optic,1),insert:step(optic,0)};
 });
 function sfpUnit(code){return sfpUnits.find(e=>e.optic===code||e.bail===code)}
+function looseFiberPort(s){
+ if(s.selected==='ocp-1'&&s.step===null)
+  return sfpUnits.find(e=>e.plug===s.cableEnd&&s.flags[e.optic]&&s.flags[e.plug]);
+}
 function sfpOperation(s,e){
  const off=s.flags[e.optic],open=s.flags[e.bail],handle=s.cableEnd===e.bail;
  const turn=handle||(off?open:!open);
  const a=turn?(open?e.close:e.open):(off?e.insert:e.pull);
  const text=off&&a===e.open?'托稳模块外壳，翻开金属拉环，避开镀金触点。':
   !off&&a===e.close?'托住笼中的光模块，合上拉环，确认锁舌扣入卡槽。':a.text;
- return {...a,text,sfpDirect:e.n,sfpLoose:!!(off&&turn),cableDirect:true};
+ const button=a===e.insert&&!s.flags[e.plug]?'带光纤插入 P'+e.n+' 光模块':a.button;
+ return {...a,text,button,sfpDirect:e.n,sfpLoose:!!(off&&turn),cableDirect:true};
 }
 function sfpBlock(s,a){
  const {id,n,plug}=sfpUnits[a.sfpDirect-1];
  if(a.remove&&!s.flags[plug])return '请先拔下 P'+n+' 双工 LC 光纤。';
  if(a.sfpLoose)return;
  if(!onMat(s,id)&&!rearSecured(s,id))return '请先将 OCP 网卡平放到桌面或锁紧手拧螺钉。';
+}
+// Run the same strokes as a hand operation, on a copy of this port only.
+// Refuse the whole shortcut if a later stroke would be blocked.
+function sfpPlan(s,e,target){
+ const module=target===e.optic,install=!!s.flags[target],off=!!s.flags[e.optic];
+ const next={...s,fastKey:null,patch:null,benchChoice:null},log=new Map();
+ function stroke(code){
+  const patch=s.rack&&code===e.plug;
+  next.cableEnd=patch?null:code;
+  next.patch=patch?'lc'+e.n+'/near':null;
+  const op=currentOp(next);
+  if(!op||ov(next))return false;
+  applyBatchAction(next,op,log);
+  freeRackAdvance(s,next,e.id);
+  return true;
+ }
+ // An LC plugs into the transceiver even when it is outside the cage.
+ // Close its bail before reconnecting. Never unplug an LC to remove an optic.
+ if(!module&&install&&s.flags[e.bail]&&!stroke(e.bail))return;
+ if(!stroke(target))return;
+ // The first stroke may only have released the LC tab or turned the bail.
+ if(!!next.flags[target]===install&&!stroke(target))return;
+ if(!!next.flags[target]===install)return;
+ const finish={stepOnly:true};
+ if(module)finish.module=e;
+ else if(s.rack&&install&&!off)finish.afterParking=()=>cablePick(e.plug);
+ else finish.socket=off||s.rack?e.optic:e.plug;
+ return {next,log,install,finish};
 }
 // Only a complete strip requests the two optics and the LC pairs as
 // additional targets. The carrier itself needs just its screw and guides.
@@ -181,8 +214,9 @@ function cordPanel(s,cord){
   '<span class="spec">'+cord.socket+'</span></div></div>'+
   '<section class="detail-batch"><div class="batch-range"><strong>线缆端点</strong>'+dagButton()+'</div></section>'+
   '<section class="live-op"><h3>'+op.label+'</h3><p>'+operationText(op,s)+'</p></section>'+
-  '<section class="selection cable-controls"><h3>接口所在部件</h3><div class="patch-ends">'+
-  '<button data-cable-end=""><small>查看部件</small><b>'+host+'</b></button></div></section></div>'+bh(s);
+  (cord.host==='ocp-1'?choicePanel(s):
+   '<section class="selection cable-controls"><h3>接口所在部件</h3><div class="patch-ends">'+
+   '<button data-cable-end=""><small>查看部件</small><b>'+host+'</b></button></div></section>')+'</div>'+bh(s);
 }
 
 // A single-end operation can leave a combination outside the original linear
@@ -469,10 +503,16 @@ function cablePick(code,fromScene=false){
  // A loose lead cannot be reinserted into a missing module. Keep the
  // working port and its close-up when a neighbouring plug is blocked.
  const wait=fromScene&&e?.link&&re.flags[e.flag]&&outletBlock(re,e.link);
- if(wait){we.notify(wait,true);return true}
+ const target=sfpUnits.find(port=>port.plug===code);
+ const current=sfpUnit(re.cableEnd)??sfpUnits.find(port=>port.plug===re.cableEnd);
+ // With no other active port to protect, show the loose LC's menu.
+ // It can close the matching bail and connect the fibre off the card.
+ if(wait&&(!target||current&&!re.blocked)){we.notify(wait,true);return true}
  we.notify('');
  rn({selected:id,cableEnd:code||null,leadFocus:fromScene&&e?.lead?.id||null,fastKey:null,patch:null,table:false,solo:false},true);
- if(re.blocked)we.notify(re.blocked);
+ // A blocked connector keeps the reason beside its available actions.
+ // Do not cover the cable with a second copy of the same message.
+ if(re.blocked&&workMenu.hidden)we.notify(re.blocked);
  return true;
 }
 function cableHit(s,key,hit){
@@ -497,6 +537,10 @@ function cableHit(s,key,hit){
  // Leave a matching live hotspot to the normal hit test. In particular, a
  // GPU's plug can be advanced from the GPU or from its numbered Y lead.
  const a=currentOp(s);
+ // A parked external plug is a selectable object, just like its jacket.
+ // The reciprocal stroke belongs to its empty socket or the named button.
+ if(e.link&&!s.rack&&s.flags[e.flag]&&key===e.flag)
+  return activeCord(s)===e.lead||cablePick(e.flag,true);
  // The loose shell is the handle for both laying out and gathering
  // this lead. Picking it again must not switch to the motherboard jack.
  if(a?.key===inletRouteKey&&key===inletKey&&!s.blocked)return false;

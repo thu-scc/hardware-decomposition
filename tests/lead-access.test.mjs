@@ -1676,11 +1676,29 @@ test('裸画布点选 COM 非建议侧螺柱、另一颗及插座，只拆对应
   };
   await click('jumper-1/bolt2');
   await page.waitForFunction(()=>access.op()?.key==='jumper-1/bolt2');
-  for(const k of ['bolt2','bolt1','grip']){
+  for(const k of ['bolt2','bolt1']){
     const key='jumper-1/'+k;
     await click(key);
     await page.waitForFunction(k=>access.op()?.key!==k,key,{timeout:7000});
   }
+  const snapshot=()=>page.evaluate(()=>({
+    selected:access.state().selected,op:access.op()?.key,signature:access.deskSignature(access.state())
+  }));
+  const loose=await snapshot();
+  assert.equal(loose.op,'jumper-1/grip');
+  assert.equal(loose.selected,'jumper-1');
+  // With either post available for refitting, tapping the socket body
+  // must leave the lead in the window until its named action is chosen.
+  for(let i=0;i<2;i++){
+    await click('jumper-1/grip');
+    assert.deepEqual(await snapshot(),loose);
+  }
+  assert.equal(await page.locator('#work-fast [data-work-screw]:visible').count(),2);
+  const take=page.locator('#work-step:visible, #work-piece:visible');
+  assert.equal(await take.count(),1,'相同的取出操作只应显示一次');
+  assert.match(await take.innerText(),/取出 COM 插座和短线/);
+  await take.click();
+  await page.waitForFunction(()=>access.state().removed.has('jumper-1'));
   assert.deepEqual(await page.evaluate(()=>['jumper-1','jumper-2'].map(id=>access.state().cursor[id]||0)),[3,0]);
 });
 
