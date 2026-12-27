@@ -395,6 +395,91 @@ function lowerBraid(h,spine,length,geo,N){
   geo.computeBoundingBox();geo.computeBoundingSphere();
  };
 }
+// Each turn of the free RA1 end adds an arc of about 108 mm at the
+// hand. Distribute the existing lift time over that longer trajectory.
+const aiomTurnOut=t=>Ze(t,.087,.157),aiomTurnBack=t=>Ze(t,.51,.81);
+function aiomTravel(t){
+ if(!withRaid||t<=0||t>=1)return t;
+ let lo=0,hi=1;
+ for(let i=0;i<18;i++){
+  const u=(lo+hi)/2;
+  const distance=183*u+12*Ze(u,.002,.042)+108*(aiomTurnOut(u)+aiomTurnBack(u));
+  if(distance<(183+12+216)*t)lo=u;else hi=u;
+ }
+ return (lo+hi)/2;
+}
+
+// The P1 end stores slack in the turn at the right sidewall. The
+// JMCIO-RA1 end has a separate bend behind the I/O riser. Neither
+// adjustment should move the other plug or the run over the riser.
+function aiomBraid(geo,rings,base,N,far){
+ const edge=new I(),turn=new Ci(),attr=geo.attributes.position,norm=geo.attributes.normal;
+ const spin=new Ci(),stride=(N+1)*3,homeNormals=norm.array.slice(),last=rings.length-1;
+ const spine=rings.map((s,k)=>{
+  const j=k*stride,x=base[j],z=base[j+2];
+  const p=new I().fromArray(base,j).lerp(edge.fromArray(base,j+3*N/2),.5);
+  const shoulder=1-Ze(s,34,193),tail=rings[last]-s;
+  return {p,at:p.clone(),shoulder,back:1-Ze(s,10,67),elbow:Ze(s,1,11)*(1-Ze(s,25,60)),rear:1-Ze(tail,9,62),
+   w:shoulder*Ze(s,6,25)+Ze(tail,9,42)*(1-Ze(tail,49,86)),
+   corner:Ze(x,160,188)*(1-Ze(x,196,210))*(1-Ze(z,-144,-110))};
+ });
+ const tangent=(k,field,vec=new I())=>vec.subVectors(spine[k][field],spine[Math.max(k-1,0)][field]).normalize()
+   .add(edge.subVectors(spine[Math.min(k+1,last)][field],spine[k][field]).normalize()).normalize();
+ const original=spine.map((q,i)=>tangent(i,'p'));
+ const split=rings.findIndex(s=>s>390);
+ const shift=new I(),segment=new I(),prior=new I(),axis=new I();
+ function sweep(yaw){
+  // Turn the free, rear span around the two unplugged RAID leads.
+  // Integrate the change of heading through the straight run.
+  shift.set(0,0,0);prior.copy(spine[0].at);
+  for(let k=1;k<=last;k++){
+   const v=spine[k].at,theta=yaw*Ze(rings[k],303,347);
+   segment.subVectors(v,prior);prior.copy(v);
+   if(theta){
+    const c=Math.cos(theta),s=Math.sin(theta);
+    shift.x+=segment.x*(c-1)+segment.z*s;
+    shift.z+=segment.z*(c-1)-segment.x*s;
+    v.add(shift);
+   }
+  }
+  far.rotation.y=yaw;
+  far.position.copy(spine[last].at).sub(edge.copy(spine[last].p).applyQuaternion(far.quaternion));
+ }
+ // Solve each bend for its original arc length. The terminal straight
+ // sections have zero weight so both shoulders stay in their crimps.
+ function adjust(first,end,axis){
+  for(let pass=0;pass<4;pass++){
+   let delta=0,rate=0;
+   for(let k=first+1;k<=end;k++){
+    const a=spine[k-1],b=spine[k],step=edge.subVectors(b.at,a.at),span=step.length();
+    delta+=span-b.p.distanceTo(a.p);rate+=(b.w-a.w)*step[axis]/span;
+   }
+   if(Math.abs(delta)<.00001)return;
+   for(let k=first;k<=end;k++)spine[k].at[axis]-=delta/rate*spine[k].w;
+  }
+ }
+ return (lift,pull,back,clear,angle,yaw)=>{
+  // Ease the first bend away from a partially withdrawn 45 lead.
+  const relief=3.4*Ze(lift,0,9.5)*(1-Ze(back,0,5.4));
+  for(const row of spine){
+   row.at.copy(row.p);row.at.y+=lift*row.shoulder;
+   row.at.z+=pull*row.rear-back*row.back+clear*row.corner-relief*row.elbow;
+  }
+  adjust(0,split,'y');adjust(split,last,'z');sweep(yaw);
+  for(const [i,{p,at}] of spine.entries()){
+   tangent(i,'at',axis);
+   turn.setFromUnitVectors(original[i],axis);
+   if(angle&&rings[i]<55)turn.premultiply(spin.setFromAxisAngle(axis,angle*(1-Ze(rings[i],4,55))));
+   for(let j=i*stride;j<(i+1)*stride;j+=3){
+    edge.fromArray(base,j).sub(p).applyQuaternion(turn).add(at).toArray(attr.array,j);
+    edge.fromArray(homeNormals,j).applyQuaternion(turn).toArray(norm.array,j);
+   }
+  }
+  norm.needsUpdate=attr.needsUpdate=true;
+  geo.computeBoundingBox();geo.computeBoundingSphere();
+ };
+}
+
 function mcioBundle(g,h){
  const below=h.below,front=h.type==='aiom'||below;
  const spine=ribbonPath(h.points.slice(1,-1)),end=spine.length-1;
@@ -416,7 +501,7 @@ function mcioBundle(g,h){
  const near=h.cpuHead=joint(Xe(g),h.id+'/lift',0,0,0,(q,t)=>q.position.y=11.5*t);
  let pull=0;
  const far=h.ioHead=joint(Xe(g),h.id+'/pull',0,0,0,(q,t)=>{
-  if(below)pull=10.8*t;else q.position.z=12*t;
+  if(below)pull=10.8*t;else pull=q.position.z=12*t;
  });
  const pos=[],uv=[],ix=[],normal=[],ts=[],N=12;
  const length=arc[end],cross=new I();
@@ -431,7 +516,7 @@ function mcioBundle(g,h){
   }
   const v=cross.crossVectors(u,tan[k]).normalize();
   const j=ts.length;
-  ts.push([1-Ze(arc[k],2,51),Ze(arc[k],length-48,length-2)]);
+  ts.push(arc[k]);
   for(let i=0;i<=N;i++){
    const t=i*2*Math.PI/N,c=Math.cos(t),s=Math.sin(t);
    const a=p.clone().addScaledVector(u,3.76*c).addScaledVector(v,1.01*s);
@@ -455,12 +540,12 @@ function mcioBundle(g,h){
  geo.setAttribute('position',attr);geo.setAttribute('normal',new Fe(new Float32Array(normal),3));geo.setAttribute('uv',new Fe(new Float32Array(uv),2));geo.setIndex(ix);
  const sleeve=sl(g,geo,mcioBundle.braid,0,0,0);sleeve.userData.joint=true;
  h.parkLong=longMcioDesk(h,sleeve,length,N);
- const flex=below?lowerBraid(h,spine,length,geo,N):null;
+ const flex=below?lowerBraid(h,spine,length,geo,N):aiomBraid(geo,ts,pos,N,far);
  const restingX=h.id==='wire-20'?10:h.id==='wire-9'?-21:-30;
  const restingLift=h.id==='wire-20'?.38:h.id==='wire-9'?.36:.25;
  let lastA=-1,lastB=-1,lastPre=-1,lastCarry=-1;
  h.follow=(carry=0,tray=0)=>{
-  const a=near.position.y,b=below?pull:far.position.z;
+  const a=near.position.y,b=pull;
   h.nearCatch(a);h.farCatch(b);
   if(below){
    // With the tray gone, lay the loose S6 heads to the left of BT1
@@ -492,17 +577,18 @@ function mcioBundle(g,h){
    }
    return;
   }
-  const back=3.96*Ze(carry,.02,.115);
-  near.position.z=-back;
-  if(lastA===a&&lastB===b&&lastCarry===carry)return;
+  // Pass the P1 shell edge first between the cooler cord and the
+  // front storage lead. Both can remain plugged into the board.
+  const above=Ze(carry,.16,.32),angle=.85*Ze(carry,.002,.042)*(1-above);
+  const back=fs(5.4*Ze(carry,0,.028),3.96,above);
+  const [x,,z]=h.points[0],sn=Math.sin(angle),off=1-Math.cos(angle);
+  near.rotation.y=angle;near.position.x=x*off-z*sn;
+  near.position.z=z*off+x*sn-back;
+  if(lastA===a&&lastB===b&&lastCarry===carry&&(!carry||carry===1))return;
   lastA=a;lastB=b;lastCarry=carry;
   const clear=3.86*Ze(carry,0,.025)*(1-Ze(carry,.12,.25));
-  for(let j=0,i=0;j<ts.length;j++){
-   const corner=Ze(pos[i],160,188)*(1-Ze(pos[i],196,210))*(1-Ze(pos[i+2],-144,-110));
-   const dy=a*ts[j][0],dz=b*ts[j][1]-back*ts[j][0]+clear*corner;
-   for(let k=0;k<=N;k++,i+=3){attr.array[i+1]=pos[i+1]+dy;attr.array[i+2]=pos[i+2]+dz}
-  }
-  attr.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere();
+  const yaw=withRaid?-.57*(aiomTurnOut(carry)-aiomTurnBack(carry)):0;
+  flex(a,b,back,clear,angle,yaw);sleeve.userData.pickRanges=null;
  };
 }
 // The lead-ins share the connector centres with the motherboard and riser.
@@ -1213,32 +1299,129 @@ function gpuPowerBundle(g,h){
  // These stations cover the flexible return, before the taped boot.
  // Keep each cable's working buffers local to its twelve conductors.
  const fitAxis=new I(),contact=new I(),free=new I(),adjusts=new Float64Array(66);
- function clearance(fold,lift){
+ const rest=Array.from({length:68},()=>new I()),bent=rest.map(v=>v.clone());
+ const offset=lanes.map(()=>rest.map(v=>v.clone()));
+ const elbow=rest.slice(0,21).map(v=>v.clone());
+ const turned=g.quaternion.clone(),tilt=turned.clone();
+ function center(q,k){
+  q.set(0,0,0);
+  for(const {path} of lanes)q.add(path[k]);
+  return q.multiplyScalar(1/lanes.length);
+ }
+ function feedBend(p,lane,k,rise){
+  // Build each group of six from its own plug to the flat run.
+  // Roll the two rows around the bend and keep all three columns
+  // normal to the sideways sweep, even with one shoulder raised.
+  const {side,pair,row,base}=lane,start=base[0],end=base[21],u=k/21,f=u*u*(3-2*u);
+  const theta=u*Math.PI/2,c=Math.cos(theta),s=Math.sin(theta);
+  const x=start.x-side*pair*3,y=start.y+rise,z=start.z+row*side*1.5;
+  const X=end.x-side*pair*2.46,Y=end.y-row*side*1.23;
+  const span=side<0&&Math.abs(X-x)>10 ? .73 : 1,t=Math.min(1,u/span);
+  const rear=side<0 ? .55 : 0;
+  const dx=(X-x)*t*(1-t)*12/(Math.PI*span),j=(Y-y)*c*c*(1+rear*(1-2*s))+(end.z-z)*s*s;
+  const w=side*pair*(3-.54*f)/Math.hypot(j,dx),r=side*row*(1.5-.27*f);
+  p.set(x+(X-x)*t*t*(3-2*t)+w*j,y+((Y-y)*(1+rear*(1-s))+r)*s-w*dx*c,end.z+(z-end.z-r)*c-w*dx*s);
+ }
+ // The tied run may rotate and change height, but the length of
+ // the twelve insulated paths is conserved. Only a free plug can move.
+ const yieldLoop=rest.map((_,k)=>Ze(k,30,39)*(1-Ze(k,40,49)));
+ const yieldPlug=rest.map((_,k)=>Ze(k,42,60));
+ function payOut(length,profile){
+  let step=0;
+  for(let j=0;j<4;j++){
+   let total=0,slope=0;
+   for(const {path} of lanes)for(let k=1;k<=67;k++){
+    const w=profile[k]-profile[k-1];
+    const edge=contact.subVectors(path[k],path[k-1]).addScaledVector(fitAxis,w*step);
+    const d=edge.length();
+    total+=d;
+    if(w&&d)slope+=w*edge.dot(fitAxis)/d;
+   }
+   if(Math.abs(length-total)<.025||Math.abs(slope)<1e-6)break;
+   step=fi.clamp(step+(length-total)/slope,-4,24);
+  }
+  for(const {path} of lanes)for(let k=30;k<n;k++)
+   path[k].addScaledVector(fitAxis,step*profile[Math.min(k,65)]);
+  if(profile===yieldPlug)h.powerHead.position.addScaledVector(fitAxis,step);
+ }
+ function clearance(fold,lift,a,b){
   const lane=h.points[4][0],inner=Number(fold.id.slice(5))%2===0;
-  const away=fold.relief,slots=flexWires.filter(a=>a.lane>=fold.foldX-10&&a.lane<lane).length;
-  const slack=lane<fold.foldX-10?0:Math.max(0,fold.foldX+(inner?27:16)+slots*16-lane);
+  const away=fold.relief,sway=Math.sin(Math.PI*away);
+  // The 03/04 turn sits between the two 8-pin rows and the STBY plug.
+  const second=fold.foldX===-112;
   let before=0;
-  for(const {path} of lanes)for(let k=1;k<=65;k++)before+=path[k].distanceTo(path[k-1]);
-  // Ease the knee aside under the fold. Leave both motherboard plugs
-  // fixed. The two outer ties also have to clear the nearest DIMM clips.
-  for(const {path} of lanes)for(let k=4;k<66;k++){
-   const p=path[k];
-   p.x+=away*slack*Ze(k,4,11)*Ze(p.z,-123,-108)*(1-Ze(k,22,25));
-   if(h.device==='gpu-4'||h.device==='gpu-8')
-    p.y+=5.4*away*Ze(slack,20,27)*Ze(k,17,21)*(1-Ze(k,26,33))*(1-Ze(p.y,47,55));
-   if(h.device==='gpu-6'&&fold.id==='wire-12')
-    p.x+=7.8*away*Ze(k,30,37)*(1-Ze(k,42,48));
-   p.z+=away*(inner?20+1.8*lift:13)*Ze(k,12,28)*(1-Ze(k,43,66));
+  for(const {path} of lanes)for(let k=1;k<=67;k++)before+=path[k].distanceTo(path[k-1]);
+  const original=before;
+  if(!lift){
+   // GPU 1 can still be present when working on the next slot.
+   // Roll the service loop about its two fixed ends, leaving both boots still.
+   if(h.id==='wire-21'&&second){
+    const origin=center(contact,26);
+    fitAxis.subVectors(center(free,56),origin).normalize();
+    for(let k=25;k<55;k++){
+     turned.setFromAxisAngle(fitAxis,-1.38*away*Ze(k,24,35)*(1-Ze(k,45,55)));
+     for(const {path} of lanes)path[k].sub(origin).applyQuaternion(turned).add(origin);
+    }
+   }else if(!inner&&lane>=fold.foldX-40){
+    for(const {path} of lanes)for(let k=26;k<57;k++)
+     path[k].z+=away*2.1*Ze(k,25,33)*(1-Ze(k,39,57));
+   }else return;
+   center(free,30).lerp(center(contact,49),.5);
+   fitAxis.subVectors(center(contact,39),free).normalize();
+   payOut(before,yieldLoop);
+   return;
+  }
+  // With one or both branches already raised, feed 23 has less room
+  // under the 03/04 turn. Let that leg turn earlier at the same length.
+  before=0;
+  for(const arm of lanes){
+   const rise=arm.side===1?a:b;
+   if(second&&h.id==='wire-23'&&rise)
+    for(let k=1;k<20;k++)feedBend(arm.path[k],arm,k,rise*(1-.74*away*Ze(k,1,6)));
+   for(let k=1;k<=65;k++)before+=arm.path[k].distanceTo(arm.path[k-1]);
+  }
+  const slots=flexWires.filter(a=>a.lane>=fold.foldX-10&&a.lane<lane).length;
+  const span=inner?(h.id==='wire-28'?28.5:27):16;
+  const slack=lane<fold.foldX-10?0:Math.max(0,fold.foldX+span+slots*16-lane);
+  for(let k=0;k<rest.length;k++){
+   center(rest[k],k);
+   for(let i=0;i<12;i++)offset[i][k].copy(lanes[i].path[k]).sub(rest[k]);
+  }
+  // Keep the leg nearest the fold below its tape. The two outer ties
+  // rise over the DIMM clips. All distances below are in millimetres.
+  for(let k=1;k<66;k++){
+   const arc=(a,b,c,d)=>Ze(k,a,b)*(1-Ze(k,c,d));
+   let x=slack*arc(2.1-.25*slots,18.1-1.65*slots,22,25),y=0,z=(inner?21.8:13)*arc(12,28,43,66);
+   if(slack){
+    if(lane<0)y+=Ze(slack,0,18)*(h.id==='wire-22'?5:h.id==='wire-24'&&slots?-3.5:0)*arc(1,8,12,20);
+    if(fold.foldX<-120&&h.id==='wire-21')y+=3.1*arc(2,10,12,17);
+    if(second){
+     // Stagger the three elbows, including an already unplugged 8-pin head.
+     if(h.id==='wire-24')y+=2.1*arc(0,3,4,8)+(inner ? .95 : 0)*arc(7,10,14,18);
+     if(h.id==='wire-23'){y+=3.55*arc(5,9,11,16);z+=2.6*arc(3,9,10,17)}
+     if(h.id==='wire-22'){y+=1.2*arc(3,7,10,14);if(inner)z+=2.9*arc(2,9,10,17)}
+    }
+    if(!inner)z-=2.7*arc(4,10,13,18);
+    if(h.id==='wire-28'&&inner)z+=1.3*arc(15,21,28,39);
+    if(h.id==='wire-27'&&slots)x+=1.6*arc(19,25,30,38);
+   }
+   if(h.id==='wire-22'&&fold.id==='wire-2')z+=.9*arc(43,49,52,56);
+   if(h.id==='wire-26'&&fold.id==='wire-12')x+=7.8*arc(30,37,42,48);
+   const sweep=h.id==='wire-23'&&fold.foldX===-78?2.25*sway*arc(27,33,39,43):0;
+   const rise=h.id==='wire-24'?7:h.id==='wire-28'?4.6*Ze(away,.25,.8):0;
+   const dimm=rise*away*Ze(slack,20,27)*arc(17,21,26,33);
+   for(const {path} of lanes){
+    const p=path[k];
+    p.x+=away*x+sweep;p.y+=away*y;p.z+=away*z;
+    if(dimm)p.y+=dimm*(1-Ze(p.y,47,55));
+   }
   }
 
   for(let k=0;k<=65;k++)adjusts[k]=away*(fi.lerp(lane+slack,middle[57],Ze(k,25,57))-middle[k])*Ze(k,22,25)*(1-Ze(k,57,61));
-  function center(q,k){
-   q.set(0,0,0);
-   for(const {path} of lanes)q.add(path[k]);
-   return q.multiplyScalar(1/lanes.length);
-  }
   center(contact,24).x+=adjusts[24];center(free,57).x+=adjusts[57];
-  fitAxis.subVectors(contact,free);fitAxis.x*=.42;fitAxis.normalize();
+  fitAxis.subVectors(contact,free);fitAxis.x*=.42;
+  if(h.id==='wire-22'&&second){fitAxis.z+=4.7*away;fitAxis.x+=2.4*away}
+  fitAxis.normalize();
   // Straighten the bend only as much as needed. If the GPU plug
   // is free it can also move toward the knee to preserve the measured
   // total length. Both adjustments vanish on reversing the stroke.
@@ -1258,7 +1441,7 @@ function gpuPowerBundle(g,h){
    let a=0,b=1;
    for(let i=0;i<8;i++){const m=(a+b)/2;if(length(m,0)>before)a=m;else b=m}
    weight=(a+b)/2;
-  }else if(lift){
+  }else{
    let a=0,b=50*lift;
    for(let i=0;i<9;i++){const m=(a+b)/2;if(length(1,m)>before)a=m;else b=m}
    draw=(a+b)/2;
@@ -1269,23 +1452,62 @@ function gpuPowerBundle(g,h){
    if(k<adjusts.length)path[k].x+=weight*adjusts[k];
    path[k].addScaledVector(fitAxis,t);
   }
+  // Moving the twelve sampled polylines in parallel would crush the
+  // inner pair at a sharp turn. Smooth just the centreline, then roll
+  // each section from its former tangent to the new one.
+  for(let k=0;k<bent.length;k++)center(bent[k],k);
+  for(let pass=0;pass<14;pass++){
+   contact.copy(bent[0]);
+   for(let k=1;k<66;k++){
+    free.copy(bent[k]);
+    const amount=away*.235*Ze(k,0,4)*(1-Ze(k,57,66));
+    bent[k].multiplyScalar(1-2*amount).addScaledVector(contact,amount).addScaledVector(bent[k+1],amount);
+    contact.copy(free);
+   }
+  }
+  // Each half has its own tangent until the two cable ties. Their
+  // centroids are symmetric about the centre of the twelve strands.
+  for(let k=0;k<elbow.length;k++){
+   elbow[k].set(0,0,0);
+   for(let i=0;i<6;i++)elbow[k].add(offset[i][k]);
+   elbow[k].multiplyScalar(1/6);
+  }
+  for(let k=1;k<67;k++){
+   contact.subVectors(rest[k+1],rest[k-1]).normalize();
+   free.subVectors(bent[k+1],bent[k-1]).normalize();
+   turned.setFromUnitVectors(contact,free);
+   const knee=Ze(k,21,26)*(1-Ze(k,31,36)),outer=h.id==='wire-28'?Ze(k,50,57)*(1-Ze(k,62,67)):0;
+   for(let i=0;i<12;i++){
+    const {path,pair}=lanes[i],p=path[k].copy(offset[i][k]);
+    const expand=inner ? .17*away*(knee+(i<2?outer:0)) : 0;
+    if(expand&&pair)p.addScaledVector(contact.subVectors(p,offset[i-pair*2][k]),expand);
+    p.applyQuaternion(turned).add(bent[k]);
+    if(k>=20)continue;
+    const s=i<6?1:-1;
+    if(i%6===0){
+     contact.subVectors(rest[k+1],rest[k-1]).addScaledVector(elbow[k+1],s).addScaledVector(elbow[k-1],-s).normalize();
+     free.subVectors(bent[k+1],bent[k-1]).addScaledVector(elbow[k+1],s).addScaledVector(elbow[k-1],-s).normalize();
+     tilt.setFromUnitVectors(contact,free);
+    }
+    free.copy(offset[i][k]).addScaledVector(elbow[k],-s).applyQuaternion(tilt).addScaledVector(elbow[k],s).add(bent[k]);
+    p.lerp(free,1-Ze(k,12,20));
+    if(i<6&&h.id==='wire-22'&&second)
+     p.y+=(1.86*away+1.12*sway)*(1-.34*(pair+1))*Ze(k,4,10)*(1-Ze(k,14,20));
+   }
+  }
+  // Return the length gained by rounding the bend to the loose upper end.
+  fitAxis.set(0,1,0);
+  payOut(original,yieldPlug);
  }
  let pose=null;
  function bend(delta,turn=0,a=0,b=0,flat=0,fold=null){
-  if(flat&&!pose)pose=gpuBenchPose(h,lanes);
-  if(pose)pose.align(flat);
   const pull=turn?13:delta.z,lift=turn/gpuParkAngle,x0=h.points.at(-1)[0]-1.18;
   // Ease the horizontal run earlier, keeping the same 6.695 mm parked offset.
   const takeUp=/gpu-[2367]$/.test(h.device)?0:Math.sign(h.points[0][0])*(.5*pull+.06*delta.y);
   for(const [i,{base,path}] of lanes.entries()){
    for(let k=0;k<n;k++){
     const p=path[k].copy(base[k]);
-    const rise=lanes[i].side===1?a:b;
-    if(rise&&k<20){
-     const s=k/5;
-     p.y+=rise*(1-Ze(s,.75,3.18));
-     p.z-=rise*.23*Ze(s,.45,1.94)*(1-Ze(s,1.95,3.44));
-    }
+    if(k<21)feedBend(p,lanes[i],k,lanes[i].side===1?a:b);
     // Flex the left bank shallowly apart as each disconnected card end parks.
     if(lift&&k>=29&&k<45){
      const lane=h.id==='wire-22'?-2.1:h.id==='wire-24'?1.65:0;
@@ -1301,11 +1523,12 @@ function gpuPowerBundle(g,h){
      p.x-=lanes[i].row*.65*lift*(Ze(v,9.4,11.25)-Ze(v,12.1,15.85));
      gpuFold(p,x0,turn*Ze(v,10.2,11.9),dz);
     }
-    if(flat)pose.move(p,i,k,flat);
    }
   }
+  if(flat&&!pose)pose=gpuBenchPose(h,lanes);
+  if(pose)pose(flat);
   if(!flat&&h.powerHead)h.powerHead.position.set(0,0,0);
-  if(fold&&Math.abs(h.points[4][0]-fold.foldX)<=65)clearance(fold,lift);
+  if(fold&&Math.abs(h.points[4][0]-fold.foldX)<=65)clearance(fold,lift,a,b);
   for(const [i,{path}] of lanes.entries()){
    U.set(1,0,0);
    if(flat&&Math.abs(T.subVectors(path[1],path[0]).normalize().x)>.92)U.set(0,1,0);
@@ -1365,26 +1588,26 @@ function gpuPowerBundle(g,h){
 // Laid on the mat with each release pad facing up. The board plugs retain
 // their empty outside columns; the translucent ties still grip their own leg.
 function gpuBenchPose(h,lanes){
- const pin=joints.get(h.device+'/plug').g;
- const holder=(g,position,u,v)=>{
-  const frame=g.parent,q=frame.quaternion.clone().setFromRotationMatrix(new ae().makeBasis(u,v,new I().crossVectors(u,v)));
-  const spin=q.clone(),inv=q.clone(),from=new I(),p=new I();
-  return {from,position,spin,frame,align(t){
-   from.copy(g.position);spin.copy(q).multiply(inv.copy(g.quaternion).invert());
-   frame.quaternion.identity().slerp(spin,t);
-   frame.position.lerpVectors(from,position,t).sub(p.copy(from).applyQuaternion(frame.quaternion));
-   if(!t)frame.position.set(0,0,0);
-  }};
- };
- const length=lanes.reduce((r,l)=>r+l.base.slice(1).reduce((d,p,k)=>d+p.distanceTo(l.base[k]),0),0)/lanes.length;
- const end=length*.5-6,card=holder(pin,new I(end,5.02,0),new I(0,-1,0),new I(0,0,1));
+ const pin=joints.get(h.device+'/plug').g,n=lanes[0].path.length;
+ const quat=()=>pin.quaternion.clone().identity();
+ function holder(g,position,u,v){
+  const spin=quat().setFromRotationMatrix(new ae().makeBasis(u,v,new I().crossVectors(u,v)));
+  spin.multiply(g.quaternion.clone().invert());
+  return {frame:g.parent,from:g.position.clone(),position,spin};
+ }
+ // Use the same material stations for all twelve cores. Individual arc
+ // fractions otherwise slide neighbouring wires through the inside bend.
+ const shared=[0];
+ for(let k=1;k<lanes[0].path.length;k++)shared.push(shared.at(-1)+lanes.reduce((s,l)=>s+l.path[k].distanceTo(l.path[k-1]),0)/12);
+ const length=shared.at(-1);
+ const span=length-3;
+ const end=span*.5-6,card=holder(pin,new I(end,5.02,0),new I(0,-1,0),new I(0,0,1));
  const feeds=[1,-1].map(s=>holder(joints.get(h.id+(s>0?'/lift':'/liftB')).g,
-   new I(end-length-4+5.4*s,3.58,-s*17.9+1.5),new I(0,0,-s),new I(1,0,0)));
- const laid=lanes.map(({side,pair,row,base})=>{
-  const offset=feeds[side>0?0:1].position,arc=[0];
-  for(let k=1;k<base.length;k++)arc.push(arc.at(-1)+base[k].distanceTo(base[k-1]));
-  return arc.map((d,k)=>{
-   const u=d/arc.at(-1),f=Ze(u,.035,.47),g=Ze(u,.75,.935);
+   new I(end-span-4+5.4*s,3.58,-s*17.9+1.5),new I(0,0,-s),new I(1,0,0)));
+ const laid=lanes.map(({side,pair,row})=>{
+  const offset=feeds[side>0?0:1].position;
+  return shared.map(d=>{
+   const u=d/length,f=Ze(u,.035,.47),g=Ze(u,.75,.935);
    const cinch=Ze(u,.03,.156)*(1-Ze(u,.754,.92));
    const x=offset.x+4.4+(end-2.3-offset.x-4.4)*u;
    const y=(side<0 ? .79*Ze(u,.065,.13)*(1-Ze(u,.31,.4)):0)+3.58-.74*Ze(u,.035,.145)+3.36*g+row*(1.5-.25*cinch+.06*g);
@@ -1392,18 +1615,115 @@ function gpuBenchPose(h,lanes){
    return new I(x,y,z);
   });
  });
- const hooks=[...feeds,card],point=new I(),tip=new I();
- return {
-  align(t){for(const m of hooks)m.align(t)},
-  move(p,i,k,t){
-   // Rigid lead-ins at all three crimps, easing into the slack run.
-   const target=laid[i][k],n=laid[i].length-1;
-   const mount=k<14?feeds[lanes[i].side>0?0:1]:k>n-14?card:null;
-   if(!mount){p.lerp(target,t);return}
-   point.copy(p).applyQuaternion(mount.frame.quaternion).add(mount.frame.position);
-   tip.copy(p).sub(mount.from).applyQuaternion(mount.spin).add(mount.position);
-   point.addScaledVector(tip.sub(target),-t);
-   p.lerp(target,t).lerp(point,1-Ze(Math.min(k,n-k),1,14));
+ // Fit the spread and curves without changing the midpoint of the tray slot.
+ for(let pass=0;pass<3;pass++){
+  let total=0;
+  for(const line of laid)for(let k=1;k<line.length;k++)total+=line[k].distanceTo(line[k-1]);
+  const amount=length-total/12;
+  for(const line of laid)for(let k=0;k<line.length;k++)line[k].x+=amount*(shared[k]/length-.5);
+  card.position.x+=amount*.5;
+  for(const feed of feeds)feed.position.x-=amount*.5;
+ }
+ const zz=new I(0,0,1);
+ // A section has a shared tangent and two independent six-core combs.
+ // Store the conductor offsets in the comb frames, including the roll
+ // where the two sets of contacts meet the GPU plug.
+ function frames(path){
+  const mean=(k,j)=>path.slice(j,j+6).reduce((s,l)=>s.add(l[k]),new I()).multiplyScalar(1/6);
+  const chain=path[0].map((_,k)=>{
+   const centers=[mean(k,0),mean(k,6)];
+   return {centers,mid:centers[0].clone().lerp(centers[1],.5),row:[]};
+  });
+  for(let k=0;k<n;k++){
+   const m=chain[k],prev=chain[Math.max(0,k-1)],next=chain[Math.min(n-1,k+1)];
+   const normal=new I().subVectors(next.mid,prev.mid).normalize();
+   const side=new I().subVectors(m.centers[1],m.centers[0]);
+   const up=new I().crossVectors(normal,side).normalize();
+   side.crossVectors(up,normal);
+   m.q=quat().setFromRotationMatrix(new ae().makeBasis(side,up,normal));
+   const inv=m.q.clone().invert();
+   m.step=new I().subVectors(m.mid,prev.mid).applyQuaternion(inv);
+   for(let g=0;g<2;g++){
+    const a=g*6,U=new I().subVectors(path[a+5][k],path[a+1][k]).add(path[a+4][k]).sub(path[a][k]);
+    const angle=Math.atan2(U.dot(up),U.dot(side));
+    const section=m.q.clone().multiply(quat().setFromAxisAngle(zz,angle)),invSection=section.clone().invert();
+    const offset=m.centers[g].clone().sub(m.mid).applyQuaternion(inv);
+    const points=path.slice(a,a+6).map(l=>l[k].clone().sub(m.centers[g]).applyQuaternion(invSection));
+    m.row.push({angle,section,offset,points});
+   }
+  }
+  return chain;
+ }
+ const source=frames(lanes.map(l=>l.path)),dest=frames(laid);
+ for(let k=0;k<n;k++){
+  const m=source[k],dq=dest[k].q.clone().multiply(m.q.clone().invert());
+  // Keep quaternion signs continuous along the run, including through
+  // the near half-turn at the boot.
+  if(k?dq.dot(source[k-1].dq)<0:dq.w<0)dq.set(-dq.x,-dq.y,-dq.z,-dq.w);
+  m.dq=dq;m.angle=Math.acos(fi.clamp(dq.w,-1,1));
+  m.roll=quat();m.position=new I();
+ }
+ const aux=quat(),turn=quat(),v=new I(),ctr=new I(),shift=new I(),gap=new I();
+ const hooks=[...feeds,card];
+ function crimp(holder,group){
+  const k=group<0?n-1:0,a=source[k],b=dest[k];
+  const start=group<0?a.mid:a.centers[group],end=group<0?b.mid:b.centers[group];
+  const q0=group<0?a.q:a.row[group].section,q1=group<0?b.q:b.row[group].section;
+  const inv=q0.clone().invert(),residue=q0.clone().multiply(q1.clone().invert()).multiply(holder.spin);
+  const offset=start.clone().sub(holder.from).applyQuaternion(holder.spin).add(holder.position).sub(end);
+  return (center,section,t)=>{
+   const {quaternion:q,position:p}=holder.frame;
+   q.copy(section).multiply(inv).multiply(aux.identity().slerp(residue,t));
+   p.copy(center).sub(v.copy(start).applyQuaternion(q)).addScaledVector(offset,t);
+  };
+ }
+ const connect=[crimp(feeds[1],0),crimp(feeds[0],1),crimp(card,-1)];
+ return t=>{
+  if(!t){
+   for(const {frame} of hooks){frame.quaternion.identity();frame.position.set(0,0,0)}
+   return;
+  }
+  // Integrate the turning segments instead of interpolating world
+  // positions. A straight position blend cuts across every return bend.
+  source[0].position.set(0,0,0);
+  shift.set(0,0,0);
+  for(let k=0;k<n;k++){
+   const m=source[k],end=dest[k],d=m.dq,a=m.angle;
+   const s=a<1e-7?t:Math.sin(t*a)/Math.sin(a);
+   m.roll.set(s*d.x,s*d.y,s*d.z,Math.cos(a*t)).multiply(m.q);
+   if(k)m.position.copy(source[k-1].position).add(v.lerpVectors(m.step,end.step,t).applyQuaternion(m.roll));
+   shift.add(v.lerpVectors(m.mid,end.mid,t)).sub(m.position);
+  }
+  shift.multiplyScalar(1/n);
+  let total=0,slope=0;
+  for(let k=0;k<n;k++){
+   const m=source[k],end=dest[k];
+   m.position.add(shift);
+   if(k)gap.subVectors(m.position,source[k-1].position);
+   for(let g=0;g<2;g++){
+    const a=m.row[g],b=end.row[g];
+    turn.copy(m.roll).multiply(aux.setFromAxisAngle(zz,fi.lerp(a.angle,b.angle,t)));
+    ctr.lerpVectors(a.offset,b.offset,t).applyQuaternion(m.roll).add(m.position);
+    for(let j=0;j<6;j++){
+     const {path}=lanes[6*g+j];
+     path[k].lerpVectors(a.points[j],b.points[j],t).applyQuaternion(turn).add(ctr);
+     if(k){
+      const link=v.subVectors(path[k],path[k-1]),len=link.length();
+      total+=len;slope+=link.dot(gap)/len;
+     }
+    }
+    if(!k)connect[g](ctr,turn,t);
+   }
+   if(k===n-1)connect[2](m.position,m.roll,t);
+  }
+  // Changing curvature alters the pitch on the inner and outer strands.
+  // Correct the common span and translate each boot with its crimp.
+  const gain=(12*length-total)/slope;
+  for(let k=0;k<n;k++){
+   v.copy(source[k].position).sub(shift).multiplyScalar(gain);
+   for(const {path} of lanes)path[k].add(v);
+   if(!k)for(const feed of feeds)feed.frame.position.add(v);
+   if(k===n-1)card.frame.position.add(v);
   }
  };
 }

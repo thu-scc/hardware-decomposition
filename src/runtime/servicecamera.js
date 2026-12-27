@@ -70,7 +70,8 @@ function transferTiming(step){
   stretch(.805,diskClear,480);
   stretch(diskClear,1,step.role==='rest'?825:990);
  }
- if(lift)stretch(lift.at,lift.until,step.stage==='panel'?1710:step.role==='rest'?820:1030);
+ if(lift)stretch(lift.at,lift.until,step.rearExit?1775:step.stage==='panel'?1710:step.role==='rest'?820:1030);
+ if(step.paddle)stretch(step.paddle.clear,step.paddle.park,930);
  if(step.stage==='sink'&&step.spans.some(s=>s.key==='tim'))stretch(.9,1,510);
  for(const s of step.spans)if(/^blank[AB]?$/.test(s.key)){
   stretch(s.at,s.until,step.role==='rest'?720:880);

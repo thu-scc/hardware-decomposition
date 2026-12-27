@@ -194,6 +194,14 @@ function trainingRackBlocked(s){
 // a compact example. Animate its transfer on the same guides and mat as
 // free exploration, then resume that cursor (never the group controls).
 function guidedTransfer(before,after,op){
+ // A card cursor can drive either paddle. Only the module that actually
+ // crosses the cage mouth travels between the worktop and the port.
+ if(op?.part==='ocp-1'&&(!before.rack||before.step===null)&&
+    sfpUnits.some(m=>op.flags?.[m.optic]!==undefined&&!!before.flags[m.optic]!==!!after.flags[m.optic])){
+  const log=new Map();
+  logBatchAction(before,op,log);
+  return {before:{...before,batchMotion:null},guided:true,single:op.part,install:!op.remove,log};
+ }
  if(before.step===null&&before.benchPass!==op?.part||before.railLab||isH100Lab(before)||!op?.part)return;
  const id=op.part,kind=id.split('-')[0];
  if(before.rack&&!['bpframe','backplane','fanframe','battery','gpu','drive','bridge'].includes(kind))return;
@@ -395,6 +403,13 @@ function settlePiece(id,install,{stepOnly,message,restoreFocus,module,cap}={}){
   we.notify(message,true);return;
  }
  if(module&&!install)we.notify('P'+module.n+' SFP28 光模块已放到桌面。');
+ // Stopping at the support posts is a handoff, not a completed tray
+ // transfer. Keep the tray selected so its underside remains reachable.
+ const supported=id==='daughter-1'&&message,laid=install&&lowerLeads.includes(id)&&!looseBoardEnd(re,id);
+ if((supported||laid)&&undersideChoice({...re,busy:false})){
+  rn({busy:false,batchMotion:null,table:false,benchChoice:null},!!supported,true);
+  return;
+ }
  if(stepOnly){
   rn({busy:false,batchMotion:null,table:false},true,true);
   restoreStepFocus(restoreFocus&&re.selected===id);
@@ -864,8 +879,9 @@ document.getElementById("work-step").onclick=event=>{
  Ah.togglePart(event);
 };
 document.getElementById("work-member").onclick=()=>{
- const stow=parkingChoice(re);
- if(stow)cablePick(stow.flag);
+ const stow=parkingChoice(re),under=undersideChoice(re);
+ if(under)under.flag?cablePick(under.flag):Ah.select(under.id,true);
+ else if(stow)cablePick(stow.flag);
  else if(re.selected===inletId)cablePick(currentOp(re).key===inletRouteKey?inletKey:inletRouteKey);
  else if(re.cableEnd&&re.selected?.startsWith('wire-'))cablePick('');
  else if(browsingMat(re)&&re.benchMember&&deskOwner(re,re.benchMember)===re.selected)Ah.select(re.benchMember,true);

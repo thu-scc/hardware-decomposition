@@ -987,7 +987,8 @@ function sfpFiber(parent,j,d){
 }
 
 // The module follows the carrier. A disconnected patch lead stays put.
-// A removed module is shown again only while it is actually being refitted.
+// Keep a removed module in its mat pocket through the bail operation.
+// Only a rack lesson without a worktop stages it in front of the cage.
 function sfpCarrier(leads){
  for(const n of [1,2])leads.add(joints.get('ocp-1/optic'+n).g);
 }
@@ -996,7 +997,7 @@ function sfpVisibility(state,k,visible){
   const id='ocp-1/',lc=joints.get(id+'plug'+n),mod=joints.get(id+'optic'+n);
   const active=visible&&!state.solo;
   lc.g.visible=active&&(lc.t<1||!state.exploded&&k===id+'jack'+n)||lc.t===1&&looseCordVisible(state);
-  mod.g.visible=active&&(mod.t<1||!state.exploded&&sfpUnit(state.cableEnd)?.n!==n&&
+  mod.g.visible=active&&(mod.t<1||state.rack&&!rackWorkbench(state)&&!state.exploded&&sfpUnit(state.cableEnd)?.n!==n&&
     (k===id+'cage'+n||k===id+'bail'+n));
   mod.dust.visible=lc.t===1&&k!==id+'jack'+n;
  }

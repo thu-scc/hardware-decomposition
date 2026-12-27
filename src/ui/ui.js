@@ -644,13 +644,15 @@ function workCommands(s){
  const member=document.getElementById('work-member');
  const wire=!!s.cableEnd&&s.selected.startsWith('wire-')&&!captiveFanIds.includes(s.selected);
  const inlet=s.selected===inletId&&s.flags[inletKey]&&!s.flags[inletRouteKey];
- const stow=parkingChoice(s);
- member.hidden=!stow&&!inlet&&!wire&&(!browsingMat(s)||!s.benchMember||deskOwner(s,s.benchMember)!==s.selected);
- if(!member.hidden)member.textContent=stow?(s.flags[stow.flag]?'取回 ':'理开 ')+stow.port+' 插头':inlet?(op.key===inletRouteKey?'切到主板插头':'切到沿侧壁收线'):wire?'整线操作':'单独操作'+Dn(s.benchMember);
+ const stow=parkingChoice(s),under=undersideChoice(s);
+ member.hidden=!stow&&!under&&!inlet&&!wire&&(!browsingMat(s)||!s.benchMember||deskOwner(s,s.benchMember)!==s.selected);
+ if(!member.hidden)member.textContent=under?under.label:stow?(s.flags[stow.flag]?'取回 ':'理开 ')+stow.port+' 插头':inlet?(op.key===inletRouteKey?'切到主板插头':'切到沿侧壁收线'):wire?'整线操作':'单独操作'+Dn(s.benchMember);
  const warning=!whole&&step.hidden&&member.hidden&&(s.blocked||plan?.reason);
  box.toggleAttribute('data-blocked',!!warning);
  const optic=sfpUnit(s.cableEnd),plate=blankControls.get(op?.key);
+ const grip=browsingMat(s)&&s.benchMember?.startsWith('plug/')&&cableByCode.get(s.benchMember.slice(5));
  box.firstElementChild.textContent=warning||s.blocked||activeCord(s)?.name||
+  (grip&&grip.id===s.selected?'已选插头 · '+grip.name:'')||
   (plate&&op.key.startsWith(s.selected+'/blank')?slotName(plate):optic?'P'+optic.n+' SFP28 光模块':Dn(s.selected));
  box.hidden=piece.hidden&&step.hidden&&member.hidden&&!warning;
  if(whole)piece.title=browsingMat(s)?'再次点击桌面上的'+Dn(s.selected)+'也可执行此操作':'按顺序完成本件操作';

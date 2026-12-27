@@ -109,6 +109,10 @@ function fastStep(s,base){
    const turn=fastAdvance(s,group,chosen);
    // Taking a real screw from the tray starts the matching refit run.
    // A numbered control or an empty hole still undoes just one turn.
+   // With both optics and fibres out, deliberately loosening the blue
+   // screw starts withdrawal even if a previous refit was waiting for
+   // its last plug. Advance to the guide instead of undoing the turn.
+   if(chosen.remove&&rearHost(row.id)&&rearProgress(s,row.id,s.flags,false)===group.start)return turn;
    if(chosen.remove===base.remove||s.trayTurn===row.key&&!chosen.remove&&!group.spare)return turn;
    // Undo just this turn in the active run. The opposite action supplies
    // the physical motion and instructions, never the procedure position.

@@ -83,7 +83,9 @@ function Qg(n, t, e, i, s, r, o, dock=0) {
     E = f * (1 - (2 * top) / i),
     // A single part fits between the upper controls and the bottom toolbar.
     // Project the lower and upper edges at their actual perspective depths.
-    bottom = re.solo?f*(1-2*Math.min(i*.43,Math.max(m,dock+4))/i):E;
+    // A loose harness needs space for both grips even when the mat
+    // overview is closed. Keep its near end above the real dock edge.
+    bottom = re.solo||n?.focus&&browsingMat(re)?f*(1-2*Math.min(i*.43,Math.max(m,dock+4))/i):E;
   let v = 1 / 0,
     T = 1 / 0,
     A = -1 / 0,

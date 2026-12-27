@@ -434,8 +434,10 @@ function cableHarness(frame,host,ports){
      else if(type==='lan'||type==='lc')g.rotation.x=type==='lan'?.188-.13*pressed:.217-.133*pressed;
     }
   };
-  const pose=(s,ext)=>{
-   const off=ext||s.removed.has(item.owner)||s.railLab;
+  const pose=(s,ext,moving)=>{
+   // A batch solves the workbench destination before its first frame.
+   // Follow the actual jack joint until the card reaches that destination.
+   const off=ext||s.railLab||!moving&&s.removed.has(item.owner);
    const a=off?1:j.t,b=farJ.t;
    const button=joints.get(item.nearKey.replace('/plug','/tab'));
    const tab=off||button===j?0:button?.t??0;
@@ -481,12 +483,12 @@ function cableHarness(frame,host,ports){
   };
   items.push({original:nose,pose,j,item,near,far});
  }
- function set(s,layer){
+ function set(s,layer,moving){
   const show=s.rack&&!s.solo&&!s.exploded&&(!layer||!!s.patch)&&s.step===null;
   rack.visible=!!show;
   for(const p of items){
    if(show){
-    p.original.visible=false;p.pose(s,!!s.extended||!!s.railStage);
+    p.original.visible=false;p.pose(s,!!s.extended||!!s.railStage,moving);
    }else if(p.item.type==='ac')p.original.visible=p.j.t<1;
   }
  }

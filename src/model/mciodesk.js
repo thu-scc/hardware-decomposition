@@ -94,6 +94,62 @@ function longMcioDesk(h,sleeve,length,N){
   const pos=new Fe(new Float32Array(knots.length*stride*3),3);
   geo.setAttribute('position',pos);geo.setAttribute('uv',new Fe(new Float32Array(uv),2));geo.setIndex(ix);
   const src=installed.attributes.position,dst=laid.attributes.position,p=new I(),q=new I(),v=new I();
+  // The AIOM cable turns through a different plane on the way to its
+  // pocket. Blend the material frames along the sleeve and integrate
+  // the rotated segments. A straight chord would shorten the loop.
+  if(!h.below){
+   const frame=new ae(),wide=new I(),thin=new I(),axis=new I();
+   const read=(attr,j,f,prev)=>{
+    const sample=i=>new I().fromBufferAttribute(attr,j+i).lerp(v.fromBufferAttribute(attr,j+i+stride),f);
+    const a=sample(0),b=sample(N/2),c=sample(N/4),mid=a.clone().lerp(b,.5);
+    wide.subVectors(a,mid).normalize();axis.crossVectors(wide,thin.subVectors(c,mid)).normalize();thin.crossVectors(axis,wide);
+    const q=new Ci().setFromRotationMatrix(frame.makeBasis(wide,thin,axis));
+    const step=mid.clone().sub(prev?.mid??mid).applyQuaternion(q.clone().invert());
+    return {mid,q,step,span:step.length()};
+   };
+   const path=[];
+   for(const {j,k,f,g} of rings){
+    const prev=path.at(-1);
+    const a=read(src,j,f,prev?.a),b=read(dst,k,g,prev?.b);
+    const d=b.q.clone().multiply(a.q.clone().invert());
+    if(prev?prev.d.dot(d)<0:d.w<0)d.set(-d.x,-d.y,-d.z,-d.w);
+    path.push({a,b,d,angle:Math.acos(fi.clamp(d.w,-1,1)),pos:new I(),turn:new Ci()});
+   }
+   const grips=[path[0],path.at(-1)].map((row,i)=>{
+    const {head,turn}=ends[i],inv=row.a.q.clone().invert();
+    const rest=row.a.q.clone().multiply(row.b.q.clone().invert()).multiply(turn);
+    return {row,carrier:head.parent,inv,rest};
+   });
+   const rim=Array.from({length:stride},(_,i)=>[3.76*Math.cos(i*2*Math.PI/N),rise*Math.sin(i*2*Math.PI/N)]);
+   const shift=new I(),rot=new Ci();
+   return t=>{
+    shift.set(0,0,0);
+    let prev;
+    for(const row of path){
+     const {a,b,d,angle,pos,turn}=row;
+     const s=angle<1e-7?t:Math.sin(t*angle)/Math.sin(angle);
+     turn.set(d.x*s,d.y*s,d.z*s,Math.cos(t*angle)).multiply(a.q);
+     if(prev)pos.copy(prev).add(v.lerpVectors(a.step,b.step,t).setLength(fs(a.span,b.span,t)).applyQuaternion(turn));
+     shift.add(v.lerpVectors(a.mid,b.mid,t).sub(pos));
+     prev=pos;
+    }
+    shift.multiplyScalar(1/path.length);
+    let index=0;
+    for(const row of path){
+     wide.set(1,0,0).applyQuaternion(row.turn);thin.set(0,1,0).applyQuaternion(row.turn);
+     for(const [x,y] of rim){
+      v.copy(row.pos).add(shift).addScaledVector(wide,x).addScaledVector(thin,y);
+      pos.setXYZ(index++,v.x,v.y,v.z);
+     }
+    }
+    for(const {row,carrier,inv,rest} of grips){
+     carrier.quaternion.copy(row.turn).multiply(inv).multiply(rot.identity().slerp(rest,t));
+     carrier.position.copy(row.pos).add(shift).sub(v.copy(row.a.mid).applyQuaternion(carrier.quaternion));
+    }
+    sleeve.geometry=geo;finishWireShape(sleeve);
+   };
+  }
+
   // During the hand-off the underside plugs are both free. A direct blend of
   // corresponding rings shortens the U and pinches the elliptical braid.
   // Restore the measured centreline length about its midpoint, carry both

@@ -1362,3 +1362,65 @@ for(const storage of ['direct','raid']){
     });
   });
 }
+
+for(const storage of ['raid','direct'])test(storage+' 从工作区托起子板后，按层选择底面插头并回到原来的子板动作',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,op,state,jumpToStop,withRaid}=access;
+    const board='daughter-1',member=document.getElementById('work-member');
+    const wires=withRaid?['wire-20','wire-9','wire-10']:['wire-9'];
+    function check(ok,what){if(!ok)throw Error([what,op()?.key,state().blocked,member.textContent].join(' '))}
+    function choose(id){
+      check(!member.hidden,'缺少转到 '+id+' 的入口');
+      const before={...state().flags};
+      member.click();
+      check(state().selected===id&&!state().blocked,'未选中 '+id);
+      check(Object.keys({...before,...state().flags}).every(k=>!!state().flags[k]===!!before[k]),'选件时误动接头');
+    }
+    jumpToStop(3);
+    for(const install of [true,false]){
+      Ah.select(board,true);Ah.singlePart();
+      check(state().selected===board&&state().flags[board+'/prelift']&&!state().removed.has(board),'整件操作未在直柱上方交接');
+      for(const id of install?wires.slice().reverse():wires){
+        choose(id);
+        check(state().cableEnd===id+'/pull','选错插头');
+        if(!install){
+          check(op().key===id+'/clipB','未先解开拉带');
+          Ah.togglePart();
+        }
+        check(op().key===id+'/b'&&op().remove!==install,'插拔方向错误');
+        Ah.togglePart();
+        check(!!state().flags[id+'/pull']!==install&&!state().flags[id+'/lift'],'主板端被连带操作');
+      }
+      choose(board);
+      Ah.singlePart();
+      check(state().removed.has(board)!==install,'子板未到位');
+      if(install)check(!state().cursor[board]&&!state().flags[board+'/prelift'],'子板未锁紧');
+    }
+  });
+});
+
+test('转接板课中途退出，三根整线仍在桌上时也可逐个定位、回装、落板',async t=>{
+  const page=await open(t,'raid');
+  await page.evaluate(()=>{
+    const {Ah,state,op}=access,id='daughter-1',member=document.getElementById('work-member');
+    Ah.training(true,'riser','back');
+    for(let i=0;op()?.key!==id+'/seat';i++){
+      if(i>30||!op()||state().blocked)throw Error('未找到托稳步骤 '+op()?.key);
+      Ah.togglePart();
+    }
+    Ah.training(false);Ah.togglePart();
+    for(const wire of ['wire-10','wire-9','wire-20']){
+      if(member.hidden||!state().removed.has(wire))throw Error('无法从托板切到 '+wire);
+      member.click();
+      if(state().selected!==wire||state().benchChoice!==wire||!state().removed.has(wire))throw Error('未从原格选择 '+wire);
+      Ah.singlePart();
+      if(state().removed.has(wire)||state().flags[wire+'/pull']||state().flags[wire+'/lift'])throw Error('未回装 '+wire);
+    }
+    if(member.hidden)throw Error('未保留回到子板的入口');
+    member.click();
+    if(state().selected!==id||state().blocked)throw Error('无法继续落板 '+state().blocked);
+    Ah.togglePart();
+    if(state().flags[id+'/prelift']||op()?.key!==id+'/lock')throw Error('未沿直柱落板');
+  });
+});

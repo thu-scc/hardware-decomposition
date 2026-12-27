@@ -15,7 +15,7 @@ before(async()=>{
   // Expose the production solver and its clock only in the offline test copy.
   writeFileSync(app,readFileSync(app,'utf8')
     .replace('  function W() {',`
-      window.lab={scene:l,read:()=>re,Ah,joints,cablePick,deskBatch,jumpToStop,cutGroups,I,inletSeat,harness,ray:new jf().ray,
+      window.lab={scene:l,read:()=>re,Ah,joints,targets,cablePick,deskBatch,jumpToStop,cutGroups,I,inletSeat,harness,flexTail,ray:new jf().ray,
         box(id,axes){
           const node=typeof id==='string'?l.parts.get(id):id, bounds=new ln(), temp=new ln();
           node.updateWorldMatrix(true,true);
@@ -821,4 +821,379 @@ for(const storage of ['direct','raid'])test(storage+' 同槽 A 排线仍在时�
         throw Error(id+' 未能单独断开子板端');
     }
   });
+});
+
+for(const storage of ['direct','raid'])test(storage+' Y 线分支独立拔插，给折返排线让位时不压过相邻线芯',async t=>{
+  const page=await open(t,storage,'reduce');
+  await page.evaluate(()=>{
+    const {jumpToStop,scene,joints,harness,flexTail,I}=lab;
+    jumpToStop(1);
+    const wires=harness.slice(20,28),heads=wires.map(h=>{
+      let position;
+      scene.parts.get(h.id).traverse(m=>{
+        if(m.userData.pickRanges&&m.geometry.attributes.color&&m.geometry.attributes.position.count%(12*7)===0)
+          position=m.geometry.attributes.position;
+      });
+      if(!position)throw Error('找不到 '+h.id+' 的 12 股导线');
+      return position;
+    });
+    // The seven vertices in each cross-section are equidistant from the
+    // jacket centre. Check the real mesh, including both sides of each Y.
+    const v=new I(),at=(attr,index)=>{
+      const p=new I();
+      for(let k=index*7;k<(index+1)*7;k++)p.add(v.fromBufferAttribute(attr,k));
+      return p.multiplyScalar(1/7);
+    };
+    function check(where,first=0,end=8){
+      const grid=new Map(),pitch=1.888;
+      for(let i=first;i<end;i++){
+        const attr=heads[i],n=attr.count/(12*7);
+        for(let wire=0;wire<12;wire++){
+          const lane=12*i+wire;
+          let prev=at(attr,wire*n);
+          for(let k=1;k<n;k++){
+            const next=at(attr,wire*n+k);
+            for(const p of [prev,prev.clone().lerp(next,.5)]){
+              const x=Math.floor(p.x/pitch),y=Math.floor(p.y/pitch),z=Math.floor(p.z/pitch);
+              const cell=(x*256+y)*256+z;
+              for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=1;dz++){
+                const row=grid.get(cell+(dx*256+dy)*256+dz);
+                if(!row)continue;
+                for(const q of row)if(lane!==q.lane&&p.distanceToSquared(q)<pitch*pitch)
+                  throw Error([where,i+21,wire,k,Math.floor(q.lane/12)+21,q.lane%12,p.distanceTo(q)].join(' '));
+              }
+              p.lane=lane;
+              if(!grid.has(cell))grid.set(cell,[]);
+              grid.get(cell).push(p);
+            }
+            prev=next;
+          }
+        }
+      }
+    }
+    const setHeads=(a,b)=>{
+      for(const h of wires){
+        joints.get(h.id+'/lift').apply(a);
+        joints.get(h.id+'/liftB').apply(b);
+      }
+      flexTail();
+    };
+    for(const [a,b] of [[0,0],[1,0],[0,1],[1,1]]){setHeads(a,b);check('主板端 '+a+'/'+b)}
+    setHeads(0,0);
+    // Removing the second through fourth cards leaves the first card
+    // plugged in. Its slack can swing, its connector cannot follow #04.
+    for(const i of [1,2,3])joints.get(wires[i].device+'/plug').apply(1);
+    flexTail();
+    const fixed=wires[0].powerHead.position.clone();
+    for(const u of [.4,.83,1,.6,0]){
+      harness[3].follow(.11*u);flexTail();check('04 号让位 '+u,0,4);
+      if(wires[0].powerHead.position.distanceTo(fixed)>1e-5)throw Error('跟随 04 号拖动了 GPU 1 插头');
+    }
+    for(const h of wires)joints.get(h.device+'/plug').apply(1);
+    setHeads(0,1);
+    for(const n of [2,4,14,16]){
+      const from=n>10?4:0,fold=harness[n-1];
+      for(const u of [.54,.86,1,0]){
+        fold.follow(.11*u);flexTail();check(n+' 号让位 '+u,from,from+4);
+      }
+    }
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 8 条 Y 线往返整理垫，逐束保持弧长，三只插壳随压接端移动，两排不相交',async t=>{
+  const page=await open(t,storage,'no-preference');
+  await page.evaluate(()=>{
+    const {scene,jumpToStop,deskBatch,joints,harness,I}=lab;
+    const wires=harness.slice(20,28).map(h=>{
+      let mesh;
+      scene.parts.get(h.id).traverse(m=>{
+        if(m.userData.pickRanges&&m.geometry.attributes.color&&m.geometry.attributes.position.count%(7*12)===0)mesh=m;
+      });
+      if(!mesh)throw Error('找不到 Y 线 '+h.id);
+      const shells=[h.device+'/plug',h.id+'/lift',h.id+'/liftB'].map(k=>joints.get(k).g);
+      return {id:h.id,mesh,shells,ends:[],length:0};
+    });
+    const p=new I(),v=new I(),prev=new I(),neighbours=[];
+    for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++)
+      neighbours.push((x*4096+y)*4096+z);
+    for(const install of [false,true]){
+      jumpToStop(install?5:0);deskBatch(install?'back':'out','all');
+      const {duration,steps,seek}=motion;
+      const move=steps.find(s=>s.stage==='power'&&s.bankEnd==='carry');
+      if(move?.peers.length!==8||motion.install!==install)throw Error('缺少 8 束共同搬运');
+      for(let k=0;k<=36;k++){
+        seek((install?duration-move.end:move.start)+(move.end-move.start)*k/36);
+        scene.root.updateMatrixWorld(true);
+        const farRow=new Map();
+        for(const [bank,wire] of wires.entries()){
+          const {id,mesh,shells,ends}=wire,attr=mesh.geometry.attributes.position,n=attr.count/(7*12);
+          let length=0;
+          for(let i=0;i<12;i++)for(let j=0;j<n;j++){
+            const first=(i*n+j)*7;
+            p.set(0,0,0);
+            for(let e=first;e<first+7;e++)p.add(v.fromBufferAttribute(attr,e));
+            p.multiplyScalar(1/7).applyMatrix4(mesh.matrixWorld);
+            if(j)length+=p.distanceTo(prev);
+            prev.copy(p);
+            // 21–24 and 25–28 share columns on the mat. Compare the
+            // actual moving cores in 2 mm cubes, including on refit.
+            const cell=(Math.floor(p.x/2)*4096+Math.floor(p.y/2))*4096+Math.floor(p.z/2);
+            if(bank<4){
+              if(!farRow.has(cell))farRow.set(cell,[]);
+              farRow.get(cell).push(p.clone());
+            }else for(const delta of neighbours){
+              const nearby=farRow.get(cell+delta);
+              if(nearby?.some(q=>q.distanceToSquared(p)<1.888**2))throw Error(id+' 与远排线束交叠 '+k);
+            }
+            if(!j||j===n-1){
+              const index=2*i+(j?1:0),tip=shells[j?0:i<6?2:1].worldToLocal(v.copy(p));
+              ends[index]??=tip.clone();
+              if(ends[index].distanceTo(tip)>.025)throw Error(id+' 第 '+(i+1)+' 芯脱离压接端 '+k);
+            }
+          }
+          length/=12;
+          wire.length||=length;
+          if(!(length>140&&Math.abs(wire.length-length)<.05))throw Error(id+' 平摊途中弧长改变 '+[k,wire.length,length]);
+        }
+      }
+    }
+  });
+});
+
+test('关柜从机尾搬运电源和 AIOM，先避开悬挂插头及 PDU，再绕至柜侧',async t=>{
+  const page=await open(t,'raid','reduce');
+  for(const id of ['psu-1','psu-2','psu-3','psu-4','ocp-1']){
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.evaluate(id=>{
+      const {Ah,read,jumpToStop}=lab;
+      if(read().rack)Ah.toggleRack();
+      Ah.reset();jumpToStop(0);Ah.toggleRack();
+      if(id==='ocp-1'){
+        // The two LC plugs and both modules remain by the bench.
+        Ah.select(id);
+        for(let i=0;i<8;i++)Ah.togglePart();
+      }else{
+        Ah.select('drive-24');
+        for(let i=0;i<5;i++)Ah.togglePart();
+      }
+      Ah.select(null);Ah.select(id);
+    },id);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    for(const install of [false,true]){
+      await page.evaluate(({id,install})=>{
+        const {Ah,scene,I,read}=lab;
+        if(install)Ah.select(id);
+        window.motion=null;
+        Ah.singlePart();
+        if(!window.motion||motion.install!==install)throw Error(id+' 未进入搬运 '+read().blocked);
+        const {duration,seek}=motion,supply=id.startsWith('psu');
+        let behind=0,inside=0,front=0;
+        for(let k=0;k<241;k++){
+          seek(duration*k/241);
+          const {x,y,z}=scene.parts.get(id).getWorldPosition(new I());
+          if(x>195&&x<360){
+            if(z>-760)throw Error(id+' 穿过后柱、PDU 或竖向缆线 '+[k,x,y,z]);
+            behind++;
+          }
+          if(x<180&&y>160&&y<244&&z< -401){
+            if(x<50||x>93)throw Error(id+' 碰到预留 DAC 或光纤插头 '+[k,x,y,z]);
+            inside++;
+          }
+          if(x>390&&z>0)front++;
+          if(!supply&&x<0&&y<105&&z< -455)throw Error('抽出 AIOM 压住下方 LC 插壳');
+        }
+        if(!behind||!inside||!front)throw Error(id+' 未经过完整通道 '+[behind,inside,front]);
+        seek(duration);
+      },{id,install});
+      await page.waitForFunction(()=>!lab.read().busy);
+    }
+  }
+});
+
+test('单独拔下和放回两只 SFP28，金属笼和桌面之间有连续的实物行程',async t=>{
+  const page=await open(t,'direct','reduce');
+  for(const n of [1,2]){
+    const id='ocp-1/optic'+n;
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.evaluate(n=>{
+      const {Ah,cablePick}=lab;
+      cablePick('ocp-1/plug'+n,true);Ah.togglePart();Ah.togglePart();
+    },n);
+    for(const install of [false,true]){
+      await page.emulateMedia({reducedMotion:'reduce'});
+      const from=await page.evaluate(id=>{
+        const {Ah,cablePick,joints,I}=lab;
+        const point=()=>joints.get(id).g.localToWorld(new I(0,0,15));
+        const before=point();
+        cablePick(id,true);Ah.togglePart();
+        if(before.distanceTo(point())>30)throw Error(id+' 翻拉环时离开原位');
+        return point().toArray();
+      },id);
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await page.evaluate(({id,install,from})=>{
+        const {Ah,joints,I,read}=lab;
+        window.motion=null;Ah.togglePart();
+        if(!window.motion||motion.install!==install)throw Error(id+' 没有搬运动作 '+read().blocked);
+        const {duration,seek}=motion,node=joints.get(id).g;
+        let last=new I(...from),travel=0;
+        for(let i=0;i<201;i++){
+          seek(duration*i/201);
+          const p=node.localToWorld(new I(0,0,15)),d=p.distanceTo(last);
+          if(d>55||!node.visible)throw Error(id+' 途中跳变或消失 '+[install,i,d]);
+          travel+=d;last=p;
+        }
+        if(travel<450)throw Error(id+' 只退到笼口 '+travel);
+        seek(duration);
+      },{id,install,from});
+      await page.waitForFunction(()=>!lab.read().busy);
+    }
+  }
+});
+
+test('双口 OCP 整件通过柜后转角时，两只光模块不交换左右也不互穿',async t=>{
+  const page=await open(t,'raid','reduce');
+  await page.evaluate(()=>{
+    const {Ah,jumpToStop}=lab;
+    jumpToStop(1);Ah.toggleRack();Ah.select('ocp-1');
+  });
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  for(const install of [false,true]){
+    await page.evaluate(install=>{
+      const {Ah,joints,I,read}=lab;
+      if(install)Ah.select('ocp-1');
+      window.motion=null;Ah.singlePart();
+      if(!window.motion||motion.install!==install)throw Error('OCP 未开始移动 '+read().blocked);
+      const {duration,seek,steps}=motion;
+      const pass=steps.find(step=>step.stage==='optics');
+      if(!pass)throw Error('缺少光模块行程');
+      const samples=[];
+      for(let i=0;i<=200;i++){
+        const at=pass.begin+(pass.finish-pass.begin)*i/200;
+        seek(install?duration-at:at);
+        const [one,two]=[1,2].map(n=>joints.get('ocp-1/optic'+n).g.localToWorld(new I(0,0,15)));
+        if(Math.abs(one.x-two.x)<14&&Math.abs(one.y-two.y)<11&&Math.abs(one.z-two.z)<49)
+          throw Error('转角处光模块相交 '+[i,one.toArray(),two.toArray()]);
+        samples.push(one.x-two.x);
+      }
+      if(samples.at(-1)<16||samples[0]<16)throw Error('笼口与收纳位左右顺序颠倒');
+      seek(duration);
+    },install);
+    await page.waitForFunction(()=>!lab.read().busy);
+  }
+});
+
+for(const storage of ['direct','raid'])test(storage+' 19 号整线越过前后插头，拆装和中断复位保持编织套长度及压接位置',async t=>{
+  const page=await open(t,storage,'reduce');
+  await page.evaluate(raid=>{
+    const {jumpToStop,Ah,cablePick,read}=lab;
+    jumpToStop(3);
+    for(const id of raid?['wire-20','wire-9','wire-10']:['wire-9']){
+      Ah.select(id);Ah.singlePart();
+      if(!read().removed.has(id))throw Error('未先让开 '+id);
+    }
+    // Bring J18 and J17 back over the rear span. Leave 37 and 45 in place.
+    if(raid)for(const key of ['wire-45/park','wire-44/park']){
+      cablePick(key);Ah.togglePart();
+      if(read().flags[key])throw Error('未取回 '+key);
+    }
+    Ah.select('wire-19');
+  },storage==='raid');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.evaluate(raid=>{
+    const {Ah,I,scene,harness,read,deskBatch,jumpToStop}=lab;
+    const h=harness[18],node=scene.parts.get(h.id),ends=[h.cpuHead,h.ioHead],crimps=[];
+    let sleeve,home=0,front=0,rear=0;
+    node.traverseVisible(m=>{
+      const a=m.geometry?.attributes;
+      if(m.isMesh&&a?.uv&&a.position.count>1000&&a.position.count%13===0)sleeve=m;
+    });
+    if(!sleeve)throw Error('找不到 AIOM 编织套');
+    const a=new I(),b=new I(),mid=new I(),last=new I(),corner=new I();
+    function measure(single=false){
+      scene.root.updateMatrixWorld(true);
+      const pts=sleeve.geometry.attributes.position;
+      let arc=0;
+      for(let i=0;i<pts.count;i+=13){
+        a.fromBufferAttribute(pts,i);b.fromBufferAttribute(pts,i+6);
+        mid.lerpVectors(a,b,.5);
+        if(i)arc+=mid.distanceTo(last);
+        last.copy(mid);
+        if(Math.abs(a.distanceTo(b)-7.52)>.02||
+           Math.abs(a.fromBufferAttribute(pts,i+3).distanceTo(b.fromBufferAttribute(pts,i+9))-2.02)>.02)
+          throw Error('19 号编织套被夹扁');
+        if(!i||i===pts.count-13){
+          const k=i?1:0,local=ends[k].worldToLocal(sleeve.localToWorld(a.copy(mid)));
+          crimps[k]??=local.clone();
+          if(crimps[k].distanceTo(local)>.02)throw Error('19 号未贴住压接端 '+k);
+        }
+        if(single&&raid&&Math.abs(node.position.x)<1&&node.position.y>40&&node.position.y<76){
+          sleeve.localToWorld(a.copy(mid));
+          if(a.x>16&&a.x<27){
+            rear++;
+            if(a.z> -208)throw Error('19 号后段没有绕过 J17/J18 '+a.toArray());
+          }
+        }
+      }
+      home||=arc;
+      if(!(arc>500&&Math.abs(arc-home)<.04))throw Error('19 号收拢时弧长改变 '+[arc,home]);
+      if(single&&Math.abs(node.position.x)<1&&node.position.y>10&&node.position.y<20){
+        // The two ends of the 25.6 mm shell must fit between 37 and 45.
+        for(const z of [-12.8,12.8]){
+          corner.fromArray(h.points[0]);corner.z+=z;h.cpuHead.localToWorld(corner);
+          if(corner.z<69||corner.z>93)throw Error('19 号插壳越出线间通道 '+corner.toArray());
+        }
+        front++;
+      }
+    }
+    measure();Ah.singlePart();
+    if(!read().removed.has(h.id)||read().removed.has('wire-45'))throw Error('未能单独取线');
+    for(let k=0;k<180;k++){motion.seek(motion.duration*k/180);measure(true)}
+    if(!front||raid&&!rear)throw Error('未覆盖前后两处交会');
+    // Rewind to a partial sweep and then cancel this individual transfer.
+    motion.seek(motion.duration*.75);Ah.reset();measure();
+    if(read().busy||read().batchMotion||read().removed.size||read().cursor[h.id])throw Error('单件未复位');
+    for(const back of [false,true]){
+      jumpToStop(back?5:0);deskBatch(back?'back':'out','all');
+      const {duration,steps,seek}=motion,pass=steps.find(s=>s.stage==='aiom');
+      for(let j=0;j<=64;j++){
+        seek((back?duration-pass.end:pass.start)+(pass.end-pass.start)*j/64);measure();
+      }
+    }
+    Ah.reset();measure();
+  },storage==='raid');
+});
+
+test('机尾仅拔出 P2 后整卡拆装，机柜 LC 插头连续退出和入座，不跳到终点',async t=>{
+  const page=await open(t,'direct','reduce');
+  await page.evaluate(()=>{
+    const {Ah,cablePick}=lab;
+    Ah.toggleRack();
+    Ah.patch('lc2/near');Ah.togglePart();
+    cablePick('ocp-1/optic2',true);Ah.togglePart();Ah.togglePart();
+    Ah.select(null);Ah.select('ocp-1');
+  });
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  for(const install of [false,true]){
+    await page.evaluate(install=>{
+      const {Ah,read,targets}=lab;
+      if(install)Ah.select('ocp-1');
+      const tips=[1,2].map(n=>targets.get('patch/lc'+n+'/near').g);
+      const last=tips.map(g=>g.position.clone()),moves=[0,0];
+      window.motion=null;Ah.singlePart();
+      if(!window.motion||motion.install!==install)throw Error('未进入 OCP 搬运 '+read().blocked);
+      const {duration,seek}=motion;
+      for(let i=0;i<401;i++){
+        seek(duration*i/401);
+        tips.forEach((g,n)=>{
+          const d=last[n].distanceTo(g.position);
+          if(d>13)throw Error('LC 入座跳帧 '+[install,n,i,d]);
+          if(d>.01)moves[n]++;
+          last[n].copy(g.position);
+        });
+      }
+      if(moves[0]<7||(install?moves[1]<7:moves[1]!==0))throw Error('LC 单端时序不符 '+moves);
+      seek(duration);
+    },install);
+    await page.waitForFunction(()=>!lab.read().busy);
+  }
 });

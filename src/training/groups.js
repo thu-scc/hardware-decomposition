@@ -306,7 +306,11 @@ function batchTimeline(waves,levels,install,example,single,prepare){
    const partial=spans.length&&(bankEnd||single||stage==='disk'||travel&&spans.every(s=>s.key));
    const from=partial?Math.min(...spans.map(s=>s.at))-(stage==='gpuCaps'?.015:0):start;
    // The final part of the SSD stroke carries it from the tray to the mat.
-   const to=partial&&!spans.some(s=>s.key==='ssd')?Math.max(...spans.map(s=>s.until)):end;
+   // A single SFP stroke still includes the free travel from the fully
+   // withdrawn cage position to the assigned pocket, in both directions.
+   const optic=stage==='optics'&&spans.find(s=>s.key?.startsWith('optic'));
+   const paddle=optic&&{clear:optic.until,park:install?.465:.552};
+   const to=partial&&!spans.some(s=>s.key==='ssd')?Math.max(paddle?.park??0,...spans.map(s=>s.until)):end;
    const stroke=partial?Math.max(360,span*(to-from)/(end-start)):span;
    // Frame the mechanism before the first latch moves. Both the camera
    // and the stroke use playback time, including after a speed change.
@@ -314,6 +318,7 @@ function batchTimeline(waves,levels,install,example,single,prepare){
    const ms=Math.min(2000,approach+stroke*(role==='rest'?.74:1));
    const step={level,stage,name,peers:active,role,bankEnd,route,from,to,approach,start:duration,end:duration+ms,spans,
     begin:duration+(install?0:approach),finish:duration+ms-(install?approach:0)};
+   if(paddle)step.paddle=paddle;
    prepare(step);
    driverTiming(step,install);
    for(const peer of active)(peer.steps??=[]).push(step);

@@ -553,7 +553,8 @@ function V_() {
         cutGroups.get(id+'/blind').visible=detail.key.endsWith('/b');
       }
     }else occlusion();
-    workbench.set(inspectState,cutaway(inspectState),s,choice);patchwork.set(inspectState,cutaway(inspectState));
+    workbench.set(inspectState,cutaway(inspectState),s,choice);
+    patchwork.set(inspectState,cutaway(inspectState),!!flight);
     // A separate pick root keeps probe, cable and white housing out of
     // the bracket's bounds. They share the same mounting datum.
     const sensor=i.get(inletId),rail=i.get(frontFrameId);
@@ -1157,7 +1158,14 @@ function X_(n, t) {
       if(time<end&&frames[q].route){
         dest=cablePan(batch.activeIds,previous,next,mix);break;
       }
-      dest=time>=end?next:frameGlide(previous,next,mix);
+      if(step.paddle&&time<end){
+        // Keep the loose transceiver and its receiving cage on the same
+        // trajectory as the camera, including the arc above the mat.
+        const u=fi.smoothstep(mix,0,1),arc=Math.sin(Math.PI*u);
+        dest=t_(previous,next,mix);
+        if(step.offset)dest.center.add(step.offset);
+        dest.distance+=previous.center.distanceTo(next.center)*1.15*arc;
+      }else dest=time>=end?next:frameGlide(previous,next,mix);
       if(time<end)break;
     }
     // Stay on the connector until the transfer starts. Refit the actual
@@ -1679,6 +1687,9 @@ function X_(n, t) {
        if(module){
         const carrier=joints.get(module.optic).g;
         if(carrier.userData.parked){
+          if(d.selected===module.id&&!d.cableEnd&&!d.blocked&&key===module.bail&&surface===key){
+            $t=null;t.perform(ut);return;
+          }
           const point=p.hitPoint();
           $t=null;t.hitOptic(surface);
           if(benchOptic(d)===module)matContact={id:module.id,point,module};

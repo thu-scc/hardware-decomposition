@@ -125,6 +125,26 @@ function coveredLead(s,id,card){
 function looseBoardEnd(s,id){
  return s.removed.has(id)||s.flags[id+'/pull']||s.flags[id+'/clipB'];
 }
+// The underside is reachable only during these two supported strokes.
+// Point at the first unfinished socket in the actual layer order, even
+// after a lesson exit or a manual change to just one end. A separate
+// pick changes the view. It never operates a plug on the user's behalf.
+function undersideChoice(s){
+ const board='daughter-1',id=s.selected,index=s.cursor[board];
+ if(s.step!==null||s.solo||s.exploded||s.patch||s.busy||s.fastKey||
+    !s.flags[daughterKey+'prelift']||s.removed.has(board)||
+    index!==6&&index!==9||id!==board&&!lowerLeads.includes(id))return;
+ const back=index===9;
+ const next=(back?lowerLeads.slice().reverse():lowerLeads).find(k=>
+   back?looseBoardEnd(s,k):!s.removed.has(k)&&!s.flags[k+'/pull']);
+ if(!next)return id===board?null:{id:board,label:back?'回到子板 · 沿直柱落板':'回到子板 · 移至工作台'};
+ // Pick an absent loom at its own workbench pocket. The socket is
+ // a valid focus target only once that particular loom is routed.
+ if(s.removed.has(next))return id===next?null:{id:next,label:'定位桌上的 '+next.slice(5).padStart(2,'0')+' 号线'};
+ const flag=next+'/pull';
+ if(id===next&&s.cableEnd===flag&&!s.blocked)return;
+ return {id:next,flag,label:'查看 '+next.slice(5).padStart(2,'0')+' 号线子板端'};
+}
 function addBoardLessons(){
  const cards=Array.from({length:8},(_,i)=>'gpu-'+(i+1)),escalation=[...arrayCards,'brace-1',...bridgeSet,...cards,'nic-1',...cardLeads];
  const out=ids=>ids.flatMap(id=>splitOps(id)),back=ids=>ids.slice().reverse().flatMap(id=>splitOps(id,false));

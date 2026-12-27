@@ -1251,3 +1251,59 @@ test('桌面复装时从直柱对位回到子板，并从竖起的空架回到�
     assert.notEqual(await page.evaluate(()=>lab.op()?.key),id+'/'+key);
   }
 });
+
+test('双口光模块复插后再次取出，松蓝色螺钉后可继续抽出 OCP 网卡',async t=>{
+  const page=await open(t);
+  for(const rack of [false,true])for(const first of [1,2]){
+    const result=await page.evaluate(({rack,first})=>{
+      const {Ah,state,cablePick,fastSelect}=lab;
+      const id='ocp-1',key=id+'/bolt';
+      Ah.reset();if(!!state().rack!==rack)Ah.toggleRack();
+      function stroke(end,n){
+        cablePick(id+'/'+end+n,true);
+        Ah.togglePart();
+        if(!state().patch)Ah.togglePart();
+        Ah.select(null);
+      }
+      for(const n of [1,2]){stroke('plug',n);stroke('optic',n)}
+      for(const n of [2,1])stroke('optic',n);
+      for(const n of [first,3-first])stroke('optic',n);
+      fastSelect(key);Ah.togglePart();Ah.select(null);Ah.select(id);
+      const action=lab.op()?.key;
+      Ah.singlePart();
+      return [action,!!state().flags[key],state().removed.has(id)];
+    },{rack,first});
+    assert.deepEqual(result,['ocp-1/release',true,true],JSON.stringify({rack,first}));
+  }
+});
+
+test('短窗口从工作区定位底线，两个插头都能在工具栏上方实点换选',async t=>{
+  const page=await open(t);
+  for(const [width,height] of [[1024,640],[1280,720]]){
+    await page.setViewportSize({width,height});
+    await page.evaluate(()=>{
+      const {Ah,op,state}=lab;
+      Ah.reset();if(state().labels)Ah.toggleLabels();
+      Ah.training(true,'riser','back');
+      for(let i=0;op()?.key!=='daughter-1/seat';i++){
+        if(i>30||!op()||state().blocked)throw Error('未到达子板上方');
+        Ah.togglePart();
+      }
+      Ah.training(false);Ah.togglePart();
+    });
+    for(const id of ['wire-10','wire-9','wire-20']){
+      await page.locator('#work-member').click();await frame(page);
+      const stamp=await page.evaluate(()=>lab.deskSignature(lab.state()));
+      for(const end of ['a','b']){
+        const key=id+'/'+end;
+        const [tip,toolbar]=await page.evaluate(k=>[lab.point(k),document.querySelector('.toolbar').getBoundingClientRect().top],key);
+        assert.ok(tip[1]<toolbar-5,key+' 被工具栏遮住 '+[tip,toolbar]);
+        await hitSurface(page,key,[key,id+'/clip'+end.toUpperCase()]);
+        const hand=await page.evaluate(()=>[lab.state().benchMember,lab.deskSignature(lab.state())]);
+        assert.deepEqual(hand,['plug/'+id+(end==='a'?'/lift':'/pull'),stamp]);
+        assert.match(await page.locator('#work-action').innerText(),/已选插头/);
+      }
+      await page.locator('#work-piece').click();await frame(page);
+    }
+  }
+});

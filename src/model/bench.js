@@ -588,7 +588,7 @@ function fixtureBoard(root,parts){
    g.visible=true;g.userData.parked=true;
    g.position.set(0,0,0);g.updateWorldMatrix(true,true);
    const b=new ln().setFromObject(g,true),c=b.getCenter(new I());
-   g.position.set(-309+(n-1)*22-c.x,.28-b.min.y,-690-c.z).add(table.position);
+   g.position.set(-287-(n-1)*22-c.x,.28-b.min.y,-690-c.z).add(table.position);
    optics.push(j);
   }
   hardware.visible=visible||!!rackBin;loose.visible=visible;

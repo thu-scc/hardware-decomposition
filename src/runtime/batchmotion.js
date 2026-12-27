@@ -12,7 +12,7 @@ function rackPass({on,off,kind}){
  // Work in the direction of exit. Only rear modules on a closed rack go
  // around the back. Extended modules clear the top and leave at the front.
  const sign=behind?-1:1,edge=323+half;
- const limit=(behind?496:426)+depth+26-sign*shift;
+ const limit=(behind?(on.rearClearance??496):426)+depth+26-sign*shift;
  const endZ=off.c.z*sign;
  if(!behind&&Math.min(endZ,on.c.z-(rear?221:0))>=limit)return;
 
@@ -38,6 +38,52 @@ function rackPass({on,off,kind}){
   const mid=middle?(p-q)/middle:0,finish=last?q/last:0;
   at.x+=cross*mid+(dx-cross)*finish;
   at.z+=sign*(distance-p+side*mid+lastZ*finish);
+ };
+}
+// Closed cabinet, rear exit. Lift only after clearing the frame. In
+// the aisle between the unplugged LC/DAC heads and the power branches,
+// cross below the spare DAC clip, then lift past it. The longer trip
+// round PDU B and the vertical cords needs a different corner from a
+// bare upright. Positions here refer to the guide pivot, not the pull ring.
+function rearBenchRoute(t,seated,benchLift){
+ const supply=t.kind==='psu',start=t.on.origin.clone(),end=t.off.origin.clone();
+ if(!supply&&!seated.flags[t.id+'/release'])start.z-=12;
+ end.y+=benchLift;
+ const x=supply?73:76,z=supply?-480:-440,elbow=supply?-986:-912;
+ // The server-side DAC hangs higher on its clip than in the cage.
+ // Cross above the plugged cable or below its parked head.
+ const parked=!!seated.flags['nic-1/plug'];
+ const below=supply?(parked?113:148):(parked?111:67);
+ const h=supply?308.8+12*(Number(t.id.slice(4))-1):275;
+ // A loose RJ45 head occupies the low lane on the right. With the
+ // DAC still connected the open passage is to the left of both ports.
+ const detour=!supply&&!parked&&(seated.flags['riser-1/plug1']||seated.flags['riser-1/plug2']);
+ const crossing=detour?[new I(start.x,65,z),new I(-78,65,z),new I(-78,148,z),new I(x,148,z)]:
+  [new I(start.x,below,z),new I(x,below,z)];
+ const points=[start,new I(start.x,start.y,z),...crossing,
+   new I(x,h,z),new I(x,h,elbow),new I(418,h,elbow),new I(418,h,-300),
+   new I(end.x,h,end.z),end];
+ // Integrate short ramps on the adjacent line segments. Limit the turn
+ // inside the rack to a few millimetres, then round off the free sweep.
+ let length=0;
+ const legs=points.slice(1).map((to,i)=>{
+  const dir=to.clone().sub(points[i]),size=dir.length(),at=length;
+  length+=size;
+  return {dir:dir.normalize(),size,at,end:length};
+ });
+ const ramp=(x,r)=>x>=r?x:x<=-r?0:(x+r)**2/(4*r);
+ legs.forEach((leg,i)=>{
+  leg.r=i?Math.min(i<crossing.length+3?12:92,.35*leg.size,.35*legs[i-1].size):0;
+  if(i)legs[i-1].s=leg.r;
+ });
+ legs.at(-1).s=0;
+ return (target,u)=>{
+  target.copy(start);
+  const d=length*Ze(u,0,1);
+  for(const leg of legs){
+   if(d<leg.at-leg.r)break;
+   target.addScaledVector(leg.dir,ramp(d-leg.at,leg.r)-ramp(d-leg.end,leg.s));
+  }
  };
 }
 function makeBatchMotion(state,parts,solve,pose,desk,drivers){
@@ -80,6 +126,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   item.clock=changes.get(host);
  }
  const travelling=new Set(tracks.map(t=>t.id));
+ const twoPowerRows=!state.rack&&yLeads.slice(0,4).some(id=>travelling.has(id))&&yLeads.slice(4).some(id=>travelling.has(id));
  const feedLoan=install&&travelling.has(lowerFeedId)&&!travelling.has('wire-39')&&
   log.get(upperFeedPort)?.some(s=>s.value===1);
  const changed=k=>(seated.flags[k]??0)!==(loose.flags[k]??0);
@@ -138,6 +185,7 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
   if(example&&!bankPass)step.role=state.batchMotion.lessonRole;
   if(!['disk','ioPlate','gpuCaps'].includes(step.stage))step.frames=serviceFrames(step);
   cableTiming(step);
+  if(state.rack&&!state.extended&&!state.railStage&&rackWorkbench(loose)&&['psu','ocp'].includes(step.stage))step.rearExit=true;
   transferTiming(step);
  });
  state.batchMotion.levels=levels;
@@ -238,18 +286,22 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
  for(const t of tracks){
   t.off??=capture(t);
   if(install&&t.id===before.benchChoice)t.off.c.y+=benchLift;
-  if(state.rack&&rackWorkbench(loose))t.passage=rackPass(t);
+  if(state.rack&&rackWorkbench(loose)){
+   if(!state.extended&&!state.railStage&&(t.kind==='psu'||t.kind==='ocp'))
+    t.rearRoute=rearBenchRoute(t,seated,install&&t.id===before.benchChoice?benchLift:0);
+   else t.passage=rackPass(t);
+  }
   t.rot=t.node.quaternion.clone();
   t.clock.path={start:t.on.world,end:t.off.world,length:t.on.world.distanceTo(t.off.world)};
  }
  for(const item of modules)item.to=item.node.getWorldPosition(new I());
  // On refit, the bails close while both optical modules are still
  // on the bench. Follow them to the cages only after that close-up.
- const optics=install&&steps.find(s=>s.stage==='optics');
+ const optics=steps.find(s=>s.paddle);
  if(optics&&modules.length){
   const center=modules.reduce((p,m)=>p.add(m.to),new I()).multiplyScalar(1/modules.length);
-  optics.frames[0].time=.335;
-  optics.frames.push({time:.465,yaw:on(178),tilt:on(64),
+  optics.frames[0].time=optics.paddle.clear;
+  optics.frames.push({time:optics.paddle.park,yaw:on(178),tilt:on(64),
    bounds:[new ln().setFromCenterAndSize(center,new I(86,48,103))]});
  }
  drivers.begin(controls.map(c=>c.j));
@@ -357,6 +409,11 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    else if(kind==='cover')at.z-=lidStroke*remaining('lid/slide');
    else if(drive)at.z+=7*remaining(t.id+'/slide');
   }
+  if(t.rearRoute){
+   t.rearRoute(node.position,u);
+   node.quaternion.copy(startQ).slerp(off.q,turn);
+   return;
+  }
   // Follow the same escape path as a single cable before travelling to
   // the mat. In particular, the two Y returns share space with the posts.
   if(feed)moveYLead(harness[index],at,part.wireCarry);
@@ -384,7 +441,11 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    at.z=fs(z,-410,smooth(u,.44,.86))+(off.c.z+410)*rows;
    at.x=fs(at.x,off.c.x-960,columns)+960*run;
   }else{
+   const z=at.z;
    at.lerp(off.c,run);
+   // The two GPU power banks share columns on the mat. Take 21–24
+   // to the far row before the near four leads cross those columns.
+   if(feed&&twoPowerRows&&index<24)at.z=fs(z,off.c.z,smooth(u,.35,.70));
    // Spread the two banks as soon as they clear the guide walls. The
    // housings need more fore-aft room while rolling onto their faces.
    if(kind==='fan')at.z=fs(on.c.z,off.c.z,smooth(u,.39,.59));
@@ -438,7 +499,8 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    if(row.tail)part.movingTail=off.t===1&&u>0&&u<.5;
    if(row.kind==='wire'){
     const low=lowerLeads.includes(row.id);
-    if(low||row.id==='wire-43'||aiomLeads.includes(row.id)||yLeads.includes(row.id)||cardLeads.includes(row.id))part.wireCarry=smooth(u,0,low?.42:.38);
+    if(aiomLeads.includes(row.id))part.wireCarry=aiomTravel(smooth(u,0,.38));
+    else if(low||row.id==='wire-43'||yLeads.includes(row.id)||cardLeads.includes(row.id))part.wireCarry=smooth(u,0,low?.42:.38);
     part.wireBlend=bpEnds.has(row.id)?smooth(u,.41,.86):row.id==='wire-42'?smooth(u,.54,.9):smooth(u,low?.42:.38,.86);
    }
   }
@@ -540,13 +602,30 @@ function makeBatchMotion(state,parts,solve,pose,desk,drivers){
    node.rotation.z=Math.PI/2*lift;
    node.position.y+=185*4*lift*(1-lift)+(handCap===c.key?capLift*(1-lift):0);
   }
-  for(const {c,node,to} of modules){
-   // Keep the optical paddle on the cage axis until it is fully clear.
+  if(optics)(optics.offset??=new I()).set(0,0,0);
+  for(const item of modules){
+   // Lift clear of the other paddle before crossing its pocket. Route
+   // around the rear post on a closed rack, over the extended chassis
+   // and out in front of the upright when the slides are fully open.
+   const {c,node,to}=item;
    if(c.clock.u<c.end)continue;
-   const u=smooth(c.clock.u,c.end,install?.465:.552);
+   const u=smooth(c.clock.u,c.end,optics.paddle.park);
    c.j.apply();
-   const p=node.getWorldPosition(tmp).lerp(to,u);
-   p.y+=212*Math.sin(Math.PI*u);
+   const p=node.getWorldPosition(tmp);
+   const straight=delta.copy(p).lerp(to,u);
+   if(state.rack&&rackWorkbench(loose)){
+    // The module clears the lid lip before going forward. At the back
+    // the PDU protrudes beyond the corner post.
+    const bounds=v=>({world:v,c:v,depth:51,half:10,rearClearance:835});
+    item.passage??=rackPass({on:bounds(p.clone()),off:bounds(to),kind:state.extended?'optic':'ocp'});
+   }
+   if(item.passage)item.passage(p,u,state.extended?.244:.14);
+   else p.lerp(to,smooth(u,.115,.885));
+   p.y=straight.y+221*smooth(u,0,.28)*(1-smooth(u,.72,1));
+   // The two guides converge at the rack corner. Carry P2 above P1
+   // until both have cleared the post and are over separate pockets.
+   if(modules.length>1&&c.key.endsWith('2'))p.y+=25*smooth(u,0,.15)*(1-smooth(u,.89,1));
+   optics.offset.addScaledVector(straight.sub(p),-1/modules.length);
    node.visible=true;node.position.copy(node.parent.worldToLocal(p));
   }
   return true;
