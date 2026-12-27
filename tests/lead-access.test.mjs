@@ -494,7 +494,8 @@ for(const storage of ['direct','raid'])test(storage+' 桌面取回单根线束�
     const {jumpToStop,deskBatch}=access;
     jumpToStop(1);deskBatch('out','wire');
   });
-  for(const [id,end] of [['wire-25','liftB'],['wire-27','lift'],['wire-39','pull'],['wire-40','lift']]){
+  // Route the lower loom before seating the overlying 39B.
+  for(const [id,end] of [['wire-25','liftB'],['wire-27','lift'],['wire-40','lift'],['wire-39','pull']]){
     const before=await page.evaluate(id=>{
       const {state,Ah,op}=access;
       const s=state();
@@ -744,7 +745,7 @@ for(const storage of ['direct','raid'])test(storage+' 侧孔在位维修不扣�
   });
 });
 
-for(const storage of ['direct','raid'])test(storage+' 42 号前面板线独立插拔，整束取放才用风扇架通道',async t=>{
+for(const storage of ['direct','raid'])test(storage+' 42 号 JP1 受风扇架覆盖，JF1 和整条线各有独立的通路',async t=>{
   const page=await open(t,storage);
   await page.evaluate(()=>{
     const {Ah,deskBatch,jumpToStop,cablePick,state,op,withRaid,operationGraph}=access;
@@ -755,26 +756,36 @@ for(const storage of ['direct','raid'])test(storage+' 42 号前面板线独立�
       const [start,end]=(install?[id,fan]:[fan,id]).map(k=>graph.owners.get(k).find(n=>n.op.move));
       const seen=new Set([start]);for(const n of seen)for(const m of n.next)seen.add(m);
       check(seen.has(end),'操作图缺少取线通道');
-      if(withRaid){
-        const data=graph.owners.get('wire-44').find(n=>n.op.move);
-        check(install?start.next.has(data):data.next.has(end),'操作图缺少 44 号整线转向通道');
-        for(const n of graph.owners.get(id).filter(n=>!n.op.move)){
-          const deps=install?n.next:n.prev;
-          check(!deps.has(install?end:start)&&!deps.has(data),'把取线通道附加到了插头上');
-        }
+      const frame=install?end:start,drop=install?start:end;
+      const data=graph.owners.get(withRaid?'wire-44':'wire-41').find(n=>n.op.move);
+      for(const n of graph.owners.get(id)){
+        const deps=install?n.next:n.prev;
+        check(deps.has(frame)===(n.op.key===id+'/b'),'JP1 应与风扇架取放单独相连');
+        check(deps.has(data)===(withRaid?n===drop:n.op.key===id+'/a'),'整束或 JF1 的前置错误');
       }
     }
-    jumpToStop(1);cablePick(b);Ah.togglePart();
-    check(state().flags[b]&&!state().flags[a],'JP1 必须能独立断开');
+    jumpToStop(1);cablePick(b);
+    check(state().blocked?.includes('风扇架'),'风扇架仍挡住 JP1');
+    Ah.togglePart();check(!state().flags[b],'越过风扇架拔出了 JP1');
     cablePick(a);
-    if(!withRaid){
-      check(state().blocked?.includes('41 号'),'直连版 JF1 丢失了上方 SATA 遮挡');return;
+    if(!withRaid)check(state().blocked?.includes('41 号'),'直连版 JF1 丢失了上方 SATA 遮挡');
+    else{
+      check(!state().blocked,'误将风扇架附加到 JF1');
+      Ah.togglePart();check(state().flags[a]&&!state().flags[b],'JF1 不可单拔');
+      cablePick(a);Ah.togglePart();check(!state().flags[a],'JF1 不可单插');
     }
-    Ah.togglePart();Ah.select(null);Ah.select(id);
-    check(state().flags[a]&&state().flags[b]&&!state().removed.has(id),'两端应可单拔');
-    check(op().move===1&&state().blocked?.includes('风扇架'),'整线不能穿过风扇架');
-    Ah.togglePart();check(!state().removed.has(id),'受阻仍搬走排线');
     Ah.select(fan);Ah.singlePart();Ah.select(id);
+    if(!withRaid)check(op()?.key===id+'/b'&&!state().blocked,'41 号在位时，线身应指向 JP1');
+    cablePick(b);Ah.togglePart();
+    check(state().flags[b]&&!state().flags[a],'JP1 必须能独立断开');
+    Ah.select(fan);check(state().blocked?.includes('JP1'),'有松脱的 JP1 时仍能压回风扇架');
+    deskBatch('back','fanframe');
+    check(!state().removed.has(fan)&&!state().flags[b]&&!state().flags[a],'整架回装时没有先接回 JP1');
+    if(!withRaid)return;
+    Ah.select(fan);Ah.singlePart();
+    for(const flag of [b,a]){cablePick(flag);Ah.togglePart()}
+    Ah.select(null);Ah.select(id);
+    check(state().flags[a]&&state().flags[b]&&!state().removed.has(id),'两端应可单拔');
     check(state().blocked?.includes('44 号'),'JP1 插壳不能穿过上方的 44 号线');
     Ah.select('wire-44');Ah.singlePart();Ah.select(id);Ah.togglePart();
     check(state().removed.has(id)&&state().removed.has('wire-44'),'通道腾空后仍无法移走排线');
@@ -783,8 +794,42 @@ for(const storage of ['direct','raid'])test(storage+' 42 号前面板线独立�
     deskBatch('back','fanframe');
     check(!state().removed.has(id)&&!state().removed.has('wire-44')&&!state().removed.has(fan),'未按顺序送回排线和风扇架');
     check(state().flags['wire-44/lift']&&!state().flags['wire-44/pull'],'只回风扇架却误插卡端或漏装背板端');
-    check(state().flags[a]&&state().flags[b],'只复位风扇架时误插两端');
-    for(const key of [b,a]){cablePick(key);Ah.togglePart();check(!state().flags[key],'单端无法接回 '+key)}
+    check(state().flags[a]&&!state().flags[b],'只复位风扇架时只需接回 JP1');
+    cablePick(a);Ah.togglePart();check(!state().flags[a],'单端无法接回 JF1');
+  });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 归还存储线和支架保留已拔的 JP1，装风扇架前先接回',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,deskBatch,deskSignature,jumpToStop,cablePick,state,op,withRaid,checkStroke}=access;
+    const frame='fanframe-1',b='wire-42/pull',a='wire-42/lift';
+    const move=id=>{
+      const was=state().removed.has(id);
+      Ah.select(id);Ah.singlePart();Ah.select(null);
+      if(state().removed.has(id)===was)throw Error('意外阻止 '+id+' '+op()?.key+' '+state().blocked);
+    };
+    jumpToStop(1);const home=deskSignature(state());
+    move(frame);cablePick(b);Ah.togglePart();Ah.select(null);
+    const before=deskSignature(state());
+    const lines=['wire-44',...(withRaid?[]:['wire-45','wire-41'])];
+    for(const id of lines)move(id);
+    for(const id of lines.reverse()){
+      move(id);
+      if(!state().flags[b]||state().flags[a])throw Error('归还 '+id+' 改变 42 号端点');
+    }
+    if(deskSignature(state())!==before)throw Error('单线往返后 JP1 的待办发生变化');
+    const actions=[];
+    window.batchStroke=(q,op)=>{
+      if(![frame,'wire-42'].includes(op.part))return;
+      const reason=checkStroke(q,op);if(reason)throw Error(op.key+' '+reason);
+      actions.push(op.key);
+    };
+    deskBatch('out','bpframe');deskBatch('back','bpframe');
+    if(actions.length||deskSignature(state())!==before)throw Error('支架借还改变 JP1 或风扇架 '+actions);
+    deskBatch('back','fanframe');delete window.batchStroke;
+    if(actions[0]!=='wire-42/b'||actions[1]!==frame+'/grip'||deskSignature(state())!==home)
+      throw Error('装前先复位 JP1 失败 '+actions);
   });
 });
 
@@ -1009,12 +1054,12 @@ for(const storage of ['direct','raid'])test(storage+' 底面线避开 BT1，托�
 });
 
 for(const storage of ['direct','raid']){
-  test(storage+' 整架归还只补其覆盖的背板端和被 SATA 遮住的 JF1，主板或卡端仍可单独接回',async t=>{
+  test(storage+' 整架归还只补其覆盖的背板端、JP1 和被 SATA 遮住的 JF1，主板或卡端仍可单独接回',async t=>{
     const page=await open(t,storage);
     await page.evaluate(()=>{
       const {Ah,state,jumpToStop,deskBatch,deskSignature,cablePick,withRaid,checkStroke}=access;
       const frame='fanframe-1',data=['wire-44','wire-45',...(withRaid?[]:['wire-41'])];
-      const reachable=['wire-44/lift','wire-45/lift','wire-42/pull',...(withRaid?['wire-42/lift']:['wire-41/liftA'])];
+      const reachable=['wire-44/lift','wire-45/lift',...(withRaid?['wire-42/lift']:['wire-41/liftA'])];
       const check=(ok,msg)=>{if(!ok)throw Error(msg+' '+(state().blocked||''))};
       jumpToStop(0);const home=deskSignature(state());
       for(const wholePanel of [false,true]){
@@ -1035,7 +1080,7 @@ for(const storage of ['direct','raid']){
         };
         deskBatch('back','fanframe');delete window.batchStroke;
         for(const id of [frame,...data,'wire-42'])check(!state().removed.has(id),'未归还线身 '+id);
-        for(const flag of ['wire-44/pull','wire-45/pull',...(withRaid?['wire-45/liftB']:['wire-41/liftB','wire-42/lift'])])
+        for(const flag of ['wire-44/pull','wire-45/pull','wire-42/pull',...(withRaid?['wire-45/liftB']:['wire-41/liftB','wire-42/lift'])])
           check(!state().flags[flag],'被遮住的接口未接 '+flag);
         if(!withRaid)check(played.includes('wire-42/a')&&played.indexOf('wire-42/a')<played.indexOf('wire-41/carry'),'必须先接回 JF1');
         const held=deskSignature(state());deskBatch('back','fanframe');
@@ -1059,9 +1104,10 @@ for(const storage of ['direct','raid']){
       const check=(ok,msg)=>{if(!ok)throw Error(msg+' '+(state().blocked||''))};
       const take=id=>{Ah.select(id);Ah.singlePart();Ah.select(null);check(state().removed.has(id),'未取出 '+id)};
       jumpToStop(0);const home=deskSignature(state());
-      for(const kind of withRaid?['daughter']:['daughter','fanframe']){
-        jumpToStop(1);deskBatch('out','riser');
-        if(!withRaid)for(const id of ['fanframe-1','wire-44','wire-45','wire-41'])take(id);
+      for(const kind of ['daughter','fanframe']){
+        jumpToStop(1);
+        for(const id of ['fanframe-1','wire-44','wire-45',...(withRaid?[]:['wire-41'])])take(id);
+        deskBatch('out','riser');
         if(withRaid&&!state().removed.has('wire-20'))take('wire-20');
         for(const id of feeds)take(id);
         const moved=[];
@@ -1083,6 +1129,97 @@ for(const storage of ['direct','raid']){
         }
         deskBatch('back','cover');
         check(deskSignature(state())===home,'明确合盖后仍未复位');
+      }
+    });
+  });
+}
+
+test('阵列卡 45 号线只遮挡 39、40 整束，四个供电端各自可断开和恢复',async t=>{
+  const page=await open(t,'raid');
+  await page.evaluate(()=>{
+    const {Ah,state,op,operationGraph,jumpToStop,deskBatch,deskSignature,cablePick}=access;
+    const check=(ok,label)=>{if(!ok)throw Error(label+' '+op()?.key+' '+(state().blocked||''))};
+    const feeds=['wire-39','wire-40'],crossing='wire-45';
+    for(const install of [false,true]){
+      const graph=operationGraph(install),move=graph.owners.get(crossing).find(n=>n.op.move);
+      for(const id of feeds)for(const n of graph.owners.get(id))
+        check((install?n.next:n.prev).has(move)===!!n.op.move,'错误跨线依赖 '+n.key);
+    }
+    jumpToStop(1);deskBatch('out','riser');
+    if(!state().removed.has('wire-20')){Ah.select('wire-20');Ah.singlePart();Ah.select(null)}
+    check(state().removed.has('wire-19')&&state().removed.has('wire-20')&&!state().removed.has(crossing),'未仅保留上层 45');
+    const before=deskSignature(state());
+    for(const id of feeds){
+      for(const end of ['/lift','/pull']){
+        cablePick(id+end);
+        check(!state().blocked,'单端不应要求移走 45');
+        Ah.togglePart();Ah.togglePart();Ah.select(null);
+        check(state().flags[id+end],'单头未拔下');
+      }
+      Ah.select(id);
+      check(op()?.move===1&&state().blocked?.includes('45 号线'),'整束未被 45 遮挡');
+      Ah.select(null);
+      for(const end of ['/pull','/lift']){
+        cablePick(id+end);Ah.togglePart();Ah.select(null);
+        check(!state().flags[id+end],'单端未接回');
+      }
+      check(deskSignature(state())===before,'复插改变了其他线束或卡端停留位置');
+    }
+  });
+});
+
+for(const storage of ['direct','raid']){
+  test(storage+' 40 整束只需托起 39 背板端，临时借还不会改变主板端或其他插头',async t=>{
+    const page=await open(t,storage);
+    await page.evaluate(()=>{
+      const {Ah,state,op,operationGraph,jumpToStop,deskBatch,deskSignature,cablePick,checkStroke,withRaid}=access;
+      const A='wire-39/lift',B='wire-39/pull',feed='wire-40';
+      const check=(ok,msg)=>{if(!ok)throw Error(msg+' '+op()?.key+' '+(state().blocked||''))};
+      const take=id=>{Ah.select(id);Ah.singlePart();Ah.select(null);check(state().removed.has(id),'未移开 '+id)};
+      const unplug=flag=>{
+        cablePick(flag);check(!state().blocked,'独立端点被误拦 '+flag);
+        Ah.togglePart();Ah.togglePart();Ah.select(null);check(state().flags[flag],'未拔出 '+flag);
+      };
+      const insert=flag=>{
+        cablePick(flag);check(!state().blocked,'不能独立回插 '+flag);
+        Ah.togglePart();Ah.select(null);check(!state().flags[flag],'未插回 '+flag);
+      };
+      const graph=operationGraph(false);
+      for(const n of graph.owners.get(feed)){
+        const other=[...n.prev].filter(p=>p.id==='wire-39');
+        check(n.op.move?other.length===1&&other[0].op.key==='wire-39/b':!other.length,'把 39 整件或单头串入了 40 插头');
+      }
+      jumpToStop(0);const home=deskSignature(state());
+      for(const side of ['on','unplug','stay']){
+        jumpToStop(1);
+        for(const id of ['fanframe-1','wire-44','wire-45',...(withRaid?[]:['wire-41'])])take(id);
+        deskBatch('out','riser');if(withRaid&&!state().removed.has('wire-20'))take('wire-20');
+        unplug(feed+'/lift');unplug(feed+'/pull');
+        Ah.select(feed);check(op().move===1&&state().blocked?.includes('39 号'),'取 40 时未保护上层线束');Ah.select(null);
+        unplug(B);take(feed);
+        if(side!=='stay'){
+          insert(B);Ah.select(feed);
+          check(op().move===-1&&state().blocked?.includes('39 号'),'回装 40 时未保护上层线束');
+          const graph=operationGraph(true,state()),body=graph.owners.get(feed).find(n=>n.op.move);
+          const release=[...body.prev].find(n=>n.id==='wire-39');
+          check(release?.op.remove&&release.op.key==='wire-39/b'&&[...release.prev].some(n=>n.op.key==='wire-39/clipB'),'装回路径漏掉临时松锁与拔头');
+          Ah.select(null);
+        }
+        if(side==='unplug')unplug(A);
+        const prior=state().cursor['wire-39']||0,actions=[];
+        window.batchStroke=(q,op)=>{
+          if(!['wire-39',feed].includes(op.part))return;
+          const why=checkStroke(q,op);if(why)throw Error(why);
+          actions.push(op.key);
+        };
+        deskBatch('back','fanframe');delete window.batchStroke;
+        const expected=side==='stay'?[feed+'/carry']:['wire-39/clipB','wire-39/b',feed+'/carry','wire-39/b'];
+        check(actions.join()===expected.join(),'借还先后或范围错误 '+actions);
+        check(!state().removed.has(feed)&&!state().removed.has('fanframe-1')&&
+          state().flags[feed+'/lift']&&state().flags[feed+'/pull'],'多接了 40 号插头');
+        check(!!state().flags[A]===(side==='unplug')&&!!state().flags[B]===(side==='stay')&&
+          (state().cursor['wire-39']||0)===prior,'改变了 39 号原状态');
+        deskBatch('back','cover');check(deskSignature(state())===home,'合盖后未完全复位');
       }
     });
   });

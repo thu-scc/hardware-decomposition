@@ -237,6 +237,7 @@ function n_(n, t, e, renderer) {
     previous=null;
     used=0;
     (n.updateMatrixWorld(!0), (c.length = l.length = 0));
+    const activeInsert=re.step===null?null:currentOp(re)?.key;
     for (const v of s.values()) v.makeEmpty();
     n.traverseVisible((v) => {
       if(v.userData.cardLab&&!a.has(v))registerMesh(v,'gpu-1');
@@ -249,7 +250,7 @@ function n_(n, t, e, renderer) {
       // Its infinite corners do not form a valid camera target.
       if(!(P.min.x<=P.max.x&&P.min.y<=P.max.y&&P.min.z<=P.max.z))return;
       // Original S5/S7/S13 covers are independent selectable parts.
-      ((!w.userData.deskLoose||w.userData.coverSlot||re.table&&w.userData.binScrew||A?.startsWith('blank-'))&&c.push(T),
+      ((!w.userData.deskLoose||w.userData.coverSlot||w.userData.slotPlate&&(re.step===null||activeInsert===w.userData.slotPlate)||re.table&&w.userData.binScrew||A?.startsWith('blank-'))&&c.push(T),
         A && s.get(A).union(P),
         !w.userData.rackTail&&(re.table||!w.userData.parked&&(A!=="cover-1"||re.solo)&&!w.userData.deskLoose&&!t.get(A)?.userData.parked) && l.push(P));
     });

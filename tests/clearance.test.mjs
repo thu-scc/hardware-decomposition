@@ -15,7 +15,7 @@ before(async()=>{
   // Expose the production solver and its clock only in the offline test copy.
   writeFileSync(app,readFileSync(app,'utf8')
     .replace('  function W() {',`
-      window.lab={scene:l,read:()=>re,Ah,joints,deskBatch,jumpToStop,cutGroups,I,inletSeat,harness,ray:new jf().ray,
+      window.lab={scene:l,read:()=>re,Ah,joints,cablePick,deskBatch,jumpToStop,cutGroups,I,inletSeat,harness,ray:new jf().ray,
         box(id,axes){
           const node=typeof id==='string'?l.parts.get(id):id, bounds=new ln(), temp=new ln();
           node.updateWorldMatrix(true,true);
@@ -305,6 +305,128 @@ test('阵列卡版 44 号线出入前舱时不穿过尚未收回的测温线余�
   });
 });
 
+test('44、45 号编织套往返时内弯不折回，分支和整束均保持弧长',async t=>{
+  for(const storage of ['direct','raid']){
+    const page=await open(t,storage,'no-preference');
+    await page.evaluate(storage=>{
+      const {scene,deskBatch,jumpToStop,I}=lab;
+      const centre=new I(),prior=new I(),segment=new I(),v=new I(),old=new I();
+      const spoke=new I(),previous=new I();
+      function check(mesh){
+        const pos=mesh.geometry.attributes.position;
+        let length=0;
+        for(let k=0;k<pos.count;k+=19){
+          centre.set(0,0,0);
+          for(let i=0;i<18;i++)centre.add(v.fromBufferAttribute(pos,k+i));
+          centre.divideScalar(18);
+          spoke.fromBufferAttribute(pos,k).sub(centre).normalize();
+          // Opposite spokes make the strip collapse halfway between two
+          // rings, even if every edge still advances along the centreline.
+          if(k&&spoke.dot(previous)<.75)throw Error('编织套截面扭转 '+[k/19,spoke.dot(previous)]);
+          previous.copy(spoke);
+          if(k){
+            segment.subVectors(centre,prior);length+=segment.length();
+            // An inside-out jacket has at least one longitudinal edge
+            // travelling back through the previous ring at the elbow.
+            for(let i=0;i<18;i++){
+              v.fromBufferAttribute(pos,k+i);old.fromBufferAttribute(pos,k+i-19);
+              if(!(v.sub(old).dot(segment)>0))throw Error('套管内侧反折 '+[k/19,i]);
+            }
+          }
+          prior.copy(centre);
+        }
+        return length;
+      }
+      for(const install of [false,true]){
+        jumpToStop(install?5:0);deskBatch(install?'back':'out','all');
+        const {duration,steps,seek}=motion;
+        const passes=steps.filter(s=>s.stage==='nvme'||s.stage==='sas');
+        if(passes.length!==2||motion.install!==install)throw Error('未找到两束数据线的搬运行程');
+        for(const pass of install?passes.reverse():passes){
+          const id=pass.peers[0].id;
+          const wires=scene.parts.get(id).children.filter(m=>m.isMesh&&m.userData.control===id+'/carry');
+          if(wires.length!==(id==='wire-45'&&storage==='raid'?3:1))throw Error(id+' 缺少套管');
+          const reference=[];
+          for(let i=0;i<=96;i++){
+            seek((install?duration-pass.end:pass.start)+(pass.end-pass.start)*i/96);
+            for(const [k,m] of wires.entries()){
+              const length=check(m);reference[k]??=length;
+              if(!(Math.abs(length/reference[k]-1)<.011))throw Error(id+' 编织套长度变化 '+[i,k,length,reference[k]]);
+            }
+          }
+        }
+        seek(duration);
+      }
+    },storage);
+  }
+});
+
+test('单独拔出 44、45 任一端，编织套从就位姿态连续起弯',async t=>{
+  for(const storage of ['direct','raid']){
+    const page=await open(t,storage,'reduce');
+    await page.evaluate(()=>{
+      const {jumpToStop,scene,joints,harness,I}=lab;
+      jumpToStop(1);
+      const v=new I(),opposite=new I(),origin=new I();
+      for(const id of ['wire-44','wire-45']){
+        const h=harness.find(h=>h.id===id);
+        const jackets=scene.parts.get(id).children.filter(m=>m.isMesh&&m.userData.control===id+'/carry');
+        if(jackets.length!==(h.branch?3:1))throw Error(id+' 缺少套管');
+        for(const end of h.branch?['lift','pull','liftB']:['lift','pull']){
+          const joint=joints.get(id+'/'+end);
+          const rings=jackets.map(m=>{
+            const pos=m.geometry.attributes.position;
+            return {pos,prev:Array.from({length:pos.count/19},()=>new I())};
+          });
+          for(let i=0;i<=80;i++){
+            joint.apply(i/80);h.poseRaid(origin,0,0,0);
+            for(const {pos,prev} of rings)for(let k=0;k<prev.length;k++){
+              v.fromBufferAttribute(pos,k*19).lerp(opposite.fromBufferAttribute(pos,k*19+9),.5);
+              if(i&&v.distanceTo(prev[k])>1.2)throw Error(id+'/'+end+' 编织套跳动 '+[i,k,v.distanceTo(prev[k])]);
+              prev[k].copy(v);
+            }
+          }
+          joint.apply(0);h.poseRaid(origin,0,0,0);
+        }
+      }
+    });
+    await page.close();
+  }
+});
+
+test('直连 44、45 主板端的双面金手指进入插槽，锁钩可退出压窗',async t=>{
+  const page=await open(t,'direct','reduce');
+  await page.evaluate(()=>{
+    const {jumpToStop,joints,I}=lab;
+    jumpToStop(1);
+    for(const id of ['wire-44','wire-45']){
+      const head=joints.get(id+'/lift').g,clip=joints.get(id+'/clipA'),v=new I();
+      const frame=head.children.find(m=>m.userData.terminal===id+'/a');
+      for(const pressed of [0,1]){
+        clip.apply(pressed);head.updateWorldMatrix(true,true);
+        const local=frame.matrixWorld.clone().invert(),contacts=[new Set(),new Set()];
+        let top=0;
+        head.traverse(m=>{
+          if(!m.isMesh)return;
+          const pos=m.geometry.attributes.position;
+          for(let i=0;i<pos.count;i++){
+            v.fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld).applyMatrix4(local);
+            if(v.z> -2.5)continue;
+            // Below the rim, the two 37-pin springs leave a 1.58 mm slot.
+            // The latch runs above their insulating wall, in the cover.
+            if(v.y<2.52&&Math.abs(v.y)>.791)throw Error(id+' 插头穿过主板端子座');
+            if(Math.abs(Math.abs(v.y)-.79)<.001)
+              contacts[+(v.y>0)].add(Math.round(v.x/.6));
+            top=Math.max(top,v.y);
+          }
+        });
+        if(contacts.some(row=>row.size!==37))throw Error(id+' 双面金手指不完整');
+        if(pressed?top>=3.23:top<=3.23)throw Error(id+' 锁钩未通过金属压窗');
+      }
+    }
+  });
+});
+
 test('直连 44 号两端可按任一顺序拔插，主板端单拔时余线留在风扇导轨下',async t=>{
   const page=await open(t,'direct','reduce');
   await page.evaluate(()=>{
@@ -382,6 +504,113 @@ test('直连 45 号主板端半拔时编织套从风扇架右下折边和 19 号
       if(!near)throw Error('未采样右侧折边');
     }
   });
+});
+
+test('39、40 号线往返工作台时保留弧长、分离八芯并贴合两端压接面',async t=>{
+  for(const storage of ['direct','raid']){
+    const page=await open(t,storage,'no-preference');
+    await page.evaluate(()=>{
+      const {scene,jumpToStop,deskBatch,joints,I}=lab;
+      const p=new I(),old=new I(),v=new I(),last=new I(),axis=new I();
+      // Bin the centreline samples in 2 mm cubes. Each jacket is 1.78 mm across.
+      const neighbours=[];
+      for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++)
+        neighbours.push((x*4096+y)*4096+z);
+      const feeds=['wire-39','wire-40'].map(id=>({
+        id,wires:scene.parts.get(id).children.filter(m=>m.isMesh&&m.userData.control===id+'/carry')
+      }));
+      for(const install of [false,true]){
+        jumpToStop(install?5:0);deskBatch(install?'back':'out','all');
+        const {duration,steps,seek}=motion;
+        const pass=steps.find(s=>s.stage==='bp'&&s.bankEnd==='carry'&&s.peers.length===2);
+        if(!pass||motion.install!==install)throw Error('缺少两束同时取放的行程');
+        for(let k=0;k<=64;k++){
+          seek((install?duration-pass.end:pass.start)+(pass.end-pass.start)*k/64);
+          scene.root.updateMatrixWorld(true);
+          const cells=new Map();
+          for(const {id,wires} of feeds){
+            if(wires.length!==8)throw Error(id+' 未采样全部八根线芯');
+            const a=new I(),b=new I();
+            let length=0,radius=Infinity;
+            for(const m of wires){
+              const pos=m.geometry.attributes.position;
+              for(let j=0;j<pos.count;j+=8){
+                p.set(0,0,0);
+                for(let f=0;f<7;f++)p.add(v.fromBufferAttribute(pos,j+f));
+                p.divideScalar(7).applyMatrix4(m.matrixWorld);
+                if(j===0)a.add(p);
+                if(j===pos.count-8)b.add(p);
+                if(j){
+                  const span=axis.subVectors(p,old).length();axis.normalize();length+=span;
+                  if(j>8)radius=Math.min(radius,span/Math.sqrt(Math.max(0,2*(1-axis.dot(last)))));
+                  last.copy(axis);
+                }
+                old.copy(p);
+                const cell=(Math.floor(p.x/2)*4096+Math.floor(p.y/2))*4096+Math.floor(p.z/2);
+                if(id==='wire-39'){
+                  if(!cells.has(cell))cells.set(cell,[]);
+                  cells.get(cell).push(p.clone());
+                }else for(const offset of neighbours){
+                  const nearby=cells.get(cell+offset);
+                  if(nearby?.some(q=>q.distanceToSquared(p)<1.74**2))throw Error('两道背板线交叠 '+k);
+                }
+              }
+            }
+            length/=8;
+            if(!(length>575&&length<587&&radius>2))throw Error(id+' 线长或局部弯曲异常 '+[k,length,radius]);
+            const tipA=joints.get(id+'/lift').g.localToWorld(new I(0,4.44,0));
+            const tipB=joints.get(id+'/pull').g.localToWorld(new I(0,0,-4.44));
+            if(a.divideScalar(8).distanceTo(tipA)>.04||b.divideScalar(8).distanceTo(tipB)>.04)
+              throw Error(id+' 线束脱离压接面 '+[k,a.distanceTo(tipA),b.distanceTo(tipB)]);
+          }
+        }
+        seek(duration);
+      }
+    });
+  }
+});
+
+test('40 号单束归位先解锁 39 背板端，托起越过后接回，不动主板端',async t=>{
+  for(const storage of ['direct','raid']){
+    const page=await open(t,storage,'reduce');
+    await page.evaluate(raid=>{
+      const {jumpToStop,deskBatch,Ah,read,cablePick}=lab;
+      const take=id=>{Ah.select(id);Ah.singlePart();Ah.select(null);if(!read().removed.has(id))throw Error('未取出 '+id)};
+      jumpToStop(1);
+      for(const id of ['fanframe-1','wire-44','wire-45',...raid?[]:['wire-41']])take(id);
+      deskBatch('out','riser');
+      if(raid&&!read().removed.has('wire-20'))take('wire-20');
+      cablePick('wire-39/pull');Ah.togglePart();Ah.togglePart();Ah.select(null);
+      take('wire-40');
+      cablePick('wire-39/pull');Ah.togglePart();Ah.select(null);
+      if(read().flags['wire-39/pull'])throw Error('未单独接回 39 背板端');
+    },storage==='raid');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(()=>{
+      const {deskBatch,joints,scene,I}=lab;
+      deskBatch('back','fanframe');
+      const {steps,duration,seek}=motion;
+      const path=steps.filter(s=>['bp','bpRelease'].includes(s.stage)).reverse();
+      if(path.map(s=>s.bankEnd||s.stage).join()!=='bpRelease,carry,b')throw Error('临时拔插顺序不对');
+      const plug=joints.get('wire-39/pull'),latch=joints.get('wire-39/clipB');
+      let height=0,unlocked=false;
+      for(const pass of path)for(let k=0;k<=32;k++){
+        seek(duration-pass.end+(pass.end-pass.start)*k/32);
+        scene.root.updateMatrixWorld(true);
+        if(latch.pose>.9)unlocked=true;
+        if(!unlocked&&plug.pose>.3)throw Error('未解锁就拔出 39 背板端');
+        if(joints.get('wire-39/lift').pose)throw Error('误拔 39 主板端');
+        if(pass.bankEnd==='carry'){
+          if(plug.pose<.999)throw Error('40 布线时背板端未让开');
+          height=Math.max(height,plug.g.getWorldPosition(new I()).y);
+        }
+      }
+      if(!unlocked||height<190||plug.pose>.001||latch.pose>.001)throw Error('未临时托起和接回 39 背板端 '+height);
+      if(joints.get('wire-40/pull').pose<.999||joints.get('wire-40/lift').pose<.999)
+        throw Error('误接 40 的独立端口');
+      seek(duration);
+    });
+  }
 });
 
 test('40 号主板端单拔及复位，八芯弯曲仍在 19 号排线下方',async t=>{

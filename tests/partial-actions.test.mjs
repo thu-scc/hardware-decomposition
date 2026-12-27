@@ -75,7 +75,7 @@ test('逆序单拔线缆或 VGA 后，按实际剩余端点继续拆下整件', 
         const q = {...Na(), selected:id, cableEnd:end.flag};
         // In the direct configuration, SlimSAS must clear JF1 before
         // grasping the jacket can continue to the other end.
-        if (id === 'wire-42') q.removed.add('wire-41');
+        if (id === 'wire-42') q.removed.add('wire-41').add('fanframe-1');
         const apply = () => {
           const op = currentOp(q);
           if (!op.remove || Object.entries(op.flags).some(([key,v]) => q.flags[key] === v && v))
@@ -195,11 +195,11 @@ test('H100 先装齐三片桥再锁紧，回装中撤销一颗无需再次拆桥
 
 test('回装途中试按另一端锁舌再松手，仍继续接回原来的插头',async()=>{
   await page.evaluate(()=>{
-    const {Ah,deskBatch,cablePick,state,currentOp,pieceAction}=lab;
-    Ah.reset();
-    deskBatch('out','bpframe');
+    const {Ah,deskBatch,cablePick,state,currentOp,pieceAction,jumpToStop}=lab;
+    // An intentional refit leaves B waiting. A bracket-only loan instead
+    // exposes A for removal, so use the actual partial installation here.
     for(const id of ['wire-39','wire-40']){
-      Ah.select(id);
+      jumpToStop(4);Ah.select(id);Ah.singlePart();Ah.select(id);
       const before=currentOp(state());
       if(before.remove||before.key!==id+'/b')throw Error('初始回装端错误 '+id);
       cablePick(id+'/lift');Ah.togglePart();

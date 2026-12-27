@@ -95,10 +95,14 @@ function operationStage(op){
 const operationGraphs=new Map();
 function operationGraph(install,state){
  // Four independent rear bays determine which header strokes can
- // follow the guide. No other hardware state changes this branch.
+ // follow the guide. A returned 39B may also need a temporary release.
  const exposed=install&&state?fanLoomIds.filter(w=>fanHeaderAccessible(state,w)):[];
  const onBench=exposed.length&&state.removed.has(fanFrameId);
- const cacheKey=exposed.length?exposed.join()+':'+onBench:install;
+ const source=state?.batchMotion?.before??state;
+ const borrow=install&&source?.removed.has(lowerFeedId)&&holdsLowerFeed(source);
+ const freeLower=install&&!state?.batchMotion&&state?.removed.has(lowerFeedId);
+ const release=borrow&&(state.batchMotion?'bpRelease':'bp');
+ const cacheKey=(exposed.length?exposed.join()+':'+onBench:install)+':'+(release||(freeLower?'free':''));
  if(operationGraphs.has(cacheKey))return operationGraphs.get(cacheKey);
  const groups=deskGroups(),nodes=new Map(),owners=new Map(),stages=new Map(),ports=new Map();
  const graph={nodes,owners,stages,ports,install};
@@ -231,6 +235,17 @@ function operationGraph(install,state){
   return n;
  });
  chain(install?held.reverse():held);
+ // The user can reconnect 39 while 40 is away. Show the two explicit
+ // socket actions needed to re-open the gap, without taking out 39.
+ if(release){
+  const steps=socketJobs.get(upperFeedPort).out.map(op=>{
+   const id=op.part,key=id+'@'+op.index;
+   const n={key,id,op,stage:release,prev:new Set(),next:new Set(),requires:new Set()};
+   nodes.set(key,n);add(stages,release,n);
+   return n;
+  });
+  chain([...steps,carry(lowerFeedId)]);
+ }
  // Cross-part edges start/end at the physical clearance milestone.
  // E.g. a drive can stay in a tray and a sensor stays on the bracket.
  const boundary=(token,begin)=>{
@@ -269,13 +284,18 @@ function operationGraph(install,state){
    task=storagePorts.filter(e=>e.id===t).map(e=>boundary(e.flag,!install)[0]);
    if(install)task.push(carry(t));
   }
-  if(t==='wire-45'&&p==='wire-44'||t==='wire-41'&&p==='wire-45'||bpEnds.has(t)&&p!=='cover-1'){
+  const feedCrossing=t===lowerFeedId&&prereq===upperFeedPort;
+  // An empty lower channel never prevents reconnecting 39 by hand.
+  // The full assembly order, and a batch fitting both, seat 40 first.
+  if(feedCrossing&&freeLower)continue;
+  if(feedCrossing)task=[carry(t)];
+  else if(t==='wire-45'&&p==='wire-44'||t==='wire-41'&&p==='wire-45'||bpEnds.has(t)&&p!=='cover-1'){
    task=[carry(t)];clear=[carry(p)];
   }
   if(t==='wire-41'&&p===fanFrameId)task=boundary(t+'/liftB',!install);
   if(t==='wire-42'&&p==='wire-41')task=[step(t,'a')];
   const panelPath=t==='wire-42'&&(p===fanFrameId||p==='wire-44');
-  if(panelPath){task=[carry(t)];clear=[carry(p)]}
+  if(panelPath){task=[p===fanFrameId?step(t,'b'):carry(t)];clear=[carry(p)]}
   if(yLeads.includes(t)&&p===board)task=[carry(t)];
   if(lowerLeads.includes(t)&&lowerLeads.includes(p)){
    const a=ports.get(t+'/pull'),b=ports.get(p+'/pull');
@@ -328,12 +348,15 @@ function operationGraph(install,state){
   for(const n of install?clear:task)if(n){
    if(install&&p===fanFrameId&&storagePorts.some(end=>end.id===t)){
     for(const end of storagePorts)if(end.id===t)n.requires.add(end.flag);
-   }else if(install&&t==='wire-42'&&p==='wire-41'){
-    // The SATA jacket covers JF1 only. JP1 remains reachable.
+   }else if(install&&t==='wire-42'&&(panelPath||p==='wire-41')){
+    // Each crossing covers one plug. The RAID run only crosses
+    // the routing path, so a board-end-only job stays independent.
     n.requires.add(panelCarry);
-    n.requires.add('wire-42/lift');
-   }else if(install&&panelPath)n.requires.add(panelCarry);
-   else n.requires.add(install?target:prereq);
+    if(p===fanFrameId)n.requires.add('wire-42/pull');
+    if(p==='wire-41')n.requires.add('wire-42/lift');
+   }
+   // Returning 39B by itself does not fetch 40 from the bench.
+   else if(!install||!feedCrossing)n.requires.add(install?target:prereq);
   }
   if(install)connect(task,clear);else connect(clear,task);
  }
@@ -376,7 +399,7 @@ function operationGraph(install,state){
     if(state.removed.has(token))ids.add(token+'/carry');
     return;
    }
-   const storageEnd=install&&(token==='wire-42/lift'||storagePorts.some(p=>p.flag===token));
+   const storageEnd=install&&(token==='wire-42/lift'||token==='wire-42/pull'||storagePorts.some(p=>p.flag===token));
    if(install&&token===inletRouteKey){
     if(state?.flags[inletRouteKey])ids.add(token);
     return;

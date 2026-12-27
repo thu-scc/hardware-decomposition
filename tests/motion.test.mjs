@@ -22,6 +22,12 @@ before(async () => {
     window.readCords = () => [1,2,3,4].map(i => joints.get('ac/'+i).t);
     window.example = () => ({step:re.step, busy:re.busy, kind:pending?.demo?.kind, pass:pending?.pass});
   `).replace('  function W() {', `
+    window.serviceHit = key => {
+      const mark=targets.get(key),world=mark.g.localToWorld(mark.point.clone());
+      const depth=world.distanceTo(o.position),v=world.project(o);
+      p.pick((1+v.x)*_/2,(1-v.y)*m/2,_,m);
+      return {surface:p.surfaceKey(),near:depth-p.hitDistance(),x:v.x,y:v.y};
+    };
     window.carriers = {
       rackView(target,eye){
         const center=new I(...target),delta=new I(...eye).sub(center);
@@ -54,7 +60,7 @@ before(async () => {
       return { point:p.toArray(), distance:a.getDistance() };
     };
   `).replace(end, `
-    window.motion = { steps, duration, tracks, joints, blankPieces, state,
+    window.motion = { steps, duration, tracks, joints, blankPieces, state, batchClock,
       seek(ms) { elapsed = ms; last = undefined; return tick(); }
     };
     $&`));
@@ -537,6 +543,41 @@ test('从单个盘架进入整组拆卸，镜头从机头跟到桌面 SSD', asyn
   assert.equal(positions.length, 6);
   for (const [stage, role, x, y, z] of positions) {
     assert.ok(Math.max(Math.abs(x),Math.abs(y),Math.abs(z)) < 1, JSON.stringify({ stage, role, x, y, z }));
+  }
+});
+
+test('整机双向演示中两路 CPU 顶盖、风扇插头及背板支架底脚在真实视线内',async t=>{
+  const page=await openScene(t);
+  await page.setViewportSize({width:1366,height:768});
+  for(const install of [false,true]){
+    await page.locator(install?'#desk-back':'#desk-out').dispatchEvent('click');
+    const views=await page.evaluate(async install=>{
+      const {steps,duration,batchClock,seek}=motion,views=[];
+      for(const step of install?steps.toReversed():steps){
+        const keys=step.stage==='sink'?['plug','tim']:step.stage==='bpframe'?['bolt6']:[];
+        for(const key of install?keys.toReversed():keys){
+          const span=step.spans.find(s=>s.key===key),peer=step.peers[0];
+          let low=step.begin,high=step.finish;
+          for(let i=0;i<25;i++){
+            const mid=(low+high)/2;
+            if(batchClock(peer,mid)<(span.at+span.until)/2)low=mid;
+            else high=mid;
+          }
+          seek(install?duration-high:high);
+          await new Promise(requestAnimationFrame);
+          const name=peer.id+'/'+key;
+          views.push({name,...serviceHit(name)});
+        }
+      }
+      seek(duration);
+      return views;
+    },install);
+    assert.equal(views.length,5);
+    for(const view of views){
+      assert.ok(Math.max(Math.abs(view.x),Math.abs(view.y))<.78,JSON.stringify(view));
+      assert.ok(view.near<12,JSON.stringify(view));
+    }
+    await page.locator('#batch-progress').waitFor({state:'detached'});
   }
 });
 

@@ -76,10 +76,11 @@ function fastBatchOp(s,op){
 }
 function fastCandidate(s,row,base){
  if(!base||!row||row.id!==base.part)return;
- // Jumping straight to a spare screw would skip the mat-side covers.
- if(nvCapInfo(base.key))return;
  const {id,key,plate}=row,open=s.flags[key]?0:1;
+ // The plate and its own screw live on the rear rail. Lifting a bolt
+ // there cannot skip a protective cap on the card lying on the mat.
  if(plate&&s.removed.has(id))return s.flags[plate]?row.spare[open]:undefined;
+ if(nvCapInfo(base.key))return;
  const data=fastHardware.parts.get(id),i=base.index;
  // Both directions remain available up to the next physical movement.
  // In particular a loose screw can go straight back before the part lifts.
@@ -96,6 +97,12 @@ function fastStep(s,base){
  if(s.fastRails&&s.step===null)return fastRailOp(s);
  if(!base||s.step!==null)return base;
  if(s.fastKey){
+  const panel=plateSelection(s);
+  if(panel){
+   const {pr,runs}=fastHardware.parts.get(panel.id);
+   const key=s.flags[panel.plate]?panel.plate:panel.insert,action=pr.ops.find(op=>op.key===key);
+   return fastAdvance(s,runs.get(action.index),action);
+  }
   const row=fastHardware.controls.get(s.fastKey),chosen=fastCandidate(s,row,base);
   if(chosen){
    const {runs}=fastHardware.parts.get(row.id),group=runs.get(chosen.index);
@@ -130,7 +137,11 @@ function fastSelect(key,fromTray=false){
  const available=fastCandidate(re,row,base);
  we.notify('');
  const trayTurn=fromTray&&available&&!available.remove&&!row.spare.includes(available)?physical:null;
- rn({selected:id,fastKey:available?physical:null,trayTurn,cableEnd:null,patch:null,table:false},true);
+ // Picking a screw from the bin resumes work on the tray where it
+ // was turned over, before the first frame of the socket close-up.
+ const parked=id.startsWith('drive-')&&re.flags[id+'/bench']&&onMat(re,id);
+ rn({selected:id,fastKey:available?physical:null,trayTurn,cableEnd:null,patch:null,table:false,
+  ...(parked?{benchPass:id}:{})},true);
  if(re.blocked)we.notify(re.blocked);
  else if(!available)we.notify('请先完成「'+currentOp(re).label+'」。');
  return true;

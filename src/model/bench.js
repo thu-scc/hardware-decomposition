@@ -259,7 +259,7 @@ function fixtureBoard(root,parts){
  // A selection lifts the existing model slightly above its own footprint.
  // Project the offset from an absolute base, including interrupted changes.
  const optics=[],raised=new Map();
- function height(id){return (id===batteryId||sfpUnit(id)||nvCapInfo(id)?5:12)*Ze(raised.get(id)?.t??0,0,1)}
+ function height(id){return (id===batteryId||sfpUnit(id)||nvCapInfo(id)||sparePlate(id)?5:12)*Ze(raised.get(id)?.t??0,0,1)}
  function place(id,r){
   const rise=height(id);
   for(const [node,y] of r.items)node.position.y=y+rise;
@@ -282,10 +282,10 @@ function fixtureBoard(root,parts){
  function lift(s,choice){
   if(choice&&!raised.has(choice))raised.set(choice,{t:0});
   for(const [id,r] of raised){
-   const unit=sfpUnit(id),cap=nvCapInfo(id);
-   const node=unit?joints.get(unit.optic).g:cap?covers.find(row=>row.key===id).q:parts.get(id);
-   const loose=unit?s.flags[unit.optic]:cap?!s.flags[id]:onMat(s,id);
-   if(!visible||!loose||!node?.visible||!(cap||node.userData.parked||id.startsWith('blank-'))){
+   const unit=sfpUnit(id),cap=nvCapInfo(id),plate=sparePlate(id);
+   const node=plate?plate.g:unit?joints.get(unit.optic).g:cap?covers.find(row=>row.key===id).q:parts.get(id);
+   const loose=unit?s.flags[unit.optic]:cap||plate?!s.flags[id]:onMat(s,id);
+   if(!visible||!loose||!node?.visible||!(cap||plate||node.userData.parked||id.startsWith('blank-'))){
     raised.delete(id);continue;
    }
    const key=id==='riser-1'?id+'/bracket':id.startsWith('drive-')?id+'/ssd':null;
@@ -553,6 +553,9 @@ function fixtureBoard(root,parts){
   if(visible)for(const p of all){
    if(p.t<1||!state.removed.has(p.id)||p.kind==='blank'||p.id===batteryId)continue;
    if(p.node.userData.parked&&(p.kind==='drive'&&driveCart.visible||p.kind==='bridge'&&sideCart.visible))continue;
+   // Once the tray is upright it is in the operator's hands, in front
+   // of its bay. The overview must not lay it back on the bench.
+   if(p.kind==='drive'&&p.id===state.selected&&state.benchPass===p.id&&!state.flags[p.id+'/bench'])continue;
    if(p.kind!=='cover'&&p.id===state.selected&&!state.table&&!benchGpu)continue;
    const slot=landing(p.kind,Number(p.id.split('-')[1]));
    if(!slot)continue;

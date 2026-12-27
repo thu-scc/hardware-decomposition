@@ -71,6 +71,7 @@ function transferTiming(step){
   stretch(diskClear,1,step.role==='rest'?825:990);
  }
  if(lift)stretch(lift.at,lift.until,step.stage==='panel'?1710:step.role==='rest'?820:1030);
+ if(step.stage==='sink'&&step.spans.some(s=>s.key==='tim'))stretch(.9,1,510);
  for(const s of step.spans)if(/^blank[AB]?$/.test(s.key)){
   stretch(s.at,s.until,step.role==='rest'?720:880);
   if(s.key==='blankB'&&s.at>step.from){
@@ -97,8 +98,8 @@ function sampleClock(clock,value,index){
 function serviceFrames(step){
  const {stage,peers,role}=step;
  if(step.bankEnd==='carry')return;
- if(role==='rest'&&!step.bankEnd&&!['fan','fanPlug','loom','aiom','signal','power','bp','gpuCaps','disk'].includes(stage)&&!patchHosts[stage])return;
- const id=patchHosts[stage]?patchHosts[stage]+'-1':peers[0].id.replace(/^cooling-/,'sink-').replace(/^support-/,'daughter-').replace(/^fanPlug-/,'wire-').replace(/^fanFramePrep-/,'fanframe-');
+ if(role==='rest'&&!step.bankEnd&&!['fan','fanPlug','loom','aiom','signal','power','bp','gpuCaps','disk','sink'].includes(stage)&&!patchHosts[stage])return;
+ const id=patchHosts[stage]?patchHosts[stage]+'-1':peers[0].id.replace(/^cooling-/,'sink-').replace(/^support-/,'daughter-').replace(/^(?:fanPlug|bpRelease)-/,'wire-').replace(/^fanFramePrep-/,'fanframe-');
  const frames=[];
  function at(time,key,size,yaw,tilt,dx=0,dy=0,dz=0){
   const mark=typeof key==='string'&&targets.get((id==='cover-1'?'lid':id)+'/'+key);
@@ -291,7 +292,7 @@ function serviceFrames(step){
     at(.55,'branch',[53,46,53],-65,22,0,4);
    }
    at(.68,[0,118,-99],[388,253,158],-25,46);break;
-  case 'bp':
+  case 'bpRelease':case 'bp':
    if(step.spans.some(s=>s.key==='lift'||s.key==='clipA'))at(.27,'a',[53,44,53],-64,46,2.4,4);
    at(.275,'b',[53,44,53],-119,43,2.4,0,-3);
    frames.at(-1).route=true;
@@ -318,7 +319,10 @@ function serviceFrames(step){
    at(.11,'plug',[49,43,47],-13,44,0,5);
    at(.21,'body',[151,96,174],4,86,0,-30);
    at(.57,'body',[151,96,174],4,86,0,-30);
-   at(.75,'body',[185,271,206],24,54,0,69);break;
+   at(.75,'body',[185,271,206],15,61,0,69);
+   if(step.spans.some(s=>s.key==='tim'))
+    at(.89,'tim',[110,64,133],5,77);
+   break;
   case 'cpu':
    at(.27,'bolt',[132,95,145],7,77,0,0,-44);
    at(.52,'handle',[155,188,177],22,41,0,54,-38);break;

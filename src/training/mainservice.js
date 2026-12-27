@@ -70,7 +70,6 @@ const mainObstructions=new Map([
 function mainBoltOwners(op){return mainObstructions.get(op?.key)??null}
 function mainSeated(s){return !s.removed.has(mainId)&&!s.flags[mainId+'/clear']}
 function mainBlock(s,id){
- if(gpuFillerStep(s,id))return;
  if(s.removed.has(fanFrameId)&&fanFrameContents.includes(id))return;
  if(id===mainId){
   if(!s.removed.has('cover-1'))return '请先拆下机箱上盖。';

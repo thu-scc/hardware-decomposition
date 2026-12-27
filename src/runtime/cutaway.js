@@ -137,9 +137,9 @@ function panelFades(chassis){
 
 // The live meshes include moving plug joints, deforming sleeves and translucent
 // tape. Swap only their finishes so the cutaway follows those same poses.
-function cableFades(parts){
+function finishFades(parts,floor=.10){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const wires=parts.filter(p=>p.kind==='wire').map(({id,node})=>({id,node,t:1,shown:true}));
+ const wires=parts.map(({id,node})=>({id,node,t:1,shown:true}));
  const changing=new Set();
  function prepare(wire){
   const paints=wire.paints=new Map(),meshes=wire.meshes=[];
@@ -172,7 +172,7 @@ function cableFades(parts){
    }
   }
   if(!solid){
-   const alpha=fs(.10,1,Ze(wire.t,0,1));
+   const alpha=fs(floor,1,Ze(wire.t,0,1));
    for(const [base,mat] of wire.paints)mat.opacity=base.opacity*alpha;
   }
  }

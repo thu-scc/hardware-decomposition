@@ -293,6 +293,9 @@ function daughterCamera(k,center,box){
   // Frame both ends of the arc with the same camera for opening and seating.
   center.copy(targets.get(k).g.parent.localToWorld(new I(6.3,11.75,0)));
   size=[42,30,30];yaw=-7;tilt=37;
+ }else if(op==='seat'&&targets.get(k).g.userData.parked){
+  box.setFromObject(targets.get(k).g,true).expandByScalar(13);
+  return {yaw:on(-9),tilt:on(62)};
  }else if(op==='prelift'||op==='lift'||op==='seat'){
   const travel=op!=='prelift';
   center.copy(targets.get(daughterKey+'prelift').g.parent.localToWorld(new I(0,travel?200:141,-213)));

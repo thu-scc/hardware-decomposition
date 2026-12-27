@@ -76,7 +76,7 @@ function detailBatch(s,kind){
 function deskLinks(groups){
  const all=groups[0].ids;
  const links=inletAccess.map(k=>[inletRouteKey,k]);
- links.push([inletKey,'cover-1']);
+ links.push([inletKey,'cover-1'],[lowerFeedId,upperFeedPort]);
  links.push([frontFrameId,inletRouteKey],[mainId,inletRouteKey]);
  for(const id of all){
   const [kind,n]=id.split('-');
@@ -90,14 +90,12 @@ function deskLinks(groups){
   if(kind==='gpu')needs('brace-1',...gpuBridges(+n));
   if(fanLoomIds.includes(id))needs(fanFrameId,fanLoomFan(id));
   if(id==='wire-41')needs('wire-45',fanFrameId);
-  if(id==='wire-42'){
-   if(withRaid)needs(fanFrameId,'wire-44');else needs('wire-41');
-  }
+  if(id==='wire-42')needs(fanFrameId,withRaid?'wire-44':'wire-41');
   if(id==='wire-10')needs('wire-9');
   if(id==='wire-9')needs('wire-20');
   if(aiomLeads.includes(id))needs('daughter-1');
   needs(...crossingBraids(id));
-  if(bpEnds.has(id))needs(...aiomLeads,...sataLeads,...(!withRaid?['wire-45']:[]));
+  if(bpEnds.has(id))needs(...aiomLeads,...sataLeads,'wire-45');
   if(yLeads.includes(id))needs('daughter-1');
   if(kind==='cpu')needs('sink-'+n);
   if(id===raidId)for(const end of hostPorts)links.push([id,end.flag]);
@@ -133,7 +131,7 @@ const batchNames={prepark:'理开阵列卡端线束',unstow:'收回阵列卡端�
  inlet:'进风传感器引线',fanFramePrep:'松开并微抬风扇架',fanPlug:'风扇主板端',fan:'风扇',fanframe:'风扇架',main:'主板',riser:'后置转接板',daughter:'移走子板',support:'扳锁并托板',
  gpuBolts:'H100 挡板螺钉',cpu:'CPU',sink:'散热器',dimm:'内存',ocp:'OCP',drive:'托架与盘',psu:'电源',
  cooling:'散热器引线',under:withRaid?'子板底面线':'底面 09 号线',signal:'PCIe 信号线',aiom:'AIOM 排线',power:'GPU 供电线',
- loom:'风扇线座',bp:'背板供电线',sata:'SATA 线',panel:'前面板排线',standby:'待机供电线'};
+ loom:'风扇线座',bp:'背板供电线',bpRelease:'临时拔下 39 号背板端',sata:'SATA 线',panel:'前面板排线',standby:'待机供电线'};
 function serviceGraph(groups,links){
  const nodes=new Map();
  function node(name){
@@ -148,6 +146,7 @@ function serviceGraph(groups,links){
   node(host).needs.add(link);
  }
  node('cooling').needs.add('cover');
+ node('bpRelease').needs.add('bp');
  // Support the complete assembly above the locating pins to reach the
  // board headers. Only removing a blind socket needs its cartridge out.
  node('fanFramePrep').needs.add('cover');
@@ -179,7 +178,7 @@ function serviceGraph(groups,links){
 // Follow one work area at a time. A later operation can move ahead only
 // when all of its physical prerequisites have been satisfied.
 const workOrder=('lan fiber dac cover trim intake drive unstow fanFramePrep fanPlug fanframe fan loom nvme sas raid brace bridge gpu nic ocp psu '+
- 'standby signal aiom sata panel bp inlet bpframe backplane cage stow support under daughter prepark '+
+ 'standby signal aiom sata panel bp bpRelease inlet bpframe backplane cage stow support under daughter prepark '+
  'power riser dimm cooling sink cpu battery main blank').split(' ');
 function deskNodeStages(name,peers){
  const stages=batchPrograms[name]?.stages;
@@ -395,7 +394,13 @@ function resolveBatch(q,ids,install,groups,links,keepDisks=false,log,requested=i
   const prep=node.name==='support';
   // Replay the same cable layers as the workbench. A socket or a
   // partial refit must see the lower lead already in its channel.
-  const members=node.name==='signal'?signalLayers(node.ids,install).flat():
+  // A manually reconnected 39B can be in the way of a returning 40.
+  // Borrow only that plug, and return it after the lower bundle is routed.
+  const liftFeed=install&&node.name==='bp'&&q.removed.has(lowerFeedId)&&holdsLowerFeed(q)&&
+   (ids.has(lowerFeedId)||ids.has(lowerFeedId+'/carry'));
+  const feedJob=liftFeed&&socketJobs.get(upperFeedPort);
+  if(feedJob)runPort(q,feedJob,false,log);
+  const members=node.name==='bp'&&install?node.ids.slice().reverse():node.name==='signal'?signalLayers(node.ids,install).flat():
    node.name==='under'?(install?lowerLeads.slice().reverse():lowerLeads):node.ids;
   for(const id of prep?['daughter-1']:members){
    if(id===inletId&&install&&!ids.has(id)&&ids.has(inletRouteKey)){
@@ -539,6 +544,7 @@ function resolveBatch(q,ids,install,groups,links,keepDisks=false,log,requested=i
     applyBatchAction(q,op.fanPlugs?fanFrameOperation(q,op,openPorts):cableBatchOp(q,op,install),log);
    }
   }
+  if(feedJob)runPort(q,feedJob,true,log);
  }
 }
 // A visual check advances the lesson cursor without moving hardware.

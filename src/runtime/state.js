@@ -67,7 +67,14 @@ function ov(state=re) {
   const rearPort=r==='riser'&&/\/(tab|plug|jack)[12]$/.test(key)||
     r==='nic'&&/\/(tab|plug|port)$/.test(key);
   if (e && !i && !s?.safety && !rearPort && !["drive","psu","ocp","trim","intake"].includes(r)) return "请先沿滑轨拉出机箱，再操作上盖或内部部件。";
-  if (!s?.safety && Object.keys(disconnected).some(k=>state.flags[k]!==1))return '请先从训练开头完成四路断电，或重置至已断电工作台。';
+  if(!s?.safety&&Object.keys(disconnected).some(k=>state.flags[k]!==1)){
+    if(state.rack&&state.step===null){
+      const ac=rackLinks.find(d=>d.type==='ac'&&!state.flags[d.nearKey]);
+      if(ac)return '请先断开四路交流电。'+ac.name+' 还需拔下'+
+       (state.flags[ac.farKey]?ac.port+' 机侧插头。':ac.far+' 供电端，再拔下 '+ac.port+' 机侧插头。');
+    }
+    return '请先完成四路交流电断开操作。';
+  }
   // Both the covers and the edge contacts are on the detached card.
   // Neither the chassis wiring nor a missing board can cover them.
   if(r==='gpu'&&(nvCapInfo(key)||key===n+'/fingers'))
@@ -75,6 +82,10 @@ function ov(state=re) {
   if(r==='riser'&&/\/(edge|bracket|bolt[123])$/.test(key))
    return onMat(state,n)?null:'请先将后置 I/O 转接板放在防静电垫上。';
   if(op?.sfpLoose)return null;
+  // A spare plate and its screw attach only to the chassis rail. The
+  // slot electronics matter again once the actual card is being aligned.
+  if(blankControls.has(key)&&key.startsWith(n+'/blank')&&onMat(state,n))
+    return t.has('cover-1')?null:'请先拆下机箱上盖。';
   const boardIssue=mainBlock(state,n);if(boardIssue)return boardIssue;
   const wireIssue=cableBlock(state,n);if(wireIssue)return wireIssue;
   if(rearPort)return null;
@@ -243,6 +254,10 @@ function benchStroke(s){
  // The card remains where it was set down during plate changes and
  // contact inspection. Only the following alignment lifts it to the slot.
  if(matSlotCard(s,id))return true;
+ // After checking a bay or the four posts, pick up the actual component
+ // on the desk. The table overview never pre-positions it over its seat.
+ if(s.step===null&&s.table&&(!s.rack||rackWorkbench(s))&&!s.solo&&!s.exploded&&
+    (id==='daughter-1'||id?.startsWith('psu-'))&&onMat(s,id))return true;
  return !!id&&(!s.rack||s.benchPass===id&&(id.startsWith('drive-')||id.startsWith('bridge-')))&&!s.solo&&!s.exploded&&onMat(s,id)&&
    (s.step!==null||s.benchPass===id)&&
    (id.startsWith('drive-')?s.flags[id+'/bench']:
@@ -297,12 +312,16 @@ function pieceAction(s){
  if(!s.selected||s.step!==null||s.rack&&!rackWorkbench(s)||s.exploded||s.solo||s.fastRails||s.patch||activeCord(s))return;
  const pr=procedures.get(s.selected);
  if(!pr?.ops.some(a=>a.move===1))return;
+ // The loose header is waiting for its tray. Selecting the sleeve
+ // or the retainer itself still allows a new removal on the mat.
+ if(fanLoomIds.includes(s.selected)&&fanOnFrame(s,s.selected)&&s.cursor[s.selected]===1&&
+    s.cableEnd===s.selected+'/lift')return;
  if(s.trayTurn&&s.fastKey===s.trayTurn||intactCarrier(s,s.selected,pr))return 'back';
  // The sleeve can offer a lone unplugged end back while the path
  // to the other end is covered. A selected socket keeps its own action.
  const boardPlug=lowerLeads.includes(s.selected)&&s.cableEnd===s.selected+'/lift';
  const body=s.selected.startsWith('wire-')&&cableOperation({...s,cableEnd:null,planningRemoval:boardPlug});
- if(body?.cableDirect&&!body.remove)return 'back';
+ if(body?.cableDirect)return body.remove?'out':'back';
  return pr.ops[s.cursor[s.selected]||0]?.remove?'out':'back';
 }
 // Moving a part out of the chassis and finishing its removal are separate
@@ -453,7 +472,7 @@ function finishMove(wide=false){
   return;
  }
  const upcoming=An[step+1];
- const finished={...next,busy:false,step:step+1,selected:upcoming?.part??id};
+ const finished={...next,busy:false,step:step+1,selected:upcoming?.part??id,cableEnd:null,leadFocus:null};
  // The final rail check ends at the mounting ear. Ease out to the
  // completed rack shot just as we do between two inspection points.
  rn(finished,!!upcoming||re.railLab||isH100Lab(re)||browsingMat({...re,...finished}));
@@ -469,6 +488,15 @@ const Ah = {
     patch(code){
       if(re.busy||re.railLab||re.step!==null||!re.rack||re.exploded)return;
       const item=rackLinkById(code.split('/')[0]);if(!item)return;
+      // A loose AC inlet is beside the target supply. Keep the next
+      // physical action in reach instead of zooming into an unusable plug.
+      const id=item.owner;
+      if(item.type==='ac'&&code===item.id+'/near'&&re.flags[item.nearKey]&&
+         !re.extended&&!re.railStage&&!re.removed.has(id)&&re.cursor[id]>=procedures.get(id).split){
+        Ah.select(id,true);
+        we.notify(outletBlock(re,item),true);
+        return;
+      }
       we.notify('');
       rn({patch:code,fastKey:null,cableEnd:null,selected:item.owner,solo:false,table:false},true);
     },
@@ -578,6 +606,8 @@ const Ah = {
       const next=operate(re,a);next.fastKey=null;next.trayTurn=null;
       if(a.park)next.openPorts=takeParking(re,a);
       if(t===null&&a.key===fanGuide&&a.remove)next.openPorts=liftFanHeaders(re);
+      if(t===null&&fanLoomIds.includes(n)&&!a.remove&&a.key===n+'/lock/b'&&next.cursor[n]===1)
+       next.cableEnd=n+'/lift';
       if(captiveFanIds.includes(n)||n.startsWith('sink-'))next.tailsOut=false;
       freeRackAdvance(re,next,n);
       // Once handled individually, a previously automatic part belongs
@@ -618,7 +648,7 @@ const Ah = {
        });
       }
       next.benchChoice=a.sfpLoose&&benchOptic(re)?re.benchChoice:null;
-      if(n===inletId&&a.key===inletRouteKey)next.cableEnd=inletKey;
+      if(t===null&&n===inletId&&a.key===inletRouteKey)next.cableEnd=inletKey;
       pending={next,step:t,id:n,pendingEnd,finish,restoreFocus,orderFeedback:a.orderFeedback,checkpoint:re,resume:a};
       if(a.demo){
        if(matchMedia('(prefers-reduced-motion: reduce)').matches||we.stage.dataset.webgl==='unavailable')return finishMove();
@@ -631,7 +661,8 @@ const Ah = {
       }
       // Socket flags describe the destination. Keep showing the plug in
       // hand until its joint settles, even when the next socket is loose.
-      const playing=t===null&&(n.startsWith('wire-')||a.sfpLoose)?a:null;
+      const panel=blankControls.get(a.key);
+      const playing=t===null&&(n.startsWith('wire-')||a.sfpLoose||panel&&a.flags?.[panel.plate]!==undefined)?a:null;
       if(playing)next.playing=null;
       const batchMotion=guidedTransfer(re,next,a)??null;
       re={...re,benchChoice:next.benchChoice,removed:next.removed,flags:next.flags,playing,busy:true,exploded:false,batchMotion};

@@ -148,7 +148,16 @@ function raidCamera(op,c,box){
   return frame(48,44,52,167,40);
  }
  if(key==='carry'){
-  box.setFromObject(harness[+op.part.slice(5)-1].raidRoot,true).expandByScalar(17);
+  const lead=harness[+op.part.slice(5)-1];
+  box.setFromObject(lead.raidRoot,true);
+  if(re.rack&&(lead.direct||!op.remove)){
+   // Include the socket positions while the cable is still carried flat.
+   // The direct NVMe loom also straightens completely on the way out.
+   const chassis=lead.raidRoot.parent;
+   for(const point of lead.points)box.expandByPoint(chassis.localToWorld(new I(...point)));
+   if(lead.direct)for(const side of xe)box.expandByPoint(chassis.localToWorld(new I(side*lead.straightLength/2,202,0)));
+  }
+  box.expandByScalar(17);
   return {yaw:on(-22),tilt:on(68)};
  }
  const card=key==='a'||key==='clipA';

@@ -37,6 +37,7 @@ const batchPrograms={
  fanPlug:{ms:980,at:{lift:[0,1]}},
  stow:{ms:1700,at:{park:[0,1]}},
  unstow:{ms:1700,at:{park:[0,1]}},
+ bpRelease:{ms:1340,at:{clipB:[.05,.22,.68,.91],pull:[.12,.63]}},
  prepark:{ms:1700,at:{park:[0,1]}},
  fan:{ms:1380,travel:[.24,1],at:{release:[0,.16,.4,.51],release2:[0,.16,.4,.51]}},
  fanFramePrep:{ms:1690,at:{guide:[.72,1]}},
@@ -198,6 +199,7 @@ function batchCaption(step,install){
  const controls=step.spans;
  const active=key=>controls.some(s=>s.key===key);
  const id=peers[0].id;
+ if(stage==='bpRelease')return '临时拔下 39 号背板端 · 托住线束，让出 40 号线的回装通道';
  if(stage==='stow'||stage==='unstow'||stage==='prepark')return ((stage!=='stow')!==install?'沿原路取回 ':'向机头理开 ')+(id.endsWith('44')?'J17':'J18')+' 插头 · 背板端保持连接';
  if(step.bankEnd){
   const number=stage==='signal'&&step.bankEnd!=='b'?signalLabel(peers.map(row=>row.id)):id.slice(5).padStart(2,'0')+' 号线';

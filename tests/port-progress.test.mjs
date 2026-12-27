@@ -637,7 +637,9 @@ for(const storage of ['direct','raid']){
       const id='wire-'+n,end=id+(n===42?'/pull':'/lift'),other=id+(n===42?'/lift':'/pull');
       const before=await page.evaluate(({n,id,end,other})=>{
         const {Ah,state,currentOp,deskSignature,jumpToStop,cablePick}=ports;
-        jumpToStop(1);Ah.select(id);
+        jumpToStop(1);
+        if(n===42){Ah.select('fanframe-1');Ah.singlePart()}
+        Ah.select(id);
         const hint=document.querySelector('#inspector .warning')?.innerText;
         if(!hint?.includes(n===42?'41 号':'风扇架'))throw Error(id+' 未指明整根拆线的遮挡物 '+hint);
         const prior=deskSignature(state());
@@ -657,7 +659,7 @@ for(const storage of ['direct','raid']){
         const {Ah,state,currentOp,cablePick}=ports;
         cablePick(end);
         for(let j=0;j<2&&!state().flags[end];j++)Ah.togglePart();
-        for(const part of ['fanframe-1',...(n===44?[]:['wire-44']),...(n===42?['wire-45','wire-41']:[])]){
+        for(const part of [...(n===42?[]:['fanframe-1']),...(n===44?[]:['wire-44']),...(n===42?['wire-45','wire-41']:[])]){
           Ah.select(part);Ah.singlePart();
           if(!state().removed.has(part))throw Error(part+' 未移开');
         }
@@ -839,7 +841,8 @@ for(const storage of ['direct','raid'])test(storage+' 桌上延长线先装盲�
         state().blocked?.includes((29+i)+' 号线的盲插座从下方推入导槽'),'盲插座未就位却要求托架');
       cablePick(seat);Ah.togglePart();cablePick(plug);
       check(!state().flags[seat]&&state().flags[lock]&&state().blocked?.includes('拧紧 '+(29+i)+' 号线'),'漏报压片');
-      cablePick(lock);Ah.togglePart();cablePick(plug);
+      cablePick(lock);Ah.togglePart();
+      check(state().cableEnd===plug&&ports.currentOp(state()).key===id+'/a'&&!ports.currentOp(state()).remove,'刚锁住压片又提示拆线');
       check(!state().flags[lock]&&state().flags[plug]&&state().blocked?.includes('托回机箱上方'),'线座已固定仍阻止托架');
       Ah.select(frame);Ah.togglePart();cablePick(plug);
       check(!state().blocked,'微抬后不可接回');
@@ -1064,3 +1067,91 @@ for(const storage of ['direct','raid']){
     assert.deepEqual(result,{failure:[],same:true});
   });
 }
+
+for(const storage of ['direct','raid']){
+  test(storage+' 支架暂借供电线背板端时，线身只提示可达的主板端',async t=>{
+    const page=await open(t,storage);
+    await page.evaluate(()=>{
+      const {Ah,state,deskBatch,currentOp,cablePick,jumpToStop,deskSignature,pieceAction}=ports;
+      const check=(ok,msg)=>{if(!ok)throw Error(msg+' '+currentOp(state())?.key+' '+state().blocked)};
+      for(const id of ['wire-39','wire-40']){
+        const a=id+'/lift',b=id+'/pull',clip=id+'/clipA';
+        jumpToStop(1);const home=deskSignature(state());
+        deskBatch('out','bpframe');
+        for(const phase of ['away','loose']){
+          if(phase==='loose'){Ah.select('bpframe-1');Ah.togglePart();Ah.select(null)}
+          check(state().autoParts.has(b)&&!state().flags[a]&&state().flags[b],'未仅借用背板端');
+          const before=deskSignature(state());
+          cablePick(b);check(!currentOp(state()).remove&&state().blocked?.includes('支架'),'单点背板端时失去原方向或允许压入');
+          cablePick('');
+          check(!state().blocked&&currentOp(state()).key===clip&&pieceAction(state())==='out','线身没有指向主板端');
+          Ah.togglePart();
+          check(!state().blocked&&state().flags[clip]&&currentOp(state()).key===id+'/a','没有单独松开主板端卡扣');
+          Ah.select(null);
+          check(deskSignature(state())===before&&state().autoParts.has(b),'放开弹片改变了借用方向');
+        }
+        deskBatch('back','bpframe');
+        check(deskSignature(state())===home,'仅按压后归还支架没有恢复原机');
+        jumpToStop(1);deskBatch('out','bpframe');Ah.select(id);
+        Ah.togglePart();Ah.togglePart();Ah.select(null);
+        check(state().flags[b]&&state().flags[a]&&!state().flags[clip],'不能沿线身拔下主板端');
+        deskBatch('back','bpframe');
+        check(state().flags[a]&&!state().flags[b],'归还支架错误收回由用户拔下的主板端');
+      }
+    });
+  });
+}
+
+test('直连仅开盖，选择 41 线身可先操作主板端，背板端仍受风扇架保护',async t=>{
+  const page=await open(t,'direct');
+  await page.evaluate(()=>{
+    const {state,Ah,jumpToStop,deskSignature,currentOp,cablePick}=ports;
+    const id='wire-41',a=id+'/liftA',b=id+'/liftB';
+    jumpToStop(1);const home=deskSignature(state());
+    cablePick(b);
+    if(!state().blocked?.includes('风扇架'))throw Error('背板端失去保护');
+    cablePick('');
+    if(state().blocked||currentOp(state()).key!==id+'/clipA')throw Error('线身没有指向主板端');
+    Ah.togglePart();
+    if(!state().flags[id+'/clipA']||currentOp(state()).key!==id+'/a')throw Error('未松开主板端锁片');
+    Ah.select(null);
+    if(deskSignature(state())!==home)throw Error('松开弹片没有回到原状态');
+    Ah.select(id);Ah.togglePart();Ah.togglePart();Ah.select(null);Ah.select(id);
+    if(!state().flags[a]||state().flags[b]||state().blocked||currentOp(state()).remove||currentOp(state()).key!==id+'/a')
+      throw Error('应只待接回主板端');
+    Ah.togglePart();Ah.select(null);
+    if(deskSignature(state())!==home)throw Error('主板端未复位');
+    Ah.select('fanframe-1');Ah.singlePart();Ah.select(id);
+    if(state().blocked||currentOp(state()).key!==id+'/clipB')throw Error('背板端通路恢复后未沿正常顺序');
+  });
+});
+
+
+for(const storage of ['direct','raid'])test(storage+' 桌面逐步装好八只风扇线座后指向主板端，重选线身仍能拆座',async t=>{
+  const page=await open(t,storage);
+  await page.evaluate(()=>{
+    const {Ah,state,cablePick,jumpToStop,currentOp,pieceAction,deskSignature}=ports;
+    jumpToStop(5);
+    for(let i=29;i<=36;i++){
+      const id='wire-'+i,a=id+'/lift',b=id+'/pull',lock=id+'/lock/b';
+      const check=(ok,msg)=>{if(!ok)throw Error(id+' '+msg+' '+currentOp(state())?.key+' '+state().blocked)};
+      Ah.select(id);
+      for(const key of [id+'/grip',id+'/b',lock]){
+        check(!state().blocked&&currentOp(state()).key===key&&!currentOp(state()).remove,'线座回装步骤错误');
+        Ah.togglePart();
+      }
+      const ready=deskSignature(state());
+      check(state().cursor[id]===1&&state().cableEnd===a&&state().flags[a]&&!state().flags[b]&&!state().flags[lock],
+        '压片拧好后未保持在架状态');
+      check(!currentOp(state()).remove&&currentOp(state()).key===id+'/a'&&state().blocked&&pieceAction(state())!=='out',
+        '下一步错误反向拆座');
+      Ah.togglePart();check(deskSignature(state())===ready,'连续按下一步误松压片');
+      cablePick('');
+      check(currentOp(state()).key===lock&&currentOp(state()).remove&&pieceAction(state())==='out'&&!state().blocked,
+        '重选线身不能独立松压片');
+      Ah.togglePart();check(state().flags[lock],'未能主动松开压片');
+      cablePick(lock);Ah.togglePart();check(deskSignature(state())===ready,'再次锁紧未复原');
+      Ah.select(null);
+    }
+  });
+});

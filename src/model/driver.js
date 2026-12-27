@@ -195,7 +195,8 @@ function driverShot(j){
    // screws and the SP5 frame on a common side throughout the sequence.
    yaw=0;tilt=78;span=77;
   }else if(/^(main|daughter|bpframe)-/.test(j.key)){
-   yaw=j.key.startsWith('bpframe-')?179:0;tilt=bit==='compact'?81:69;span=bit==='compact'?60:68;
+   const foot=j.key.startsWith('bpframe-');
+   yaw=foot?179:0;tilt=foot?62:bit==='compact'?81:69;span=bit==='compact'?60:68;
   }else if(j.key.startsWith('drive-')){yaw=6;tilt=58}
  }
  center.addScaledVector(dir,span*.245);

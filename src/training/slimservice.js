@@ -19,6 +19,7 @@ function slimCamera(action,center,box){
  const k=action.key,clip=k.includes('/clip'),near=k.endsWith('/a')||k.endsWith('/clipA');
  if(k.endsWith('/carry')){
   box.setFromObject(harness[40].slimRoot,true).expandByScalar(12);
+  if(re.rack)spanRackLead(box,action);
   return {yaw:on(-10),tilt:on(64)};
  }
  if(k.endsWith('/branch')){
@@ -125,7 +126,7 @@ function slimMovingEnds(g,h,label,sections,rings,arc,sides){
   gather=preview?0:Ze(t,0,.09);
   // Tuck the free ends inboard of GPU 1 and the fixed front apron.
   clear=gather*(1-Ze(t,.33,.38));
-  if(!preview&&t===1)w.y+=183;
+  if(!preview)w.y+=183*Ze(t,.09,.405);
  };
  h.poseSlim=flat=>{
   const lift=A.head.position.y-h.points[0][1],pull=h.points.at(-1)[2]-B.head.position.z;

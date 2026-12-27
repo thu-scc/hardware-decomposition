@@ -25,7 +25,13 @@ function capOperation(s){
  const op=pr.ops.find(a=>a.key===key&&a.remove===fit);
  // Preserve progress at the rear bracket. Moving one cover never moves
  // another cover or changes a screw's state, even in the reverse direction.
- return {...op,capDirect:true,nextIndex:s.cursor[cap.id]};
+ let nextIndex=s.cursor[cap.id]??0;
+ // Recheck this row from A if a hand undoes an earlier cap. Stop at
+ // the phase boundary even though the reverse row uses the same keys.
+ const floor=nextIndex<pr.split?0:pr.split;
+ if(nvCapInfo(pr.ops[nextIndex]?.key))
+  while(nextIndex>floor&&nvCapInfo(pr.ops[nextIndex-1].key))nextIndex--;
+ return {...op,capDirect:true,nextIndex};
 }
 function pendingCap(s,op){
  if(!op?.part?.startsWith('gpu-')||op.remove||!onMat(s,op.part)||nvCapInfo(op.key))return;

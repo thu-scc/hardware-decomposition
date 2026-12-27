@@ -113,11 +113,16 @@ function installBlanks(frame,parts){
    node.position.y=108+136*raise-243.42*down;
    node.position.z=-364-106*slide-181*move;
    node.rotation.x=Math.PI*.5*lay;
-   b.travel=move;b.baseX=node.position.x;b.baseZ=node.position.z;
+   b.travel=move;b.baseX=node.position.x;b.baseY=node.position.y;b.baseZ=node.position.z;
   },[3.58,17.34,-.54]);
   b.g=g;blankPieces.push(b);joints.get(plate).duration=1.08;
   slotFiller(g,b);
-  target(frame,insert,x,54,-368.34);
+  // The operator starts at the loose sheet, not at the empty guide.
+  // Retain a separate fixed datum for hit-testing the guide itself.
+  const guide={g:frame,point:new I(x,54,-368.34)},hold=targets.get(plate);
+  const inHand=()=>g.userData.onDesk&&g.visible&&!re.solo&&!re.exploded;
+  targets.set(insert,{guide,get g(){return inHand()?g:frame},
+    get point(){return inHand()?hold.point:guide.point}});
   target(frame,fasten,x,b.nic?165.61:164.94,z);
   for(const key of [plate,insert,fasten,bolt])blankControls.set(key,b);
  }
@@ -138,12 +143,40 @@ function blankVisibility(state,layer){
    b.g.position.x=b.baseX+(adjacent?serviceDeskX*b.travel:0);
    b.g.position.z=b.baseZ+(adjacent?(serviceDeskZ-chassis.position.z)*b.travel:0);
   }
-  if(b.g.userData.onDesk!==parked){b.g.userData.onDesk=parked;b.g.traverse(n=>n.userData.deskLoose=parked)}
+  if(!b.resident)b.g.position.y=b.baseY??b.g.position.y;
+  if(b.g.userData.onDesk!==parked){
+   b.g.userData.onDesk=parked;
+   b.g.traverse(n=>{n.userData.deskLoose=parked;n.userData.slotPlate=!b.resident?b.insert:null});
+  }
   b.g.visible=solo||(!state.solo&&(!parked||overview)&&!['pins','edge','bridgeSeat'].includes(layer));
  }
 }
+function sparePlate(key){
+ const b=blankControls.get(key);
+ return b&&!b.resident&&key===b.plate?b:null;
+}
+function slotName(b){
+ return 'S'+b.slot+' 后窗'+(b.tag?' '+b.tag:'')+' · 空槽挡板';
+}
+function plateSelection(s){
+ const b=sparePlate(s.fastKey);
+ if(b&&b.id===s.selected&&onMat(s,b.id)&&s.flags[b.bolt]&&s.step===null)return b;
+}
+function selectPlate(b){
+ if(!re.removed.has('cover-1')&&!onMat(re,b.id))return we.notify(slotName(b)+'，先开盖并取出对应板卡。',true);
+ if(!onMat(re,b.id))return we.notify(slotName(b)+'，先取出对应板卡。',true);
+ if(!re.flags[b.bolt])return fastSelect(b.bolt);
+ // Raising a spare never moves its card or its neighbour. A second press
+ // commits only the plate stroke, using the same datum as the lesson.
+ rn({selected:b.id,fastKey:b.plate,benchChoice:null,benchMember:null,cableEnd:null,patch:null,trayTurn:null},false);
+ if(re.blocked)we.notify(re.blocked);
+}
 function blankCamera(key,c,box){
  const b=blankControls.get(key);
+ if(key===b.insert&&targets.get(key).g===b.g){
+  box.setFromObject(b.g,true).expandByScalar(14);
+  return {yaw:on(166),tilt:on(62)};
+ }
  if(key===b.plate||key===b.insert){
   c.x=b.x;c.y=110;
   box.setFromCenterAndSize(c,new I(79,132,36));
@@ -161,7 +194,7 @@ function blankSurface(key,action,point,flags,ray){
  if(key!==b.insert&&!flags[b.bolt])return action===b.bolt;
  // Check the open window or bore in the fixed frame. A ray ending on a
  // foreground obstruction cannot select a plate or screw through that wall.
- const mark=targets.get(key),r=ray.clone().applyMatrix4(new ae().copy(mark.g.matrixWorld).invert());
+ const mark=targets.get(key).guide??targets.get(key),r=ray.clone().applyMatrix4(new ae().copy(mark.g.matrixWorld).invert());
  const axis=key===b.insert?'z':'y';
  const t=(mark.point[axis]-r.origin[axis])/r.direction[axis];
  if(t<=0||t>mark.g.worldToLocal(point.clone()).distanceTo(r.origin)+.5)return false;

@@ -52,8 +52,15 @@ function outletBlock(s,item){
   if(f[id+'/optic'+n])return '请先将 P'+n+' 的光模块插入笼中。';
   if(f[id+'/bail'+n])return '请先合上 P'+n+' 光模块的拉环。';
  }
- if(rearSecured(s,id)||type==='ac'&&!s.cursor[id])return;
- return '该部件尚在拆装中。请先在部件面板复原接口。';
+ if(type==='ac'){
+  if(!s.cursor[id])return;
+  const pr=procedures.get(id);
+  if(s.cursor[id]>=pr.split)return item.port+(f[id+'/engage']?
+    ' 尚未锁定。请先按住面框推到底，再合上拉环。':' 已锁定。请合上拉环，再接回交流线。');
+  return item.port+' 尚在拆卸中。请先装稳电源并合上拉环。';
+ }
+ if(rearSecured(s,id))return;
+ return '请先装稳'+Dn(id)+'并复原接口。';
 }
 function rackBlock(s){
  const v=rackItem(s);if(!v)return null;

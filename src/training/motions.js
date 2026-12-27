@@ -115,7 +115,7 @@ function fittingSurface(id,key,hit,action,point,parts,flags,ray){
  if(id.startsWith('psu-')&&op==='bay')
   return item||opening('z',36.5,20.5,2);
  if(id.startsWith('psu-')&&item){
-  if(action===key)return true;
+  if(action===key||(op==='engage'||op==='rail')&&action===id+'/handle')return true;
   // The fixed shell is a child of the final 13 mm insertion joint.
   if(action&&action!==id+'/engage')return false;
   const q=delta();
@@ -522,6 +522,12 @@ function serviceHardware(frame,parts){
   targets.set(id+'/seat',{g:bridge,get point(){return new I(0,re.flags[id+'/seat']?7.01:4.71,0)}});
  }
 }
+// During rack service the freed lead is held above its route. Keep both
+// housings and the receiving channel in frame for the whole stroke.
+function spanRackLead(box,action){
+ if(action.remove)box.max.y+=183;
+ else box.min.y-=183;
+}
 function cameraAtStep(id,box,extension){
  const action=currentOp(re),k=action?.key,mark=targets.get(k);
  if(isH100Lab(re))return h100Camera(action,box);
@@ -664,6 +670,11 @@ function cameraAtStep(id,box,extension){
    center.x+=(b[0]-a[0])/2-6;center.z+=(b[2]-a[2])/2+(h.type==='aiom'?1.4:-5.7);
   }
   else if(h.posePanel&&k.endsWith('/carry')){
+   if(re.rack){
+    box.setFromObject(h.panelRoot,true).expandByScalar(10);
+    spanRackLead(box,action);
+    return {yaw:on(-66),tilt:on(44)};
+   }
    yaw=-65;tilt=35;width=230;depth=228;height=233;center.z+=7;center.y+=re.removed.has(id)?-86:86;
   }
   else if(h.poseBP){

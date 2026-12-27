@@ -152,6 +152,12 @@ for(const storage of ['direct','raid'])test(storage+' 背板和主板只移开�
     for(const single of [false,true]){
       const wire=wires[0];
       Ah.select(wire);
+      // Tightening by hand leaves the unplugged header selected until
+      // the operator explicitly requests another removal by the sleeve.
+      if(state().cableEnd===wire+'/lift'){
+        check(state().blocked?.includes('托回机箱上方'),'压片就位后应先提示托架');
+        assembly.cablePick('');
+      }
       check(!state().blocked&&state().cursor[wire]===1&&assembly.op().key===wire+'/lock/b','复位压片后未恢复随架取出的状态');
       if(single)Ah.singlePart();
       else for(let i=0;i<3;i++)Ah.togglePart();

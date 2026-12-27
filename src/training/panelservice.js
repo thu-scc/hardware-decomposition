@@ -13,6 +13,7 @@ const panelLead=harness.find(h=>h.type==='control');
  ]);
 }
 function panelEnds(g,h){
+ h.panelRoot=g;
  const id=h.id,hold=id+'/carry',span=[-369.94,368.43],stops=[-318,329];
  const ends=[0,1].map(side=>{
   const key=id+(side?'/b':'/a'),home=new I(...h.points.at(side?-1:0));
@@ -183,7 +184,9 @@ function panelEnds(g,h){
   let prevA,prevB,prevReach,parked,gather=0;
   h.posePanel=(w,t)=>{
    gather=Ze(t,0,.21)*(1-Ze(t,.405,.54));
-   if(t===1)w.y+=183;
+   // The rack close-up uses the same lift window as the full transfer.
+   // Gather both IDC tails before clearing the fixed front apron.
+   w.y+=183*Ze(t,.21,.51);
   };
   h.parkPanel=flat=>{
    const rise=flat===0?gather:0;

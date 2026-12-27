@@ -77,7 +77,9 @@ function fanLoomCamera(id,action,center,box){
  center.x+=1.48;
  center.y+=re.flags[id+'/pull']?12:-5;
  box.setFromCenterAndSize(center,new I(38,38,41));
- return {yaw:on(front?-67:-113),tilt:on(-25)};
+ // On the mat the motherboard can be just behind the last socket.
+ // Stay inside the gap instead of looking through the back of its PCB.
+ return {yaw:on(front?-67:-113),tilt:on(-25),fov:onMat(re,fanFrameId)?54:undefined};
 }
 // Round each fold inside its adjacent segments, preserving both entry tangents.
 function fanLoomSpine(points){
@@ -347,7 +349,11 @@ function trayHarness(g,h,body){
  const collar=[[2.03,-1.12],[2.39,-1.12],[2.39,1.12],[2.03,1.12],[2.03,-1.12]];
  sl(tag,new $r(collar.map(p=>new it(...p)),16),In,0,10.65,0);
  C(tag,In,2.47,10.65,0,1.22,2.81,2.42,.19);
- target(plug,id+'/a',0,1.15,-2.24);target(head,id+'/b',-3.81,-5.61,1.18);target(tag,id+'/grip',0,0,0);
+ target(plug,id+'/a',0,1.15,-2.24);
+ // The two retaining leaves sit outside the shell. Aim at the free
+ // underside lip between a crimp exit and the nearest corner.
+ target(head,id+'/b',-1.95,-5.77,5.88*side);
+ target(tag,id+'/grip',0,0,0);
  const flex=fanLoomFlex(g,h,plug,head,tag);
  h.trayPose=(w,t)=>{
   flex(w,t,dirty);dirty=false;

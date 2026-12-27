@@ -157,10 +157,6 @@ function daughterBoltCard(op){
 function daughterAnchored(s){
  return !s.removed.has('daughter-1')&&!s.flags[daughterKey+'prelift']&&!s.flags[daughterKey+'lock'];
 }
-// A detached GPU's temporary fillers use only the rear bulkhead.
-function gpuFillerStep(s,id){
- return id.startsWith('gpu-')&&onMat(s,id)&&currentOp(s)?.key.startsWith(id+'/blank');
-}
 function serviceBlock(state,id){
  const off=k=>state.removed.has(k),k=currentOp(state)?.key||'',phase=currentOp(state)?.index??state.cursor[id]??0;
  if(captiveFanIds.includes(id)&&!currentOp(state)?.inspection){
@@ -169,13 +165,15 @@ function serviceBlock(state,id){
    return '风扇线固定在散热器上。先将 '+Dn(host)+' 放平并锁紧六颗弹簧螺钉，再接回主板。';
  }
  if(!currentOp(state)?.inspection){
-  // The front-panel ribbon passes through the empty fan bay. Only
-  // its transfer uses that space. Neither socket travels with the fan.
+  // The frame masks the gripping faces of JP1. The motherboard
+  // header at the other end has a separate access path.
+  if(k==='wire-42/b'&&!off(fanFrameId))return '先移开风扇架，留出握住 TB826 上 JP1 插壳的空间。';
   if(k===panelCarry&&!off(fanFrameId))return '请先移开风扇架，留出 42 号前面板排线整束取放的通道。';
   if(withRaid&&k===panelCarry&&!off('wire-44'))return '先移开 44 号 U.2 线束，给 42 号排线的 JP1 插壳让出转向空间。';
   if(withRaid&&id==='wire-44'&&currentOp(state)?.move===-1&&off('wire-42'))
    return '先把 42 号前面板排线放回理线通道，再铺设上方的 44 号 U.2 线束。';
   if(id===fanFrameId&&off(id)&&off('wire-42'))return '先把 42 号前面板排线放回理线通道，再托回风扇架。';
+  if(id===fanFrameId&&off(id)&&state.flags['wire-42/pull'])return '先接回 42 号排线的 JP1 端，再托回风扇架。';
   if(!withRaid&&id==='wire-42'&&k!=='wire-42/b'&&!off('wire-41'))return '请先移开 41 号 SATA 线。它经过 JF1 上方，挡住排线插头的拔出路径。';
   if(id==='wire-41'&&off(id)&&(off('wire-42')||state.flags['wire-42/lift']))return '先接好 42 号前面板排线的主板端，再恢复上方的 SATA 线。';
  }
@@ -219,9 +217,6 @@ function serviceBlock(state,id){
   if(phase===9&&lowerLeads.some(w=>looseBoardEnd(state,w)))return '水平托稳子板，先接牢 '+(withRaid?'10、09、20':'09')+' 号线的子板端，确认底面锁齿回弹后再落板。';
   if(off('riser-1')||state.cursor['riser-1']>=5&&state.cursor['riser-1']<20)return '先装回后置 I/O 转接板并接好两根短线。';
  }
- // The rear fillers attach to the chassis. The card does not enter the
- // slot or obstruct any feeds until the subsequent alignment step.
- if(gpuFillerStep(state,id))return;
  if(/^(gpu|nic)-/.test(id)&&!daughterAnchored(state))return '先将扩展子板装回并锁定。';
  if(/^(gpu|nic)-/.test(id)&&off(id)){
   const slot=daughterBoltSlots.indexOf(id);

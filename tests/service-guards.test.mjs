@@ -14,6 +14,13 @@ before(async()=>{
   const file=join(assets,readdirSync(assets).find(name=>/^app\..+\.js$/.test(name)));
   writeFileSync(file,readFileSync(file,'utf8').replace('  function W() {',`
   window.lab={Ah,deskBatch,deskSignature,jumpToStop,cablePick,deskLinks,deskGroups,resolveBatch,An,lessons,ov,
+    blankPieces,blankControls,fastSelect,
+    platePoint(key){
+      const p=blankControls.get(key).g.localToWorld(new I(4,1,-.55));
+      const y=p.y,b=e.getBoundingClientRect();
+      p.project(o);
+      return [b.x+(p.x+1)*_/2,b.y+(1-p.y)*m/2,y];
+    },
     state:()=>re,op:()=>currentOp(re),pass:()=>pending?.pass,distance:()=>a.getDistance(),walk:()=>walkKeys.size,
     go(lesson,phase,key){
       Ah.training(true,lesson,phase);
@@ -440,6 +447,26 @@ test('从桌面点托架和背板螺钉仅操作原孔，换点同盘位的另�
   }
 });
 
+test('翻面后从螺钉盘取 SATA 底钉，选孔前后盘托都留在桌面原位',async t=>{
+  const page=await open(t);
+  await page.evaluate(()=>{
+    lab.jumpToStop(5);
+    if(lab.state().labels)lab.Ah.toggleLabels();
+    lab.Ah.tableView(true);
+  });
+  await hitSurface(page,'drive-3/ssd');
+  for(let i=0;i<3;i++)await page.locator('#work-step').dispatchEvent('click');
+  await page.evaluate(()=>lab.Ah.tableView(true));await frame(page);
+  const before=await page.evaluate(()=>lab.datum('drive-3').body);
+  await page.evaluate(()=>lab.fastSelect('drive-3/bolt3',true));
+  await frame(page);
+  assert.equal(await page.evaluate(()=>lab.op()?.key),'drive-3/bolt3/hole');
+  assert.deepEqual(await page.evaluate(()=>lab.datum('drive-3').body),before);
+  await page.locator('#work-step').dispatchEvent('click');await frame(page);
+  assert.deepEqual(await page.evaluate(()=>lab.datum('drive-3').body),before);
+  assert.equal(await page.evaluate(()=>lab.state().flags['drive-3/bolt3']),0);
+});
+
 test('换手只选中另一只保护盖，卡上和收纳格复点都只移这一只',async t=>{
   const page=await open(t);
   const caps=['bridge-1/cap2','bridge-2/cap2','bridge-3/cap2'];
@@ -469,6 +496,37 @@ test('换手只选中另一只保护盖，卡上和收纳格复点都只移这�
   read=await status();
   assert.deepEqual(read.live,[1,1,1]);
   assert.deepEqual(read.rest,start.rest);assert.deepEqual(read.removed,start.removed);
+});
+
+test('给离机 H100 补盖时重取 A 或 B，续做只补缺口，不能少盖或跨到回装',async t=>{
+  const page=await open(t);
+  const keys=['bridge-1/cap1','bridge-2/cap1','bridge-3/cap1'];
+  for(const key of keys.slice(0,2)){
+    await page.evaluate(last=>{
+      const {Ah}=lab;
+      lab.jumpToStop(1);
+      for(const id of ['brace-1','bridge-1','bridge-2','bridge-3']){Ah.select(id);Ah.singlePart()}
+      Ah.select('gpu-1');
+      for(let i=0;lab.op()?.key!==last;i++){
+        if(i>15||lab.state().blocked)throw Error('未到 C 位');
+        Ah.togglePart();
+      }
+      Ah.tableView(true);
+      if(lab.state().labels)Ah.toggleLabels();
+    },keys[2]);
+    await hitSurface(page,key);await hitSurface(page,key);
+    const seen=await page.evaluate(()=>{
+      lab.Ah.select('gpu-1');
+      return lab.op()?.key;
+    });
+    assert.equal(seen,key);
+    if(key===keys[0]){
+      await page.evaluate(()=>lab.Ah.togglePart());
+      assert.equal(await page.evaluate(()=>lab.op()?.key),keys[2]);
+    }
+    await page.evaluate(()=>lab.Ah.singlePart());
+    assert.deepEqual(await page.evaluate(keys=>keys.map(k=>lab.state().flags[k]),keys),[1,1,1]);
+  }
 });
 
 test('选中处理器或内存后改点压框、导轨和卡扣，不替用户批量回装',async t=>{
@@ -899,4 +957,119 @@ test('风扇架仍在桌上时，线缆组回装说明待接插头，重复操�
     back();
     if(!notice()?.includes('H100'))throw Error('同时缺少卡和风扇架时未提示卡端');
   });
+});
+
+for(const storage of ['direct','raid'])test(storage+' 后窗备用挡板能从桌面逐块装回，保留卡、保护盖和同槽另一块挡板',async t=>{
+  const page=await open(t,storage);
+  const [keys,start]=await page.evaluate(()=>{
+    const {Ah,blankPieces,jumpToStop,state,deskSignature}=lab;
+    jumpToStop(5);
+    if(state().labels)Ah.toggleLabels();
+    Ah.tableView(true);
+    return [blankPieces.filter(p=>!p.resident).map(p=>p.plate),deskSignature(state())];
+  });
+  assert.equal(keys.length,storage==='raid'?18:17);
+  for(const key of keys){
+    // Start every stroke from the actual crease beside the ventilation
+    // slots. A blue ring, a ray through the slot or panel controls cannot
+    // substitute for the pick, including when the plate has risen 5 mm.
+    for(const lift of [true,false]){
+      await page.evaluate(([key,lift])=>{
+        const {Ah,fastSelect,blankControls,state}=lab,b=blankControls.get(key);
+        if(lift){fastSelect(b.bolt);Ah.togglePart()}
+        Ah.select(null);Ah.tableView(true);
+        if(!state().flags[b.bolt]||!!state().flags[key]!==lift)throw Error('挡板初态 '+key);
+      },[key,lift]);
+      await frame(page);
+      const [x,y,height]=await page.evaluate(k=>lab.platePoint(k),key);
+      await page.mouse.click(x,y);await frame(page);
+      const [fast,x2,y2,h2]=await page.evaluate(k=>[lab.state().fastKey,...lab.platePoint(k)],key);
+      assert.equal(fast,key);
+      assert.ok(Math.abs(h2-height-(lift?0:5))<.01,key);
+      await page.mouse.click(x2,y2);await frame(page);
+      assert.equal(await page.evaluate(k=>!!lab.state().flags[k],key),!lift,key);
+    }
+    assert.equal(await page.evaluate(key=>{
+      const {Ah,fastSelect,blankControls,deskSignature,state}=lab;
+      fastSelect(blankControls.get(key).bolt);Ah.togglePart();
+      return deskSignature(state());
+    },key),start,key);
+  }
+});
+
+test('训练从桌面拾取同槽挡板，点其他备用板不能推进步骤',async t=>{
+  const page=await open(t);
+  for(const [lesson,id,key] of [['gpu','gpu-1','blankInA'],['nic','nic-1','blankIn'],['raid','raid-1','blankIn']]){
+    const step=await page.evaluate(([lesson,key])=>{
+      lab.go(lesson,'out',key);
+      if(lab.state().labels)lab.Ah.toggleLabels();
+      return lab.state().step;
+    },[lesson,id+'/'+key]);
+    await frame(page);
+    const {spot,metal,pick,other}=await page.evaluate(key=>{
+      const b=lab.blankControls.get(key),metal=lab.platePoint(key);
+      const neighbour=lab.blankPieces.filter(p=>!p.resident&&p.id!==b.id)
+        .sort((a,c)=>Math.abs(a.baseX-b.baseX)-Math.abs(c.baseX-b.baseX))[0];
+      return {spot:lab.point(),metal,pick:lab.ray(...metal)[1],other:lab.platePoint(neighbour.plate)};
+    },id+'/'+key);
+    assert.ok(Math.hypot(spot[0]-metal[0],spot[1]-metal[1])<65,lesson+' 目标应在台面');
+    assert.equal(pick,id+'/'+key.replace('In',''));
+    assert.notEqual(await page.evaluate(xy=>lab.ray(...xy)[1],other),pick);
+    await page.mouse.click(other[0],other[1]);await frame(page);
+    assert.equal(await page.evaluate(()=>lab.state().step),step);
+    await page.mouse.click(metal[0],metal[1]);await frame(page);
+    assert.equal(await page.evaluate(()=>lab.state().step),step+1);
+  }
+});
+
+test('机架电源锁止前误点机侧线头，保留压入动作和拉环位置',async t=>{
+  const page=await open(t);
+  // The independent rack example starts powered. Moving an intact,
+  // unplugged workbench server to the rack would keep its AC inputs off.
+  await page.evaluate(()=>lab.jumpToStop(5));
+  await page.locator('#rack').click();
+  await page.evaluate(()=>{
+    const {Ah,state,op}=lab;
+    for(let i=1;i<=4;i++){
+      Ah.select('psu-4');
+      if(!state().blocked?.includes('AC '+i))throw Error('未提示待断开的交流回路');
+      Ah.patch('ac'+i+'/far');Ah.togglePart();Ah.select('psu-4');
+      if(!state().blocked?.includes('PSU '+i+' 机侧'))throw Error('未提示机侧插头');
+      Ah.patch('ac'+i+'/near');Ah.togglePart();
+    }
+    Ah.select('psu-4');
+    for(let k=0;k<5;k++)Ah.togglePart();
+    if(!state().removed.has('psu-4'))throw Error('未取出电源 '+state().blocked);
+    Ah.tableView(true);Ah.select('psu-4');
+    Ah.togglePart();Ah.togglePart();
+    if(op()?.key!=='psu-4/rail')throw Error('尚未对准电源仓');
+  });
+  await frame(page);
+  const hot=page.locator('#hotspot');
+  await hot.click();await frame(page);
+  for(const key of ['engage','handle']){
+    await page.evaluate(()=>lab.Ah.patch('ac4/near'));await frame(page);
+    assert.deepEqual(await page.evaluate(()=>[lab.op()?.key,lab.state().patch,lab.state().flags['ac/4']]),
+      ['psu-4/'+key,null,1]);
+    await hot.click();await frame(page);
+  }
+  assert.equal(await page.evaluate(()=>lab.state().cursor['psu-4']),0);
+});
+
+test('桌面复装时从直柱对位回到子板，并从竖起的空架回到原盘位',async t=>{
+  const page=await open(t,'direct');
+  for(const [id,key] of [['drive-5','bay'],['daughter-1','seat']]){
+    await page.evaluate(id=>{
+      const {Ah,jumpToStop,deskBatch,state}=lab;
+      Ah.reset();jumpToStop(1);
+      if(id.startsWith('drive-')){Ah.select(id);Ah.singlePart()}
+      else deskBatch('out','daughter');
+      Ah.tableView(true);Ah.select(id);Ah.togglePart();
+      if(state().blocked)throw Error(state().blocked);
+    },id);
+    await frame(page);
+    assert.equal(await page.evaluate(()=>lab.op()?.key),id+'/'+key);
+    await page.locator('#hotspot').click();await frame(page);
+    assert.notEqual(await page.evaluate(()=>lab.op()?.key),id+'/'+key);
+  }
 });

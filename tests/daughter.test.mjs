@@ -91,7 +91,13 @@ test('子板托起、移走与复装期间的线缆权限，背板只断开供�
     await wire(n);
     assert.match(await page.locator('#end-wire-' + n + '-lift').innerText(), /已接/);
     assert.match(await page.locator('#end-wire-' + n + '-pull').innerText(), /已拔/);
-    await blocked(/固定.*支架/);
+    // The sleeve can release A. Selecting B itself must still refuse
+    // to push the plug into an absent carrier.
+    assert.ok(await page.locator('#toggle').isEnabled());
+    await click('#end-wire-' + n + '-pull');
+    assert.ok(await page.locator('#toggle').isDisabled());
+    assert.ok(await page.locator('#single-part').isDisabled());
+    assert.match((await page.locator('.actions .warning').allTextContents()).join(' '), /固定.*支架/);
   }
   await wire(19);
   await blocked(/移走.*子板/);

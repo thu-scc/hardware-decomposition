@@ -27,12 +27,18 @@ function raidSlim8(g,leaf,pad){
  netSheet(pad,alloy,0,0,0,[[3.8,3.13],[5.51,4.43],[9.55,4.43],[10.16,4.27],[10.24,4.53],[9.61,4.71],[5.43,4.71],[3.8,3.39]],[],[],7.56,'x');
  for(const z of [6.54,7.76,8.98])C(pad,0xe1e6ea,0,4.86,z,5.94,.32,.61,.14);
 }
-// The existing MCIO header on the backplane contains a central tongue.
-// Two narrow contact carriers slip around it. The blue tab draws a fork
-// beneath the keeper while the gold contact rows remain on the plug.
-function raidMcio8(g,leaf,tab,pair='00/01'){
+// The board header accepts a single PCB between opposed springs.
+// The backplane has a tongue of its own and takes two contact carriers.
+function raidMcio8(g,leaf,tab,pair='00/01',vertical=false){
  const resin=kt(0x212831,.1,.58),edge=kt(0x39414d,.13,.49),alloy=kt(0xc0c9d0,.67,.29);
- for(const d of xe){
+ if(vertical){
+  C(g,0x345c47,0,0,-4.47,22.42,1.54,5.03,.1);
+  C(g,resin,0,-.13,-1.07,24.36,5.07,2.76,.25);
+  for(const d of xe)for(let j=0;j<37;j++){
+   const length=j%3===0?3.76:3.16;
+   C(g,0xc8a354,(j-18)*.6,d*.78,-2.79-length/2,.35,.02,length);
+  }
+ }else for(const d of xe){
   C(g,resin,0,1.62*d,-3.11,23.62,.89,6.22,.08);
   if(d>0)C(g,alloy,0,-2.22,-3.12,24.18,.31,6.24,.06);
   C(g,alloy,d*11.97,.09,-3.06,.27,4.72,6.12,.065);
@@ -45,11 +51,17 @@ function raidMcio8(g,leaf,tab,pair='00/01'){
  C(g,edge,0,-.04,.43,25.88,5.58,.86,.12);
  C(g,edge,0,0,11.73,22.6,5.29,.54,.18);
  for(const d of xe){
-  C(g,alloy,d*8.84,2.32,-3,5.9,.35,6);
+  if(!vertical)C(g,alloy,d*8.84,2.32,-3,5.9,.35,6);
   C(g,resin,d*9.32,2.79,5.63,6.6,.78,9.8,.17);
   yt(g,0x141920,d*10.44,3.21,7.83,.68,.07,'y',16);
-  C(leaf,alloy,d*3.43,2.59,-1.79,1.55,.25,4.91);
-  C(leaf,alloy,d*3.43,2.86,-3.46,1.32,.49,1.2,.105);
+  if(vertical){
+   C(leaf,alloy,d*2.42,2.95,-2.45,1.4,.2,5.5);
+   C(leaf,alloy,d*2.42,2.81,.56,1.4,.2,.89).rotation.x=.36;
+   C(leaf,alloy,d*2.42,3.18,-4.45,1.13,.55,1.11,.1);
+  }else{
+   C(leaf,alloy,d*3.43,2.59,-1.79,1.55,.25,4.91);
+   C(leaf,alloy,d*3.43,2.86,-3.46,1.32,.49,1.2,.105);
+  }
   C(g,alloy,d*3.28,3.44,3.56,1.21,1.98,.49);
  }
  C(leaf,alloy,0,2.68,.97,8.42,.27,.77);
@@ -89,7 +101,7 @@ function raidTerminal(g,h,index){
    const d=stroke(),cam=Ze(d,0,.42)*(1-Ze(d,3.91,5.14));
    leaf.position.y=-.31*Math.max(t,cam);draw(t);
   },[0,.26,0]);
-  const draw=raidMcio8(frame,leaf,tab,h.pair?.replace('–','/'));draw(0);
+  const draw=raidMcio8(frame,leaf,tab,h.pair?.replace('–','/'),vertical);draw(0);
  }else{
   const leaf=joint(frame,lock,0,0,0,(node,t)=>{
    const d=stroke(),cam=Ze(d,0,card?.29:.11)*(1-Ze(d,card?2.56:1.66,card?3.5:2.74));
@@ -181,6 +193,7 @@ function raidRun(g,h,route,leg,start,end,braid){
  const pts=ribbonPath(route,14),arc=[0];
  for(let k=1;k<pts.length;k++)arc.push(arc[k-1]+pts[k].distanceTo(pts[k-1]));
  const L=arc.at(-1),N=Math.ceil(L/1.49),step=L/N,sides=18;
+ if(h.direct)h.straightLength=L+start.tail+end.tail;
  const base=[],line=[],tan=[],span=[],uv=[],indices=[],ring=[];
  const geo=new Ye(),R=leg?2.38:4.01;
  let cursor=1;
@@ -211,19 +224,20 @@ function raidRun(g,h,route,leg,start,end,braid){
  if(!leg)target(tag,h.id+'/carry',0,4.24,0);
  const delta=new I(),wide=new I(),thin=new I(),axis=new I(),basis=new ae();
  const half=Math.PI/2,turns=[],slack=[],fold=[];
- const shoulder=h.direct&&h.id==='wire-44'?[]:null;
+ const shoulder=h.direct&&h.id==='wire-44'?[]:null,crown=shoulder&&[];
  for(let k=0;k<=N;k++){
   // The bare corridor between the coolers is free to take the extra
   // length from J17/J18. The branches bow independently above the tray.
   const s=k*step;
   slack.push(h.direct?Ze(s,16,L*.45)*(1-Ze(s,L*.45,L-22)):leg?Ze(s,10,L*.48)*(1-Ze(s,L*.48,L-21)):Ze(s,30,99)*(1-Ze(s,99,174)));
   if(shoulder)shoulder.push(Ze(s,8,26)*(1-Ze(s,26,48)));
+  if(crown)crown.push(Ze(s,10,35)*(1-Ze(s,35,74)));
   fold.push(Ze(s,161,246)*(1-Ze(s,246,353)));
   turns.push(new I());
  }
  // Solve the height of a bow against the actual jacket length. The shape
  // weights vanish at both ferrules and on the splitter.
- function takeUp(weights,dy,dz,share=1){
+ function takeUp(weights,dy,dz,share=1,lengthGoal=L){
   if(!share)return;
   let lo=0,hi=53;
   for(let pass=0;pass<12;pass++){
@@ -235,7 +249,7 @@ function raidRun(g,h,route,leg,start,end,braid){
     delta.y+=dy*rise;delta.z+=dz*rise;
     length+=delta.length();
    }
-   if(length<L)lo=bend;else hi=bend;
+   if(length<lengthGoal)lo=bend;else hi=bend;
   }
   lo*=share;
   for(let k=1;k<N;k++){line[k].y+=dy*lo*weights[k];line[k].z+=dz*lo*weights[k]}
@@ -255,15 +269,14 @@ function raidRun(g,h,route,leg,start,end,braid){
    if(h.direct)p.y+=lift;else p.z+=lift;
    if(tuck)p.z-=tuck*Ze(s,8,27)*(1-Ze(s,27,54));
    p.z-=b*(1-Ze(t,5,leg?49:46));
-   if(!leg&&end&&b){
-    const roll=b*Ze(t,7,21)*(1-Ze(t,24,54));
-    p.x-=roll*.78;p.y+=roll*.46;
-   }
   }
   if(!(a||b))return;
   // Redistribute slack by solving for one smooth bow with fixed shoulders.
   // Keep the lower SAS branch away from the upper one when only P0 is free.
-  takeUp(slack,leg===1?0:1,leg===1?-1:0,free);
+  // A shallow bow can have two solutions at the installed length.
+  // Ease into the working one as the plug leaves its shroud.
+  const out=Ze(a+b,0,2.6);
+  takeUp(slack,leg===1?0:1,leg===1?-1:0,free*out);
   if(free<1)takeUp(shoulder,0,-1);
  }
  // Interpolate tangents, then integrate segment lengths. A pointwise blend
@@ -277,7 +290,17 @@ function raidRun(g,h,route,leg,start,end,braid){
    const spread=side*.38*Math.sin(Math.PI*u)**2;
    const level=leg?-.097*Ze(s,2,10)*(1-Ze(s,22,31))+.032*Ze(s,L-32,L-19)*(1-Ze(s,L-14,L-3)):0;
    const a=yaw+(half-spread-yaw)*flat,b=pitch+(level-pitch)*flat;
-   turns[k].set(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)).multiplyScalar(t.length()*(1-flat)+step*flat);
+   const length=t.length()*(1-flat)+step*flat;
+   const dir=turns[k].set(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b));
+   if(h.direct&&s<36){
+    // At the vertical header yaw is undefined. Swing the whole
+    // strain relief with the ferrule before blending into the braid.
+    const cos=Math.cos(half*flat),sin=Math.sin(half*flat);
+    t.normalize().lerp(axis.set(0,1,0),flat).normalize();
+    axis.set(cos*t.x+sin*t.y,cos*t.y-sin*t.x,t.z);
+    dir.lerp(axis,1-Ze(s,8,36)).normalize();
+   }
+   dir.multiplyScalar(length);
   }
   // Keep the middle of the lead in the operator's hands while unfolding.
   const middle=Math.round(N/2);
@@ -306,8 +329,45 @@ function raidRun(g,h,route,leg,start,end,braid){
   }
   for(let k=turnEnd-1;k>=0;k--)line[k].copy(line[k+1]).add(turns[k]);
  }
+ // Ease the tight bends created by shortening the run between two
+ // rigid ends. Bound the sagitta over each pair of spans, alternating
+ // directions so that neither end walks. Keep the crimp axes fixed.
+ function easeBends(amount){
+  if(!amount||leg)return;
+  const diameter=2*fs(R,8,amount);
+  for(let pass=0;pass<36;pass++){
+   let changed=false;
+   for(let i=2;i<N-1;i++){
+    const k=pass%2?N-i:i,p=line[k],a=line[k-1],b=line[k+1];
+    const height=axis.lerpVectors(a,b,.5).distanceTo(p);
+    const limit=p.distanceTo(a)*p.distanceTo(b)/diameter;
+    if(height>limit+.0001){
+     p.lerp(axis,.8*(1-limit/height));changed=true;
+    }
+   }
+   if(!changed)break;
+  }
+ }
+ // Parallel transport a cross-section from the vertical boot. A fixed
+ // world up vector flips whenever the elbow turns past vertical. Reuse
+ // the span scratch after straighten, and spread the remaining turn
+ // between the two crimp collars rather than twisting either one.
+ function bootRoll(flat){
+  turns[0].set(0,0,1);
+  for(let k=1;k<=N;k++){
+   const a=tan[k-1],b=tan[k],prev=turns[k-1];
+   turns[k].copy(prev).addScaledVector(axis.addVectors(a,b),-prev.dot(b)/(1+a.dot(b))).normalize();
+  }
+  const end=tan[N],last=turns[N];
+  wide.set(0,1,0).applyAxisAngle(end,half*flat);
+  const roll=Math.atan2(end.dot(delta.crossVectors(last,wide)),last.dot(wide));
+  // Follow the installed half turn back to zero as the run straightens.
+  return roll-2*Math.PI*Math.round((roll+Math.PI*(1-flat))/(2*Math.PI));
+ }
+ let installedLength;
  function pose(flat,carry,anchor,park=0){
-  relax(start?.stroke()||0,end?.stroke()||0);
+  const pull=end?.stroke()||0;
+  relax(start?.stroke()||0,pull);
   // Feed the loose card end forward from under the crossbar. Keep the
   // original side turn in place until the near end is past the apron.
   if(h.direct&&carry&&flat<1){
@@ -338,8 +398,15 @@ function raidRun(g,h,route,leg,start,end,braid){
    line[k].lerp(delta,1-Ze(Math.abs(k-at),land,land+7));
   }
   if(park)foldForward(park);
+  easeBends(Math.max(Ze(pull,0,3),Ze(carry,0,.15)));
+  // The short direct lead can keep the recovered length above
+  // its board shoulder once the outer rail no longer covers it.
+  if(crown){
+   installedLength??=line.reduce((d,p,i)=>i?d+p.distanceTo(line[i-1]):0,0);
+   if(pull&&flat<1)takeUp(crown,1,0,Ze(pull,0,.7),fs(installedLength,L,flat));
+  }
   for(let k=0;k<=N;k++){
-   const p=line[k],t=tan[k].subVectors(line[Math.min(N,k+1)],line[Math.max(0,k-1)]).normalize();
+   const t=tan[k].subVectors(line[Math.min(N,k+1)],line[Math.max(0,k-1)]).normalize();
    // Force the first and last ring square to the ferrules. The two branch
    // roots share the centreline of the rigid splitter, even in transit.
    if(k===0||k===N){
@@ -348,13 +415,12 @@ function raidRun(g,h,route,leg,start,end,braid){
     else if(h.direct&&!k)t.set(Math.sin(half*flat),Math.cos(half*flat),0);
     else t.set(Math.sin(yaw),0,Math.cos(yaw));
    }
-   if(h.direct&&k*step<28){
-    // The CPU plug exits along +Y, with its broad side along Z. Keep
-    // the first ring square to the vertical header while lifting.
-    const f=Ze(k*step,10,28);
-    wide.set((1-f)*f, f,1-f);
-    wide.addScaledVector(t,-wide.dot(t)).normalize();
-    wide.applyAxisAngle(t,-half*flat*f);
+  }
+  const roll=h.direct?bootRoll(flat):0;
+  for(let k=0;k<=N;k++){
+   const p=line[k],t=tan[k];
+   if(h.direct){
+    wide.copy(turns[k]).applyAxisAngle(t,roll*Ze(k*step,13,L-8));
    }else if(park&&k<turnEnd){
     wide.set(0,t.z,-t.y).normalize();
    }else{

@@ -273,7 +273,7 @@ function cableProgress(s,op,cursor,flags,removed){
   if(removed.has(id)){cursor[id]=p.split;return}
   // Trying a latch on a seated end is reversible. Keep the outstanding
   // refit step until that plug actually leaves its socket.
-  if(s.cursor[id]>p.split&&op.cableDirect&&s.cableEnd&&
+  if(s.cursor[id]>p.split&&op.cableDirect&&
      ends.some(e=>e.catchKey===op.key&&!e.lock&&flags[e.catchKey])){
    cursor[id]=s.cursor[id];return;
   }
@@ -332,6 +332,16 @@ function cableOperation(s){
   return {...a,cableDirect:true};
  }
  if(!id.startsWith('wire-'))return;
+ // A bracket exchange borrows only the backplane plugs. While the
+ // bracket cannot take insertion force, the sleeve can release the
+ // board end. A manual refit keeps its outstanding insertion instead.
+ if(!s.cableEnd&&i>p.split&&bpEnds.has(id)&&s.autoParts?.has(id+'/pull')&&
+    f[id+'/pull']&&!f[id+'/lift']&&(s.removed.has(frontFrameId)||frontFrameLoose(s)))
+  return {...cableBatchOp(s,p.ops[0],false),cableDirect:true};
+ // With the fan tray still seated only the SATA motherboard latch
+ // is accessible. Leave any explicit rear plug selection alone.
+ if(!s.cableEnd&&!i&&id==='wire-41'&&!onMat(s,fanFrameId))
+  return {...ends[0].release,cableDirect:true};
  // After the tray is brought back and supported, the retained braid
  // needs only its tray end. Selecting a particular plug still wins.
  if(!s.planningRemoval&&!s.cableEnd&&lowerLeads.includes(id)&&s.cursor['daughter-1']===9&&
@@ -344,6 +354,9 @@ function cableOperation(s){
   if(bpEnds.has(id)&&(s.removed.has(frontFrameId)||frontFrameLoose(s))||host&&frontFrameLoose(s))
    return {...ends.find(e=>e.flag===id+'/lift').insert,cableDirect:true};
  }
+ // A cleared fan bay exposes JP1 even while SlimSAS covers JF1.
+ if(!s.cableEnd&&!i&&!withRaid&&id===panelLead.id&&onMat(s,fanFrameId)&&!onMat(s,'wire-41'))
+  return {...ends[1].pull,cableDirect:true};
  // If SlimSAS still crosses JF1, JP1 is the only accessible loose
  // head. Picking its jacket should allow that one connection back.
  if(!s.planningRemoval&&!s.cableEnd&&!withRaid&&id===panelLead.id&&f[id+'/pull']&&!f[id+'/lift']&&!onMat(s,'wire-41'))

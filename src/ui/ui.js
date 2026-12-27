@@ -636,9 +636,9 @@ function workCommands(s){
  if(!member.hidden)member.textContent=stow?(s.flags[stow.flag]?'取回 ':'理开 ')+stow.port+' 插头':inlet?(op.key===inletRouteKey?'切到主板插头':'切到沿侧壁收线'):wire?'整线操作':'单独操作'+Dn(s.benchMember);
  const warning=!whole&&step.hidden&&member.hidden&&(s.blocked||plan?.reason);
  box.toggleAttribute('data-blocked',!!warning);
- const optic=sfpUnit(s.cableEnd);
+ const optic=sfpUnit(s.cableEnd),plate=blankControls.get(op?.key);
  box.firstElementChild.textContent=warning||s.blocked||activeCord(s)?.name||
-  (optic?'P'+optic.n+' SFP28 光模块':Dn(s.selected));
+  (plate&&op.key.startsWith(s.selected+'/blank')?slotName(plate):optic?'P'+optic.n+' SFP28 光模块':Dn(s.selected));
  box.hidden=piece.hidden&&step.hidden&&member.hidden&&!warning;
  if(whole)piece.title=browsingMat(s)?'再次点击桌面上的'+Dn(s.selected)+'也可执行此操作':'按顺序完成本件操作';
 }
