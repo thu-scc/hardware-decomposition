@@ -256,8 +256,11 @@ function patchTube(root,colour,r,key,preformed=false){
    {start:0,end:0,key:base+'/near'},{start:0,end:0,key:base+'/far'}
  ];
  const d=new I(),e=new I(),b=new I();
- return pts=>{
-  const samples=preformed?pts:dress(ribbonPath(pts,7)),n=samples.length;
+ const draw=pts=>{
+  const path=preformed?pts:dress(ribbonPath(pts,7));
+  // A loose cord can be gathered after the rack-side service loop has
+  // been solved. Sweep and hit-test the resulting centreline just once.
+  const samples=draw.gather?draw.gather(path):path,n=samples.length;
   if(n>rings)throw Error('Rack cable exceeds ring capacity');
   e.set(1,0,0);
   let len=0;
@@ -283,6 +286,7 @@ function patchTube(root,colour,r,key,preformed=false){
   }
   mesh.userData.mm=len;mesh.userData.route=samples;
  };
+ return draw;
 }
 // Both legs climb behind the rack, rest over its rear roof beam and
 // turn down into the cold-aisle OSFP. Sliding a return bend by half

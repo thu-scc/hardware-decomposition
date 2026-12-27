@@ -313,3 +313,90 @@ test('供电 Y 线换接时给半接线束保留另一支的插座',async t=>{
     assert.equal(await status(),'GPU_PWR'+to)
   }
 })
+
+test('走近、横移和偏心滚轮缩放后，左拖保持视野中心的实物不动',async t=>{
+  const {page,click}=await open(t,'raid','reduce',{width:1440,height:900})
+  // Observe the existing camera and scene through their constructors. Cast
+  // an independent ray against visible triangles, not the controls' target.
+  await page.evaluate(()=>{
+    const {Fg,Jc,I,jf,it}=RackLabVendor
+    const update=Fg.prototype.update,world=Jc.prototype.updateMatrixWorld
+    Fg.prototype.update=function(...args){window.orbit=this;return update.apply(this,args)}
+    Jc.prototype.updateMatrixWorld=function(...args){
+      if(this.children.length>1)window.room=this
+      return world.apply(this,args)
+    }
+    window.measure=reset=>{
+      const camera=orbit.object, direction=camera.getWorldDirection(new I())
+      camera.updateMatrixWorld()
+      if(reset){
+        const sight=new jf(),meshes=[]
+        room.traverseVisible(m=>{
+          if(m.isMesh&&!m.userData.ignorePick&&m.material.visible&&m.material.opacity>.4)meshes.push(m)
+        })
+        sight.setFromCamera(new it(0,0),camera)
+        const first=sight.intersectObjects(meshes,false).find(x=>x.distance>=camera.near)
+        window.surface=first.point.clone()
+        window.initialDirection=direction
+      }
+      const p=surface.clone().project(camera)
+      return {error:Math.hypot(p.x,p.y),turn:initialDirection.angleTo(direction),y:surface.y}
+    }
+  })
+  await click('#server')
+  await page.waitForFunction(()=>window.orbit&&window.room)
+  const box=await page.locator('#scene').boundingBox(),x=box.x+box.width*.63,y=box.y+box.height*.57
+  async function drag(){
+    await page.mouse.move(x,y)
+    const start=await page.evaluate(()=>measure(true))
+    await page.mouse.down()
+    await page.mouse.move(x+80,y-38,{steps:6})
+    const moved=await page.evaluate(()=>measure(false))
+    await page.mouse.up()
+    assert.ok(moved.turn>.08,'左键应旋转')
+    assert.ok(moved.error<.0001,'中心实物偏离光轴 '+moved.error)
+    return start
+  }
+  await drag()
+  await click('#server')
+  for(const key of ['w','d','e']){
+    await page.keyboard.down(key)
+    await page.locator('#stage[data-moving]').waitFor()
+    await page.waitForTimeout(key==='w'?270:70)
+    await page.keyboard.up(key)
+  }
+  await page.mouse.move(x+140,y-90)
+  await page.mouse.wheel(0,-260)
+  await page.waitForTimeout(80)
+  await page.keyboard.down('Shift')
+  await drag()
+  await page.keyboard.up('Shift')
+  await click('#view')
+  await click('#views [data-id=top]')
+  await page.waitForTimeout(80)
+  const top=await page.evaluate(()=>measure(true))
+  assert.ok(top.y>155&&top.y<190,'俯视应该看到服务器顶盖，实际高度 '+top.y)
+  assert.equal(await page.locator('#stage[data-moving]').count(),0)
+})
+
+test('播放时先切到工作台再点暂停，暂停立即停镜，继续先返回当前动作',async t=>{
+  const {page,click}=await open(t,'raid','no-preference')
+  await page.evaluate(()=>{
+    const proto=RackLabVendor.Fg.prototype,update=proto.update
+    proto.update=function(...args){window.orbit=this;return update.apply(this,args)}
+  })
+  await click('#batch-remove')
+  await page.waitForFunction(()=>window.orbit&&orbit.getDistance()<750)
+  await click('#bench')
+  await page.waitForTimeout(135)
+  await click('#pause')
+  const pose=()=>page.evaluate(()=>[...orbit.object.position.toArray(),...orbit.target.toArray()])
+  const stopped=await pose()
+  await page.waitForTimeout(500)
+  assert.deepEqual(await pose(),stopped)
+  await click('#pause')
+  await page.waitForFunction(()=>orbit.getDistance()<135)
+  assert.equal(await page.locator('#batch-title').textContent(),'关闭系统')
+  await click('#takeover')
+  await page.locator('#playback').waitFor({state:'hidden'})
+})

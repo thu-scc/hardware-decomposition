@@ -161,6 +161,11 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); height
   mask-image: linear-gradient(to bottom, transparent, #0009 20%, #000 70%, #0005 100%);
 }
 #stage, #scene, #work-line, #hints { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+#stage[data-moving]::after {
+  content: ""; pointer-events: none; position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%); width: 8px; height: 8px; border-radius: 50%;
+  border: 1.5px solid white; box-shadow: 0 0 0 1px #132442aa, inset 0 0 0 1px #13244288;
+}
 #scene { touch-action: none; outline: none; }
 .model-title { background: color-mix(in srgb, var(--surface) 93%, transparent); border-radius: 12px; padding: 10px 14px; position: absolute; left: clamp(20px, 3cqw, 44px); top: clamp(20px, 3.5cqh, 40px); pointer-events: none; }
 .model-title h1 { font-size: clamp(23px, 2.7cqw, 32px); font-weight: 765; line-height: 1.25; letter-spacing: -.9px; }

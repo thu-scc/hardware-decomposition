@@ -1516,16 +1516,19 @@ function b_(n,parts) {
       yt(ear,qn,x,y,357.93,1.51,.78,'z',14);
       for(const d of Li)C(ear,Ke,x,y,357.48,2.12,.41,.12).rotation.z=d*.785;
     }
+    const plunger=Xe(ear);
+    plunger.name='front power button';
+    plunger.userData.joint=true;
     for(const [y,r] of [[51.45,3.41],[44.44,1.17]]){
       const pwr=y>50;
       C(ear,ink,0,y,361.03,5.74,5.71,2.58,.32);
       C(ear,qn,0,y,362.34,5.53,5.49,.39,.19);
       yt(ear,ink,0,y,363.57,1.78,2.14,'z',18);
-      yt(ear,pwr?red:ink,0,y,pwr?365.62:365.1,r,pwr?2.36:1.34,'z',28);
+      yt(pwr?plunger:ear,pwr?red:ink,0,y,pwr?365.62:365.1,r,pwr?2.36:1.34,'z',28);
       for(const d of Li)for(const v of Li)C(ear,qn,d*2.01,y+v*1.91,358.29,.83,1.02,.35);
     }
-    sl(ear,new js(1.62,.31,6,28,4.86),oi,0,51.45,366.82).rotation.z=2.28;
-    C(ear,oi,0,52.58,366.87,.63,2.32,.25,.11);
+    sl(plunger,new js(1.62,.31,6,28,4.86),oi,0,51.45,366.82).rotation.z=2.28;
+    C(plunger,oi,0,52.58,366.87,.63,2.32,.25,.11);
     for(const y of lamps){
       C(ear,ink,lx,y,360.49,3.94,2.63,1.45,.18);
       C(ear,lens,lx,y,363.55,3.26,1.94,4.79,.17);

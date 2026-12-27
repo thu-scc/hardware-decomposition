@@ -87,7 +87,12 @@ function signals(b: Blueprint, raid: boolean) {
   b.rule('pcie-root', c => {
     boardAccess(c)
     const n = indexOfSlot(activeSlot(c))
-    if (n % 10 < 8) {
+    // When the daughterboard plugs are free the two ribbons of a slot
+    // lift together. The adjacent slot does not have to leave the machine.
+    // When laying in the folded runs, keep the existing bottom-up order.
+    if (c.out && n % 2 === 1) {
+      c.empty(port(n + 1), '先解开同槽 B 端的折返段，留出主板插头上提的空间')
+    } else if (!c.out && n % 10 < 8) {
       const why = '上方折返段盖住主板端，先移开紧邻的上层排线'
       c.empty(mcio(n + 1), why)
       c.empty(port(n + 1), why)

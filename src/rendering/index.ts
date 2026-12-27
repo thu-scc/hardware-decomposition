@@ -17,6 +17,9 @@ export interface Stage {
   aimTargets(ids: readonly string[]): void
   targetPoint(id: string): { x: number; y: number } | null
   focus(id: string): void
+  frameAction(ids: readonly string[], options?: { instant?: boolean; destination?: string }): number
+  suspendAction(): () => number
+  endAction(keepView?: boolean): void
   highlight(id: string | null): void
   view(mode: string): void
   dispose(): void

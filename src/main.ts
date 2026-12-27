@@ -270,7 +270,7 @@ async function dispatch(cmd:string,id=''){
   if(cmd==='graph'){dag();return}
   if(cmd==='pause'||cmd==='resume'){player.pause(cmd==='pause');return}
   if(cmd==='takeover'||cmd==='practice'){
-    demo=false;session.takeover();player.pause(false)
+    demo=false;session.takeover();player.takeover()
     if(!responding)refresh()
     return
   }
@@ -279,7 +279,7 @@ async function dispatch(cmd:string,id=''){
       afterStroke={cmd,id}
       demo=false
       session.takeover()
-      player.pause(false)
+      player.takeover()
       ui.notice('当前动作完成后切换')
     }else ui.notice('请先完成当前动作，或选择停止并接管。')
     return
@@ -327,7 +327,11 @@ async function dispatch(cmd:string,id=''){
       case 'install':case 'remove':{
         if(workspace)break
         const mode=cmd==='remove'?'remove':'assemble'
-        await perform(targets(m.b,session.world,mode,id),mode,true)
+        const completed=await perform(targets(m.b,session.world,mode,id),mode,true)
+        if(completed&&mode==='remove'&&id==='all'&&!afterStroke){
+          select(null)
+          stage.view('table')
+        }
         break
       }
       case 'demo':

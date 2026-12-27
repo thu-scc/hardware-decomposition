@@ -92,6 +92,8 @@ export function visualLibrary(read) {
     src('rendering/patches'),
     src('rendering/driver'),
     src('rendering/poses'),
+    src('rendering/action-camera'),
+    src('rendering/navigation'),
     src('rendering/viewport'),
     '}; })();',
   ].join('\n');

@@ -35,6 +35,34 @@ function opening(id, frame, point, size, tolerance = .25, collection = openings)
 }
 const frames = new Set([fanFrameId, frontFrameId]);
 const frameOrder = [...geom.values()].sort((a, b) => +frames.has(b.id) - +frames.has(a.id));
+// Keys here name mechanical pivots, not saved locations. Each spring belongs
+// to its plug, including both independent branches of a Y harness.
+const releaseFor = new Map();
+for (const key of joints.keys()) {
+  const match = /^(wire-\d+)\/(lift|liftA|liftB|pull)$/.exec(key);
+  if (match) {
+    const [, owner, end] = match;
+    const branch = end === 'liftB' && joints.has(owner + '/clipC');
+    const pad = owner + '/clip' + (branch ? 'C' : end === 'pull' || end === 'liftB' ? 'B' : 'A');
+    if (joints.has(pad)) releaseFor.set(key, pad);
+  }
+  if (/^gpu-\d+\/plug$/.test(key)) releaseFor.set(key, key.replace('/plug', '/clip'));
+}
+const unplugged = .55;
+// Separate the short removal from the transfer across the room. Both the
+// lens and the mechanic use these clearances, in model millimetres.
+const drawOut = { drive: 167, intake: 92, cage: 172, trim: 49, psu: 234, ocp: 163 };
+const liftOut = { bridge: 19, battery: 9, dimm: 27, cpu: 19, fan: 99, sink: 51, blank: 124,
+  cover: 84, gpu: 114, nic: 105, raid: 105, daughter: 66, main: 46, brace: 32, backplane: 45 };
+function unseatCell(node, u) {
+  // Lift the left edge while the opposite side is still retained in BT1.
+  const tilt = .28 * around(u, .12, .27, .39, .59);
+  latch('battery-1/clip', around(u, 0, .13, .23, .35));
+  latch('battery-1/spring', Ze(u, .12, .27));
+  node.rotation.z -= tilt;
+  node.position.x += 10 * (1 - Math.cos(tilt)) - 3.8 * Ze(u, .25, .39);
+  node.position.y += 10 * Math.sin(tilt);
+}
 let occupied = new Map();
 function place(before, after, action, progress) {
   version++;
@@ -74,14 +102,14 @@ function place(before, after, action, progress) {
         const bolthead = nodes.bolts[n - 1];
         bolthead.position.copy(bolthead.userData.at);
         bolthead.quaternion.identity();
-        const weight = screw ? 1 - .999 * driverTurn(phase(screw), .52) : 0;
+        const weight = screw ? 1 - .999 * driverTurn(phase(screw), unthreaded) : 0;
         if (screw) bind(screw, nodes.bolts[n - 1]);
         return weight;
       };
       inner(d, 1 - Ze(loose, .11, .26), 1 - Ze(loose, 0, .14), bolt(1), bolt(2), around(transfer, 0, .04, .16, .26));
       for (const n of [1, 2]) {
         const slot = id + '/hole' + n, key = occupied.get(slot), bin = tray.get(key);
-        if (bin && phase(key) > .52) toDesk(nodes.bolts[n - 1], bin.position, bin.quaternion, Ze(phase(key), .52, 1), 158);
+        if (bin && phase(key) > unthreaded) toDesk(nodes.bolts[n - 1], bin.position, bin.quaternion, Ze(phase(key), unthreaded, 1), 158);
       }
     } else {
       const reach = 1 - Ze(loose, .12, .21);
@@ -109,16 +137,23 @@ function place(before, after, action, progress) {
       key.endsWith('/ssd') || key.endsWith('/filler') || key.includes('/optic')) continue;
     // A complete lead is carried only after its final crimp clears the pins.
     const ends = cableEnds.get(definitions.get(id)?.owner);
-    const carry = ends?.length > 1 && ends.every(key => key === id || phase(key) === 1);
-    const value = recesses.get(j.g)?.captive ? driverTurn(phase(id)) : Ze(phase(id), 0, carry ? .31 : 1);
-    j.t = value;
+    const carry = ends?.length > 1 && (ends.every(k => before[k] === 'bench') || ends.every(k => after[k] === 'bench'));
+    const u = phase(id), local = carry ? Math.min(1, u / unplugged) : u;
+    const pad = releaseFor.get(key);
+    const release = pad && before[id] !== after[id] && after[id] === 'bench';
+    // Pull the tab before moving the boot. The nose cams over its own
+    // shoulder during insertion. No simultaneous pair lifts the loom early.
+    if (pad) latch(pad, release ? around(local, 0, .24, .56, .84) : 0);
+    j.t = recesses.get(j.g)?.captive ? driverTurn(u) : Ze(local, release ? .27 : 0, 1);
     j.target = +out(after[id]);
     j.apply();
   }
-  const running = !phase('system') && patch.items.some(p => p.item.type === 'ac' && phase(p.a) < .5 && phase(p.b) < .5);
+  const running = phase('system') < .43 && patch.items.some(p => p.item.type === 'ac' && phase(p.a) < .5 && phase(p.b) < .5);
   indicator.color.setHex(running ? 0x43ffc0 : 0x252e35);
-  button.position.z = 366.95 - .7 * around(phase('system'), 0, .31, .62, 1);
-  switchFace.opacity = .3 * around(phase('system'), 0, .31, .62, 1);
+  const pressPower = around(phase('system'), 0, .31, .62, 1);
+  plunger.position.z = -.83 * pressPower;
+  button.position.z = 366.95 + plunger.position.z;
+  switchFace.opacity = .18 * pressPower;
   for (const p of frameOrder) {
     const { node, id, kind, n, base, angle, stow } = p;
     if (kind === 'blank' || kind === 'wire' || kind === 'jumper') continue;
@@ -128,23 +163,23 @@ function place(before, after, action, progress) {
     node.position.copy(anchor?.base || base);
     node.quaternion.copy(anchor?.angle || angle);
     if (kind === 'cover') {
-      const press = around(u, 0, .07, .14, .25);
+      const press = after[id] === 'bench' ? around(u, 0, .07, .14, .25) : 0;
       latch('lid/release', press);
       latch('lid/release2', press);
       node.position.z -= lidStroke * Ze(u, .07, .24);
     }
     if (kind === 'drive') {
       const hand = phase(id + '/handle');
-      latch(id + '/release', around(hand, 0, .16, .62, 1));
+      latch(id + '/release', after[id + '/handle'] === 'open' ? around(hand, 0, .16, .62, 1) : 0);
       latch(id + '/slide', Ze(hand, .22, 1));
     }
     if (kind === 'psu') {
-      latch(id + '/release', around(u, 0, .06, .19, .3));
+      latch(id + '/release', after[id] === 'bench' ? around(u, 0, .06, .19, .3) : 0);
       latch(id + '/handle', around(u, 0, .11, .5, .84));
     }
     if (kind === 'intake' || kind === 'fan') {
       const [a, b] = kind === 'fan' ? ['release', 'release2'] : ['left', 'right'];
-      const pressed = around(u, 0, .08, .22, .34);
+      const pressed = after[id] === 'bench' ? around(u, 0, .08, .22, .34) : 0;
       latch(id + '/' + a, pressed);
       latch(id + '/' + b, pressed);
     }
@@ -163,23 +198,27 @@ function place(before, after, action, progress) {
       node.position.sub(holder.base).applyQuaternion(holder.node.quaternion).add(holder.node.position);
       node.quaternion.premultiply(holder.node.quaternion);
     }
+    if (kind === 'battery') unseatCell(node, u);
     if (u && stow) {
       const front = ['drive', 'intake', 'cage', 'trim'].includes(kind);
       const rear = kind === 'psu' || kind === 'ocp';
-      const distance = ({ drive: 167, intake: 92, cage: 172, trim: 49, psu: 234, ocp: 163 })[kind];
-      const low = kind === 'cover' ? .22 : .055;
-      if (front || rear) node.position.z += (rear ? -1 : 1) * distance * Ze(u, low, .3);
-      if (kind === 'main') node.position.z += 17 * Ze(u, 0, .08);
-      if (kind === 'bpframe') node.position.z -= 36 * Ze(u, 0, .085);
-      if (kind === 'battery') latch('battery-1/clip', around(u, 0, .06, .19, .32));
-      const lift = kind === 'cover' ? 84 : kind === 'backplane' ? 45 : 218;
       const exit = rear && chassis.position.z < 400 && chassis.position.x < 300;
-      if (exit) node.position.z -= 414 * Ze(u, .26, .44);
-      node.position.y += lift * Ze(u, front || rear ? .26 : low, .46);
-      const transit = Ze(u, exit ? .42 : .36, 1);
-      const corner = exit ? Ze(u, .54, .88) : 0;
+      const clearance = liftOut[kind] ?? 68;
+      const low = kind === 'cover' ? .22 : kind === 'battery' ? .32 : .09;
+      if (front || rear) {
+        node.position.z += (rear ? -1 : 1) * drawOut[kind] * Ze(u, low, .5);
+        if (exit) node.position.z -= 414 * Ze(u, .5, .65);
+        node.position.y += 218 * Ze(u, exit ? .62 : .5, .72);
+      } else {
+        if (kind === 'main') node.position.z += 17 * Ze(u, 0, .1);
+        if (kind === 'bpframe') node.position.z -= 36 * Ze(u, 0, .1);
+        node.position.y += clearance * Ze(u, low, .5);
+        if (kind !== 'cover' && kind !== 'backplane') node.position.y += (218 - clearance) * Ze(u, .5, .71);
+      }
+      const transit = Ze(u, .6, 1);
+      const corner = exit ? Ze(u, .74, .93) : 0;
       if (exit) {
-        node.position.x = fs(node.position.x, 533, Ze(u, .42, .57));
+        node.position.x = fs(node.position.x, 533, Ze(u, .64, .77));
         node.position.z = fs(node.position.z, stow.at.z + mat.position.z - chassis.position.z, corner);
       }
       let destination = stow;
@@ -192,7 +231,7 @@ function place(before, after, action, progress) {
         destination = { at: at.clone().lerp(stow.at, free), q: q.clone().slerp(stow.q, free) };
         destination.at.y += 49 * Math.sin(free * Math.PI);
       }
-      toDesk(node, destination.at, destination.q, exit ? Ze(u, .57, 1) : transit, 207);
+      toDesk(node, destination.at, destination.q, exit ? Ze(u, .76, 1) : transit, 207);
     }
     if (spread && !u) {
       const tier = { cover: 620, brace: 514, bridge: 408, gpu: 246, nic: 233, raid: 233,
@@ -211,14 +250,14 @@ function place(before, after, action, progress) {
     const support = joints.get(mount + '/face')?.g || mat;
     if (support !== j.g.parent) support.add(j.g);
     j.g.quaternion.identity();
-    j.t = Ze(u, 0, .34);
+    j.t = Ze(u, 0, .53);
     j.apply();
     if (support === mat) {
       j.g.position.copy(slot);
       j.g.quaternion.copy(q);
     } else if (u) {
       if (item.kind === 'filler') j.g.position.x += 38 * j.t;
-      toDesk(j.g, slot, q, Ze(u, .29, 1), 119);
+      toDesk(j.g, slot, q, Ze(u, .51, 1), 119);
     }
   }
   // The transceiver datum is on the movable card. The LC shoulder is
@@ -228,12 +267,12 @@ function place(before, after, action, progress) {
     const id = 'sfp-' + n, optic = joints.get('ocp-1/optic' + n);
     const socket = Number(mounted(id)?.at(-1)) || n, u = phase(id);
     const [x, y, z] = sfpPorts[socket - 1];
-    optic.g.position.copy(ocp.position).add(new I(x, y, z - 62 * Ze(u, 0, .3)));
+    optic.g.position.copy(ocp.position).add(new I(x, y, z - 62 * Ze(u, .03, .52)));
     optic.g.quaternion.identity();
     optic.dust.visible = false;
     if (u) {
-      optic.g.position.y += 53 * Ze(u, .25, .42);
-      toDesk(optic.g, new I(-287 - 22 * (n - 1), 4.5, -700), normal, Ze(u, .34, 1), 285);
+      optic.g.position.y += 53 * Ze(u, .52, .67);
+      toDesk(optic.g, new I(-287 - 22 * (n - 1), 4.5, -700), normal, Ze(u, .59, 1), 285);
     }
     opening('ocp-1/port' + socket, ocp, [x, y, z], [13.3, 8.7, 3], 1);
     opening(id + '/lc', optic.g, [0, -.45, sfpFace], [12.3, 7.6, 2], 1);
@@ -257,15 +296,15 @@ function solveAccessories(phase, mounted) {
     const id = occupied.get(slot);
     const u = id ? phase(id) : 1;
     fastener.g.quaternion.identity();
-    latch(drawing, driverTurn(u, .6));
+    latch(drawing, driverTurn(u, unthreaded));
     if (id) {
       fastener.g.visible = u < 1;
       bind(id, fastener.g);
-      if (u > .6 && u < 1) {
+      if (u > unthreaded && u < 1) {
         const bin = tray.get(definitions.get(id)?.mesh);
         if (bin) {
           fastener.g.visible = true;
-          toDesk(fastener.g, bin.position, bin.quaternion, Ze(u, .6, 1), 410);
+          toDesk(fastener.g, bin.position, bin.quaternion, Ze(u, unthreaded, 1), 410);
         }
       }
     } else opening(slot, fastener.g.parent, fastener.home, [5.5, 5.5, 5.5], .92);
@@ -303,11 +342,11 @@ function solveAccessories(phase, mounted) {
     const seat = spareLocations.get(slot) || b;
     const node = b.g;
     node.visible = true;
-    node.position.set(seat.x, 108 + 157 * Ze(u, 0, .34), -364 - 43 * Ze(u, .21, .41));
+    node.position.set(seat.x, 108 + 157 * Ze(u, .04, .59), -364 - 43 * Ze(u, .46, .64));
     node.rotation.set(0, 0, 0);
     const at = new I(-1139 + 21 * i, 1.03, -666);
     const flat = normal.clone().setFromAxisAngle(new I(1, 0, 0), Math.PI / 2);
-    toDesk(node, at, flat, Ze(u, .32, 1), 193);
+    toDesk(node, at, flat, Ze(u, .59, 1), 193);
     bind(plate.id, node);
   }
   const support = joints.get('riser-1/bracket');
@@ -324,7 +363,7 @@ function solveCables(phase, mounted) {
     const p = geom.get(h.id), { node, base, angle } = p;
     const ends = cableEnds.get(h.id) || [];
     const allOff = ends.length ? Math.min(...ends.map(phase)) : 0;
-    const u = h.restCooler ? phase(h.device) : Ze(allOff, .31, 1);
+    const u = h.restCooler ? phase(h.device) : Ze(allOff, unplugged, 1);
     const flat = Ze(u, .34, .84);
     node.position.copy(base);
     node.quaternion.copy(angle);
@@ -377,9 +416,9 @@ function solveCables(phase, mounted) {
     const p = geom.get(id), u = phase(id + '/flange');
     p.node.position.copy(p.base);
     p.node.quaternion.copy(p.angle);
-    p.node.position.z += 36 * Ze(u, 0, .15);
-    p.node.position.y += 199 * Ze(u, .13, .39);
-    toDesk(p.node, p.stow.at, p.stow.q, Ze(u, .3, 1), 188);
+    p.node.position.z += 36 * Ze(u, .04, .48);
+    p.node.position.y += 199 * Ze(u, .48, .68);
+    toDesk(p.node, p.stow.at, p.stow.q, Ze(u, .6, 1), 188);
   }
   fitLooms(phase, mounted);
   routePatchCords(phase, mounted);

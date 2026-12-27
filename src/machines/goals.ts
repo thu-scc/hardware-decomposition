@@ -68,7 +68,18 @@ export function targets(b:Blueprint,s:World,intent:Intent,group='all'):Goal[]{
     for(const p of list.filter(p=>p.kind.endsWith('-near')))add(p.id,'bench')
     add('chassis','bench')
   }
-  list.sort((x,y)=>(put?1:-1)*(priority(x)-priority(y)))
+  // Finish the loose assemblies while they are still in view. Keep the
+  // installation priorities (including half-connected looms) unchanged.
+  const order=(p:Part)=>{
+    if(!put){
+      if(p.kind==='gpu-feed')return 99
+      if(p.kind==='blank')return 97.5
+      if(p.kind==='nvme'||p.kind==='sata')return 67
+      if(p.kind==='filler')return 66.5
+    }
+    return priority(p)
+  }
+  list.sort((x,y)=>(put?1:-1)*(order(x)-order(y)))
   for(const p of list){
     if(p.id==='chassis')continue
     if(put&&p.kind==='blank')continue

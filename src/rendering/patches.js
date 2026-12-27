@@ -37,6 +37,12 @@ for (const [i, p] of patch.items.entries()) {
   p.rot = p.near.quaternion.clone();
   p.pad = new I(serviceDeskX + deskW / 2 + 153 + 268 * (i % 2), mat.position.y + 15, 78 + 324 * Math.floor(i / 2));
   if (p.spare) p.peg = p.spare.position.clone();
+  p.landings = [new I(-54, 0, 112), new I(54, 0, type === 'ib' ? -112 : 112), new I(-98, 0, 58)]
+    .map(point => point.add(p.pad));
+  for (const [leg, draw] of [p.run, p.second].entries()) if (draw) {
+    const winding = coil(p, leg);
+    draw.gather = path => gatherCord(path, winding, p.across, p.rise);
+  }
   for (const m of patch.rack.children) if (m.isMesh && m.userData.control?.startsWith('patch/' + id + '/')) {
     m.userData.route = p.a.split('/')[0];
     bind(m.userData.route, m);
@@ -50,11 +56,14 @@ Fo(cart);
 function routePatchCords(phase, mounted) {
   for (const [slot, position] of remote) opening(slot, root, position, [21, 15, 4], 1.4);
   for (const p of patch.items) {
-    const { item, near, far, original, origin, pad } = p;
+    const { item, near, far, original, origin } = p;
     const { type, n } = item, a = phase(p.a), b = phase(p.b);
     const socket = mounted(p.a), remoteSlot = mounted(p.b);
-    const pull = Ze(a, type === 'ac' ? 0 : .13, .73), move = Ze(a, .63, 1), end = Ze(b, 0, .75);
-    const across = Ze(Math.min(a, b), .47, 1);
+    // The last plug must clear its socket before the whole run travels.
+    // The same clock pays out the coil before seating the first plug.
+    const free = Math.min(a, b), across = Ze(free, .58, 1);
+    const pull = Ze(a, type === 'ac' ? 0 : .13, free ? .58 : .73), move = Ze(a, .63, 1);
+    const end = Ze(b, type === 'ac' ? 0 : .13, free ? .58 : .75);
     const owner = socket?.split('/')[0];
     original.visible = false;
     near.quaternion.copy(p.rot);
@@ -80,36 +89,84 @@ function routePatchCords(phase, mounted) {
     p.release(p.nearTabs, a, p.j.target);
     p.release(p.farTabs, b, joints.get(item.farKey).target);
     if (p.spare) p.spare.position.copy(p.peg);
-    if (across) {
-      const lift = 280 * Math.sin(across * Math.PI);
-      near.position.lerp(pad.clone().add(new I(-54, 0, 112)), across).y += lift;
-      far.position.lerp(pad.clone().add(new I(54, 0, type === 'ib' ? -112 : 112)), across).y += lift;
-      if (p.spare) p.spare.position.lerp(pad.clone().add(new I(-98, 0, 58)), across).y += lift;
-    }
-    // Do not re-tessellate all nine jacket meshes on unrelated screw turns.
+    // Solve the rack route before moving the plugs. The same transform
+    // then carries the two ferrules and every point of the jacket.
     const pose = [...near.position.toArray(), ...far.position.toArray(), pull, move, end, across];
-    if (p.pose && pose.every((v, i) => v === p.pose[i])) continue;
-    p.pose = pose;
-    if (!across) p.route(pull, move, end);
-    else coil(p);
+    if (!p.pose || pose.some((v, i) => v !== p.pose[i])) {
+      p.pose = pose;
+      p.across = across;
+      p.rise = 340 * Math.sin(across * Math.PI);
+      p.route(pull, move, end);
+    }
+    if (across) {
+      near.quaternion.slerp(p.rot, across);
+      near.position.lerp(p.landings[0], across).y += p.rise;
+      far.position.lerp(p.landings[1], across).y += p.rise;
+      if (p.spare) p.spare.position.lerp(p.landings[2], across).y += p.rise;
+    }
   }
 }
-function coil(p) {
-  const { near, far, spare, ends, item, pad, run, second } = p;
-  const ib = item.type === 'ib', lc = item.type === 'lc';
-  for (const i of (second ? [0, 1] : [0])) {
-    const tip = (node, x, y, z) => new I(x, y, z).applyQuaternion(node.quaternion).add(node.position);
-    const d = lc ? i ? 3.125 : -3.125 : 0;
-    const nearTip = tip(ib && i ? spare : near, d, 0, ib ? -38 : item.type === 'ac' ? -48 : -28);
-    const farTip = ib ? tip(far, ...ends[i]) : tip(far, -d, 0, item.type === 'ac' ? -51 : -28);
-    const knots = [nearTip, nearTip.clone().add(new I(0, 0, -26))];
-    for (let j = 0; j <= 16; j++) {
-      const t = j * Math.PI / 4, radius = 67 + j * 1.48 + 5 * i;
-      knots.push(pad.clone().add(new I(-radius * Math.cos(t), -7 + i * 6 + j * .83, -17 - radius * Math.sin(t))));
-    }
-    knots.push(farTip.clone().add(new I(0, 0, ib ? 26 : -26)), farTip);
-    (i ? second : run)(ib ? knots : knots.map(v => v.toArray()));
+function coil(p, leg) {
+  const { item: { type, n }, landings, pad } = p;
+  const ib = type === 'ib', ac = type === 'ac', lc = type === 'lc';
+  const d = lc ? leg ? 3.125 : -3.125 : 0;
+  const tip = (which, node, x, y, z) => new I(x, y, z).applyQuaternion(node.quaternion).add(landings[which]);
+  const a = ib && leg ? tip(2, p.spare, 0, 0, -38) :
+    tip(0, p.near, d, ib || ac ? 0 : lc ? -.51 : -.7, ib ? -38 : ac ? -48 : lc ? -28.6 : -27.4);
+  const b = ib ? tip(1, p.far, ...p.ends[leg]) :
+    tip(1, p.far, -d, ac ? 0 : lc ? -.51 : -.7, ac ? -51 : lc ? -28.6 : -27.4);
+  const knots = [a, a.clone().add(new I(0, 0, -26))];
+  const turns = ib ? 5 : ac ? 3.5 : 2.5;
+  // Mean winding radii in mm, allowing for the two straight boots and
+  // the extra length of the overhead DAC and the longer LC / LAN runs.
+  const radius = ib ? 80.5 + leg : ac ? 72 : lc ? (n === 1 ? 81 : 78) : (n === 1 ? 73 : 76);
+  for (let j = 0; j <= turns * 16; j++) {
+    const theta = j * Math.PI / 8, t = j / (turns * 16);
+    const r = radius + (ac ? 38 : ib ? 45 : 19) * (t - .5);
+    knots.push(pad.clone().add(new I(-r * Math.cos(theta), -7 + leg * (ib ? 10 : 3) + 3 * t, -10 - r * Math.sin(theta))));
   }
+  knots.push(b.clone().add(new I(0, 0, ib ? 26 : -26)), b);
+  const curve = new Qa(knots);
+  curve.arcLengthDivisions = 512;
+  const points = curve.getSpacedPoints(192);
+  // Excess slack bows out with the loops, never at the fixed ferrules.
+  const slack = points.map((point, i) => point.clone().sub(a.clone().lerp(b, i / (points.length - 1))));
+  const length = points.reduce((sum, point, i) => i ? sum + point.distanceTo(points[i - 1]) : sum, 0);
+  return { points, slack, length };
+}
+
+function gatherCord(path, coil, t, lift) {
+  if (t === 1) return coil.points;
+  // Match by distance down the cord. The rack and cart drawings have
+  // different numbers of rings and very different spacing at the bends.
+  const arc = [0];
+  for (let i = 1; i < path.length; i++) arc.push(arc[i - 1] + path[i].distanceTo(path[i - 1]));
+  const length = arc.at(-1);
+  let j = 1;
+  const points = coil.points.map((end, i) => {
+    const at = length * i / (coil.points.length - 1);
+    while (j < arc.length - 1 && arc[j] < at) j++;
+    const start = path[j - 1].clone().lerp(path[j], (at - arc[j - 1]) / (arc[j] - arc[j - 1] || 1));
+    start.lerp(end, t).y += lift;
+    return start;
+  });
+  if (!t) return points;
+  // A straight blend shortens the lead where neighbouring bends cancel.
+  // Keep this slack in the winding as it tightens during the transfer.
+  const wanted = fs(length, coil.length, t), gap = new I(), tangent = new I();
+  let lo = 0, hi = Math.min(1, 4 * Math.sqrt(t * (1 - t)));
+  for (let k = 0; k < 10; k++) {
+    const amount = (lo + hi) / 2;
+    let span = 0;
+    for (let i = 1; i < points.length; i++) {
+      gap.subVectors(coil.slack[i], coil.slack[i - 1]);
+      span += tangent.subVectors(points[i], points[i - 1]).addScaledVector(gap, amount).length();
+    }
+    if (span < wanted) lo = amount;
+    else hi = amount;
+  }
+  for (let i = 1; i < points.length - 1; i++) points[i].addScaledVector(coil.slack[i], lo);
+  return points;
 }
 // A screw's travel pivot belongs to the bore. Its numbered tray position
 // and selectable identity stay with the screw when two screws trade places.

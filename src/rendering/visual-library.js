@@ -19,9 +19,11 @@ for (const [key, node] of parts) {
 }
 // Keep the four posts separate. Only the near post may obstruct a close
 // inspection. Grouping happens before static meshes are batched by material.
-const columns = new Map();
+const columns = new Map(), rackCrown = Xe(uprights);
+rackCrown.userData.joint = true;
 for (const node of [...uprights.children]) {
   const { x, z, y } = node.position;
+  if (y > 850) { rackCrown.add(node); continue; }
   if (Math.abs(x) < 230 || Math.abs(z) < 285 || Math.abs(y) > 200) continue;
   const key = Math.sign(x) + '/' + Math.sign(z);
   if (!columns.has(key)) {
@@ -33,12 +35,15 @@ for (const node of [...uprights.children]) {
 }
 uprights.userData.joint = true;
 rack.add(uprights);
-const ports = { ...rackPower(rack), ...switchStack(rack) };
+const networkShelf = Xe(rack);
+networkShelf.userData.joint = true;
+const ports = { ...rackPower(rack), ...switchStack(networkShelf) };
 Fo(rack);
 const patch = cableHarness(rack, chassis, ports);
 const switchLamp = Xe(shell, -224.86, 35.5, 365.98);
 const indicator = new Ui({ color: 0x43ffc0, toneMapped: false });
 C(switchLamp, indicator, 0, 0, .14, 2.68, 1.53, .18, .08);
+const plunger = shell.getObjectByName('front power button');
 const button = Xe(shell, -229.9, 51.45, 366.95);
 // Keep the original red plunger and its lettering visible through the hit disk.
 const switchFace = new Ui({ color: 0xa92322, transparent: true, opacity: 0, depthWrite: false });
@@ -98,6 +103,7 @@ function assign(key, node) {
   }
 }
 bind('chassis', shell);
+identifiers.set(plunger, 'system');
 bind('system', button);
 for (const [key, node] of parts) assign(key, node);
 for (const [key, j] of joints) assign(key, j.g);

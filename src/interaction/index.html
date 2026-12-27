@@ -107,7 +107,7 @@
             <button class="square" id="fit" data-command="camera" data-id="fit" aria-label="适应窗口" title="适应窗口"><i data-icon="fit"></i></button>
           </div>
           <div class="gestures">
-            <span><i data-icon="drag"></i>左键旋转</span>
+            <span><i data-icon="drag"></i>左键绕中心旋转</span>
             <span><i data-icon="pan"></i>右键平移</span>
             <span><i data-icon="scroll"></i>滚轮缩放</span>
             <span><i data-icon="keyboard"></i>W/S 前后 · A/D 左右 · Q 下移 · E 上移 · F 定位</span>
@@ -208,11 +208,11 @@
       <header class="dialog-top"><h2 id="help-title">操作指南</h2><button class="square" data-close aria-label="关闭操作指南"><i data-icon="close"></i></button></header>
       <div class="instructions">
         <h3><i data-icon="cube"></i>观察模型</h3>
-        <p>按住鼠标左键旋转，右键拖动平移，滚轮缩放。在右上角切换服务器、机架和工作台视角。底栏可切换正面、背面和俯视角度。</p>
+        <p>左键拖动时，围绕画面中心对准的实物旋转。右键平移，滚轮沿视线缩放。移动时的小圆环标出中心。在右上角切换服务器、机架和工作台视角。底栏可切换正面、背面和俯视角度。</p>
         <h3><i data-icon="tools"></i>选择和操作</h3>
         <p>点击部件，在旁边的菜单选择文字动作。选「安装」后，点击模型上的蓝色加号选择空位。也可以先选空位，再点要装入的零件。悬停查看位置和前置操作，按 Esc 退出选位。双击部件或按 F 定位。点击空白处或按 Esc 取消选择。需要找到小部件时，可在部件目录中搜索名称并定位。</p>
         <h3><i data-icon="graph"></i>批量拆装</h3>
-        <p>选择整机或部件组，再选择拆卸或装配。依赖图可查看动作之间的先后关系。预设会直接切换拆装状态，替换当前进度。切换机型后将从完整装机开始。</p>
+        <p>选择整机或部件组，再选择拆卸或装配。自动演示先对准操作位置。重复拆卸会先示范一组，再按相同步骤同步处理余件。暂停后可以自由查看，继续会回到当前动作，接管会保留你的视角。依赖图可查看动作之间的先后关系。预设会直接切换拆装状态，替换当前进度。切换机型后将从完整装机开始。</p>
         <h3><i data-icon="course"></i>拆装训练</h3>
         <p>选择任务后，可以观看演示，也可以自己操作。黄色标记和说明是建议。若某个动作无法执行，请根据提示检查前置条件。顶栏的速度适用于两种模式。</p>
         <h3><i data-icon="keyboard"></i>快捷键</h3>
@@ -220,6 +220,7 @@
           <div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>前进、后退</dd></div>
           <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>向左、向右</dd></div>
           <div><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>下移、上移</dd></div>
+          <div><dt><kbd>Shift</kbd></dt><dd>按住加速移动</dd></div>
           <div><dt><kbd>F</kbd></dt><dd>定位部件</dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>取消选择</dd></div>
         </dl>

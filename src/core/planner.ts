@@ -2,11 +2,11 @@ import {Blueprint, type World, type Action, type Problem} from './blueprint.js'
 import {execute,describe,inspect} from './action.js'
 
 export type Goal=Action // 'mounted' accepts any compatible position, 'filled' any compatible occupant
-export type Step={action:Action;label:string;needs:number[]}
+export type Step={action:Action;label:string;needs:number[];from?:string}
 export type Plan={ok:true;steps:Step[];result:World;removals:string[];start:World}
 export type Failure={ok:false;reason:string}
 export type Intent='assemble'|'remove'
-type Trial={action:Action;label:string;reads:Set<string>;writes:string[]}
+type Trial={action:Action;label:string;from:string;reads:Set<string>;writes:string[]}
 const token=(a:Action)=>a.key+'→'+a.to
 
 export function satisfied(b:Blueprint,s:World,a:Goal) {
@@ -17,7 +17,7 @@ export function satisfied(b:Blueprint,s:World,a:Goal) {
 
 function dependencies(trials:Trial[]):Step[]{
   const last=new Map<string,number>(),readers=new Map<string,Set<number>>()
-  return trials.map(({action,label,reads,writes},n)=>{
+  return trials.map(({action,label,from,reads,writes},n)=>{
     const needs=new Set<number>()
     for(const k of reads){
       if(last.has(k))needs.add(last.get(k)!)
@@ -33,7 +33,7 @@ function dependencies(trials:Trial[]):Step[]{
       if(!readers.has(k))readers.set(k,new Set())
       readers.get(k)!.add(n)
     }
-    return {label,action,needs:[...needs]}
+    return {label,action,from,needs:[...needs]}
   })
 }
 
@@ -121,7 +121,7 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
         if(result.ok){
           const writes=Object.keys(result.check.changes)
           if(b.parts.has(a.key))for(const slot of [s[a.key],a.to])if(slot!=='bench')writes.push('@'+slot)
-          trials.push({action:a,label:describe(b,s,a),reads:result.check.reads,writes})
+          trials.push({action:a,label:describe(b,s,a),from:result.check.from,reads:result.check.reads,writes})
           s=result.world
           return true
         }

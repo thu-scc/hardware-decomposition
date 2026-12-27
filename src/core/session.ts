@@ -4,7 +4,7 @@ import {execute} from './action.js'
 import {plan,type Goal,type Intent,type Step,type Plan} from './planner.js'
 
 export type Result={status:'complete'|'cancelled'|'stale'|'interrupted'}|{status:'blocked';reason:string;problem?:Problem}
-export type Animation=(from:World,to:World,step:Step,index:number,total:number,count:number)=>Promise<void>
+export type Animation=(from:World,to:World,step:Step,index:number,total:number,group:readonly Step[])=>Promise<void>
 export type Confirm=(removals:readonly string[])=>Promise<boolean>
 
 // The live snapshot can only be replaced by a validated load or one committed
@@ -54,9 +54,7 @@ export class Session {
     this.#running=true
     this.#takeover=false
     try{
-      let i=0
-      const count=groups.reduce((n,group)=>n+group.length,0)
-      for(const group of groups){
+      for(const [index,group] of groups.entries()){
         let next=this.#world
         for(const step of group){
           const result=execute(this.model,next,step.action)
@@ -66,9 +64,8 @@ export class Session {
           }
           next=result.world
         }
-        if(animate)await animate(this.#world,next,group[0],i,count,group.length)
+        if(animate)await animate(this.#world,next,group[0],index,groups.length,group)
         this.#world=next
-        i+=group.length
         if(this.#takeover)return {status:'interrupted'}
       }
       return {status:'complete'}

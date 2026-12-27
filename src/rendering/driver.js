@@ -12,8 +12,9 @@ for (const rail of railSet) if (rail.kind === 'inner') {
 
 // Hold the head still while the bit seats and withdraws. The native travel
 // to the tray starts at the same time in either direction of playback.
+const unthreaded = .74;
 function driverTurn(u, end = 1) {
-  // The player already eases the whole action. Limit acceleration to the
+  // The player supplies linear time. Limit acceleration to the
   // ends of the threaded stroke so a long thread stays readable mid-turn.
   const x = Kg((u / end - .1) / .75, 0, 1);
   const edge = .1;
@@ -68,8 +69,8 @@ function solveDrivers(before, after, phase) {
     if (before[id] === after[id]) continue;
     const seat = recesses.get(bindings.get(id));
     if (!seat || !seat.node.visible) continue;
-    const { node, axis, basis, depth, bit, captive, rail, card } = seat;
-    const end = captive || id.startsWith('h100/tension') ? 1 : rail ? .52 : card ? .5 : .6;
+    const { node, axis, basis, depth, bit, captive, card } = seat;
+    const end = captive || id.startsWith('h100/tension') ? 1 : card ? .5 : unthreaded;
     const u = phase(id) / end;
     if (u <= 0 || u >= 1) continue;
     const gain = around(u, 0, .1, .85, 1);
