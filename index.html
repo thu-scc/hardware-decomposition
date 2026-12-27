@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="zh-CN" data-revision="v10.73">
+<html lang="zh-CN" data-revision="v10.74">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
     <title>RackLab · 超微 AS-4125GS-TNRT 超算硬件实训</title>
     <link rel="icon" type="image/svg+xml" href="assets/images/racklab.bc68ea7c6f83.svg" />
-    <link rel="stylesheet" href="assets/site.2e480a2c3c3e.css" />
+    <link rel="stylesheet" href="assets/site.e3974532eed3.css" />
     <script defer src="assets/vendor.837ec66c7add.js"></script>
-    <script defer src="assets/app.aee1699e1612.js"></script>
+    <script defer src="assets/app.5864dd99f351.js"></script>
   </head>
   <body>
     <header class="app-header">
@@ -51,12 +51,24 @@
       <section class="workspace" aria-label="三维硬件工作台">
         <div id="stage" aria-label="服务器模型"></div>
         <button id="context-view" type="button" hidden></button>
-        <div id="work-action" hidden>
-          <span></span>
-          <button type="button" class="primary" id="work-piece"></button>
+        <svg id="work-line" aria-hidden="true" hidden><path/><circle r="4"/></svg>
+        <div id="work-action" role="group" aria-labelledby="work-name" hidden>
+          <span id="work-name"></span>
+          <button type="button" id="work-focus" title="定位到所选部件 (F)" aria-label="定位到所选部件"><i data-icon="focus"></i></button>
+          <button type="button" id="work-dismiss" title="取消选择 (Esc)" aria-label="取消选择"><i data-icon="close"></i></button>
+          <p id="work-warning" role="status" hidden></p>
+          <button type="button" class="secondary" id="work-port" hidden></button>
           <button type="button" class="secondary" id="work-step"></button>
+          <button type="button" class="secondary" id="work-piece"></button>
           <button type="button" class="secondary" id="work-member"></button>
           <div id="work-choices" role="group" aria-label="其他可选操作"></div>
+          <div id="work-finish" hidden>
+            <button type="button" class="secondary" id="work-next"><i data-icon="install"></i>继续安装</button>
+            <button type="button" class="secondary" id="work-restart"><i data-icon="reset"></i>再练一次</button>
+            <button type="button" class="secondary" id="work-tasks"><i data-icon="course"></i>选择其他任务</button>
+            <button type="button" class="secondary" id="work-exit"><i data-icon="back"></i>返回自由探索</button>
+          </div>
+          <div id="work-fast" role="group" aria-label="切换螺钉" hidden></div>
         </div>
         <button id="hotspot" hidden type="button"></button>
         <div id="labels"></div>
@@ -80,6 +92,10 @@
               <div id="views" role="group" aria-label="预设视角" hidden></div>
             </div>
             <div class="separator"></div>
+            <div id="work-tools">
+              <button id="work-tools-toggle" type="button" aria-expanded="false" aria-controls="work-tools-panel" aria-label="拆装操作" title="拆装操作"><i data-icon="tools"></i><span>拆装</span><i data-icon="down"></i></button>
+              <div id="work-tools-panel" role="group" aria-label="拆装操作" hidden></div>
+            </div>
             <button id="explode" aria-pressed="false" title="分解视图 (X)" aria-label="分解视图">
               <i data-icon="layers"></i><span>分解视图</span>
             </button>
@@ -114,9 +130,9 @@
           <dt><i data-icon="cube"></i>观察模型</dt>
           <dd>按住左键旋转，右键拖动平移，滚动滚轮缩放。触屏上单指旋转，双指平移或捏合缩放。顶栏「速度」可随时调整拆装动画的播放速度，各模式共用。单件细看时，按 2 或 3 可沿风道查看散热鳍片。</dd>
           <dt><i data-icon="focus"></i>选择与拆装</dt>
-          <dd>标注指向视野中可见的部件，名称后的 × 表示同类可见数量，部件上的数字或字母是编号。放大可查看密集部件的编号。点模型选中部件，在画面左上角点「拆下此件」，也可逐步操作。桌上的零件点一下会原地轻抬，再点同一件即可装回。抽出的盘托可以连盘装回。需要拆盘时继续点定位环。点插头可以单独断开一端，点螺丝盘里的螺钉可以找到原孔。橙色定位环表示手选的散热器螺钉偏离推荐顺序，点「继续原步骤」可回到建议位置。两条固定风扇引线随散热器移动。点击空白处返回清单。</dd>
+          <dd>标注指向视野中可见的部件，名称后的 × 表示同类可见数量，部件上的数字或字母是编号。放大可查看密集部件的编号。点实物选中，在旁边的菜单点文字执行。有多种操作时，再点外壳不会代选。蓝色定位环对应高亮的一步。点桌上零件会原地轻抬。点托架可选连盘装回或单独取盘。拔掉光纤后，点同一端口的光模块，可选拔出模块或接回光纤。点插头可单独断开一端，点盘中的螺钉可找到原孔。橙色定位环表示手选的散热器螺钉偏离推荐顺序，点「继续原步骤」可回到建议位置。两条固定风扇引线随散热器移动。点击空白处返回清单。</dd>
           <dt><i data-icon="remove"></i>一键拆装</dt>
-          <dd>清单顶部可拆装整机，点进部件后可拆装该类全部部件。在「依赖图」中选择批次，可查看螺钉、插头和卡扣的前置与后续动作。整机播放时，镜头先对准一件做示范，再拉远展示其余同类部件。途中可旋转、缩放、平移或调速，下一组会自动取景。点选拆装状态可直接跳到相应结果，替换当前进度。拆下的零件会分类放到桌面。</dd>
+          <dd>打开左侧视图底栏的「拆装」，可以拆装整机、切换拆装状态或查看依赖图。选中一件后，还可以操作该类全部部件。在「依赖图」中选择批次，可查看螺钉、插头和卡扣的前置与后续动作。整机播放时，镜头先对准一件做示范，再拉远展示其余同类部件。途中可旋转、缩放、平移或调速，下一组会自动取景。点选拆装状态可直接跳到相应结果，替换当前进度。拆下的零件会分类放到桌面。</dd>
           <dt><i data-icon="rack"></i>机架与分解视图</dt>
           <dd>在机架中先断开机尾外线，再拉出机箱开盖。装回上盖后才能推入。工作台整机已拆开，或上盖未固定且外线仍连接时，切到机架会展示独立样机，工作台接线保持原样。分解视图用于观察部件间的位置，不改变拆装状态。</dd>
           <dt><i data-icon="course"></i>拆装训练</dt>

@@ -793,7 +793,8 @@ function n_(n, t, e, renderer, rack) {
     previous={width:T,height:A,closed,result};
     return result;
   }
-  return { update: h, pick: S, surfaceKey, isDisk:()=>diskCodes.has(surface), binScrew:()=>!!surface?.userData.binScrew, panelKey:()=>surface?.userData.panelKey, hitDistance:()=>p.far, hitRay:()=>p.ray, hitPoint:()=>p.ray.at(p.far,new I()), anchors: E, bodies: l, partBounds: u,
+  return { update: h, pick: S, surfaceKey, isDisk:()=>diskCodes.has(surface), binScrew:()=>!!surface?.userData.binScrew, panelKey:()=>surface?.userData.panelKey, hitDistance:()=>p.far, hitRay:()=>p.ray, hitPoint:()=>p.ray.at(p.far,new I()),
+    contact:()=>surface&&{mesh:surface,local:surface.worldToLocal(p.ray.at(p.far,new I()))}, anchors: E, bodies: l, partBounds: u,
     visibleBounds: id => s.get(id) };
 }
 const ws = new I();
@@ -12851,14 +12852,15 @@ function projectAction(s,camera,width,height,picker,bar,settling=false){
   const rhs=targets.get('lid/release2'),q=rhs.g.localToWorld(rhs.point.clone()),dist=q.distanceTo(camera.position);
   q.project(camera);
   const u=(1+q.x)*width*.5,v=(1-q.y)*height*.5;
-  if(u<18||u>width-18||v<25||v>height-48||Math.abs(q.z)>1||underBar(u,v,16))return;
+  if(u<18||u>width-18||v<25||v>height-48||Math.abs(q.z)>1||underBar(u,v,16))return view;
   picker.pick(u,v,width,height);
-  if(dist-picker.hitDistance()>2||picker.surfaceKey()!=='lid/release2')return;
+  if(dist-picker.hitDistance()>2||picker.surfaceKey()!=='lid/release2')return view;
+  view.second={x:u,y:v};
   const other=second||btn.appendChild(document.createElement('span'));
   other.className='lid-pair';other.hidden=false;other.setAttribute('aria-hidden','true');
   other.style.cssText='position:absolute;box-sizing:border-box;left:50%;top:50%;width:32px;height:32px;border:inherit;border-radius:50%;box-shadow:inherit;background:inherit;transform:translate(-50%,-50%) translate('+(u-x)+'px,'+(v-y)+'px)';
  }
-
+ return view;
 }
 const psuCentres=[-176.5,-101.5,101.5,176.5];
 function screw(parent,key,x,y,z,r=3,kind='cross',captive=false){
@@ -13003,7 +13005,7 @@ function cameraAtStep(id,box,extension){
   box.setFromCenterAndSize(middle,new I(457,107,74));
   return {yaw:on(180),tilt:on(7)};
  }
- if(!mark||re.exploded||re.blocked||id!==re.selected||!mark.g.parent)return null;
+ if(!mark||re.exploded||re.blocked&&!looseFiberPort(re)||id!==re.selected||!mark.g.parent)return null;
  if(id.startsWith('wire-')&&!re.busy&&benchStroke(re)){
   box.expandByScalar(12);
   return {yaw:on(7),tilt:on(67)};
@@ -13721,8 +13723,10 @@ function diskPicked(s,id=s.selected){
 function driveName(s,id){
  if(!looseSSD(s,id))return Dn(id);
  const slot=Number(id.slice(6))-1;
+ const pair=onMat(s,id)&&s.benchMember!==id+'/carrier'&&
+  [0,1].includes(s.cursor[id]-procedures.get(id).split);
  return '盘位 '+String(slot).padStart(2,'0')+' · '+(isNvmeBay(slot)?'U.2':'SATA')+
-  (diskPicked(s,id)?' SSD':' 空托架');
+  (diskPicked(s,id)?' SSD':pair?' SSD 与托架':' 空托架');
 }
 // Reuse the release, slide, fold and handle joints in their original order.
 // With the disk absent there is nothing for a SATA screw to engage.
@@ -13786,7 +13790,7 @@ function drivePiecePlan(s){
  }
  return {install,finish,reason:'请先完成托架当前的动作。'};
 }
-function retrieveEmptyTrays(start,kind,ids){
+function emptyTrayPlan(start,kind,ids){
  const q={...start},log=new Map();
  let changed=false;
  for(const id of ids){
@@ -13805,13 +13809,7 @@ function retrieveEmptyTrays(start,kind,ids){
  if(!changed)return false;
  const next={cursor:q.cursor,flags:q.flags,removed:q.removed,selected:null,fastKey:null,cableEnd:null,
    patch:null,exploded:false,solo:false,table:true,batchKind:kind};
- if(we.stage.dataset.webgl!=='unavailable'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-  rn({...next,busy:true,batchMotion:{before:re,install:false,log,table:true,refitDrives:kind}},false,true);
- }else{
-  rn(next,false,true);
-  deskBatch('back',kind);
- }
- return true;
+ return {next,log,install:false,table:true,refitDrives:kind};
 }
 function stagedCarrier(s){
  return s.step===null&&s.selected?.startsWith('drive-')&&s.benchPass===s.selected&&
@@ -24398,9 +24396,11 @@ function X_(n, t) {
       const { x: Jt, y: D } = z;
       z = null;
       const pin=t.pin(Jt,D),hit=p.pick(Jt,D,_,m);
-      const tag=pin&&hit===pin&&onMat(d,pin)?null:pin;
-      const end=!tag&&emptyHarnessEnd(hit),et=tag??end?.id??surfaceOwner(hit);
-      const title=end?.name||(!tag&&!d.busy&&!d.solo&&!d.exploded&&d.step===null&&contactTitle());
+      const tag=labelHit(pin,hit);
+      const end=!tag&&emptyHarnessEnd(hit);
+      const seat=!tag&&!end&&d.step===null&&openFastSeat(d,currentOp(d),p,hit,l.parts);
+      const et=tag??end?.id??fastHardware.controls.get(seat)?.id??surfaceOwner(hit);
+      const title=end?.name||seat&&fastTitle(d,seat)||(!tag&&!d.busy&&!d.solo&&!d.exploded&&d.step===null&&contactTitle());
       (et !== U && (T = !0),
         (U = et),
         (e.style.cursor = et||title ? "pointer" : "grab"),
@@ -24431,9 +24431,12 @@ function X_(n, t) {
     }
     if(A || refineAnchors && !moving){
       const hide=!d.batchMotion&&!browsingMat(d)&&currentOp(d)?.key&&!d.blocked&&!d.exploded;
-      t.project(hide?[]:p.anchors(d, _, m, moving));
-      // Keep a moving marker from promising a click at a stale screen point.
-      projectAction(d,o,_,m,p,barBounds,d.step!==null&&!!P&&!P.zoom);
+      const pins=hide?[]:p.anchors(d,_,m,moving);
+      // Lay out the choices before the labels so both share a single set
+      // of exclusions. A live menu never changes the camera's framing.
+      const ring=projectAction(d,o,_,m,p,barBounds,d.step!==null&&!!P&&!P.zoom);
+      placeWorkMenu(d,o,_,m,p,barBounds,ring,pins,workContact);
+      t.project(pins);
       refineAnchors=moving&&!hide;
       A=false;
     }
@@ -24507,6 +24510,17 @@ function X_(n, t) {
     if(!d.blocked&&op?.key===end.insert.key&&!op.remove&&!op.fanPlugs)t.perform(event);
     else cablePick(end.flag,true);
   }
+  // A numbered badge can extend a few pixels onto an adjacent connector.
+  // Resolve hover and click identically. The actual control wins over a
+  // family label, even when its id is the containing board or null.
+  function labelHit(pin,hit){
+    if(!pin||hit===pin&&onMat(d,pin)||d.selected&&openFastSeat(d,currentOp(d),p,hit,l.parts))return null;
+    const key=p.surfaceKey();
+    if(key&&(key.startsWith('patch/')||key.startsWith('lead/')||fastPhysical(key)||
+      sfpUnit(key)||nvCapInfo(key)||blankControls.has(key)||cableBySurface.has(key)||
+      key==='JIPMB1'||/\/(front|rear|slot|force|rail|socket|release2?|handle|tab[12]?)$/.test(key)))return null;
+    return pin;
+  }
   function contactTitle(){
     const key=p.surfaceKey();
     if(d.rack){
@@ -24520,14 +24534,27 @@ function X_(n, t) {
     }
     const plate=sparePlate(key);
     if(plate)return slotName(plate);
+    const cap=nvCapInfo(key);
+    if(cap)return capTitle(cap);
+    const screw=fastTitle(d,key);
+    if(screw)return screw;
     const end=cableBySurface.get(key);
-    if(end?.id.startsWith('wire-')&&onMat(d,end.id))return end.name+' · 插头';
+    if(end?.id.startsWith('wire-'))return Sh(end.id.slice(5))+' 号线 · '+end.name;
+    if(end?.link)return end.link.name+' · '+end.link.port;
+    if(end)return end.name;
+    if(key==='JIPMB1')return '进风温度传感器 · JIPMB1';
     const module=sfpUnit(key);
     if(module)return 'P'+module.n+' SFP28 光模块'+(key===module.bail?'拉环':'');
   }
   function surfaceOwner(id){
     if(jumperIds.includes(id)&&d.removed.has('riser-1'))return id;
     if(inletSocket(id))return inletId;
+    if(d.step===null&&!d.exploded&&!d.solo){
+      const key=p.surfaceKey(),port=cableBySurface.get(key);
+      if(port?.id.startsWith('wire-'))return port.id;
+      const fastener=fastHardware.controls.get(fastPhysical(key));
+      if(fastener)return fastener.id;
+    }
     const socket=socketOwner(id);
     if(socket)return socket;
     const lead=d.step===null&&!d.exploded&&!d.rack&&!d.solo&&(lineSurface(p.surfaceKey())??openOutlet(d,p));
@@ -24573,7 +24600,7 @@ function X_(n, t) {
     return true;
   }
   const ring=document.getElementById('hotspot');
-  let pressed=null,matContact=null;
+  let pressed=null,matContact=null,workContact=null;
   ring.addEventListener('pointerdown',ev=>{pressed=ev});
   ring.addEventListener('pointercancel',()=>{pressed=null});
   ring.addEventListener('click',ev=>{
@@ -24722,9 +24749,12 @@ function X_(n, t) {
       // A small badge may extend past its underlying cable or socket.
       // Resolve taps only after orbit/pan has rejected a drag.
       const pin=t.pin(H.x,H.y),pt=p.pick(H.x,H.y,_,m);
+      // Keep a local-space pick, not the old screen pixel. The selected
+      // object can rise off the mat, travel with its parent or be orbited.
+      workContact={id:pt,key:p.surfaceKey(),...p.contact()};
       // A badge above its own parked cable must preserve the plug below.
       // The marker can move away as the selected part rises on the mat.
-      if(pin&&!(pt===pin&&onMat(d,pin))&&!d.busy&&d.step===null&&!d.railLab&&!d.fastRails){
+      if(labelHit(pin,pt)&&!d.busy&&d.step===null&&!d.railLab&&!d.fastRails){
         const owner=deskOwner(d,pin);$t=null;t.hitPiece(owner,!onMat(d,owner),pin);return;
       }
       const Et = ut.timeStamp;
@@ -24741,11 +24771,12 @@ function X_(n, t) {
       // An empty threaded seat has no triangles. Intersect its mounting
       // plane before dispatching a click to a lead or mat visible behind
       // the bore. Each seat also checks the first actual surface depth.
-      if(key&&d.flags[key]&&!op.remove&&!d.busy&&!d.solo&&!d.exploded&&!d.blocked&&!browsingMat(d)&&
-         fastHardware.controls.get(key)?.id===d.selected&&
-         [...jumperIds,'riser-1',frontFrameId,frontBoardId,cageId,fanFrameId,mainId,'daughter-1','cover-1','brace-1'].includes(d.selected)&&
-         fittingSurface(d.selected,key,pt,p.surfaceKey(),p.hitPoint(),l.parts,d.flags,p.hitRay())){
-        $t=null;t.perform(ut);return;
+      const seat=openFastSeat(d,op,p,pt,l.parts);
+      if(seat){
+        $t=null;
+        if(seat===fastPhysical(key))t.perform(ut);
+        else fastSelect(seat);
+        return;
       }
       if(d.rack&&d.step===null&&!d.busy&&!d.exploded&&!d.solo&&p.surfaceKey().startsWith('patch/')){
        const jack=p.surfaceKey().slice(6);
@@ -24809,19 +24840,13 @@ function X_(n, t) {
           if(benchOptic(d)===module)matContact={id:module.id,point,module};
           return;
         }
-        // A duplex LC is inserted into the face of the optic. Preserve
-        // the active socket stroke before offering a different module.
-        const aligned=d.selected===module.id&&key?.endsWith(String(module.n))&&
-          sfpSurface(key,surface,pt===module.id,p.hitPoint());
-        if(aligned&&d.cableEnd&&!d.blocked){
-          $t=null;t.perform(ut);return;
-        }
-        if(!aligned){
-          $t=null;
-          if(d.selected===module.id&&d.cableEnd===module.optic&&key===module.bail&&surface===module.optic&&!d.blocked)t.perform(ut);
-          else cablePick(surface,true);
-          return;
-        }
+        // The receptacle was tested above. The rest of the shell
+        // selects this port even when the cable stroke happens to be
+        // next. Only the actual bail is a lever, not the module body.
+        $t=null;
+        if(key===module.bail&&surface===key&&d.cableEnd&&!d.blocked)t.perform(ut);
+        else if(d.cableEnd!==surface)cablePick(surface,true);
+        return;
        }
       }
       // Socket handles keep their own identity on a loose motherboard.
@@ -24834,7 +24859,8 @@ function X_(n, t) {
         $t=null;
         if(plateSelection(d)===plate||!browsingMat(d)&&d.selected===plate.id&&
            (key===plate.plate||key===plate.insert)){
-         if(d.blocked)we.notify(d.blocked);else t.perform(ut);
+         if(d.blocked)we.notify(d.blocked);
+         else if(!partActions(d).multiple)t.perform(ut);
         }else selectPlate(plate);
         return;
        }
@@ -24989,6 +25015,16 @@ function X_(n, t) {
           actionKey==='nic-1/plug'&&targets.get(actionKey).g.worldToLocal(p.hitPoint().clone()).z < -32.53)){
         $t=null;return;
        }
+       // A body first selects the part. A repeated hit on that body does
+       // not confirm an inspection or move the assembly under the pointer.
+       // The frame guide is a narrow cut-out in the body itself. Its
+       // own fittingSurface test below verifies the pin, face and height.
+       const trayBody=pt?.startsWith('drive-')&&(key===pt+'/bench'||key===pt+'/face')&&
+        (actionKey===pt+'/ssd'||actionKey===pt+'/face');
+       if(d.step===null&&pt===d.selected&&key!==fanGuide&&
+          (!actionKey||trayBody||key===pt+'/number'||key===pt+'/inspect')&&partActions(d).multiple){
+        $t=null;return;
+       }
        if(fittingSurface(d.selected,key,pt,actionKey,p.hitPoint(),l.parts,d.flags,p.hitRay())){
         $t=null;t.perform(ut);return;
        }
@@ -25067,6 +25103,15 @@ function X_(n, t) {
             d.flags!==ut.flags||d.view!==ut.view||d.table!==ut.table||d.solo!==ut.solo||
             d.exploded!==ut.exploded||d.benchChoice!==ut.benchChoice||d.childMode!==ut.childMode||ut.busy))dockAction=null;
         d=ut;
+        if(reset||d.busy||!d.selected||d.step!==null||d.exploded||d.solo)workContact=null;
+        // The part ID alone cannot distinguish two ports on one card or
+        // successive screws in the same bracket. A menu/keyboard change
+        // invalidates the old surface hit, but an orbit does not.
+        if(workContact){
+         const selection=[d.selected,d.fastKey,d.cableEnd,d.benchMember,d.patch,currentOp(d)?.key].join('|');
+         if(workContact.selection&&workContact.selection!==selection)workContact=null;
+         else workContact.selection=selection;
+        }
         if(reset||!browsingMat(d)||d.selected!==matContact?.id||matContact.module&&matContact.module!==benchOptic(d))matContact=null;
         if(reset||d.busy||H?.rack!==d.rack||H?.step!==d.step||H?.exploded!==d.exploded)stopWalk();
         nextPan=H&&!reset&&!d.solo&&!d.blocked&&changingEnds(currentOp(H),currentOp(d));
@@ -25228,7 +25273,8 @@ function X_(n, t) {
             : st(Et ? "iso" : { yaw: Tt, tilt: Wt });
         }
         ((!H || H.selected !== d.selected) && (T = A = !0),
-          (!H || H.labels !== d.labels) && (A = !0),
+          (d.selected || !H || H.labels !== d.labels || H.cableEnd !== d.cableEnd || H.benchMember !== d.benchMember ||
+            H.patch !== d.patch || H.fastKey !== d.fastKey || H.blocked !== d.blocked || H.busy !== d.busy) && (A = !0),
           k());
       },
       view(ut) {
@@ -26107,12 +26153,14 @@ function includeBenchParts(goals){
  if(goals.has('ocp-1'))for(const unit of sfpUnits)goals.add(unit.optic);
  if(goals.has('riser-1'))goals.add('riser-1/bracket');
 }
-function deskBatch(mode,kind=re.batchKind,member=null){
- if(re.rack||re.busy||re.step!==null)return;
+// Resolve a request without changing the workspace. A local menu can then
+// offer exactly the same validated plan that will run when it is pressed.
+function planDeskBatch(state,mode,kind,member=null){
+ if(state.rack||state.busy||state.step!==null)return;
  if(mode!=='out'&&mode!=='back')return;
  // Selecting a group lets go of a momentary latch. Ownership, hand
  // clearance and the work list must all see that same released state.
- const start=parkedSession(re);
+ const start=parkedSession(state);
  const install=mode==='back';
  const groups=deskGroups(),all=groups[0].ids,active=groups.find(g=>g.kind===kind);
  if(!active||member&&!active.ids.includes(member))return;
@@ -26132,8 +26180,19 @@ function deskBatch(mode,kind=re.batchKind,member=null){
  let tailsOut=start.tailsOut;
  if(wiring)tailsOut=!install;
  if(kind==='all'||kind==='sink')tailsOut=false;
- if(Object.keys(disconnected).some(k=>start.flags[k]!==1))return we.notify('先完成四路交流断电。');
+ if(Object.keys(disconnected).some(k=>start.flags[k]!==1))return {reason:'先完成四路交流断电。'};
  const links=deskLinks(groups);
+ // A partially inserted fan has to settle before its frame can move.
+ // Each upper fan also closes the hand opening for the lower row's
+ // motherboard plug. Only take the loose ends in this particular opening.
+ if(install&&member===fanFrameId){
+  for(const id of fanFrameModules)if(start.flags[id+'/seat'])ids.add(id);
+ }
+ if(install&&fanFrameModules.includes(member)&&!start.removed.has(fanFrameId)){
+  if(fanFrameUnfixed(start))ids.add(fanFrameId);
+  for(const id of fanLoomIds)
+   if(fanAccessFan(id)===member&&start.flags[id+'/lift'])ids.add(id);
+ }
  extendBatch(ids,links,install,install?start:undefined);
  // No card-end parking is needed when the tray is already on the mat.
  // A separate frame job may still be holding those plugs out of the way.
@@ -26217,6 +26276,9 @@ function deskBatch(mode,kind=re.batchKind,member=null){
     waitingCards.add(id);
     continue;
    }
+   // A single requested card can be seated without its partner. Leave
+   // the retention screws and power open until the bridges can be fitted.
+   if(missingMate&&id===member){waitingCards.add(id);continue}
    if(missingMate){ids.delete(id);continue}
    for(const bridge of bridges)ids.add(bridge);
   }
@@ -26265,23 +26327,27 @@ function deskBatch(mode,kind=re.batchKind,member=null){
  // even when there is no parked card plug left in the chassis.
  if(install&&!ids.has('daughter-1')&&trayInHand(start)&&
     storagePorts.some(({id,flag})=>start.removed.has(id)&&(ids.has(id)||ids.has(flag))))
-  return we.notify('先将子板放平并锁定，或移至工作台，再从前缘布放数据线。');
+  return {reason:'先将子板放平并锁定，或移至工作台，再从前缘布放数据线。'};
  if(!ids.has('daughter-1')&&supportedTray(start)&&(needsFrontGap(start,ids,install)||borrowParked(start,ids,install).length))
-  return we.notify('先将子板放平并锁定，或移至工作台，再取回理开的阵列卡端线束。');
+  return {reason:'先将子板放平并锁定，或移至工作台，再取回理开的阵列卡端线束。'};
  // A partly inserted fan has no independent support. On a bench refit
  // the fan pass may finish seating it before the frame travels.
  if(movesFanFrame(start,ids,install)){
   const aligning=fanFrameAlignment(start);
-  if(aligning&&(!install||fanFrameModules.some(id=>start.flags[id+'/seat']&&!ids.has(id))))return we.notify(aligning);
+  if(aligning&&(!install||fanFrameModules.some(id=>start.flags[id+'/seat']&&!ids.has(id))))
+   return {reason:aligning,target:fanFrameModules.find(n=>start.flags[n+'/seat'])};
  }else if(fanFrameUnfixed(start)&&!ids.has(fanFrameId)&&fanFrameModules.some(id=>ids.has(id)&&start.removed.has(id)===install))
-  return we.notify(steadyFanFrame);
+  return {reason:steadyFanFrame,target:fanFrameId};
  // Captive tails have no mat footprint. Their header pass belongs
  // inside the open chassis, after the lid leaves and before it returns.
  if(wiring)for(const id of captiveFanIds)ids.add(id);
  // Installing a loose SSD may require a complete trip out and back for
  // its empty carrier. Give the outward stroke its own physical endpoints.
  // Access-only groups (e.g. backplane service) keep the bay's contents.
- if(install&&(kind==='all'||kind==='drive')&&retrieveEmptyTrays(start,kind,requested))return;
+ if(install&&!member&&(kind==='all'||kind==='drive')){
+  const trays=emptyTrayPlan(start,kind,requested);
+  if(trays)return trays;
+ }
  resolveBatch(q,ids,install,groups,links,kind!=='all'&&kind!=='drive',log,requested,openPorts);
  if(install&&tailsOut&&!ids.has('cover-1')){
   for(const id of captiveFanIds)if(captiveReady(q,id)&&!q.cursor[id]&&ids.has(harness[+id.slice(5)-1].device))
@@ -26343,8 +26409,12 @@ function deskBatch(mode,kind=re.batchKind,member=null){
   }
   if(!q.flags[flag]||!borrowedLead(q,autoParts,id,prior))openPorts.delete(flag);
  }
- if(log.blocked)return we.notify(log.blocked,true);
- const related=[...ids].filter(k=>!requested.has(k)&&start.removed.has(k)!==q.removed.has(k));
+ if(log.blocked)return {reason:log.blocked,inView:true};
+ if(install&&member&&onMat(q,member))return {reason:'请先完成支撑部件的安装，再装回'+Dn(member)+'。'};
+ // The graph also contains intermediate requests such as wire-39/carry.
+ // Count physical transfers, not the subset with a matching graph key.
+ const related=[...new Set([...start.removed,...q.removed])].filter(k=>
+  !requested.has(k)&&start.removed.has(k)!==q.removed.has(k));
  const table=!install||[...q.removed].some(k=>k!=='cover-1');
  // The top view used to lay out an instant preset is only a preview.
  // Honour an explicit top-view choice like any other camera gesture.
@@ -26367,18 +26437,26 @@ function deskBatch(mode,kind=re.batchKind,member=null){
     '先装回'+Dn(cardSeated(q,mate)?missing:mate)+'。每对卡装齐三片 NVLink 桥后，再锁紧挡板并接回供电');
   }else if(cards)waits.push('固定 H100 后再接回 '+cards+' 个卡端');
   // A retry while the same plugs are inaccessible has no motion to play.
-  if(waits.length&&deskSignature(q)===deskSignature(start))return we.notify(waits.join('。'));
+  if(waits.length&&deskSignature(q)===deskSignature(start))return {reason:waits.join('。')};
  }
  const message=waits.length?waits.join('。'):install?'已装回并复位紧固件':'已拆下并分类放好';
  const result=message+(related.length?'，另处理 '+related.length+' 件关联部件':'');
  const next={cursor:q.cursor,flags:q.flags,removed:q.removed,autoParts,openPorts,borrowedMounts,tailsOut:tailsOut&&!(install&&ids.has('cover-1')),table,view,nearWork:false,autoOverhead:false,batchKind:active.kind,
    patch:null,fastKey:null,cableEnd:null,selected:null,solo:false,exploded:false};
+ return {next,log,related,install,table,result,member};
+}
+function deskBatch(mode,kind=re.batchKind,member=null){
+ const plan=planDeskBatch(re,mode,kind,member);
+ if(!plan)return;
+ if(plan.reason)return we.notify(plan.reason,plan.inView);
+ const {next,log,install,table,result,refitDrives}=plan;
  if(we.stage&&we.stage.dataset.webgl!=='unavailable'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-  const batchMotion={before:re,install,result,table,log,member};
+  const batchMotion={before:re,install,result,table,log,member,refitDrives};
   rn({...next,batchMotion,busy:true,table:true},false,true);
  }else{
   rn(next,false,true);
-  we.notify(result);
+  if(refitDrives)deskBatch('back',refitDrives);
+  else we.notify(result);
  }
 }
 // Exact service positions, independent of any half-finished manual action.
@@ -26413,7 +26491,7 @@ function stageBar(s){
 function jumpToStop(index){
  const s=stopStates()[index];
  if(!s||re.rack||re.step!==null||re.busy&&!re.batchMotion)return;
- pending=null;
+ pending=null;lastPress=-Infinity;
  const table=index>=2,view=table?'top':'iso';
  const remote=Object.fromEntries(Object.entries(re.flags).filter(([k])=>k.startsWith('patch/')));
  rn({...Na(),labels:re.labels,table,view,autoOverhead:table,cursor:{...s.cursor},flags:{...s.flags,...remote},removed:new Set(s.removed)},false,true);
@@ -26454,6 +26532,7 @@ const fastHardware=(()=>{
  }
  return {parts,controls};
 })();
+const captiveFastener=id=>/^(sink|cpu|ocp)-/.test(id);
 function fastPhysical(key){
  if(fastRailKeys.includes(key))return key;
  if(/^wire-(?:29|3[0-6])\/lock\/b$/.test(key))return key;
@@ -26558,6 +26637,43 @@ function fastStep(s,base){
  }
  return fastBatchOp(s,base);
 }
+// A removed fastener leaves no pick mesh. Reuse each mounting plane's
+// depth check, but allow a different, still reachable seat on this part.
+// Guided steps own just their current seat, never the rest of the group.
+function openFastSeat(s,op,pick,hit,parts){
+ if(s.busy||s.solo||s.exploded||s.patch||browsingMat(s)||pick.binScrew())return;
+ if(s.fastRails){
+  if(s.blocked)return;
+  for(const key of fastRailKeys){
+   if(s.flags[key])continue;
+   const seat=lessons.get('rack-in').rawSteps.find(a=>a.key===key);
+   if(openRailSeat(s,seat,pick))return key;
+  }
+  return;
+ }
+ const id=s.selected??hit,data=fastHardware.parts.get(id);
+ if(!data||s.railLab||captiveFastener(id))return;
+ const active=fastPhysical(op?.key);
+ let base;
+ for(const row of data.list){
+  if(!s.flags[row.key])continue;
+  let key;
+  if(active===row.key){
+   if(s.blocked)continue;
+   key=op.key;
+  }else{
+   if(s.step!==null)continue;
+   base??=serviceOperation(s.selected?s:{...s,selected:id},data.pr);
+   const choice=fastCandidate(s,row,base);
+   if(choice?.flags[row.key]!==0)continue;
+   key=choice.key;
+  }
+  // Card and blank share the same threaded seat. Use the fixed opening,
+  // even when the refit action has a separate camera target on the card.
+  if(blankControls.has(row.key))key=blankControls.get(row.key).fasten;
+  if(fittingSurface(id,key,hit,pick.surfaceKey(),pick.hitPoint(),parts,s.flags,pick.hitRay()))return row.key;
+ }
+}
 function fastSelect(key,fromTray=false){
  if(re.busy||re.step!==null||re.exploded||re.solo)return false;
  if(re.fastRails){
@@ -26618,38 +26734,75 @@ function fastName(id,i){
  if(id==='ocp-1')return '蓝色手拧螺钉';
  return '后窗挡板';
 }
-function fastPanel(s,id){
+// Both selectors and the hover text identify the physical screw, including
+// a spare plate that reuses the card's original hardware.
+function fastInfo(s,row,i){
+ const {id,key}=row,off=!!s.flags[key],captive=captiveFastener(id);
+ const label=id.startsWith('gpu-')?(i?'B':'A'):String(i+1);
+ const state=off?(captive?'已松':'已取下'):row.plate&&s.flags[row.plate]?'锁在挡板':'已锁';
+ const name=label+(jumperIds.includes(id)?' 号六角螺柱 · ':' 号螺钉 · ')+fastName(id,i);
+ return {key,label,name,state,off,action:(off?'锁回':captive?'松开':'卸下')+name};
+}
+function railFastInfo(s,key,i){
+ // Rail flags record installed screws. Component flags record removed ones.
+ const label=['左前','左后','右前','右后'][i],off=!s.flags[key],name=label+'内轨螺钉';
+ return {key,label,name,off,state:off?'已取下':'已锁',action:(off?'装入':'卸下')+name};
+}
+function fastTitle(s,key){
+ const physical=fastPhysical(key);
+ if(!physical)return '';
+ if(fastRailKeys.includes(physical)){
+  const {name,state}=railFastInfo(s,physical,fastRailKeys.indexOf(physical));
+  return name+' · '+state;
+ }
+ if(physical.startsWith('wire-'))return Dn(physical.split('/')[0])+' · 线座压片螺钉 · '+(s.flags[physical]?'已松':'已锁');
+ const row=fastHardware.controls.get(physical),i=fastHardware.parts.get(row.id).list.indexOf(row);
+ const {name,state}=fastInfo(s,row,i);
+ return Dn(row.id)+' · '+name+' · '+state;
+}
+function fastOptions(s,id=s.selected){
+ const empty={items:[],resume:false,note:''};
+ if(s.step!==null||s.solo||s.patch||s.table)return empty;
+ if(s.fastRails){
+  const items=fastRailKeys.map((key,i)=>({...railFastInfo(s,key,i),active:key===s.fastRails.key,available:true,disabled:!!s.busy}));
+  return {...empty,items};
+ }
  const data=fastHardware.parts.get(id);
- if(!data||s.step!==null||s.solo||s.patch||s.railLab||s.table)return '';
- const {list,pr}=data,base=serviceOperation(s,pr);
- const current=currentOp(s),active=fastPhysical(current?.key),captive=/^(sink|cpu|ocp)-/.test(id);
- const loose=list.filter(row=>s.flags[row.key]).length;
- let button='',any=false;
- const buttons=list.map((row,i)=>{
-  const op=fastCandidate(s,row,base),off=!!s.flags[row.key],chosen=active===row.key;
-  const place=fastName(id,i),label=id.startsWith('gpu-')?(i?'B':'A'):String(i+1);
-  const state=off?(captive?'已松':'已取下'):row.plate&&s.flags[row.plate]?'锁在挡板':'已锁';
-  const name=label+(jumperIds.includes(id)?' 号六角螺柱 · ':' 号螺钉 · ')+place;
-  if(op)any=true;
+ if(!data||s.railLab)return empty;
+ const base=serviceOperation(s,data.pr),current=currentOp(s),active=fastPhysical(current?.key);
+ const items=data.list.map((row,i)=>{
+  const op=fastCandidate(s,row,base);
   // A blocked suggested hole must not disable a different open slot,
   // including tightening the one screw just removed through that slot.
   const separate=op?.accessory||id==='daughter-1'||id===mainId||id===frontFrameId||id==='ocp-1';
   const disabled=!op||s.busy||s.exploded||(separate?ov({...s,fastKey:row.key,cableEnd:null}):s.blocked);
-  if(chosen&&op)button='<button type="button" id="fast-turn" class="fast-turn" '+(disabled?'disabled':'')+'>'+
-   (off?'锁回':captive?'松开':'卸下')+name+'</button>';
-  return '<button type="button" class="'+(off?'loose':'')+'" id="fast-pick-'+(i+1)+'" data-fast-key="'+row.key+
-   '" title="'+name+' · '+state+'" aria-label="'+name+'，'+state+'" aria-pressed="'+chosen+'" '+(disabled?'disabled':'')+'><b>'+label+'</b><small>'+state+'</small></button>';
+  return {...fastInfo(s,row,i),active:active===row.key,available:!!op,disabled:!!disabled};
+ });
+ return {items,resume:!!s.fastKey&&fastPhysical(fastBatchOp(s,base)?.key)!==active,note:current?.orderNote||''};
+}
+function fastResume(){
+ if(re.busy||!fastOptions(re).resume)return;
+ rn({fastKey:null},true);
+}
+function fastPanel(s,id){
+ const {items,resume,note}=fastOptions(s,id);
+ if(!items.length||s.fastRails)return '';
+ const loose=items.filter(row=>row.off).length,any=items.some(row=>row.available);
+ let button='';
+ const buttons=items.map(({key,label,name,state,off,active,available,disabled,action},i)=>{
+  if(active&&available)button='<button type="button" id="fast-turn" class="fast-turn" '+(disabled?'disabled':'')+'>'+action+'</button>';
+  return '<button type="button" class="'+(off?'loose':'')+'" id="fast-pick-'+(i+1)+'" data-fast-key="'+key+
+   '" title="'+name+' · '+state+'" aria-label="'+name+'，'+state+'" aria-pressed="'+active+'" '+(disabled?'disabled':'')+'><b>'+label+'</b><small>'+state+'</small></button>';
  }).join('');
  const notes=[];
  if(s.exploded)notes.push('合并视图后可操作螺钉。');
- else if(!s.blocked&&!any&&base)notes.push('请先完成「'+(current??base).label+'」。');
+ else if(!s.blocked&&!any&&currentOp(s))notes.push('请先完成「'+currentOp(s).label+'」。');
  else if(!s.blocked&&any&&!button)notes.push('点选编号可单独松开或锁回螺钉。');
  if(id.startsWith('sink-')&&any)notes.push('散热器按 6 → 1 松开，按 1 → 6 锁紧。');
- const reset=s.fastKey&&fastPhysical(fastBatchOp(s,base)?.key)!==active?
-  '<button type="button" id="fast-resume" class="fast-resume">继续原步骤</button>':'';
- return '<section class="fast-panel" aria-label="逐颗拆装螺钉"><h3>逐颗拆装 <span>'+(captive?'已松 ':'已取下 ')+loose+' / '+list.length+
+ const reset=resume?'<button type="button" id="fast-resume" class="fast-resume">继续原步骤</button>':'';
+ return '<section class="fast-panel" aria-label="逐颗拆装螺钉"><h3>逐颗拆装 <span>'+(captiveFastener(id)?'已松 ':'已取下 ')+loose+' / '+items.length+
   '</span></h3><div class="fast-grid">'+buttons+'</div>'+
-  (current?.orderNote?'<p class="fast-order" role="status">'+current.orderNote+'</p>':'')+button+reset+
+  (note?'<p class="fast-order" role="status">'+note+'</p>':'')+button+reset+
   (notes.length?'<p class="fast-note">'+notes.join('')+'</p>':'')+'</section>'+(id==='cover-1'?fastRailEntry(s):'');
 }
 function fastBind(element){
@@ -26660,7 +26813,7 @@ function fastBind(element){
  const turn=element.querySelector('#fast-turn');
  if(turn)turn.onclick=event=>{if(fastPhysical(currentOp(re)?.key))Ah.togglePart(event)};
  const resume=element.querySelector('#fast-resume');
- if(resume)resume.onclick=()=>{if(!re.busy)rn({fastKey:null},true)};
+ if(resume)resume.onclick=fastResume;
 }
 
 // Use the ungrouped operations for the unloaded pose and individual turns.
@@ -26709,18 +26862,17 @@ function fastRailExit(){
  if(!focus)rs.view(view);
 }
 function fastRailPanel(s){
- const {key,source}=s.fastRails,op=fastRailOp(s);
- const remaining=fastRailKeys.filter(k=>s.flags[k]).length;
- const buttons=fastRailKeys.map((k,i)=>{
-  const site=['左前','左后','右前','右后'][i],state=s.flags[k]?'已锁':'已取下';
-  return '<button type="button" id="fast-rail-'+i+'" data-fast-key="'+k+'" aria-pressed="'+(k===key)+
-   '" class="'+(s.flags[k]?'':'loose')+'" aria-label="'+site+'内轨螺钉，'+state+'" '+(s.busy?'disabled':'')+
-   '><b>'+site+'</b><small>'+state+'</small></button>';
- }).join('');
+ const {source}=s.fastRails,op=fastRailOp(s),{items}=fastOptions(s);
+ const loose=items.filter(row=>row.off).length;
+ const buttons=items.map(({key,label,name,active,off,state,disabled},i)=>
+  '<button type="button" id="fast-rail-'+i+'" data-fast-key="'+key+'" aria-pressed="'+active+
+   '" class="'+(off?'loose':'')+'" aria-label="'+name+'，'+state+'" '+(disabled?'disabled':'')+
+   '><b>'+label+'</b><small>'+state+'</small></button>'
+ ).join('');
  return '<div class="panel-head"><button id="fast-rail-exit" type="button">'+Te('back')+'返回'+(source.rack?'机架':'工作台')+
   '</button><span class="status">升降台支撑</span></div><div class="panel-scroll">'+
   '<h2>内轨螺钉</h2><span class="spec">离架单练 · M4 × 4 平头螺钉</span>'+
-  '<section class="fast-panel"><h3>逐颗拆装 <span>已取下 '+(4-remaining)+' / 4</span></h3><div class="fast-grid">'+buttons+
+  '<section class="fast-panel"><h3>逐颗拆装 <span>已取下 '+loose+' / 4</span></h3><div class="fast-grid">'+buttons+
   '</div><p class="fast-note">面向机头判断左右。机箱已断开外接线，完全离架，由升降台承托。</p></section>'+
   '<section class="live-op"><h3>'+op.label+'</h3><p>'+op.text+'</p></section>'+
   '<p class="description">本次单练独立于原机箱。返回后恢复进入前的拆装进度。</p></div>'+bh(s);
@@ -26778,19 +26930,52 @@ const sfpUnits=[1,2].map(n=>{
  return {id,n,optic,bail,plug,open:step(bail,1),close:step(bail,0),pull:step(optic,1),insert:step(optic,0)};
 });
 function sfpUnit(code){return sfpUnits.find(e=>e.optic===code||e.bail===code)}
+function looseFiberPort(s){
+ if(s.selected==='ocp-1'&&s.step===null)
+  return sfpUnits.find(e=>e.plug===s.cableEnd&&s.flags[e.optic]&&s.flags[e.plug]);
+}
 function sfpOperation(s,e){
  const off=s.flags[e.optic],open=s.flags[e.bail],handle=s.cableEnd===e.bail;
  const turn=handle||(off?open:!open);
  const a=turn?(open?e.close:e.open):(off?e.insert:e.pull);
  const text=off&&a===e.open?'托稳模块外壳，翻开金属拉环，避开镀金触点。':
   !off&&a===e.close?'托住笼中的光模块，合上拉环，确认锁舌扣入卡槽。':a.text;
- return {...a,text,sfpDirect:e.n,sfpLoose:!!(off&&turn),cableDirect:true};
+ const button=a===e.insert&&!s.flags[e.plug]?'带光纤插入 P'+e.n+' 光模块':a.button;
+ return {...a,text,button,sfpDirect:e.n,sfpLoose:!!(off&&turn),cableDirect:true};
 }
 function sfpBlock(s,a){
  const {id,n,plug}=sfpUnits[a.sfpDirect-1];
  if(a.remove&&!s.flags[plug])return '请先拔下 P'+n+' 双工 LC 光纤。';
  if(a.sfpLoose)return;
  if(!onMat(s,id)&&!rearSecured(s,id))return '请先将 OCP 网卡平放到桌面或锁紧手拧螺钉。';
+}
+// Run the same strokes as a hand operation, on a copy of this port only.
+// Refuse the whole shortcut if a later stroke would be blocked.
+function sfpPlan(s,e,target){
+ const module=target===e.optic,install=!!s.flags[target],off=!!s.flags[e.optic];
+ const next={...s,fastKey:null,patch:null,benchChoice:null},log=new Map();
+ function stroke(code){
+  const patch=s.rack&&code===e.plug;
+  next.cableEnd=patch?null:code;
+  next.patch=patch?'lc'+e.n+'/near':null;
+  const op=currentOp(next);
+  if(!op||ov(next))return false;
+  applyBatchAction(next,op,log);
+  freeRackAdvance(s,next,e.id);
+  return true;
+ }
+ // An LC plugs into the transceiver even when it is outside the cage.
+ // Close its bail before reconnecting. Never unplug an LC to remove an optic.
+ if(!module&&install&&s.flags[e.bail]&&!stroke(e.bail))return;
+ if(!stroke(target))return;
+ // The first stroke may only have released the LC tab or turned the bail.
+ if(!!next.flags[target]===install&&!stroke(target))return;
+ if(!!next.flags[target]===install)return;
+ const finish={stepOnly:true};
+ if(module)finish.module=e;
+ else if(s.rack&&install&&!off)finish.afterParking=()=>cablePick(e.plug);
+ else finish.socket=off||s.rack?e.optic:e.plug;
+ return {next,log,install,finish};
 }
 // Only a complete strip requests the two optics and the LC pairs as
 // additional targets. The carrier itself needs just its screw and guides.
@@ -26910,8 +27095,9 @@ function cordPanel(s,cord){
   '<span class="spec">'+cord.socket+'</span></div></div>'+
   '<section class="detail-batch"><div class="batch-range"><strong>线缆端点</strong>'+dagButton()+'</div></section>'+
   '<section class="live-op"><h3>'+op.label+'</h3><p>'+operationText(op,s)+'</p></section>'+
-  '<section class="selection cable-controls"><h3>接口所在部件</h3><div class="patch-ends">'+
-  '<button data-cable-end=""><small>查看部件</small><b>'+host+'</b></button></div></section></div>'+bh(s);
+  (cord.host==='ocp-1'?choicePanel(s):
+   '<section class="selection cable-controls"><h3>接口所在部件</h3><div class="patch-ends">'+
+   '<button data-cable-end=""><small>查看部件</small><b>'+host+'</b></button></div></section>')+'</div>'+bh(s);
 }
 
 // A single-end operation can leave a combination outside the original linear
@@ -27198,10 +27384,16 @@ function cablePick(code,fromScene=false){
  // A loose lead cannot be reinserted into a missing module. Keep the
  // working port and its close-up when a neighbouring plug is blocked.
  const wait=fromScene&&e?.link&&re.flags[e.flag]&&outletBlock(re,e.link);
- if(wait){we.notify(wait,true);return true}
+ const target=sfpUnits.find(port=>port.plug===code);
+ const current=sfpUnit(re.cableEnd)??sfpUnits.find(port=>port.plug===re.cableEnd);
+ // With no other active port to protect, show the loose LC's menu.
+ // It can close the matching bail and connect the fibre off the card.
+ if(wait&&(!target||current&&!re.blocked)){we.notify(wait,true);return true}
  we.notify('');
  rn({selected:id,cableEnd:code||null,leadFocus:fromScene&&e?.lead?.id||null,fastKey:null,patch:null,table:false,solo:false},true);
- if(re.blocked)we.notify(re.blocked);
+ // A blocked connector keeps the reason beside its available actions.
+ // Do not cover the cable with a second copy of the same message.
+ if(re.blocked&&workMenu.hidden)we.notify(re.blocked);
  return true;
 }
 function cableHit(s,key,hit){
@@ -27226,6 +27418,10 @@ function cableHit(s,key,hit){
  // Leave a matching live hotspot to the normal hit test. In particular, a
  // GPU's plug can be advanced from the GPU or from its numbered Y lead.
  const a=currentOp(s);
+ // A parked external plug is a selectable object, just like its jacket.
+ // The reciprocal stroke belongs to its empty socket or the named button.
+ if(e.link&&!s.rack&&s.flags[e.flag]&&key===e.flag)
+  return activeCord(s)===e.lead||cablePick(e.flag,true);
  // The loose shell is the handle for both laying out and gathering
  // this lead. Picking it again must not switch to the motherboard jack.
  if(a?.key===inletRouteKey&&key===inletKey&&!s.blocked)return false;
@@ -27652,7 +27848,7 @@ function nv(stage,select){
   const key=[w,h,state.rack,state.railStage,state.extended,state.selected,state.blocked,currentOp(state)?.key,state.busy,!!state.railLab,stage.className].join('/');
   if(boundsKey===key)return;
   boundsKey=key;safe.length=0;mountBottom=0;
-  for(const item of ['.model-title','.mount-controls','.toolbar','#context-view','#work-action']){
+  for(const item of ['.model-title','.mount-controls','.toolbar','#context-view']){
    const el=document.querySelector(item);
    if(!el.offsetWidth||item==='.model-title'&&state.selected)continue;
    let x=el.offsetLeft,y=el.offsetTop;
@@ -27691,6 +27887,7 @@ function nv(stage,select){
   const w=stage.clientWidth,h=stage.clientHeight,small=w<935||h<490;
   exclusions(w,h);hits.length=0;
   const boxes=safe.slice();
+  if(workRect)boxes.push(workRect);
   const portrait=w<585&&h>w*.76,phone=w<550||h<445;
   // Both portrait rows and side columns position labels by their centres.
   const halfHeight=small?13:15,baseTop=phone?78:h<510?83:112;
@@ -27701,7 +27898,7 @@ function nv(stage,select){
   const playing=!!state.batchMotion;
   const familyOf=id=>state.batchMotion?.stage==='drive'&&id.startsWith('drive-')?'drive':pinFamily(id);
   const visible=state.labels&&!state.solo&&(playing||browsingMat(state)||!(currentOp(state)?.key&&!state.blocked&&!state.exploded));
-  const points=visible?anchors.filter(p=>p.x>=3&&p.x<=w-3&&p.y>=3&&p.y<=h-3&&!under(safe,p.x,p.y,2,2)):[];
+  const points=visible?anchors.filter(p=>p.x>=3&&p.x<=w-3&&p.y>=3&&p.y<=h-3&&!under(boxes,p.x,p.y,2,2)):[];
   const families=new Map(),live=new Set(),leaders=new Set();
   const dense=small||points.length>80;
   dots.classList.toggle('dense',dense);
@@ -27752,7 +27949,10 @@ function nv(stage,select){
     role==='rest'?name+' ×'+state.batchMotion.activeIds.length:name+(size>1&&!playing?' ×'+size:'');
    c.button.disabled=playing;
    const width=small?92:128;
-   boxes.push([x-(side<0?width:side?0:width/2),y-halfHeight,x+(side>0?width:side?0:width/2),y+halfHeight]);
+   const x0=x-(side<0?width:side?0:width/2);
+   c.root.hidden=!!workRect&&under([workRect],x0+width/2,y,width/2,halfHeight);
+   if(c.root.hidden)return;
+   boxes.push([x0,y-halfHeight,x0+width,y+halfHeight]);
    if(c.button.textContent!==text)c.button.textContent=text;
    c.button.dataset.pin=id;c.button.title=title+(size>1?'，同类可见 '+size+' 件':'');
    c.button.setAttribute('aria-label','选择'+title);
@@ -27874,6 +28074,408 @@ function nv(stage,select){
  };
 }
 
+// RackLab / ui/actionmenu.js
+// In viewport CSS pixels, shared with the part-label layout. The camera never
+// pans to make room for this menu. Its connector follows the live service point
+// or the triangle picked on a loose object, even with part labels turned off.
+let workRect=null;
+const workMenu=document.getElementById('work-action');
+const workLine=document.getElementById('work-line');
+let workLayout=null,workTargets=[];
+function clearWorkAnchor(){
+ workRect=null;
+ workLine.setAttribute('hidden','');
+}
+function menuTarget(s,camera,w,h,picker,ring,pins,contact){
+ if(ring)return ring;
+ const id=s.selected;
+ if(!id||s.step!==null&&!currentOp(s)?.key)return;
+ function screen(point){
+  point.project(camera);
+  const x=(1+point.x)*w/2,y=(1-point.y)*h/2;
+  if(Math.abs(point.z)<=1&&x>=0&&x<=w&&y>=0&&y<=h)return {x,y};
+ }
+ // A click on a child, e.g. the disk in a carrier, has higher precision
+ // than the single visibility pin for that whole assembly.
+ const fitting=s.fastKey||s.cableEnd||s.patch||chosenCap(s);
+ const touches=contact?.key&&[s.fastKey,s.cableEnd,s.benchMember,currentOp(s)?.key].includes(contact.key);
+ if(contact?.mesh&&(touches||!fitting&&(contact.id===id||s.benchMember&&contact.id===s.benchMember))){
+  const picked=screen(contact.local.clone().applyMatrix4(contact.mesh.matrixWorld));
+  if(picked)return picked;
+ }
+ const pin=pins.find(p=>p.id===(s.benchMember??id))??pins.find(p=>p.id===id);
+ if(pin&&!fitting)return pin;
+ // No sight line through a closed cover. Offer the prerequisite without
+ // drawing a leader through the sheet metal to an invisible socket.
+ if(s.blocked&&!browsingMat(s)&&!looseFiberPort(s))return;
+ const mark=actionMarker(s,currentOp(s));
+ if(mark&&(!browsingMat(s)||benchOptic(s)||fitting)){
+  const at=mark.g.localToWorld(mark.point.clone()),depth=at.distanceTo(camera.position);
+  const q=screen(at);
+  if(q){
+   picker.pick(q.x,q.y,w,h);
+   if(depth-picker.hitDistance()<5)return q;
+  }
+ }
+ if(pin)return pin;
+ const body=picker.visibleBounds(id);
+ if(!body||body.isEmpty())return;
+ const center=screen(body.getCenter(new I()));
+ if(center&&picker.pick(center.x,center.y,w,h)===id)return center;
+}
+function measureWorkMenu(w,h,bar){
+ const box=workMenu,iw=box.offsetWidth,ih=box.offsetHeight;
+ const exclude=[];
+ for(const node of [document.querySelector('.mount-controls'),document.getElementById('context-view')]){
+  if(node.offsetWidth)exclude.push([node.offsetLeft-8,node.offsetTop-8,node.offsetLeft+node.offsetWidth+8,node.offsetTop+node.offsetHeight+8]);
+ }
+ if(bar)exclude.push([bar.x-8,bar.y-10,w-bar.x+8,h]);
+ return {iw,ih,w,h,exclude,side:null};
+}
+function workPosition(layout,anchor,pins,avoid,subject){
+ const {w,h,iw,ih,exclude}=layout,pad=10;
+ const clamp=(v,max)=>Math.max(pad,Math.min(max-pad,v));
+ const area=(x,y,[l,t,r,b])=>Math.max(0,Math.min(x+iw,r)-Math.max(x,l))*Math.max(0,Math.min(y+ih,b)-Math.max(y,t));
+ const point=anchor??{x:pad,y:pad},cx=point.x,cy=point.y;
+ let best;
+ // Prefer a short horizontal callout pointing at the action row. Try the
+ // opposing side, then the vertical gaps. Keep some hysteresis on orbit.
+ function offer(x,y,side){
+  const left=Math.round(clamp(x,w-iw)),top=Math.round(clamp(y,h-ih));
+  let score=Math.abs(x-left)+Math.abs(y-top)+(side>1?26:.18*Math.abs(top+Math.min(ih/2,55)-cy))+
+   (side===layout.side?-22:0);
+  const near=(q,r)=>area(left,top,[q.x-r,q.y-r,q.x+r,q.y+r]);
+  if(anchor){
+   score+=.35*Math.max(0,left-cx,cx-left-iw);
+   if(subject)score+=280*area(left,top,subject)/(iw*ih);
+   for(const q of avoid)if(near(q,q.radius))score+=1400;
+   score+=Math.max(0,Math.abs(top+ih*.5-cy)-ih*.5)*.8;
+   if(near(anchor,34))score+=10000+near(anchor,34);
+   if(anchor.second&&near(anchor.second,30))score+=10000+near(anchor.second,30);
+   // Prefer the side with fewer neighbouring controls and less hardware.
+   for(const p of pins)if(p.x>left-8&&p.x<left+iw+8&&p.y>top-8&&p.y<top+ih+8)score+=8;
+  }
+  for(const rect of exclude)if(area(left,top,rect))score+=50000+area(left,top,rect);
+  if(!best||score<best.score)best={left,top,score,side};
+ }
+ if(anchor){
+  const gap=Math.max(58,Math.min(96,w*.084)),offset=Math.min(ih/2,55);
+  for(const side of [0,1]){
+   const x=side?cx-iw-gap:cx+gap;
+   offer(x,cy-offset,side);
+   offer(x,cy-ih+30,side);
+   offer(x,cy-24,side);
+   for(const rect of exclude){
+    if(x+iw>rect[0]&&x<rect[2]){
+     if(cy-offset+ih>rect[1]&&cy-offset<rect[3]){
+      offer(x,rect[1]-ih-2,side);
+      offer(x,rect[3]+2,side);
+     }
+    }
+   }
+  }
+  offer(cx-iw/2,cy-gap-ih,2);
+  offer(cx-iw/2,cy+gap,3);
+  // When a near callout covers the selected part, try the visible edges
+  // of its silhouette as well. Keep the line tied to the picked fitting.
+  if(subject&&area(best.left,best.top,subject)){
+   const [l,t,r,b]=subject;
+   if(r+iw+pad<w)offer(Math.max(r,cx+gap),cy-offset,0);
+   if(l-iw>pad)offer(Math.min(l-iw,cx-gap-iw),cy-offset,1);
+   if(t-ih>pad)offer(cx-iw/2,Math.min(t,cy-gap)-ih,2);
+   if(b+ih+pad<h)offer(cx-iw/2,Math.max(b,cy+gap),3);
+  }
+  if(best.score>=1400){
+   // A reserved control can span the entire bottom edge on short screens.
+   // Slide along it instead of covering the toolbar or a neighbouring plug.
+   for(const x of [pad,w-pad-iw,clamp(cx-iw/2,w-iw)]){
+    offer(x,pad,2);
+    for(const rect of exclude){
+     offer(x,rect[1]-ih-2,2);
+     offer(x,rect[3]+2,3);
+    }
+   }
+  }
+ }else{
+  offer(pad,pad,0);
+  if(exclude.length)offer(pad,Math.max(...exclude.filter(b=>b[0]<iw+pad&&b[1]<90).map(b=>b[3]+2),pad),1);
+ }
+ layout.side=best.side;
+ return best;
+}
+// Use the moving module's own envelope. Its parent may be metres
+// away after extraction. The other components reuse the picker's bounds.
+function workSubject(s,camera,w,h,picker,pins){
+ if(currentOp(s)?.safety)return;
+ const id=s.selected;
+ const unit=sfpUnit(s.cableEnd)??sfpUnits.find(e=>e.plug===s.cableEnd);
+ const pin=pins.find(p=>p.id===(s.benchMember??id));
+ if(pin&&pin.left!==undefined&&!unit)return [pin.left-6,pin.top-6,pin.right+6,pin.bottom+6];
+ const box=picker.visibleBounds(id);
+ if(!unit&&(!box||box.isEmpty()))return;
+ const q=new I(),min=unit?new I(-7,-5,-14):box.min,max=unit?new I(7,5,46):box.max;
+ let l=w,r=0,t=h,b=0;
+ for(let i=0;i<8;i++){
+  q.set(i&1?max.x:min.x,i&2?max.y:min.y,i&4?max.z:min.z);
+  if(unit)q.applyMatrix4(joints.get(unit.optic).g.matrixWorld);
+  q.project(camera);
+  if(q.z>1||q.z< -1)return;
+  const x=(1+q.x)*w/2,y=(1-q.y)*h/2;
+  l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,x);b=Math.max(b,y);
+ }
+ return [l-9,t-9,r+9,b+9];
+}
+function placeWorkMenu(s,camera,w,h,picker,bar,ring,pins,contact){
+ const box=workMenu;
+ if(box.hidden||s.busy)return clearWorkAnchor();
+ const at=menuTarget(s,camera,w,h,picker,ring,pins,contact);
+ const avoid=[];
+ const keepClear=(point,radius)=>{
+  const q=point.project(camera);
+  if(Math.abs(q.z)<1)avoid.push({x:(1+q.x)*w/2,y:(1-q.y)*h/2,radius});
+ };
+ for(const key of workTargets){
+  // Once unplugged, the plug and its mating header are at different
+  // points. Both must remain available to the pointer.
+  const seat=harnessSockets.get(key);
+  if(seat){
+   const {owner,local,depth}=seat;
+   keepClear(owner.localToWorld(new I(0,0,depth).applyMatrix4(local.clone().invert())),34);
+  }
+  const mark=targets.get(key);
+  if(!mark)continue;
+  keepClear(mark.g.localToWorld(mark.point.clone()),key.startsWith('ac/')?44:18);
+ }
+ if(!workLayout||workLayout.w!==w||workLayout.h!==h)workLayout=measureWorkMenu(w,h,bar);
+ const {iw,ih}=workLayout;
+ const {left,top}=workPosition(workLayout,at,pins,avoid,at&&workSubject(s,camera,w,h,picker,pins));
+ box.style.transform='translate('+left+'px,'+top+'px)';
+ box.removeAttribute('data-pending');
+ workRect=[left-5,top-5,left+iw+5,top+ih+5];
+ if(!at){
+  workLine.setAttribute('hidden','');
+  return;
+ }
+ const {x,y}=at;
+ const horizontal=x<left||x>left+iw;
+ const endX=horizontal?(x<left?left:left+iw):fi.clamp(x,left+14,left+iw-14);
+ const endY=horizontal?fi.clamp(y,top+16,top+ih-16):(y<top?top:top+ih);
+ const gap=ring?20:4;
+ const dirX=Math.sign(endX-x),dirY=Math.sign(endY-y);
+ const bendX=endX-(horizontal?dirX*14:0),bendY=endY-(horizontal?0:dirY*14);
+ const length=Math.hypot(bendX-x,bendY-y)||1;
+ const startX=x+(bendX-x)*gap/length,startY=y+(bendY-y)*gap/length;
+ const dot=workLine.lastElementChild;
+ workLine.removeAttribute('hidden');
+ workLine.firstElementChild.setAttribute('d','M'+startX+' '+startY+'L'+bendX+' '+bendY+'L'+endX+' '+endY);
+ dot.setAttribute('cx',x);dot.setAttribute('cy',y);
+ dot.style.display=ring?'none':'';
+}
+
+function capTitle(cap){
+ return 'GPU '+cap.gpu+' · NVLink '+cap.letter+' 位保护盖';
+}
+// Build the display from the same live operation, whole-part plan and
+// alternatives as the inspector. A physical port on a group selects that
+// one plug. Its separate group row always says how many plugs will move.
+function workCommands(s){
+ const el=id=>document.getElementById('work-'+id);
+ const box=workMenu,step=el('step'),piece=el('piece'),member=el('member'),choices=el('choices');
+ const lesson=s.step!==null,check=lesson&&An[s.step],id=s.selected;
+ const resume=check&&check.part!==id;
+ const warning=el('warning'),entering=box.hidden;
+ workLayout=presentedActions=null;
+ clearWorkAnchor();
+ box.hidden=s.busy||s.solo||s.exploded||!id&&!lesson;
+ box.toggleAttribute('data-lesson',lesson);
+ if(box.hidden)return;
+ if(entering)box.setAttribute('data-pending','');
+ const finish=el('finish');
+ const done=lesson&&!check;
+ finish.hidden=!done;
+ if(done){
+  el('name').textContent=taskTitle(s)+'完成';
+  for(const child of [step,piece,member,choices,warning,el('focus'),el('dismiss'),el('port'),el('fast')])child.hidden=true;
+  workTargets=[];
+  box.removeAttribute('data-blocked');
+  el('next').hidden=s.phase!=='out';
+  return;
+ }
+ choices.hidden=false;
+ const {op,plan,related,items,piece:wholeLabel}=presentedActions=partActions(s);
+ const patch=rackItem(s);
+ const whole=!!wholeLabel;
+ const optic=sfpUnit(s.cableEnd),plate=blankControls.get(s.fastKey),cap=chosenCap(s);
+ const grip=browsingMat(s)&&s.benchMember?.startsWith('plug/')&&cableByCode.get(s.benchMember.slice(5));
+ const name=lesson?(Sh(s.step+1)+' / '+An.length+' · '+(check.safety?(check.key?'交流电源':'安全检查'):Dn(check.part))):
+  patch?patch.item.name+' · '+(patch.near?'服务器端':patch.item.type==='ac'?'PDU 端':'交换机端'):
+  s.fastRails?'内轨螺钉':activeCord(s)?.name||cableByCode.get(s.cableEnd)?.lead?.name||
+  (grip&&grip.id===id?'已选插头 · '+grip.name:'')||
+  (cap?capTitle(cap):plate&&op?.key.startsWith(id+'/blank')?slotName(plate):optic?'P'+optic.n+' SFP28 光模块':selectedPartName(s,id));
+ if(entering||el('name').textContent!==name)box.scrollTop=0;
+ el('name').textContent=name;
+ el('focus').hidden=!!(resume||check?.safety&&!check.key);
+ el('dismiss').hidden=lesson;
+ piece.hidden=!whole;
+ if(whole){
+  piece.innerHTML=Te(plan.finish?.icon??(plan.install?'install':'remove'))+wholeLabel;
+  piece.title='按顺序完成本件操作';
+ }
+ const port=op&&fanFramePort(s,op);
+ const label=resume?check.returnLabel??'返回'+Dn(check.part):op?.button??op?.label;
+ const selectPort=el('port');
+ selectPort.hidden=!port||!!s.blocked;
+ if(port)selectPort.innerHTML=Te('focus')+'选择 '+cableByCode.get(port).name+' 主板端';
+ step.hidden=!label||!!s.blocked&&!resume;
+ if(!step.hidden){
+  step.innerHTML=Te(resume?'focus':actionIcon(op))+label;
+  if(whole&&step.textContent===piece.textContent)piece.hidden=true;
+ }
+ member.hidden=!related;
+ if(related)member.innerHTML=Te('focus')+related.label;
+ workTargets=workFasteners(s,el('fast'));
+ // Keep the whole demonstration visible, including the other three
+ // power inlets. A training step can use the lid as a logical owner.
+ if(check?.demo){
+  const keys=check.demo.passes.flatMap(pass=>pass.flatMap(a=>[a.key,...Object.keys(a.flags??{})]));
+  workTargets=[...new Set(keys.filter(key=>targets.has(key)))];
+ }else if(id==='ocp-1'){
+  // Both channels stay independently selectable when one is in use.
+  for(const e of sfpUnits)workTargets.push(e.bail,e.plug,e.optic,id+'/jack'+e.n,id+'/cage'+e.n);
+ }else if(id?.startsWith('dimm-')){
+  workTargets.push(id+'/slot',id+'/front',id+'/rear');
+ }else if(id?.startsWith('cpu-')){
+  workTargets.push(id+'/force',id+'/rail');
+ }else if(id?.startsWith('wire-')){
+  workTargets.push(id+'/a',id+'/b',id+'/branch');
+  for(const end of cableByPart.get(id)??[]){
+   if(end.insert?.key)workTargets.push(end.insert.key);
+   if(end.pull?.key)workTargets.push(end.pull.key);
+  }
+  workTargets=[...new Set(workTargets)];
+ }
+ const html=items.map(({code,label})=>{
+  const icon=/^(查看|定位|操作|切到|选择)/.test(label)?'focus':
+    actionIcon({label:label.replace(/^P\d+ · /,'')});
+  return '<button type="button" class="secondary" data-part-choice="'+code+'">'+Te(icon)+label+'</button>';
+ }).join('');
+ if(choices.workSignature!==html){
+  choices.innerHTML=html;
+  choices.workSignature=html;
+ }
+ const reason=!resume&&(s.blocked||op?.orderNote||(!whole&&step.hidden&&plan?.reason));
+ warning.hidden=!reason;
+ warning.textContent=reason||'';
+ box.hidden=piece.hidden&&step.hidden&&member.hidden&&!reason&&!items.length&&el('fast').hidden;
+ box.toggleAttribute('data-blocked',!!s.blocked);
+}
+
+// The numbered buttons choose a fastener. Only a labelled operation turns it.
+// Use the same availability, captive status and order hints as the inspector.
+function workFasteners(s,holder){
+ const {items,resume}=partActions(s).fast;
+ const enabled=items.filter(r=>!r.disabled);
+ const show=enabled.length>1||enabled.length===1&&!enabled[0].active;
+ holder.hidden=!show&&!resume;
+ if(holder.hidden)return [];
+ const label=s.selected?.startsWith('jumper-')?'螺柱':'螺钉';
+ const caption=enabled.length===1?'选择':'选择'+label;
+ const html=(!show?'':'<span>'+caption+'</span>'+enabled.map(r=>
+  '<button type="button" data-work-screw="'+r.key+'" aria-pressed="'+r.active+
+  '" aria-label="选择'+r.name+'，'+r.state+'" title="'+r.name+' · '+r.state+'">'+(enabled.length===1?r.name.split(' · ').at(-1):r.label)+'</button>').join(''))+
+  (resume?'<button type="button" data-work-resume>继续原步骤</button>':'');
+ if(holder.innerHTML!==html)holder.innerHTML=html;
+ return enabled.map(r=>r.key);
+}
+document.getElementById('work-fast').onclick=event=>{
+ const key=event.target.closest('[data-work-screw]')?.dataset.workScrew;
+ if(key)fastSelect(key);
+ if(event.target.closest('[data-work-resume]'))fastResume();
+};
+
+// Keep multi-part and session-wide commands out of the local pick list.
+// There is no second set of grouping, interlock or restore rules here.
+function workToolsAvailable(s){
+ const b=s.batchMotion;
+ return !s.busy||!!(b&&!b.single&&!b.example&&s.step===null&&!s.rack);
+}
+function workToolsContent(s){
+ const row=(code,name,icon)=>'<button type="button" data-work-tool="'+code+'">'+Te(icon)+name+'</button>';
+ if(s.step!==null)return row('restart','再练一次','reset')+row('tasks','选择其他任务','course')+row('exit','返回自由探索','back');
+ if(s.fastRails)return row('rails-back','结束内轨单练','back');
+ if(s.solo)return row('inspect','返回装配位置','back');
+ if(s.exploded)return row('combine','合并视图','layers');
+ const selected=!s.busy&&s.selected&&!s.cableEnd&&!s.fastKey&&!s.patch&&!chosenCap(s);
+ const id=s.selected;
+ let html=selected?'<section>'+row('inspect','单件细看','focus')+
+  (id.startsWith('gpu-')?row('card','H100 本体拆装','course'):'')+
+  (id==='cover-1'&&!s.table?row('rails','单练内轨螺钉','tools'):'')+'</section>':'';
+ if(s.rack){
+  const links=rackLinks.map(item=>{
+   const button=(side,label,key)=>'<button type="button" data-work-jack="'+item.id+'/'+side+
+    '" aria-pressed="'+(s.patch===item.id+'/'+side)+'" title="'+(s.flags[key]?'已拔下':'已接入')+'">'+label+'</button>';
+   return '<div><span>'+item.name+'</span>'+button('near',item.port,item.nearKey)+button('far',item.far,item.farKey)+'</div>';
+  });
+  if(!id&&!s.table&&!s.patch)html+=row('rails','单练内轨螺钉','tools');
+  return html+'<section class="work-links"><strong>选择机柜接头</strong>'+links.join('')+'</section>';
+ }
+ const groups=deskGroups();
+ function group(g){
+  const state=batchState(s,g),name=g.kind==='all'?'整机':g.kind==='ocp'?'网卡、光模块及光纤':g.name;
+  const action=(mode,icon,label,disabled)=>'<button type="button" data-work-batch="'+mode+'" data-kind="'+g.kind+
+   '" aria-label="'+name+' · '+label+'"'+(disabled?' disabled':'')+'>'+Te(icon)+label+'</button>';
+  return '<section><strong>'+name+'</strong><div>'+action('out','remove','全部拆下',state.out)+
+    action('back','install','全部装回',state.back)+'</div></section>';
+ }
+ if(!s.busy){
+  const kind=id?es(id)?.kind:s.batchKind;
+  const peers=groups.find(g=>g.kind!=='all'&&g.kind===kind);
+  if(peers)html+=group(peers);
+  html+=group(groups[0]);
+ }
+ const key=!s.busy&&deskSignature(s);
+ const stops=stopStates().map(({name,signature},i)=>'<button type="button" data-work-stop="'+i+
+  '" aria-pressed="'+(signature===key)+'">'+name+'</button>').join('');
+ return html+'<section><strong>直接切换拆装状态</strong><div class="work-stops">'+stops+
+  '</div></section>'+row('dag','查看拆装依赖图','layers');
+}
+function bindWorkTools(actions){
+ const root=document.getElementById('work-tools'),toggle=root.firstElementChild,panel=root.lastElementChild;
+ function close(focus=false){
+  if(panel.hidden)return false;
+  panel.hidden=true;toggle.setAttribute('aria-expanded','false');
+  if(focus)toggle.focus({preventScroll:true});
+  return true;
+ }
+ toggle.onclick=()=>{
+  if(close())return;
+  if(!workToolsAvailable(re))return;
+  panel.innerHTML=workToolsContent(re);
+  panel.hidden=false;toggle.setAttribute('aria-expanded','true');
+  panel.scrollTop=0;
+ };
+ panel.onclick=event=>{
+  const btn=event.target.closest('button');
+  if(!btn||!workToolsAvailable(re)||btn.disabled)return;
+  const {workBatch,kind,workStop,workTool,workJack}=btn.dataset;
+  if(re.busy&&workStop===undefined&&workTool!=='dag')return;
+  close(true);
+  if(workBatch)return deskBatch(workBatch,kind);
+  if(workStop!==undefined)return jumpToStop(+workStop);
+  if(workJack)return actions.patch(workJack);
+  const commands={
+   inspect:actions.inspect,combine:actions.toggleExploded,dag:()=>openFlow(re),
+   rails:fastRailStart,'rails-back':fastRailExit,card:()=>actions.training(true,'h100','out'),
+   restart:()=>actions.training(true,re.lesson,re.phase),tasks:()=>pickLesson(actions),exit:()=>actions.training(false)
+  };
+  commands[workTool]?.();
+ };
+ const outside=event=>{if(!panel.hidden&&!root.contains(event.target))close()};
+ document.addEventListener('pointerdown',outside);
+ document.addEventListener('focusin',outside);
+ return {dismiss:()=>close(true),sync(s){toggle.disabled=!workToolsAvailable(s);close()}};
+}
+
 // RackLab / ui/ui.js
 function yh(kind,id=''){
  let key=kind==='backplane'&&withRaid?'raidBackplane':kind;
@@ -27894,6 +28496,7 @@ function yh(kind,id=''){
  return '<img class="hardware" alt="" draggable="false" width="320" height="224" src="'+modelThumbs[key]+'">';
 }
 const $_ = {
+  tools:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.7-3.7a6 6 0 0 1-7.7 7.7l-7.1 7.1a2.12 2.12 0 1 1-3-3l7.1-7.1a6 6 0 0 1 7.7-7.7Z"/>',
   compass:
     '<circle cx="12" cy="12" r="9.3"/><path d="m16.8 7.2-3 6.6-6.6 3 3-6.6z"/>',
   course: '<path d="m2 9 10-5 10 5-10 5zm4 2.2V17q6 5 12 0v-5.8M22 9v7"/>',
@@ -27986,9 +28589,17 @@ function actionIcon(a,back){
  if(/^(装|插|接|推|拧紧|锁紧|扣回|盖|压入|放回|放入|压紧|合上|复位|将.*(?:装回|放回|压入|推入))/.test(label))return 'install';
  return (a?.move?a.move<0:a?.remove!==undefined?!a.remove:back)?'install':'remove';
 }
+function singleMotionName(s){
+ const {finish,log,install}=s.batchMotion;
+ const last=log.steps?.at(-1);
+ // Each port shares the OCP card's procedure, but the card stays
+ // put when moving a transceiver, its bail or an LC connector.
+ if(finish?.stepOnly&&last)return last.button??last.label;
+ return (finish?.label??(install?'装回':'拆下'))+' · '+Dn(s.selected);
+}
 function bh(n) {
   if(n.batchMotion?.single)return `<div class="actions">
-    <div class="batch-range"><strong>正在${n.batchMotion.finish?.label??(n.batchMotion.install?'装回':'拆下')} · ${Dn(n.selected)}</strong></div>
+    <div class="batch-range"><strong>正在${singleMotionName(n)}</strong></div>
     <progress id="batch-progress" aria-label="当前部件拆装进度" max="1" value="0"></progress>
     <div id="batch-names" role="status">准备操作</div>
   </div>`;
@@ -28004,14 +28615,14 @@ function bh(n) {
         : `<button id="toggle" class="primary" ${n.blocked||n.busy||n.exploded ? "disabled" : ""}>
         ${Te(actionIcon(currentOp(n),i))}${currentOp(n)?.button ?? currentOp(n)?.label ?? s+(e ? Dn(t) : "部件")}
       </button>`;
-  const plan=piecePlan(n),{install,finish,reason}=plan??{};
+  const {plan,same,piece}=partActions(n),{install,finish,reason}=plan??{};
   const warning=(text,scope='')=>text?`<p class="warning">${Te("info")}${scope}${text}</p>`:'';
   const shared=reason===n.blocked;
   const mainWarning=plan?warning(reason,shared?'':'整件操作 · '):warning(n.blocked);
   const stepWarning=plan&&!shared?warning(n.blocked,'逐步操作 · '):'';
   const title=finish?.label?finish.label+' · '+selectedPartName(n,t):'只'+(install?'装回':'拆下')+Dn(t)+'，按顺序完成本件操作';
-  const single=plan?`<button id="single-part" class="primary" ${reason||n.busy?"disabled":""}
-    title="${title}">${Te(finish?.icon??(install?'install':'remove'))}${finish?.label??(install?'装回原位':'拆下此件')}</button>`:'';
+  const single=plan&&!same?`<button id="single-part" class="primary" ${reason||n.busy?"disabled":""}
+    title="${title}">${Te(finish?.icon??(install?'install':'remove'))}${piece||finish?.label||(install?'装回原位':'拆下此件')}</button>`:'';
   return `<div class="actions">${mainWarning}
     <div>
       <button id="focus" class="secondary" title="定位所选部件 (F)">${Te("focus")}定位</button>
@@ -28070,7 +28681,7 @@ function operationText(op,state){
  return op.demo?op.text:op.liveText?.(state)??op.text;
 }
 function choiceButtons(s){
- return partChoices(s).map(a=>'<button type="button" class="secondary" data-part-choice="'+a.code+'">'+a.label+'</button>').join('');
+ return partActions(s).items.filter(a=>a.kind!=='endpoint').map(a=>'<button type="button" class="secondary" data-part-choice="'+a.code+'">'+a.label+'</button>').join('');
 }
 function choicePanel(s){
  const html=choiceButtons(s);
@@ -28216,12 +28827,12 @@ function Q_(n, t) {
     e.querySelectorAll('[data-desk]').forEach(btn=>btn.onclick=()=>deskBatch(btn.dataset.desk,btn.dataset.scope)),
     e.querySelector("#table-view")?.addEventListener("click",t.tableView),
     e.querySelector("#back")?.addEventListener("click", () => t.select(null)),
-    e.querySelector("#focus")?.addEventListener("click", () => n.patch?t.patch(n.patch):t.select(r, !0)),
+    e.querySelector("#focus")?.addEventListener("click", t.focus),
     e.querySelector("#isolate")?.addEventListener("click",t.inspect),
     e.querySelector("#inspect-model")?.addEventListener("click",t.inspect),
     e.querySelector("#h100-lab")?.addEventListener("click",()=>t.training(true,'h100','out')),
     e.querySelector("#separate")?.addEventListener("click",t.toggleExploded),
-    e.querySelector("#toggle")?.addEventListener("click", t.togglePart),
+    e.querySelector("#toggle")?.addEventListener("click", performStep),
     e.querySelector("#single-part")?.addEventListener("click", t.singlePart),
     e.querySelector("#start")?.addEventListener("click", () => n.step===null?pickLesson(t):t.training(true,n.lesson,n.phase)),
     e.querySelector("#next-phase")?.addEventListener("click",()=>t.training(true,n.lesson,"back",true)),
@@ -28507,50 +29118,6 @@ function shortcutsBlocked(event) {
     event.target?.isContentEditable || event.target?.matches?.("input, textarea, select, #speed-menu button") ||
     document.querySelector("dialog[open]");
 }
-// The viewport must remain usable when the inspector is off screen.
-// Read the same safe full-piece plan and individual stroke as the inspector.
-function workCommands(s){
- const box=document.getElementById('work-action'),step=document.getElementById('work-step'),piece=document.getElementById('work-piece');
- // Power-down and ESD checks have no physical hit target. Keep the
- // same explicit confirmation in the stage, even with labels hidden.
- const choices=document.getElementById('work-choices');
- choices.innerHTML=choiceButtons(s);
- const check=s.step!==null&&An[s.step];
- if(check?.safety&&!check.key){
-  const resume=check.part!==s.selected;
-  box.hidden=s.busy||s.solo||s.exploded||!resume&&!!s.blocked;
-  box.removeAttribute('data-blocked');
-  box.firstElementChild.textContent='安全检查';
-  piece.hidden=document.getElementById('work-member').hidden=true;
-  step.hidden=false;
-  step.textContent=resume?check.returnLabel:check.button??check.label;
-  return;
- }
- box.hidden=!s.selected||s.busy||s.solo||s.rack&&(!rackWorkbench(s)&&s.selected!=='ocp-1'||s.patch)||s.exploded||s.step!==null||!!s.fastRails;
- if(box.hidden)return;
- const op=currentOp(s),plan=s.fastKey||s.cableEnd?null:piecePlan(s);
- const whole=plan&&!plan.reason;
- piece.hidden=!whole;
- if(whole)piece.innerHTML=Te(plan.finish?.icon??(plan.install?'install':'remove'))+
-  (plan.finish?.label??(plan.install?'装回原位':'拆下此件'));
- step.hidden=!op||!!s.blocked||whole&&op.label===piece.textContent;
- if(!step.hidden)step.textContent=op.button??op.label;
- const member=document.getElementById('work-member');
- const wire=!!s.cableEnd&&s.selected.startsWith('wire-')&&!captiveFanIds.includes(s.selected);
- const inlet=s.selected===inletId&&s.flags[inletKey]&&!s.flags[inletRouteKey];
- const stow=parkingChoice(s),under=undersideChoice(s);
- member.hidden=!stow&&!under&&!inlet&&!wire&&(!browsingMat(s)||!s.benchMember||deskOwner(s,s.benchMember)!==s.selected);
- if(!member.hidden)member.textContent=under?under.label:stow?(s.flags[stow.flag]?'取回 ':'理开 ')+stow.port+' 插头':inlet?(op.key===inletRouteKey?'切到主板插头':'切到沿侧壁收线'):wire?'整线操作':'单独操作'+Dn(s.benchMember);
- const warning=!whole&&step.hidden&&member.hidden&&!choices.childElementCount&&(s.blocked||plan?.reason);
- box.toggleAttribute('data-blocked',!!warning);
- const optic=sfpUnit(s.cableEnd),plate=blankControls.get(op?.key);
- const grip=browsingMat(s)&&s.benchMember?.startsWith('plug/')&&cableByCode.get(s.benchMember.slice(5));
- box.firstElementChild.textContent=warning||s.blocked||activeCord(s)?.name||
-  (grip&&grip.id===s.selected?'已选插头 · '+grip.name:'')||
-  (plate&&op.key.startsWith(s.selected+'/blank')?slotName(plate):optic?'P'+optic.n+' SFP28 光模块':selectedPartName(s,s.selected));
- box.hidden=piece.hidden&&step.hidden&&member.hidden&&!warning&&!choices.childElementCount;
- if(whole)piece.title=browsingMat(s)?'再次点击桌面上的'+selectedPartName(s,s.selected)+'也可执行此操作':'按顺序完成本件操作';
-}
 function rv(n) {
   const t = (_) => document.getElementById(_),
     e = t("stage"),
@@ -28562,6 +29129,11 @@ function rv(n) {
     c = nv(e, n.hitPiece);
   let l, h;
   bindSpeedMenu();
+  const toolsPanel=bindWorkTools(n);
+  t('work-next').onclick=()=>n.training(true,l.lesson,'back',true);
+  t('work-restart').onclick=()=>n.training(true,l.lesson,l.phase);
+  t('work-tasks').onclick=()=>pickLesson(n);
+  t('work-exit').onclick=()=>n.training(false);
   (document.querySelectorAll("[data-icon]").forEach((_) => {
       _.outerHTML = Te(_.dataset.icon);
     }),
@@ -28648,6 +29220,7 @@ ${sv}`));
           _.target.matches?.("#hotspot, #single-part, #work-action button, #inspector #toggle, #inspector.training .complete button")) _.preventDefault();
       if (_.repeat || shortcutsBlocked(_)) return;
       if (_.key === "Escape") {
+        if(toolsPanel.dismiss())return;
         if(!s.hidden){u(!1);r.focus();return}
         if(document.fullscreenElement||!l.selected||l.busy||l.step!==null&&!Th())return;
         if(l.solo)n.inspect();
@@ -28658,12 +29231,14 @@ ${sv}`));
       (/^[1-4]$/.test(m) && p(Bo[Number(m) - 1]),
         m === "l" && n.toggleLabels(),
         m === "x" && !t("explode").disabled && n.toggleExploded(),
-        m === "f" && l.selected && (l.patch?n.patch(l.patch):n.select(l.selected, !0)));
+        m === "f" && l.selected && n.focus());
     }));
   // Demo passes keep the current row and its live caption mounted.
   // Publish control state without rebuilding the syllabus between passes.
   function syncBusy(state){
     const busy=!!state.busy,locked=busy||state.railLab||isH100Lab(state);
+    toolsPanel.sync(state);
+    if(busy){workMenu.hidden=true;clearWorkAnchor()}
     t('inspector').setAttribute('aria-busy',String(busy));
     t('bench').disabled=locked;
     t('rack').disabled=locked||trainingRackBlocked(state);
@@ -28725,8 +29300,9 @@ ${sv}`));
   // the camera settles. Keep both hands of a paired action clear.
   const hotspot=t('hotspot'),followTarget=new MutationObserver(placeNotice);
   function placeNotice(){
-    if(hotspot.hidden)return;
-    const rings=[hotspot,...hotspot.querySelectorAll('.lid-pair:not([hidden])')].map(el=>el.getBoundingClientRect());
+    const rings=[hotspot,...hotspot.querySelectorAll('.lid-pair:not([hidden])'),workMenu]
+     .filter(el=>!el.hidden).map(el=>el.getBoundingClientRect());
+    if(!rings.length){a.style.translate='';return}
     const stage=e.getBoundingClientRect(),w=a.offsetWidth,h=a.offsetHeight;
     const x=stage.left+(stage.width-w)/2,y=a.parentElement.getBoundingClientRect().top+a.offsetTop;
     const clear=dx=>rings.every(b=>x+dx+w+24<b.left||x+dx>b.right+24||y+h+24<b.top||y>b.bottom+24);
@@ -28753,6 +29329,7 @@ ${sv}`));
     a.textContent=_;
     a.style.translate='';
     a.classList.add("shown");
+    followTarget.observe(workMenu,{attributeFilter:['hidden','style']});
     followTarget.observe(hotspot,{subtree:true,attributeFilter:['hidden','style']});
     followTarget.observe(s,{attributeFilter:['hidden']});
     placeNotice();
@@ -28943,7 +29520,7 @@ function rn(n, t = !1,reset=false) {
     settleBorrowedPorts(re),
     releaseGrip(before,re),
     (re.blocked = ov()),
-    t && re.selected && (re.view = !browsingMat(re)&&re.blocked&&!re.solo&&!re.exploded&&!re.removed.has('cover-1')&&re.step===null&&!re.patch&&!re.railLab?'iso':'free'),
+    t && re.selected && (re.view = !browsingMat(re)&&!onMat(re,re.selected)&&re.blocked&&!re.solo&&!re.exploded&&!re.removed.has('cover-1')&&re.step===null&&!re.patch&&!re.railLab?'iso':'free'),
     rs.render(re,reset),
     we.render(re),
     t && re.selected && (re.view==='iso'?rs.view('iso'):rs.focus(re.selected)));
@@ -28953,16 +29530,37 @@ function rn(n, t = !1,reset=false) {
 let pending=null,lastPress=-Infinity,pressX=0,pressY=0;
 // Disabling the step button moves focus to the document. Any subsequent
 // focus or pointer choice belongs to the user, even if it ends on the page.
+let workFocusFrame=0;
+function stepFocusSource(event){
+ const button=event?.currentTarget;
+ if(!button||event.detail!==0||button!==document.activeElement)return false;
+ return workMenu.contains(button)?'work':true;
+}
 function cancelStepFocus(){
+ cancelAnimationFrame(workFocusFrame);
  if(pending)pending.restoreFocus=false;
  if(re.batchMotion?.single&&re.batchMotion.finish)re.batchMotion.finish.restoreFocus=false;
 }
 function restoreStepFocus(requested,complete=false){
- if(requested&&(document.activeElement===document.body||document.activeElement.id==='hotspot'))
+ if(!requested)return;
+ if(requested==='work'){
+  // The moving part has just reached its next stop. Let the renderer
+  // project the next menu before restoring keyboard focus on this side.
+  workFocusFrame=requestAnimationFrame(()=>{
+   if(document.activeElement!==document.body||workMenu.hidden)return;
+   const selector=complete?'#work-finish button:not([hidden])':'#work-step:not([hidden])';
+   workMenu.querySelector(selector)?.focus({preventScroll:true});
+  });
+ }else if(document.activeElement===document.body||document.activeElement.id==='hotspot')
   document.querySelector(complete?'.complete button:enabled':'#toggle:enabled')?.focus({preventScroll:true});
 }
 document.addEventListener('focusin',cancelStepFocus);
-document.addEventListener('pointerdown',cancelStepFocus,true);
+document.addEventListener('pointerdown',event=>{
+ cancelStepFocus();
+ // Selecting a different object between two commands starts a new
+ // gesture, even if its menu opens on top of the last command's pixel.
+ if(event.isTrusted&&Math.hypot(event.clientX-pressX,event.clientY-pressY)>=12)lastPress=-Infinity;
+},true);
 // A training rack is an extended example with all rear heads parked.
 // Only the workstation owns the lesson's five network connections.
 function lessonUsesTail(op){
@@ -29164,14 +29762,38 @@ function rearPieceFinish(s,id){
  if(id==='ocp-1')return {label:'装回网卡',message:'OCP 网卡已固定。两路光模块和光纤保持原连接状态。'};
  return {label:'装回网卡',message:'ConnectX-7 网卡已固定。可单独接回 OSFP 线缆。'};
 }
+// Stop verbs describe the last reachable position. A seated card still
+// needs its bridges and screws, and a loose harness may reach one end only.
+function partialPieceLabel(before,after,id,install,op){
+ if(id==='daughter-1'&&after.flags[id+'/prelift'])return install?'托回子板，等待接线':'托起子板，等待拔线';
+ if(install&&op&&gpuRefitBolt(op))return '将显卡放入插槽';
+ if(id.startsWith('wire-')){
+  const moved=cableByPart.get(id)?.filter(e=>!!before.flags[e.flag]!==!!after.flags[e.flag]);
+  if(moved?.length===1)return (install?'接回 ':'拔下 ')+moved[0].name;
+  if(moved?.length)return (install?'接回':'拔下')+'可操作的 '+moved.length+' 个插头';
+  return install?'布放线束':'理开线束';
+ }
+}
 // Only this part's own procedure may run. In particular, a missing frame
 // or an inaccessible cable cannot silently trigger a group disassembly.
-function piecePlan(s){
- const mode=pieceAction(s);
+function piecePlan(s,driveGoal){
+ let mode=pieceAction(s);
  if(!mode)return;
  if(looseSSD(s))return drivePiecePlan(s);
- const id=s.selected,pr=procedures.get(id),lift=mode==='back'&&liftUnsecuredBoard(s,id);
- if(id==='ocp-1'&&!s.fastKey){
+ const id=s.selected,pr=procedures.get(id);
+ // A spare and its screw use the card's procedure, but a turn at the
+ // rear rail must never pick up the card from its mat.
+ if(onMat(s,id)&&blankControls.get(s.fastKey)?.id===id)return;
+ const intact=intactCarrier(s,id,pr),loaded=id.startsWith('drive-')&&driveLoaded(+id.slice(6)-1);
+ if(driveGoal){
+  if(!loaded||s.fastKey)return;
+  if(driveGoal==='disk'&&intact)mode='out';
+  else if(driveGoal!=='tray'||s.removed.has(id)||mode!=='out')return;
+ }
+ const lift=mode==='back'&&liftUnsecuredBoard(s,id);
+ // Selecting the thumbscrew changes the next stroke, never the scope of
+ // a whole-card command. Only a group request may strip the two ports.
+ if(id==='ocp-1'){
   const install=onMat(s,id)||!rearSecured(s,id)&&mode==='back';
   const finish={label:install?'装回网卡':'单独抽出网卡',message:'OCP 网卡已'+(install?'固定':'放到桌面')+'，保留两路模块和光纤的连接状态。'};
   const next={...s},log=new Map(),reason=ov(s);
@@ -29184,11 +29806,17 @@ function piecePlan(s){
  // A secured card has only its individual ports left. Offer the selected
  // stroke there, while the explicit group command can still refit all.
  if(rear&&rearSecured(s,id)&&rearStroke(pr.ops[s.cursor[id]]))return;
- const finish=install?undefined:lift?{label:'退回桌面'}:remainingPieceWork(s,id);
+ let finish=install?undefined:lift?{label:'退回桌面'}:remainingPieceWork(s,id);
+ if(driveGoal==='tray')finish={label:'连盘抽出托架',message:Dn(id)+' · 已连盘放到桌面'};
+ else if(driveGoal==='disk')finish={label:'从托架取出 SSD',message:Dn(id)+' · 已从托架取出'};
+ else if(loaded&&!s.rack){
+  if(install&&intact)finish={label:'连盘装回托架'};
+  if(!install&&!s.removed.has(id))finish={label:'抽出托架并取下 SSD'};
+ }
  const q={...s,fastKey:s.trayTurn||null,cableEnd:null,benchChoice:null,planningRemoval:!install},log=new Map();
  if(lift)q.cursor={...q.cursor,[id]:pr.ops.findIndex(a=>a.move===1)};
  else if(!install&&mode==='back')q.cursor={...q.cursor,[id]:cableRemovalIndex(id,q.flags)};
- if(intactCarrier(s,id,pr)){
+ if(intact&&install){
   const at=s.flags[id+'/face']?'face':s.flags[id+'/bench']?'bench':'bay';
   q.cursor={...q.cursor,[id]:pr.ops.findLastIndex(a=>a.key===id+'/'+at)};
  }
@@ -29201,11 +29829,12 @@ function piecePlan(s){
     id.startsWith('wire-')&&pressesBackplane(op)||lowerLeads.includes(id)&&op.key===id+'/b'||
     withRaid&&raidLeads.includes(id)&&op.key===id+'/a');
    if((id==='daughter-1'||yLeads.includes(id)||fanLoomIds.includes(id)||waitForRefit)&&i&&(log.size||q.removed!==s.removed))
-    return {next:q,log,install,finish:{message:reason}};
+    return {next:q,log,install,finish:{label:partialPieceLabel(s,q,id,install,op),message:reason}};
    return {install,finish,reason};
   }
   if(!op||op.part!==id||op.remove===install||op.inspection)break;
   applyBatchAction(q,op,log);
+  if(driveGoal==='tray'&&op.move===1)return {next:q,log,install,finish};
   if(q.trayTurn)q.fastKey=q.trayTurn=null;
   freeRackAdvance(s,q,id);
   if(rear){
@@ -29213,19 +29842,100 @@ function piecePlan(s){
    if(stop)return {next:q,log,install,finish:stop};
   }
   if(install&&retainedDaughterLead(id,q.flags,q.removed))
-   return {next:q,log,install,finish:{message:upperLeads.includes(id)?'主板端已接好。放平并锁定扩展子板后再接'+(id==='wire-43'?' STBY PWR。':'回 PCIe 子板端。'):'主板端已接好。托回扩展子板后再接底面插头。'}};
+   return {next:q,log,install,finish:{label:'接回主板端',message:upperLeads.includes(id)?'主板端已接好。放平并锁定扩展子板后再接'+(id==='wire-43'?' STBY PWR。':'回 PCIe 子板端。'):'主板端已接好。托回扩展子板后再接底面插头。'}};
   if(install&&fanLoomIds.includes(id)&&onMat(q,fanFrameId)&&q.cursor[id]===1)
-   return {next:q,log,install,finish:{message:'线座已固定。托回整架后再接回主板端。'}};
+   return {next:q,log,install,finish:{label:'装回并固定盲插座',message:'线座已固定。托回整架后再接回主板端。'}};
   if(q.cursor[id]===(install?0:pr.split))return {next:q,log,install,finish};
  }
  return {install,finish,reason:'请先完成当前步骤，再操作这件部件。'};
 }
+// A selected fitting can also be reached via its parent. Derive its
+// title and its handler together so a stale selection cannot be acted on.
+function relatedControl(s){
+ const id=s.selected;
+ if(!id||s.step!==null||s.solo||s.patch||s.exploded||s.fastRails)return;
+ const under=undersideChoice(s),stow=parkingChoice(s);
+ if(under)return {label:under.label,run:()=>under.flag?cablePick(under.flag):Ah.select(under.id,true)};
+ if(stow)return {label:(s.flags[stow.flag]?'取回 ':'理开 ')+stow.port+' 插头',run:()=>cablePick(stow.flag)};
+ // A captive lead has one field connector. It cannot be taken to the
+ // mat on its own. Link to the obstructing part without moving the lead.
+ if(s.blocked&&!s.rack&&(id===inletId||captiveFanIds.includes(id))){
+  const host=id===inletId?frontFrameId:harness[+id.slice(5)-1].device;
+  const need=!mainSeated(s)?mainId:!s.removed.has('cover-1')?'cover-1':
+   onMat(s,host)?host:id===inletId&&currentOp(s)?.key===inletRouteKey?
+    inletAccess.find(peer=>!onMat(s,peer)):null;
+  if(need)return {label:'定位到'+Dn(need),run:()=>Ah.select(need,true)};
+ }
+ if(id===inletId&&s.flags[inletKey]&&!s.flags[inletRouteKey]){
+  const routed=currentOp(s)?.key===inletRouteKey;
+  return {label:routed?'切到主板插头':'切到沿侧壁收线',run:()=>cablePick(routed?inletKey:inletRouteKey)};
+ }
+ if(s.cableEnd&&id.startsWith('wire-')&&!captiveFanIds.includes(id))
+  return {label:'选择线身',run:()=>cablePick('')};
+ const member=s.benchMember;
+ if(member&&browsingMat(s)&&deskOwner(s,member)===id)
+  return {label:'单独操作'+Dn(member),child:member,run:()=>Ah.select(member,true)};
+}
+// One snapshot per rendered state. Never cache a plan across a motion,
+// a changed socket selection or a switch between the bench and the rack.
+let presentedActions;
+function partActions(s){
+ if(presentedActions?.state===s)return presentedActions;
+ const op=currentOp(s),plan=piecePlan(s),related=relatedControl(s);
+ const items=partChoices(s,plan),fast=fastOptions(s);
+ const stroke=!s.blocked&&(op?.button??op?.label);
+ // One physical operation often finishes a procedure. Do not present it
+ // twice under different names. A shared key alone isn't sufficient: a
+ // harness and its card can advance different cursors at the same plug.
+ // The automatic return of a clip can add extra animation steps even
+ // when seating this one plug is all that remains of the whole cable.
+ const same=!!(stroke&&plan?.next&&((plan.log.steps?.length??0)<=1||s.cableEnd&&s.selected.startsWith('wire-'))&&
+  deskSignature(plan.next)===deskSignature(operate(s,op)));
+ let piece=plan&&!plan.reason&&!same&&(plan.finish?.label??(plan.install?'装回原位':'拆下此件'));
+ if(piece&&!plan.finish?.label&&(s.fastKey||s.cableEnd||related?.child)){
+  const object=s.selected.startsWith('wire-')?'整线':selectedPartName(s,s.selected);
+  piece=(plan.install?'装回':'拆下')+(/^[A-Za-z]/.test(object)?' ':'')+object;
+ }
+ const alternatives=fast.resume||fast.items.some(item=>!item.disabled&&!item.active);
+ return {state:s,op,plan,related,items,piece,stroke,same,fast,
+  multiple:!!(related||items.length||alternatives||piece&&stroke)};
+}
 // Build alternatives from the live joints, not a second copy of the
 // service cursor. Both pick surfaces run these same validated operations.
-function partChoices(s){
+function partChoices(s,plan=piecePlan(s)){
  const id=s.selected,choices=[];
- if(!id||s.step!==null||s.busy||s.solo||s.exploded||s.fastRails||s.railLab||s.patch)return choices;
- const add=(code,label,run)=>choices.push({code,label,run});
+ if(!id||s.step!==null||s.busy||s.solo||s.exploded||s.railLab&&!s.fastRails)return choices;
+ const add=(code,label,run,kind)=>choices.push({code,label,run,kind});
+ const patch=rackItem(s);
+ if(patch){
+  const {item,near}=patch;
+  const other=near?item.far:item.port;
+  add('other-end','定位到 '+other,()=>Ah.patch(item.id+(near?'/far':'/near')));
+  if(item.type==='lc'&&near)add('module','操作 P'+item.n+' 光模块',()=>cablePick(sfpUnits[item.n-1].optic,true));
+  return choices;
+ }
+ if(s.fastRails){
+  add('end-rail','结束内轨单练',fastRailExit);
+  return choices;
+ }
+ // An end, its catch and the associated harness all use the same
+ // identifiers as the physical picker. Changing focus never moves a plug.
+ if(id.startsWith('wire-')&&!s.removed.has(id)){
+  const end=cableBySurface.get(currentOp(s)?.key);
+  for(const e of cableByPart.get(id)??[]){
+   const lock=e.lock&&s.cableEnd===e.catchKey;
+   if(e!==end||lock)add('end-'+e.flag,'定位到 '+e.name,()=>cablePick(e.flag,true),'endpoint');
+   if(e.lock&&!s.flags[e.flag]&&!lock)
+    add('keeper','定位到线座压片螺钉',()=>cablePick(e.catchKey,true),'endpoint');
+  }
+ }
+ if((id==='riser-1'||id==='nic-1')&&!s.removed.has(id)){
+  for(const e of cableByPart.get(id)??[]){
+   if(!e.link||e.flag===s.cableEnd)continue;
+   add('end-'+e.flag,'定位到 '+e.link.name,()=>cablePick(e.flag,true),'endpoint');
+  }
+  if(s.cableEnd)add('host','操作'+Dn(id),()=>cablePick(''),'endpoint');
+ }
  if(id==='riser-1'){
   for(const lead of jumperIds)add(lead,'查看 '+jumperPort(lead)+' 整线',()=>Ah.select(lead,true));
  }
@@ -29238,40 +29948,87 @@ function partChoices(s){
  const part=es(id);
  if(!s.rack&&!s.cableEnd&&!s.fastKey&&!s.removed.has(id)&&part&&part.kind!=='drive'&&
     procedures.get(id)?.ops.some(a=>a.move===1)&&
-    (s.blocked||piecePlan(s)?.reason))
-  add('prerequisites','连同前置部件拆下',()=>deskBatch('out',part.kind,id));
+    !liftUnsecuredBoard(s,id)&&(s.blocked||plan?.reason)){
+  const out=planDeskBatch(s,'out',part.kind,id);
+  if(out?.next)add('prerequisites','连同前置部件拆下',()=>deskBatch('out',part.kind,id));
+  else if(out?.target&&out.target!==id)
+   add('obstruction','定位到'+Dn(out.target),()=>Ah.select(out.target,true));
+ }
+ // For a detached part the inverse is not necessarily an entire refit.
+ // Check the live dependency graph before offering to seat it. The disk
+ // and carrier keep their independent destinations below.
+ if(!s.rack&&!s.cableEnd&&!s.fastKey&&part&&part.kind!=='drive'&&
+    onMat(s,id)&&plan?.install&&(s.blocked||plan.reason)){
+  const back=planDeskBatch(s,'back',part.kind,id);
+  if(back?.next){
+   const seat=part.kind==='gpu'&&!cardReady(back.next,id);
+   const count=back.related.length;
+   const label=count?'连同 '+count+' 件关联部件'+(seat?'入槽':'装回'):(seat?'将显卡放入插槽':'装回至可操作位置');
+   add('refit',label,()=>deskBatch('back',part.kind,id));
+  }
+ }
+ // Keep a loaded carrier intact for a bay swap, or separate the disk
+ // on the bench. Both paths use the same interlocks as individual steps.
+ if(!s.rack&&id.startsWith('drive-')&&!looseSSD(s,id)&&currentOp(s)?.move!==1){
+  const goal=onMat(s,id)?'disk':'tray',plan=piecePlan(s,goal);
+  if(plan&&!plan.reason)add('drive-'+goal,plan.finish.label,
+   ()=>movePiece(plan.next,plan.log,plan.install,plan.finish));
+ }
  if(id==='ocp-1'){
   const unit=sfpUnit(s.cableEnd)??sfpUnits.find(e=>e.plug===s.cableEnd);
   const port=e=>'P'+e.n;
   if(unit){
-   const e=unit;
-   if(s.cableEnd!==e.plug)add('lc',port(e)+(s.flags[e.plug]?' · 接光纤':' · 拔光纤'),()=>cablePick(e.plug));
-   if(s.cableEnd!==e.optic)add('optic',port(e)+' · 光模块',()=>cablePick(e.optic));
+   const e=unit,op=currentOp(s),free=s.flags[e.plug],off=s.flags[e.optic];
+   const offer=(code,label,target)=>{
+    const plan=sfpPlan(s,e,target);
+    if(!plan||plan.log.steps.length===1&&plan.log.steps[0].key===op?.key)return;
+    add(code,port(e)+' · '+label,()=>movePiece(plan.next,plan.log,plan.install,plan.finish));
+   };
+   if(free||off)offer('optic',off?(free?'插入光模块':'带光纤插入光模块'):'拔出光模块',e.optic);
+   offer('lc',free?(s.flags[e.bail]?'合上拉环并接回光纤':'接回光纤'):'拔出光纤',e.plug);
+   if(free&&op?.key!==e.bail&&!ov({...s,cableEnd:e.bail}))
+    add('bail',port(e)+(s.flags[e.bail]?' · 合上拉环':' · 翻开拉环'),()=>{cablePick(e.bail);Ah.togglePart()});
    add('card','操作网卡',()=>cablePick(''));
-  }else for(const e of sfpUnits)
-   add('port-'+e.n,port(e)+' · '+(!s.flags[e.plug]?'光纤':'光模块'),()=>cablePick(!s.flags[e.plug]?e.plug:e.optic));
+  }else for(const e of sfpUnits){
+   const cable=!s.flags[e.plug]&&!s.flags[e.optic];
+   add('port-'+e.n,'选择 '+port(e)+(cable?' 光纤':' 光模块'),()=>cablePick(cable?e.plug:e.optic));
+  }
  }
  if(!onMat(s,id))return choices;
  if(id==='riser-1'&&!s.fastKey){
   const ops=procedures.get(id).ops;
   if(ops[s.cursor[id]-1]?.move===1&&!s.flags[id+'/bracket']&&![1,2,3].some(n=>s.flags[id+'/bolt'+n])){
    const seat=ops.findIndex(a=>!a.remove&&a.key===id+'/seat');
-   add('seat-board','连支架装入 JSLOT1',()=>{
-    const plan=piecePlan({...s,cursor:{...s.cursor,[id]:seat}});
-    if(plan.reason)return we.notify(plan.reason);
-    movePiece(plan.next,plan.log,plan.install,plan.finish);
-   });
+   const back=piecePlan({...s,cursor:{...s.cursor,[id]:seat}});
+   if(back?.next)add('seat-board','连支架装入 JSLOT1',
+    ()=>movePiece(back.next,back.log,back.install,back.finish));
   }
  }
  if(looseSSD(s,id)&&[0,1].includes(s.cursor[id]-procedures.get(id).split)){
   const tray=diskPicked(s,id);
-  add(tray?'tray':'ssd',tray?'仅装回空托架':'将 SSD 装入托架',()=>{
-   const plan=drivePiecePlan({...s,benchMember:id+(tray?'/carrier':'/ssd')});
-   if(plan.reason)return we.notify(plan.reason);
-   movePiece(plan.next,plan.log,plan.install,plan.finish);
-  });
+  // The disk can be fitted on the mat without a drive cage. Check the
+  // entire alternative route to the bay before offering the empty tray.
+  const other=drivePiecePlan({...s,benchMember:id+(tray?'/carrier':'/ssd')});
+  if(other?.next)add(tray?'tray':'ssd',tray?'仅装回空托架':'将 SSD 装入托架',
+   ()=>movePiece(other.next,other.log,other.install,other.finish));
  }
  if(!/^(gpu|nic|raid)-/.test(id))return choices;
+ // The card body owns batch commands. Picking one cover or one rear
+ // window only offers actions for that particular physical accessory.
+ if(chosenCap(s))return choices;
+ const plate=blankControls.get(s.fastKey);
+ if(plate?.id===id){
+  if(!s.blocked&&s.flags[plate.plate]&&s.flags[plate.bolt]){
+   const lock=s.fastKey===plate.plate;
+   const key=lock?plate.fasten:plate.plate;
+   const op=procedures.get(id).ops.find(a=>a.key===key&&a.remove===lock);
+   add(lock?'plates-on':'plates-off',op.label,()=>{
+    if(lock)fastSelect(plate.bolt);else selectPlate(plate);
+    Ah.togglePart();
+   });
+  }
+  return choices;
+ }
  const pr=procedures.get(id);
  for(const cap of [true,false])for(const fit of [true,false]){
   if(!cap&&!s.removed.has('cover-1'))continue;
@@ -29290,7 +30047,7 @@ function partChoices(s){
 }
 function runPartChoice(event){
  const code=event.target.closest('[data-part-choice]')?.dataset.partChoice;
- if(code)partChoices(re).find(a=>a.code===code)?.run();
+ if(code&&!repeatStroke(event))partActions(re).items.find(a=>a.code===code)?.run();
 }
 function settlePiece(id,install,{stepOnly,message,restoreFocus,module,cap,carrier,afterParking,accessories}={}){
  if(accessories){
@@ -29318,14 +30075,22 @@ function settlePiece(id,install,{stepOnly,message,restoreFocus,module,cap,carrie
   return;
  }
  if(stepOnly){
-  rn({busy:false,batchMotion:null,table:false,...(carrier?{benchPass:id}:{})},true,true);
-  restoreStepFocus(restoreFocus&&re.selected===id);
+  // A pre-cabled optic returns focus to its carrier, still on the mat.
+  rn({busy:false,batchMotion:null,table:false,...(module?{benchChoice:re.benchChoice}:{}),
+   ...(carrier?{benchPass:id}:{})},true,true);
+  restoreStepFocus(re.selected===id&&restoreFocus);
   return;
  }
  const result=message||Dn(id)+(install?' 已装回原位':' 已放到桌面');
  rn({...rs.workState?.(),selected:null,busy:false,batchMotion:null,fastKey:null,cableEnd:null,benchChoice:null,batchKind:'all'},false,true);
  rs.resumeWork?.();
- if(restoreFocus&&document.activeElement===document.body){
+ if(restoreFocus==='work'){
+  workFocusFrame=requestAnimationFrame(()=>{
+   // Reduced motion can hide the old menu before the browser blurs it.
+   if(document.activeElement===document.body||workMenu.hidden&&workMenu.contains(document.activeElement))
+    document.getElementById('work-tools-toggle').focus({preventScroll:true});
+  });
+ }else if(restoreFocus&&document.activeElement===document.body){
   const kind=es(id).kind;
   document.querySelector('.part-row[data-part^="'+kind+'-"]')?.focus({preventScroll:true});
  }
@@ -29357,7 +30122,8 @@ function movePiece(next,log,install,finish){
  const autoParts=accessoryOnly?re.autoParts:takePart(re,next,id);
  const change={cursor:next.cursor,flags:next.flags,removed:next.removed,autoParts,borrowedMounts:accessoryOnly?re.borrowedMounts:takeMount(re,id),
   patch:finish?.module?next.patch??null:null,
-  fastKey:null,cableEnd:finish?.module?next.cableEnd:finish?.socket??null,benchChoice:null,tailsOut:id.startsWith('sink-')?false:re.tailsOut};
+  fastKey:null,cableEnd:finish?.module?next.cableEnd:finish?.socket??null,
+  benchChoice:finish?.module?next.benchChoice??null:null,tailsOut:id.startsWith('sink-')?false:re.tailsOut};
  if(id===fanFrameId&&!install)change.openPorts=liftFanHeaders(re);
  const animate=we.stage.dataset.webgl!=='unavailable'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
  if(!animate){
@@ -29395,7 +30161,7 @@ function finishMove(wide=false){
    settlePiece(id,pendingEnd==='back',{...finish,restoreFocus});return;
   }
   rn({...next,busy:false},!benchOptic({...re,...next}));
-  restoreStepFocus(restoreFocus&&re.selected===id);
+  restoreStepFocus(re.selected===id&&restoreFocus);
   if(orderFeedback)we.notify(orderFeedback);
   return;
  }
@@ -29413,7 +30179,7 @@ function finishMove(wide=false){
 // Return and confirm can share a physical button. A double-click must
 // not confirm a safety step while its view is still returning.
 function repeatStroke(event){
- if(!event?.isTrusted||event.detail===0&&['toggle','hotspot','work-step'].includes(event.currentTarget?.id))return false;
+ if(!event?.isTrusted||event.detail===0&&event.type==='click')return false;
  const now=performance.now();
  if(now-lastPress<290&&Math.hypot(event.clientX-pressX,event.clientY-pressY)<12)return true;
  lastPress=now;pressX=event.clientX;pressY=event.clientY;
@@ -29422,6 +30188,15 @@ function repeatStroke(event){
 function performTarget(event){
  const port=fanFramePort(re,currentOp(re));
  if(port)return cablePick(port,true);
+ return performStep(event);
+}
+function performStep(event){
+ if(re.busy)return;
+ // A lone bench task (for example cleaning off thermal compound) has
+ // its own motion caption and completion message. The merged button
+ // must retain that feedback whichever side the user operates from.
+ const {same,plan}=partActions(re);
+ if(same&&plan.finish?.status)return Ah.singlePart(event);
  return Ah.togglePart(event);
 }
 // At a lesson checkpoint the tray can be vertical in front of the
@@ -29442,6 +30217,11 @@ function parkHeldCarrier(afterParking){
  return true;
 }
 const Ah = {
+    // Refocusing must preserve the selected accessory, grip, connector
+    // and the current side of a loose disk. Nothing is picked again.
+    focus(){
+      if(!re.busy&&re.selected)rn({},true);
+    },
     patch(code){
       if(re.busy||re.railLab||re.step!==null||!re.rack||re.exploded)return;
       const item=rackLinkById(code.split('/')[0]);if(!item)return;
@@ -29479,7 +30259,7 @@ const Ah = {
       if(re.fastRails){if(!n)fastRailExit();else if(t&&n===re.selected)rn({},true);return}
       // F and the locate button refocus the current loose module even
       // when the carrier itself is also on the bench.
-      if(t&&n===re.selected&&(benchOptic(re)||browsingMat(re)&&looseSSD(re)))return rn({},true);
+      if(t&&!member&&n===re.selected&&(benchOptic(re)||browsingMat(re)&&looseSSD(re)))return rn({},true);
       if(n!==re.selected)we.notify('');
       if(re.railLab&&n&&n!==re.selected)return;
       if(!n&&re.step===null&&(re.benchChoice||re.table||activeCord(re)||re.cableEnd&&!re.patch)){
@@ -29501,8 +30281,8 @@ const Ah = {
       (rn({ patch:null,benchChoice:null,childMode:n===frontBoardId||fanFrameModules.includes(n)?n:null,fastKey:n===re.selected&&t?re.fastKey:null,cableEnd:n===re.selected?re.cableEnd:n===inletId?inletKey:null,table:false,selected: n ?? Th()?.part ?? null }, t),
         re.blocked && we.notify(re.blocked));
     },
-    // Only a second hit on the same loose object accepts the bench
-    // action. A hit on its neighbour still just selects that neighbour.
+    // Repeated taps on a body must not choose between several outcomes.
+    // A specific fastener, plug or latch still has a direct physical hit.
     hitOptic(code){
       const unit=sfpUnit(code);
       if(!unit||re.busy||re.step!==null||re.solo||re.exploded)return;
@@ -29512,6 +30292,7 @@ const Ah = {
           return;
         }
         if(re.blocked)return we.notify(re.blocked);
+        if(code===unit.optic&&partActions(re).multiple)return;
         return Ah.togglePart();
       }
       we.notify('');
@@ -29524,8 +30305,9 @@ const Ah = {
       // though both belong to one bay in the service procedure.
       if(!id||id!==re.selected||!browsingMat(re)||benchOptic(re)||re.step!==null||member&&member!==(re.benchMember??id))
        return Ah.select(id,focus,member!==id?member:null);
+      const {plan,multiple}=partActions(re);
+      if(multiple)return;
       if(member?.startsWith('plug/')||member&&chosenCap(re)?.key===member)return Ah.togglePart();
-      const plan=piecePlan(re);
       if(plan&&!plan.reason)return Ah.singlePart();
       // If an empty drive bay is not ready, the second click still means
       // "put it back". Never silently switch to stripping the carrier.
@@ -29534,11 +30316,11 @@ const Ah = {
       we.notify(re.blocked||plan?.reason);
     },
     singlePart(event){
-      if(re.busy||rs.afterDock?.(Ah.singlePart,event))return;
+      if(re.busy||rs.afterDock?.(Ah.singlePart,event)||repeatStroke(event))return;
       const plan=piecePlan(re);
       if(!plan)return;
       if(plan.reason)return we.notify(plan.reason);
-      const restoreFocus=event?.detail===0&&event.currentTarget===document.activeElement;
+      const restoreFocus=stepFocusSource(event);
       movePiece(plan.next,plan.log,plan.install,{...plan.finish,restoreFocus});
     },
     togglePart(event) {
@@ -29554,7 +30336,10 @@ const Ah = {
       if(t===null&&n.startsWith('drive-')&&(re.flags[n+'/bench']||browsingMat(re))&&onMat(re,n)&&re.benchPass!==n)
         re={...re,benchPass:n};
       const a=currentOp(re)??{part:n,remove:!re.removed.has(n)};
-      const next=operate(re,a);next.fastKey=null;next.trayTurn=null;
+      const next=operate(re,a),plate=plateSelection(re);
+      // Keep the just-inserted shield's screw selected, even if another
+      // shield or a cap would be the first step in the card's own refit.
+      next.fastKey=plate&&a.key===plate.insert?plate.bolt:null;next.trayTurn=null;
       if(t===null&&browsingMat(re)&&!a.remove&&!a.sfpLoose&&!n.startsWith('drive-')&&onMat(next,n))
         re={...re,benchPass:n};
       if(a.park)next.openPorts=takeParking(re,a);
@@ -29574,7 +30359,7 @@ const Ah = {
         // Transfer only the selected paddle, never the card or its peer.
         const log=new Map();
         logBatchAction(re,a,log);
-        return movePiece(next,log,!a.remove,{module,stepOnly:true,restoreFocus:event?.detail===0});
+        return movePiece(next,log,!a.remove,{module,stepOnly:true,restoreFocus:stepFocusSource(event)});
       }
       // The first manual extraction has no loose parts yet. It still
       // needs the rack's full, collision-free path to the side table.
@@ -29588,8 +30373,7 @@ const Ah = {
       // At the first manual cap, leave the mat overview and frame the
       // actual board before its first cover starts to move.
       const capOnDesk=browsingMat(re)&&nvCapInfo(a.key);
-      const restoreFocus=event?.detail===0&&['toggle','hotspot'].includes(event.currentTarget?.id)&&
-        document.activeElement===event.currentTarget;
+      const restoreFocus=stepFocusSource(event);
       // Clear the whole card before reaching for the replacement
       // plate or driver, even when resuming midway through a lesson.
       const takeCard=t===null&&/^(gpu|nic|raid)-/.test(n)&&a.move===1;
@@ -29806,26 +30590,24 @@ const Ah = {
   });
 document.getElementById("hotspot").onclick=performTarget;
 document.getElementById("work-piece").onclick=Ah.singlePart;
+document.getElementById("work-focus").onclick=Ah.focus;
+document.getElementById("work-dismiss").onclick=()=>Ah.select(null);
 document.getElementById('work-choices').onclick=runPartChoice;
 document.getElementById('inspector').addEventListener('click',runPartChoice);
 document.getElementById("work-step").onclick=event=>{
  const check=Th();
- if(check?.safety&&!check.key){
+ if(check){
   if(event.detail>1)return;
   if(re.selected!==check.part){
    if(!repeatStroke(event))Ah.select(check.part,true);
    return;
   }
  }
- Ah.togglePart(event);
+ performStep(event);
 };
+document.getElementById('work-port').onclick=performTarget;
 document.getElementById("work-member").onclick=()=>{
- const stow=parkingChoice(re),under=undersideChoice(re);
- if(under)under.flag?cablePick(under.flag):Ah.select(under.id,true);
- else if(stow)cablePick(stow.flag);
- else if(re.selected===inletId)cablePick(currentOp(re).key===inletRouteKey?inletKey:inletRouteKey);
- else if(re.cableEnd&&re.selected?.startsWith('wire-'))cablePick('');
- else if(browsingMat(re)&&re.benchMember&&deskOwner(re,re.benchMember)===re.selected)Ah.select(re.benchMember,true);
+ if(!re.busy)relatedControl(re)?.run();
 };
 rn({});
 rs.view("iso");
