@@ -22,14 +22,19 @@ export function optics(b:Blueprint){
     if(c.out)c.empty(c.key+'/lc','先拔光纤，再操作模块拉环')
     c.need(c.key+'/bail',c.out?'open':'closed',c.out?'先翻开拉环':'先将拉环合上')
   })
-  for(const [type,host,count] of [['lc','sfp',2],['lan','riser',2],['dac','nic',1]] as const){
-    for(let i=1;i<=count;i++){
+  // The two rear switches use odd-numbered ports in the upper row.
+  for(const [type,host,panel,ports] of [
+    ['lc','sfp','光交换机 U41',[45,47]],
+    ['lan','riser','以太网交换机 U40',[1,3]],
+    ['dac','nic','IB 交换机 U42 前侧',[1]]
+  ] as const){
+    for(let i=1;i<=ports.length;i++){
       const id=type+'-'+i,owner=host+'-'+(type==='lc'?i:1)
       const name=type==='lc'?'LC 光纤 '+i:type==='lan'?'以太网线 '+i:'IB DAC'
       const near=owner+'/'+(type==='lc'?'lc':type==='lan'?'lan'+i:'osfp')
       const far='switch/'+id
       b.slot(near,b.name(owner)+' · '+(type==='lc'?'LC':type==='lan'?'LAN'+i:'OSFP'),type+'-near',owner)
-      b.slot(far,({lc:'光交换机',lan:'以太网交换机',dac:'IB 交换机'})[type]+' · '+i,type+'-far')
+      b.slot(far,panel+' · '+ports[i-1]+' 口',type+'-far')
       b.part(id+'/near',name+' 设备端',type+'-near',near,{group:'network'})
       b.part(id+'/far',name+' 交换机端',type+'-far',far,{group:'network'})
       b.cable(id,name,[id+'/near',id+'/far'],'network')

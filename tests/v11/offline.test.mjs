@@ -80,7 +80,18 @@ for(const cfg of ['direct','raid']){
   })
   test(cfg+' · 两个世界快照独立，预设、全拆整装、训练、错误和接管',async t=>{
     const {page,part,act,click,preset,status}=await open(t,cfg)
+    const checkRack=async()=>{
+      for(const [id,remote] of [
+        ['ac-1','PDU A · 12'],['ac-2','PDU A · 13'],['ac-3','PDU B · 13'],['ac-4','PDU B · 12'],
+        ['lc-1','光交换机 U41 · 45 口'],['lc-2','光交换机 U41 · 47 口'],
+        ['lan-1','以太网交换机 U40 · 1 口'],['lan-2','以太网交换机 U40 · 3 口'],['dac-1','IB 交换机 U42 前侧 · 1 口']
+      ]){
+        await part(id)
+        assert.equal(await status(),'未连接 · '+remote,id)
+      }
+    }
     await preset('full')
+    await checkRack()
     await part('battery-1')
     assert.equal(await status(),'工作台')
     await click('#bench')
@@ -103,6 +114,7 @@ for(const cfg of ['direct','raid']){
     assert.match(await status(),/运行中/)
     await click('#reset')
     await click('#batch-remove')
+    await checkRack()
     await part('cover-1')
     assert.equal(await status(),'工作台')
   })

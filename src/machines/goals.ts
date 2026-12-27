@@ -56,7 +56,11 @@ function priority(p:Part){
 
 export function targets(b:Blueprint,s:World,intent:Intent,group='all'):Goal[]{
   const put=intent==='assemble',all=group==='all'
-  const list=[...b.parts.values()].filter(p=>!p.fixed&&(all||p.group===group||group==='wire'&&p.owner))
+  // A server teardown leaves every infrastructure plug where it is.
+  // Explicit cable operations can still remove an entire run.
+  const list=[...b.parts.values()].filter(p=>!p.fixed&&(
+    all ? put||!p.kind.endsWith('-far') : p.group===group||group==='wire'&&p.owner
+  ))
   const goals:Goal[]=[]
   // An empty window is the goal, not the identity of a particular spare plate.
   const blankSlots=new Set([...b.slots.values()].filter(slot=>slot.accepts.length===1&&slot.accepts[0]==='blank'&&!slot.id.endsWith('B')).map(slot=>slot.id))
@@ -64,7 +68,6 @@ export function targets(b:Blueprint,s:World,intent:Intent,group='all'):Goal[]{
   const add=(key:string,to:string)=>goals.push({key,to})
   if(!put&&all){
     add('system','open')
-    for(const p of list.filter(p=>p.kind.endsWith('-far')))add(p.id,'bench')
     for(const p of list.filter(p=>p.kind.endsWith('-near')))add(p.id,'bench')
     add('chassis','bench')
   }
@@ -99,6 +102,9 @@ export function targets(b:Blueprint,s:World,intent:Intent,group='all'):Goal[]{
     if(g.key==='system')return 125
     const part=b.parts.get(g.key)
     if(part){
+      // Return the server to the rack before patching the rear panel.
+      if(all&&(part.kind.endsWith('-near')||part.kind.endsWith('-far')))
+        return part.kind==='ac-far'?123:part.kind==='ac-near'?122:121
       // Reserve scarce data channels for a loaded tray before filling free
       // bays with otherwise interchangeable empty carriers or baffles.
       if(part.kind==='tray-sata'&&b.occupancy(s).get(part.id+'/disk')?.startsWith('ssd-'))return 67.5

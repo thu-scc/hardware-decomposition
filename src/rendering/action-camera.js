@@ -3,7 +3,7 @@
 // The shot belongs to the current stroke. A manual preset can leave the
 // shot without ending the stroke, including just before the Pause click.
 let playbackShot = null, actionFrame = null, closeup = null;
-function frameAction(ids, { instant = false, destination } = {}) {
+function frameAction(ids, { instant = false, destination, moving = ids } = {}) {
   if (spread) { spread = false; refresh(); }
   playbackShot = closeup = null;
   aimed.clear();
@@ -45,7 +45,9 @@ function frameAction(ids, { instant = false, destination } = {}) {
   if (sink && last?.startsWith(sink[1] + '/bolt') && (last !== first || actionFrame.boxes.length > 1)) {
     boxes.push(targetBox(sink[1]).clone().expandByScalar(10));
   }
-  const owners = new Set(entries.map(({ id }) => definitions.get(id)?.owner).filter(Boolean));
+  // Aim at the jack when inserting, but keep the actual moving lead
+  // opaque. A swapped plug need not have the same number as its jack.
+  const owners = new Set(moving.map(id => definitions.get(id)?.owner).filter(Boolean));
   const activeRoutes = new Set(routes.filter(mesh => owners.has(identifiers.get(mesh))));
   const strands = new Set();
   for (const id of owners) if (id.startsWith('wire-')) {
@@ -108,7 +110,7 @@ function actionAngles(entries, group, view, destination) {
   if (id === 'chassis') return destination === 'bench' || chassis.position.x > 300 ? [-12, 36] : [-56, 23];
   if (id === 'system') return [5, 6];
   if (/^(dac-1\/far|switch\/dac-)/.test(id)) return [24, -10];
-  if (/^(ac|lc|lan|dac)-|^(pdu|switch)\//.test(id)) return [multiple ? 180 : 205, multiple ? 6 : 14];
+  if (patchJacks.has(id) || /^(ac|lc|lan|dac)-|^(pdu|switch)\//.test(id)) return [multiple ? 180 : 205, multiple ? 6 : 14];
   if (/^wire-\d+\/lock\/b$/.test(id) || kind === 'fan-socket' || /^fanframe-1\/socket/.test(id))
     return multiple ? [-5, -78] : [axis?.z < 0 ? -142 : -38, -26];
   if (axis) {
@@ -156,13 +158,16 @@ function actionBounds({ id, box, axis }, server) {
   }
   if (id === 'chassis') return box;
   const size = box.getSize(new I());
-  const cord = /^(ac|lc|lan|dac)-[0-9]+\/(near|far)$/.exec(id);
-  if (cord) {
-    // The DAC exits the switch towards the front. All other plugs pull
-    // towards the back. Keep the free shoulder in view until it is clear.
-    const travel = cord[2] === 'far' ? { ac: -44, lc: -29, lan: -34, dac: 79 }
-      : { ac: -72, lc: -42, lan: -45, dac: -89 };
-    const stroke = travel[cord[1]];
+  // Installation targets the socket. Reconstruct the seated plug there
+  // so insertion gets the same oblique view and clearance as extraction.
+  const jack = patchJacks.get(id);
+  if (jack) {
+    const plug = jack.plugBox.clone().translate(centre);
+    plug.getCenter(centre);
+    plug.getSize(size);
+  }
+  const stroke = patchTravel.get(jack ? jack.a : id);
+  if (stroke) {
     centre.z += stroke / 2;
     size.z += Math.abs(stroke);
   }

@@ -16,11 +16,12 @@ for(const raid of [false,true]){
       matchMedia:()=>({matches:false}),
       requestAnimationFrame:(callback:FrameRequestCallback)=>queueMicrotask(()=>callback(now+=50))
     })
-    const shots:string[][]=[],titles:string[]=[],totals=new Set<number>()
+    const shots:string[][]=[],moving:string[][]=[],titles:string[]=[],totals=new Set<number>()
     const stage={
-      frameAction(keys:readonly string[]){
+      frameAction(keys,options){
         assert.equal(progress,1,'上一组未收尾')
         shots.push([...keys])
+        moving.push([...(options?.moving??[])])
         progress=0
         arrival=now+485
         return 485
@@ -49,12 +50,32 @@ for(const raid of [false,true]){
     assert.deepEqual([...totals],[shots.length])
     assert.equal(ended,1)
     assert.equal(progress,1)
+    const offRack=shots.findIndex(x=>x.includes('chassis'))
+    assert.deepEqual(shots.slice(0,offRack),[
+      ['system'],['ac-1/near'],['ac-2/near','ac-3/near','ac-4/near'],
+      ['lc-1/near'],['lc-2/near'],['lan-1/near'],['lan-2/near'],['dac-1/near']
+    ])
+    assert.ok(!shots.flat().some(id=>id.endsWith('/far')))
+    assert.match(titles[1],/PSU 1/)
+    assert.match(titles[2],/3 根交流电源线/)
     const i=shots.findIndex(x=>x.includes('wire-1/pull'))
     assert.ok(i>=0)
     assert.deepEqual(shots.slice(i,i+4).map(x=>x.length),[2,2,14,14])
     for(const [j,part] of ['子板端 2','主板端 2','子板端 14','主板端 14'].entries())assert.ok(titles[i+j].includes(part))
     assert.match(titles[i],/S1/)
     assert.match(titles[i+2],/7 个槽位/)
+    // The insertion camera looks at the empty socket but must preserve
+    // the actual cable, not fade it out with the neighbouring routes.
+    const start=shots.length
+    titles.length=0
+    const restore=await session.auto(targets(b,session.world,'assemble'),'assemble',async()=>true,async(...args)=>{
+      await animate(...args)
+      assert.deepEqual(moving.at(-1),args[5].map(s=>s.action.key))
+    })
+    assert.equal(restore.status,'complete')
+    const ac=shots.findIndex((row,j)=>j>=start&&row.includes('psu-1/ac'))
+    assert.deepEqual(moving[ac],['ac-1/near'])
+    player.clear()
     const count=shots.length
     session.load(initial)
     progress=0

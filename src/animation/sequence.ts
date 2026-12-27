@@ -10,6 +10,10 @@ export function shotTitle(b:Blueprint,from:World,group:readonly Step[]){
   const label=first.label||describe(b,from,first.action)
   const n=group.length
   if(to!=='bench'&&to!=='open')return n===1?label:label+' 等 '+n+' 件'
+  if(kind==='ac-near')return n>1?'从电源模块拔下 '+n+' 根交流电源线':'从 '+b.name(from[key])+'口拔下交流电源线'
+  if(n===1&&kind==='lc-near')return '从 '+b.name(from[key].split('/')[0])+' 拔下 LC 光纤'
+  if(n===1&&kind==='lan-near')return '从机尾 LAN'+from[key].slice(-1)+' 拔下以太网线'
+  if(kind==='dac-near')return '从 ConnectX-7 网卡拔下 IB DAC'
   if(kind==='pcie-top'||kind==='pcie-root'){
     const side=kind==='pcie-top'?'子板':'主板'
     const slots=new Set(group.map(({action})=>{
@@ -54,7 +58,7 @@ export function shotTitle(b:Blueprint,from:World,group:readonly Step[]){
     gpu:'沿插槽垂直提起 '+n+' 张 H100',fan:'捏住两侧释放片，取出 '+n+' 只风扇',
     dimm:'垂直取出 '+n+' 根 DDR5 内存',psu:'按下释放舌，抽出 '+n+' 个电源模块',
     'fan-header':'断开 '+n+' 个风扇主板端插头','fan-socket':'取下 '+n+' 个风扇盲插座',
-    'ac-far':'断开 '+n+' 根交流电源线的 PDU 端','ac-near':'从电源模块拔下 '+n+' 根交流线',
+    'ac-far':'断开 '+n+' 根交流电源线的 PDU 端',
     'tray-nvme':'沿导轨抽出 '+n+' 个硬盘托架','tray-sata':'沿导轨抽出 '+n+' 个硬盘托架',
     sata:'从托架取下 '+n+' 块 SATA 盘',nvme:'从托架取下 '+n+' 块 U.2 盘',
     filler:'取出 '+n+' 个托架占位件',blank:'取下 '+n+' 片 PCIe 挡板',intake:'松开两侧卡扣，取下 '+n+' 片进风网罩'

@@ -30,7 +30,7 @@ export function tasks(m:Machine):Task[]{
     ['cover','拆装上盖','cover-1','取下两侧螺钉，同时按下两个释放钮。'],
     ['rails','服务器上下架','chassis','中轨止挡、脱轨搬运与内外轨拆装。'],
     ['wiring','机内接线','wire-1/pull','各端独立，拉带解锁后沿插合方向拔出。'],
-    ['all','服务器完整拆装','chassis','从完整上架状态开始，拆至维修边界再装配。']
+    ['all','服务器完整拆装','chassis','关机后只拔服务器端，保留 PDU 和交换机上的接头。拆至维修边界，再装回上架。']
   ]
   return rows.filter(row=>row[0]!=='raid'||m.raid).map(([id,label,target,description])=>({id,label,target,description}))
 }

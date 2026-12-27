@@ -36,6 +36,8 @@ for(const raid of [false,true]){
         const start=s
         for(const step of wave){
           const {key,to}=step.action
+          assert.ok(!key.endsWith('/far'),'整机拆装不应动机柜端 '+key)
+          if(key.endsWith('/near'))assert.equal(start.chassis,'rack/seated',key)
           assert.ok(execute(b,start,step.action).ok,'并行操作提前依赖同一批的动作 '+key)
           if(intent==='assemble')assert.notEqual(to,'bench','不应重复拆下 '+key)
           s=move(s,key,to)
@@ -47,14 +49,61 @@ for(const raid of [false,true]){
       assert.deepEqual(s,p.result)
       assert.ok(goals.every(g=>satisfied(b,s,g)))
       if(intent==='remove'){
-        assert.ok([...b.parts.keys()].every(key=>s[key]==='bench'))
-        assert.equal(b.occupancy(s).size,0)
+        const retained=[...b.parts.keys()].filter(key=>key.endsWith('/far'))
+        assert.equal(retained.length,9)
+        assert.deepEqual([...b.occupancy(s)].sort(),retained.map(key=>[initial[key],key]).sort())
+        assert.equal(supply(b,s).mode,'isolated')
       }
     }
     assert.equal(supply(b,s).mode,'running')
     assert.equal(s.chassis,'rack/seated')
     assert.equal(s['cover-1'],'chassis/cover')
     assert.equal(b.occupancy(s).size,b.occupancy(initial).size)
+  })
+  test(name+' · 换插和半接的外线按现状保留机柜端，单独收线仍可拆两端',()=>{
+    const start=b.snapshot({...initial,
+      'ac-1/far':initial['ac-3/far'],'ac-3/far':initial['ac-1/far'],
+      'lan-1/far':initial['lan-2/far'],'lan-2/far':initial['lan-1/far'],
+      'lc-1/far':'bench','ac-2/far':'bench','ac-4/near':'bench'
+    })
+    const p=plan(b,start,targets(b,start,'remove'),'remove')
+    assert.ok(p.ok)
+    assert.ok(!p.steps.some(s=>s.action.key.endsWith('/far')))
+    for(const k of b.parts.keys()){
+      if(k.endsWith('/far'))assert.equal(p.result[k],start[k])
+      if(k.endsWith('/near'))assert.equal(p.result[k],'bench')
+    }
+    const back=plan(b,p.result,targets(b,p.result,'assemble'),'assemble')
+    assert.ok(back.ok)
+    assert.deepEqual(back.steps.map(s=>s.action.key).filter(k=>k.endsWith('/far')).sort(),['ac-2/far','lc-1/far'])
+    for(const id of ['ac-1','lan-1','lc-1','dac-1']){
+      const option=choices(b,initial,id).find(x=>x.label==='自动拆下整根线')
+      assert.ok(option)
+      const full=plan(b,initial,option.goals,'remove')
+      assert.ok(full.ok)
+      assert.equal(full.result[id+'/near'],'bench')
+      assert.equal(full.result[id+'/far'],'bench')
+    }
+  })
+  test(name+' · 断开任一端都保护最后一路供电，已断电的线不重复拆',()=>{
+    let s=move(initial,'ac-1/far','bench')
+    s=move(s,'ac-2/near','bench')
+    s=move(s,'ac-3/near','bench')
+    assert.equal(supply(b,s).feeds,1)
+    for(const key of ['ac-4/near','ac-4/far']){
+      const denied=execute(b,s,{key,to:'bench'})
+      assert.equal(denied.ok,false)
+      assert.equal(denied.check.issues[0].level,'safety')
+      assert.equal(denied.world,s)
+    }
+    const cover=get(s,'cover-1')
+    assert.equal(cover['ac-1/near'],initial['ac-1/near'])
+    assert.equal(cover['ac-4/near'],'bench')
+    assert.equal(cover['ac-4/far'],initial['ac-4/far'])
+    assert.equal(supply(b,cover).mode,'isolated')
+    const restored=move(s,'ac-2/near',initial['ac-2/near'])
+    assert.equal(supply(b,restored).feeds,2)
+    assert.equal(supply(b,move(restored,'ac-4/near','bench')).feeds,1)
   })
   test(name+' · 各组可单独拆装，所有训练目标可达',()=>{
     for(const group of Object.keys(groupNames)){
@@ -95,7 +144,10 @@ for(const raid of [false,true]){
     s=get(s,'chassis')
     assert.equal(s['lc-1/near'],'sfp-1/lc')
     assert.equal(s['lc-2/near'],'sfp-2/lc')
-    for(const i of [1,2,3,4])assert.notEqual(s['ac-'+i+'/near'],'bench')
+    for(const i of [1,2,3,4]){
+      assert.equal(s['ac-'+i+'/near'],'bench')
+      assert.equal(s['ac-'+i+'/far'],initial['ac-'+i+'/far'])
+    }
   })
   test(name+' · 空盘架能回仓，原盘仍独立留在桌面，SATA 与 NVMe 固定机构不同',()=>{
     for(const n of [1,21]){
@@ -224,7 +276,7 @@ test('完全关机后，断电和抽出盘架均先示范一件，再并行做�
   assert.ok(p.ok)
   const batches=waves(b,p.steps)
   const sizes=(pattern:RegExp)=>batches.filter(group=>pattern.test(group[0].action.key)).map(group=>group.length)
-  assert.deepEqual(sizes(/^ac-\d+\/far$/),[1,3])
+  assert.deepEqual(sizes(/^ac-\d+\/near$/),[1,3])
   assert.deepEqual(sizes(/^drive-\d+$/),[1,23])
   assert.deepEqual(sizes(/^fan-\d+$/),[1,7])
 })

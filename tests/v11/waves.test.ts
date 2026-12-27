@@ -52,9 +52,10 @@ for(const raid of [false,true]){
     series(s=>/^chassis\/rear\d+[AB]$/.test(s.from??''),[2,14])
     series(kinds('bridge'),[3,9])
     series(kinds('gpu'),[1,7])
-    const ac=series(kinds('ac-far','ac-near'),[1,1,3,3])
+    series(keys(/\/far$/),[])
+    const ac=series(kinds('ac-near'),[1,3])
     assert.deepEqual(ac.map(row=>row.map(s=>s.action.key)),[
-      ['ac-1/far'],['ac-1/near'],['ac-2/far','ac-3/far','ac-4/far'],['ac-2/near','ac-3/near','ac-4/near'],
+      ['ac-1/near'],['ac-2/near','ac-3/near','ac-4/near'],
     ])
     series(keys(/^blank-/),raid?[1,1,2,2]:[1,1,3,3])
     series(keys(/^(inner|outer)-/),[2,1,1,2,1,1])

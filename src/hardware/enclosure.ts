@@ -2,12 +2,22 @@ import type {Blueprint,Context,World} from '../core/blueprint.js'
 import {boardFixed,numbers,screws,freeHoles,secureHoles} from './server-parts.js'
 
 export const inputs=numbers(4).map(n=>'psu-'+n+'/ac')
+// Rack outlet order follows the physical A/B strips, seen from the rear.
+const pduOutlets=['A · 12','A · 13','B · 13','B · 12']
+
+// Read the actual plug in each PSU, including after cross-patching. Rules
+// use Context.at so the planner sees the same dependencies as the meter.
+function liveInputs(s:World,at:(slot:string)=>string|undefined){
+  const plugs:string[]=[]
+  for(const slot of inputs){
+    const plug=at(slot)
+    if(plug&&s[slot.split('/')[0]]!=='bench'&&s[plug.split('/')[0]+'/far']!=='bench')plugs.push(plug)
+  }
+  return plugs
+}
 export const supply=(b:Blueprint,s:World)=>{
   const connected=b.occupancy(s)
-  const feeds=inputs.filter(slot=>{
-    const plug=connected.get(slot)
-    return plug&&s[slot.split('/')[0]]!=='bench'&&s[plug.split('/')[0]+'/far']!=='bench'
-  }).length
+  const feeds=liveInputs(s,slot=>connected.get(slot)).length
   return {feeds,mode:!feeds?'isolated':s.system==='closed'?'running':'standby'}
 }
 export function enclosure(b:Blueprint){
@@ -16,10 +26,8 @@ export function enclosure(b:Blueprint){
   }
   b.policy('isolate',c=>{
     c.need('system','open','先关闭系统，避免带载操作','safety')
-    for(const slot of inputs){
-      const plug=c.at(slot)
-      if(plug)c.need(plug.split('/')[0]+'/far','bench','切断全部交流输入，关机后仍有待机供电','safety')
-    }
+    for(const plug of liveInputs(c.s,slot=>c.at(slot)))
+      c.need(plug,'bench','关机后仍有待机供电，拔下电源模块端的交流线','safety')
   })
   b.policy('lid',c=>{
     c.need('cover-1','bench','先取下机箱上盖')
@@ -104,20 +112,25 @@ export function enclosure(b:Blueprint){
     b.slot('chassis/psu'+i,'电源仓 '+i,'psu','chassis')
     b.part(id,'电源模块 '+i,'psu','chassis/psu'+i,{group:'power',description:'抽出时按住释放舌。推入时锁舌会自动扣合。'})
     b.slot(id+'/ac','PSU '+i+' 输入','ac-near',id)
-    b.slot('pdu/ac'+i,'PDU '+(i%2?'A':'B')+' · '+i,'ac-far')
+    b.slot('pdu/ac'+i,'PDU '+pduOutlets[i-1],'ac-far')
     b.part(wire+'/near','AC '+i+' 机侧','ac-near',id+'/ac',{group:'power'})
     b.part(wire+'/far','AC '+i+' 供电端','ac-far','pdu/ac'+i,{group:'power'})
     b.cable(wire,'交流电源线 '+i,[wire+'/near',wire+'/far'],'power')
   }
   b.rule('psu',c=>{if(c.out)c.empty(c.key+'/ac','先拔下本模块的交流输入');else c.present('main-1','先装回主板')})
+  // Either end breaks a feed. A redundant input can be serviced live.
+  const disconnect=(c:Context,peer:string)=>{
+    if(c.s.system==='open'||c.s[peer]==='bench')return
+    if(liveInputs(c.s,slot=>c.at(slot)).length===1)
+      c.need('system','open','切断最后一路供电前先关机','safety')
+  }
   b.rule('ac-near',c=>{
-    c.need(c.key.split('/')[0]+'/far','bench','先在供电侧断开交流线','procedure')
-    if(!c.out)c.present(c.to.split('/')[0],'电源模块未就位')
+    if(c.out)disconnect(c,c.key.split('/')[0]+'/far')
+    else c.present(c.to.split('/')[0],'电源模块未就位')
   })
   b.rule('ac-far',c=>{
     const peer=c.key.split('/')[0]+'/near'
-    if(!c.out)c.present(peer,'先接好电源模块端，再接通 PDU','procedure')
-    else if(c.s.system!=='open'&&c.s[peer]!=='bench'&&inputs.filter(k=>{const plug=c.at(k);return plug&&c.s[plug.split('/')[0]+'/far']!=='bench'}).length===1)
-      c.need('system','open','切断最后一路供电前先关机','safety')
+    if(c.out)disconnect(c,peer)
+    else c.present(peer,'先接好电源模块端，再接通 PDU','procedure')
   })
 }

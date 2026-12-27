@@ -28,13 +28,21 @@ for (const [key, socket] of harnessSockets) {
   const box = new ln().setFromCenterAndSize(new I(), new I(width, height, 4)).applyMatrix4(datum);
   fixedSockets.set(key, { owner, centre, mouth, size: box.getSize(new I()).toArray() });
 }
-const remote = new Map();
+const remote = new Map(), patchJacks = new Map(), patchTravel = new Map();
 for (const [i, p] of patch.items.entries()) {
   const { type, id, n } = p.item;
   const port = type === 'ac' ? 'pdu/ac' + n : 'switch/' + p.b.split('/')[0];
   remote.set(port, ports[id]);
   p.local = p.origin.clone().sub(geom.get(p.item.owner).base);
   p.rot = p.near.quaternion.clone();
+  const jack = type === 'lc' ? 'sfp-' + n + '/lc' : p.item.owner + '/' +
+    (type === 'lan' ? 'lan' + n : type === 'ib' ? 'osfp' : 'ac');
+  patchJacks.set(jack, p);
+  // The housing extends well behind the small aperture. Keep its bounds
+  // relative to the mating face, independent of where a loose lead rests.
+  p.plugBox = bounds(p.near).translate(p.near.getWorldPosition(new I()).negate());
+  patchTravel.set(p.a, { ib: -89, ac: -72, lc: -42, lan: -45 }[type]);
+  patchTravel.set(p.b, { ib: 79, ac: -44, lc: -29, lan: -34 }[type]);
   p.pad = new I(serviceDeskX + deskW / 2 + 153 + 268 * (i % 2), mat.position.y + 15, 78 + 324 * Math.floor(i / 2));
   if (p.spare) p.peg = p.spare.position.clone();
   p.landings = [new I(-54, 0, 112), new I(54, 0, type === 'ib' ? -112 : 112), new I(-98, 0, 58)]
@@ -64,28 +72,30 @@ function routePatchCords(phase, mounted) {
     const free = Math.min(a, b), across = Ze(free, .58, 1);
     const pull = Ze(a, type === 'ac' ? 0 : .13, free ? .58 : .73), move = Ze(a, .63, 1);
     const end = Ze(b, type === 'ac' ? 0 : .13, free ? .58 : .75);
-    const owner = socket?.split('/')[0];
     original.visible = false;
     near.quaternion.copy(p.rot);
-    const face = origin.clone();
-    if (type === 'lc') {
-      const optical = joints.get('ocp-1/optic' + (Number(owner?.split('-')[1]) || n));
-      optical.g.localToWorld(face.set(0, 0, sfpFace));
-    } else {
-      const host = geom.get(owner) || geom.get(item.owner);
-      host.node.localToWorld(face.copy(p.local));
-      if (type === 'lan' && socket && socket !== 'bench') {
-        const index = +socket.at(-1) - 1;
-        face.add(new I(...ptgLan[index])).sub(new I(...ptgLan[n - 1]));
-        near.quaternion.copy(patch.items.find(q => q.item.type === 'lan' && q.item.n === index + 1).rot);
+    // A released plug rests on the rack, independent of subsequent motion
+    // of the chassis, card, transceiver or PSU that held its socket.
+    if (move === 1) near.position.copy(origin);
+    else {
+      const owner = socket?.split('/')[0];
+      if (type === 'lc') {
+        const optical = joints.get('ocp-1/optic' + (Number(owner?.split('-')[1]) || n));
+        optical.g.localToWorld(near.position.set(0, 0, sfpFace));
+      } else {
+        const host = geom.get(owner) || geom.get(item.owner);
+        // The two RJ45 sockets are keyed in opposite directions.
+        const jack = patchJacks.get(socket) || p;
+        host.node.localToWorld(near.position.copy(jack.local));
+        if (jack !== p) near.quaternion.copy(jack.rot).slerp(p.rot, move);
       }
+      near.position.lerp(origin, move);
     }
-    near.position.copy(face).lerp(origin, move);
-    near.position.z -= pull * ({ ib: 89, ac: 72, lc: 42, lan: 45 })[type];
+    near.position.z += pull * patchTravel.get(p.a);
     near.position.y += ({ ib: 55, ac: -110, lc: -29, lan: 41 })[type] * move;
     if (type === 'ac') near.position.x += (n <= 2 ? -1 : 1) * move * 13;
     far.position.set(...(remote.get(remoteSlot) || ports[item.id]));
-    far.position.z -= end * ({ ib: -79, ac: 44, lc: 29, lan: 34 })[type];
+    far.position.z += end * patchTravel.get(p.b);
     p.release(p.nearTabs, a, p.j.target);
     p.release(p.farTabs, b, joints.get(item.farKey).target);
     if (p.spare) p.spare.position.copy(p.peg);
