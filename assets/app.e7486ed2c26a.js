@@ -16041,6 +16041,19 @@ function cableHarness(frame,host,ports){
      // Short return bends keep the training leads within their own 4U
      // cable manager. Pay out the outer curve as either end is withdrawn.
      const h=outer?35:6,back=(outer?-671:-704)-22*pull-24*end;
+     // With the server on the bench, let the jacket drop onto the
+     // mat and turn clear of the adjacent inlets before rising to the
+     // PDU. Fade out the extra run as the loose plug returns to its rack.
+     const bench=Ze(x,340,1190);
+     if(bench){
+      const lane=z-94-15*n,low=y-17,edge=Math.min(x-70,1300-18*n);
+      const bend=(ax,ay,az,bx,by,bz)=>[fs(ax,bx,bench),fs(ay,by,bench),fs(az,bz,bench)];
+      run([[x,y,z],[x,y,z-19],bend(x,y,z-67,x,low,lane+30),bend(x,h,back+30,x,low,lane),
+       bend(x,h,back,x-50,low,lane),bend(x,h,back,edge,low,lane),bend(x,h,back,edge-105,low,lane-64),
+       bend(x,h,back,edge-212,h,back+45),bend(x,h,back,edge-320,h,back),
+       [u-side*62,h,back],[u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
+      return;
+     }
      run([[x,y,z],[x,y,z-19],[x,y,z-67],[x,h,back+30],[x,h,back],
        [u-side*62,h,back],[u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
      return;
@@ -17314,6 +17327,12 @@ function toDesk(node, at, q, t, rise = 0) {
     node.quaternion.slerp(rotation, t);
   }
 }
+// One datum for the open slot and for the electrical contact under a
+// seated card. A live safety preview must not reopen an occupied slot.
+function edgeContact({ kind, n }) {
+  const x = kind === 'gpu' ? Ia[n - 1] + 13.5 : slotsX[kind === 'nic' ? 5 : 7];
+  return new I(x, 59, -277);
+}
 function opening(id, frame, point, size, tolerance = .25, collection = openings) {
   if (!allSlots.has(id) || occupied.has(id)) return;
   const centre = point.isVector3 ? point : new I(...point);
@@ -17815,8 +17834,7 @@ function solveSockets() {
       opening(id, main, [base.x, mainY + 10, base.z], [64, 5, 74], .25, deferred ? placementSeats : openings);
     }
     if (kind === 'gpu' || kind === 'nic' || kind === 'raid') {
-      const x = kind === 'gpu' ? Ia[n - 1] + 13.5 : slotsX[kind === 'nic' ? 5 : 7];
-      opening(id, parts.get('daughter-1'), [x, 59, -277], [9, 6, 90], 1);
+      opening(id, parts.get('daughter-1'), edgeContact(p), [9, 6, 90], 1);
     }
     if (kind === 'ocp') opening(id, shell, [base.x, base.y, -367], [88, 16, 3]);
     if (kind === 'bridge') {
@@ -17827,7 +17845,10 @@ function solveSockets() {
       const card = cards.find(key => key?.startsWith('gpu-'));
       const seat = base.clone();
       if (card) seat.y += parts.get(card).position.y - geom.get(card).base.y;
-      opening(id, chassis, seat, [46, 12, 42], 1);
+      // The bridge spans a pair. Until both cards are present there is
+      // no physical bridge socket floating above an empty PCIe slot.
+      const assembled = cards.every(key => key?.startsWith('gpu-'));
+      opening(id, chassis, seat, [46, 12, 42], 1, assembled ? openings : placementSeats);
     }
   }
   for (const [id, p] of geom) {
@@ -17860,7 +17881,9 @@ const sp5Frame = /^cpu-(\d+)\/(?:force|rail)$/;
 // Keep a manual composition when it already includes the work. Do not
 // leave the user looking at the empty mat while the server rolls away.
 function guideOutOfView(id, to) {
-  if (!/^(chassis($|\/(support|release)$)|(outer|inner)-\d+)/.test(id)) return false;
+  const mounting = allSlots.has(to);
+  const external = mounting && (patchJacks.has(to) || remote.has(to));
+  const rail = /^(chassis($|\/(support|release)$)|(outer|inner)-\d+)/.test(id);
   const bounds = canvas.getBoundingClientRect(), workspace = canvas.closest('.workspace');
   const top = (workspace?.querySelector('.model-title')?.getBoundingClientRect().bottom ?? bounds.top) - bounds.top;
   const bottom = (workspace?.querySelector('.dock')?.getBoundingClientRect().top ?? bounds.bottom) - bounds.top;
@@ -17868,6 +17891,15 @@ function guideOutOfView(id, to) {
     const p = v && projectPoint(v.clone());
     return !p || p.x < 52 || p.x > width - 52 || p.y < top + 18 || p.y > bottom - 32;
   };
+  if (!rail && !mounting) {
+    // A menu can operate the opposite latch on a DIMM, or the other
+    // end of a harness. The selected part can be metres from the stroke.
+    const body = targetBox(id);
+    return !!body && clipped(body.getCenter(new I()));
+  }
+  // An empty slot is only a few mm across. For upright cards include
+  // the whole seated drawing and its vertical approach, as in playback.
+  if (mounting && /^(gpu|nic|raid|dimm|blank)-\d+$/.test(id)) return true;
   const side = camera.position.x < chassis.position.x ? -1 : 1;
   if (id === 'chassis') {
     if (to === 'bench' || chassis.position.x > 300) return true;
@@ -17882,7 +17914,17 @@ function guideOutOfView(id, to) {
   if (id === 'chassis/support') return clipped(new I(0, -320, 2181)) || clipped(new I(0, 0, 1061));
   // A latch close-up can exclude the next screw or even the centre of
   // the loose rail. Check the mounted end of the stroke in both directions.
-  const mounting = allSlots.has(to);
+  if (mounting && !/^(inner|outer)-/.test(id)) {
+    const p = placementSeat(to)?.box.getCenter(new I());
+    if (!p || clipped(p)) return true;
+    if (!external) return false;
+    // Reverse selection can leave the eye at a rack of hanging cords,
+    // several metres from the server on its bench.
+    const delta = camera.position.clone().sub(p);
+    const span = delta.length() * 2 * Math.tan(on(camera.fov) / 2);
+    const front = ibFront.test(to);
+    return !!flight || span < 135 || span > 940 || delta.normalize().z * (front ? 1 : -1) < .68;
+  }
   if (/^(inner|outer)-\d+$/.test(id)) {
     const rail = !mounting && targetBox(id);
     return !rail || clipped(rail.min) || clipped(rail.max);
@@ -17894,7 +17936,7 @@ function guideOutOfView(id, to) {
   if (id.endsWith('/middle')) return clipped(grip.clone().add(new I(0, 0, to === 'open' ? 370 : -370)));
   return span > 620 || (id === 'chassis/release' && Math.abs(camera.position.x - chassis.position.x) < 232);
 }
-function frameAction(ids, { instant = false, destination, moving = ids, after } = {}) {
+function frameAction(ids, { instant = false, contact = false, destination, moving = ids, after } = {}) {
   if (spread) { spread = false; refresh(); }
   playbackShot = closeup = null;
   aimed.clear();
@@ -17931,7 +17973,10 @@ function frameAction(ids, { instant = false, destination, moving = ids, after } 
   const server = inChassis(local);
   const view = server ? 'iso' : centre.x > 338 ? 'table' : 'rack';
   const first = entries[0].id;
-  const [yaw, tilt] = actionAngles(entries, group, view, destination, moving[0]).map(on);
+  // During a live-contact illustration the vertical travel is only a
+  // few millimetres. Look along the cards instead of down their edges.
+  const [yaw, tilt] = (contact && chassis.position.x < 300 && /^gpu-\d+$/.test(moving[0]) ?
+    [local.x > 0 ? -7 : 7, 47] : actionAngles(entries, group, view, destination, moving[0])).map(on);
   const boxes = entries.map(entry => actionBounds(entry, server));
   // Unlike storage on the main bench, the flip and placement on the
   // H100 pad are the lesson. Keep both contact surfaces in the same shot.
@@ -17994,6 +18039,7 @@ function frameAction(ids, { instant = false, destination, moving = ids, after } 
   for (const id of owners) if (/^(wire|inlet|jumper)-/.test(id)) protect(parts.get(id));
   const routing = /^(wire-\d+\/park|inlet-1\/route)$/.test(first);
   playbackShot = actionFrame = { entries, boxes, yaw, tilt, view, solids, moving, blockers: new Set(), routing, server,
+    previousPart: actionFrame?.moving[0],
     follow: destination === 'bench' && !!(drawOut[geom.get(first)?.kind] || liftOut[geom.get(first)?.kind] ||
       /^(blank|sfp)-\d+$/.test(first)), offset: new I() };
   setView(view);
@@ -18040,6 +18086,9 @@ function endAction(keepView = false) {
   updateCutaway(0);
 }
 
+function pwmAngles(point) {
+  return point.x > chassis.position.x ? [-75, 52] : [60, 70];
+}
 function coolerHeader(id) {
   return definitions.get(id)?.kind === 'cooler-pwm' || /^main-1\/fan(9|10)$/.test(id);
 }
@@ -18057,66 +18106,114 @@ function actionAngles(entries, group, view, destination, subject) {
   if (id === 'chassis/support') return [-55, 16];
   if (id === 'chassis/release') return [-78, 13];
   if (id === 'system') return [9, 8];
+  // The aisle behind a loose server is clear. On the slides that same
+  // sightline runs through the next server, even with the lid removed.
+  const onRails = chassis.position.x < 300;
+  if (!multiple && subject.endsWith('/near')) {
+    if (subject.startsWith('ac-')) {
+      const sign = entries[0].point.x < chassis.position.x ? 1 : -1;
+      const extended = onRails && chassis.position.z >= 740;
+      return [180 - sign * (extended ? 50 : 41), extended ? 15 : 24];
+    }
+    if (subject.startsWith('dac-')) return [165, 1];
+    if (subject.startsWith('lc-')) return [210, 16];
+    if (subject === 'lan-2/near') return [210, 8];
+    return [160, 1];
+  }
   if (/^h100\/(back|spring|pcb|cooler)$/.test(subject)) return [0, 70];
   if (subject === 'h100/bracket') return [66, 25];
   if (/^sink-\d+\/tim$/.test(id)) return [0, 73];
   if (ibFront.test(id)) return ibAngles;
   if (patchJacks.has(id) || /^(ac|lc|lan|dac)-|^(pdu|switch)\//.test(id)) return [multiple ? 180 : 193, multiple ? 7 : 12];
-  if (/^wire-\d+\/lock\/b$/.test(id) || kind === 'fan-socket' || /^fanframe-1\/socket/.test(id))
-    return multiple ? [-5, -78] : [axis?.z < 0 ? -142 : -38, -26];
+  if (/^wire-\d+\/lock\/b$/.test(id)) return axis?.z < 0 ? [150, 7] : [29, 6];
+  if (work === 'fan-socket') return multiple ? [90, 86] : [0, 82];
   if (axis) {
     // Keep the head and its threaded travel visible together. Opposed
     // sidewalls and parallel rows of carriers need a common view.
     if (/^drive-/.test(id)) return [30, 70];
     if (entries.some(other => other.axis && axis.dot(other.axis) < .9)) return [0, 59];
     if (Math.abs(axis.x) > .9) return [Math.sign(axis.x) * 66, 25];
-    if (id.startsWith('jumper-')) return [115, 35];
+    if (id.startsWith('jumper-')) return [116, 43];
     if (Math.abs(axis.z) > .9) return [axis.z > 0 ? 27 : 153, 18];
-    if (/^(gpu|nic|raid|blank)-/.test(id) || /^(rear|nic|raid)-screw$/.test(work)) return [163, 50];
-    if (id.startsWith('sink-')) return [0, 79];
+    if (/^(gpu|nic|raid|blank)-/.test(id) || /^(rear|nic|raid)-screw$/.test(work)) return onRails ? [15, 53] : [163, 50];
+    if (id.startsWith('sink-')) {
+      // Look along the same side as this socket's PWM lead. At this
+      // steep pitch even a small orbit can hide the inner screws.
+      const right = entries[0].point.x > chassis.position.x;
+      return [right ? -55 : 45, 88];
+    }
     if (id.startsWith('cpu-')) return [0, 73];
-    if (/^(main|daughter|bpframe)-/.test(id)) return [0, 70];
+    if (id.startsWith('bpframe-')) return [165, 52];
+    if (/^(main|daughter)-/.test(id)) return [0, 70];
     return [10, 57];
   }
-  if (/^jumper-\d+\/flange$/.test(id)) return [140, 44];
+  if (/^jumper-\d+\/flange$/.test(id)) return [100, 53];
   if (/^drive-\d+\/(left|right)$/.test(id)) return [-71, 36];
   if (/^outer-/.test(id)) {
     const side = id.startsWith('outer-1') ? -1 : 1;
     if (/^outer-\d+$/.test(id)) return [-35, 16];
     if (id.endsWith('/lock')) return [-side * 80, 11];
     if (id.endsWith('/middle')) return [-side * 40, 18];
-    if (id.endsWith('/rear')) return [-side * 147, 6];
-    if (id.endsWith('/reach')) return [side * 66, 7];
-    return [-side * 26, 6];
+    if (id.endsWith('/rear')) return [-side * 135, 5];
+    if (id.endsWith('/reach')) return [-side * 137, 8];
+    return [-side * 200, 8];
   }
   if (/^inner-/.test(id)) return [id.startsWith('inner-1') ? -77 : 77, 19];
   // Keep the bench oriented through all the neighbouring strokes.
   // In particular don't orbit to the opposite end between the rear
   // screws, three bridges and card, or each time a PWM lead is touched.
-  if (coolerHeader(id)) return [18, 59];
-  if (work === 'bridge' || work === 'gpu' || work === 'nic' || work === 'raid') return [161, 53];
-  if (work === 'blank') return [161, 44];
-  if (work === 'bp-root') return [93, 36];
-  if (work === 'bp-power') return [85, 56];
-  if (/^bp-(mcio|sas|sata)$/.test(work)) return [162, 38];
-  if (work === 'pcie-root' || work === 'pcie-top') return [16, 56];
+  if (work === 'cooler-pwm') return pwmAngles(entries[0].point);
+  if (work === 'fan') return [14, 80];
+  if (work === 'fan-header') return multiple ? [-150, 69] : [165, 53];
+  if (work === 'bridge') return onRails ? [15, 53] : [161, 53];
+  if (work === 'gpu' || work === 'nic' || work === 'raid') return onRails ? [1, 70] : [161, 53];
+  if (work === 'blank') return onRails ? [15, 53] : [161, 44];
+  if (work === 'ocp') return [180, 2];
+  if (work === 'bp-root') return [-115, 55];
+  if (work === 'bp-power') return [-115, 72];
+  if (work === 'panel-jp1') return [-155, 77];
+  if (work === 'panel-root') return [-115, 85];
+  if (work === 'stby-board') return [0, 33];
+  if (work === 'aiom-ra') return [-30, 52];
+  if (work === 'pcie-bottom') {
+    // Through the service gap above the rear wall, clear of the mat.
+    const p = entries[0].point.clone().sub(chassis.position);
+    if (!onRails && p.x < 0 && p.z > -270) return [196, -7];
+    return [180, onRails ? -10 : -4];
+  }
+  if (work === 'gpu-feed') {
+    if (entries.length > 2) return [0, 85];
+    return [entries[0].point.x < chassis.position.x ? -90 : 90, 68];
+  }
+  if (subject === 'battery-1') return [-35, 68];
+  if (subject === 'inlet-1/plug') return [18, 39];
+  if (subject === 'inlet-1/route') return [37, 39];
+  if (/^drive-\d+(?:\/handle)?$/.test(subject)) return multiple ? [0, 16] : [32, 14];
+  if (/^bp-(mcio|sas|sata)$/.test(work)) return [162, onRails ? 52 : 38];
+  if (work === 'pcie-root') {
+    if (entries.length > 2) return [0, 68];
+    const x = group.getCenter(new I()).x - chassis.position.x;
+    return Math.abs(x) > 115 ? [Math.sign(x) * 15, 62] : [0, 59];
+  }
+  if (work === 'pcie-top') {
+    if (entries.length !== 2 || onRails) return [0, 59];
+    // The two boots line up along Z. Look across the pair, from the
+    // centre aisle at the side wall and from the outside at inner slots.
+    const x = group.getCenter(new I()).x - chassis.position.x;
+    return Math.abs(x) > 140 ? [-Math.sign(x) * 70, 32] : [Math.sign(x) * 38, 30];
+  }
   if (/^raid-head/.test(work)) return [-111, 48];
   if (/^sfp-\d+\/bail$/.test(subject)) return [175, 14];
   if (allSlots.has(id)) return placementAngles(entries.map(e => e.id), group, view === 'table');
   if (view === 'table') return [5, 72];
-  if (id === 'inlet-1/route') return [-70, 66];
   if (/^wire-\d+\/park$/.test(id)) return [-65, 49];
-  if (/^drive-\d+(?:\/handle)?$/.test(id)) return [2, 11];
-  if (id === 'bpframe-1') return [170, 32];
+  if (id === 'bpframe-1') return [180, 58];
   if (id === 'cage-1') return [15, 28];
   if (/^(psu|ocp|sfp)-\d+$/.test(id)) return [multiple ? 175 : 158, 15];
   if (/^(drive|trim|intake|cage)-/.test(id)) return [multiple ? 0 : 9, 19];
   if (/^(sfp|psu|ocp|jumper|blank)-/.test(id)) return [multiple ? 180 : 194, 14];
   if (kind === 'bottom-root' || kind === 'aiom-root' || kind === 'direct-nvme') return [175, 73];
-  if (kind === 'pcie-bottom') return [-69, -19];
-  if (kind === 'aiom-ra') return [32, 49];
   if (kind === 'gpu-power') return multiple ? [0, 62] : [-42, 38];
-  if (isBoardFeed(id)) return [180, 53];
   if (/^rear-(com|vga)/.test(kind)) return [-65, 35];
   if (/^(wire|inlet)-/.test(id)) return [9, 67];
   if (/^dimm-/.test(id)) return [0, 83];
@@ -18201,8 +18298,17 @@ function fitAction(instant) {
   // visible even for a 4 mm head. Use a consistent scale across a row.
   const first = entries[0].part;
   const precision = entries[0].axis || definitions.get(first)?.kind === 'pcie-bottom' || /\/(bail|left|right)$|^h100\//.test(first);
+  const work = definitions.get(first)?.kind;
   const field = /^(chassis\/release|outer-\d+\/(lock|rear|front)|inner-\d+\/slide)$/.test(first) ? 135 :
-    first === 'system' ? 177 : precision ? 184 : actionFrame.server ? 234 : 214;
+    first === 'system' ? 105 :
+    /^(drive-\d+(\/handle)?|ac-\d+\/near)$/.test(first) ? 135 :
+    work === 'cooler-pwm' ? 110 : work === 'fan-header' ? 123 :
+    (work === 'fan-socket' || first.endsWith('/lock/b')) && entries.length === 1 ? 86 :
+    work === 'gpu-feed' && entries.length <= 2 ? 86 :
+    /^(bp-root|bp-power|panel-jp1|panel-root)$/.test(work) ? 130 :
+    work === 'pcie-top' && entries.length === 2 ? 84 :
+    work === 'pcie-root' && entries.length === 2 ? 110 :
+    precision ? 184 : actionFrame.server ? 234 : 214;
   const context = field / Math.min(2 * horizontal, upper + lower);
   let distance = Math.max(fit * (first === 'chassis' ? 1 : 1.12), context);
   const delta = camera.position.clone().sub(orbit.target), d = delta.length();
@@ -18232,6 +18338,14 @@ function fitAction(instant) {
     mid.copy(orbit.target);
     distance = d;
     held = true;
+  }
+  // Look down the gap beside the fin stack. A narrow shift exposes
+  // the centre pair without lining the driver handle up with its tip.
+  if (/^sink-\d+\/bolt\d+$/.test(first)) {
+    const hub = targetBox(first.split('/')[0]).getCenter(new I()), head = entries[0].point;
+    mid.x = fs(hub.x, head.x, /bolt[12]$/.test(first) ? .67 : 0);
+    mid.z = fs(hub.z, head.z, .15);
+    held = held && mid.distanceToSquared(orbit.target) < .01;
   }
   blockers.clear();
   actionBlockers(entries, mid.clone().addScaledVector(forward, distance), right, up, blockers);
@@ -18288,15 +18402,24 @@ function actionBlockers(entries, eye, right, up, blockers) {
   const standOff = sp5Frame.test(first) ? 14 : 1.2;
   const sight = new jf(), hits = [];
   sight.ray.origin.copy(eye);
-  const probe = point => {
-    sight.far = eye.distanceTo(point) - standOff;
+  const surface = new I();
+  const probe = (point, box) => {
     sight.ray.direction.copy(point).sub(eye).normalize();
+    // Stop at the near surface. The socket or panel behind a visible
+    // latch isn't between the viewer and the latch.
+    const near = box && sight.ray.intersectBox(box, surface);
+    sight.far = eye.distanceTo(near || point) - standOff;
+    let obscured = false;
     for (const { mesh, b } of pickList) {
       if (blockers.has(mesh) || protectedMeshes.has(mesh) || !sight.ray.intersectsBox(b)) continue;
       hits.length = 0;
       intersectMesh(sight, mesh, hits);
-      if (hits.length) blockers.add(mesh);
+      if (hits.length) {
+        blockers.add(mesh);
+        obscured = true;
+      }
     }
+    return obscured;
   };
   for (const { box, point: centre } of entries) {
     const size = box.getSize(new I()), span = Math.max(size.x, size.y, size.z);
@@ -18308,12 +18431,14 @@ function actionBlockers(entries, eye, right, up, blockers) {
       if (surface) probe(surface);
       continue;
     }
-    probe(centre);
-    if (coolerHeader(first) || isBoardFeed(first) || /^wire-/.test(entries[0].part))
-      probe(centre.clone().add(new I(0, 11, 0)));
-    if (entries.length > 8) continue;
+    const blocked = probe(centre, box);
+    const plug = coolerHeader(first) || isBoardFeed(first) || /^wire-\d+\/(lift|pull)/.test(entries[0].part);
+    if (plug) probe(centre.clone().add(new I(0, 11, 0)));
+    // A peripheral ray can miss the part altogether and make an entire
+    // neighbouring casting translucent. Don't widen an already clear shot.
+    if (!blocked || entries.length > 8) continue;
     const reach = Math.min(6, span * .24);
-    for (const direction of [right, up]) for (const sign of [-1, 1]) probe(centre.clone().addScaledVector(direction, sign * reach));
+    for (const direction of [right, up]) for (const sign of [-1, 1]) probe(centre.clone().addScaledVector(direction, sign * reach), box);
   }
 }
 
@@ -18559,7 +18684,7 @@ function tick(now) {
   const dt = Kg((now - clock) * .001 || 1 / 60, 0, .05);
   clock = now;
   if (flight) {
-    const { start, end, time, duration, arc } = flight;
+    const { start, end, time, duration, arc, crest } = flight;
     const t = Ze((now - time) / duration, 0, 1);
     let pan = t, distance = fs(start.d, end.d, t);
     // Pull back during long transfers between close-ups. This keeps the
@@ -18571,13 +18696,18 @@ function tick(now) {
     }
     orbit.target.copy(start.c).lerp(end.c, pan);
     let tilt = fs(start.tilt, end.tilt, t);
-    if (arc && tilt < on(30)) {
+    if (crest && tilt < crest) {
+      // Opposite screw faces share a work area, but a low orbit from one
+      // to the other can run through a neighbouring tray or the sidewall.
+      tilt = fs(tilt, crest, Math.sin(Math.PI * t) ** 2);
+    } else if (arc && tilt < on(30)) {
       // Cross the aisle above the mat, even when looking up at either end.
       const rise = Ze(start.c.distanceTo(end.c), 300, 870) * Math.sin(Math.PI * t) ** 2;
       tilt = fs(tilt, on(30), rise);
     }
     const direction = cameraVector(fs(start.yaw, end.yaw, t), tilt);
     camera.position.copy(orbit.target).addScaledVector(direction, distance);
+    if (flight.path) flight.path(camera.position, t);
     if (t >= 1) flight = null;
     orbit.update();
     dirty = true;
@@ -18603,6 +18733,82 @@ function tick(now) {
   }
   if (flight || keys.size || dirty) mark();
 }
+// Straight orbit interpolation can pass through the occupied U above
+// the service bay. Route the eye through the open bay or around a post;
+// the point of interest keeps moving continuously along the original pan.
+function rackPassage(from, to, start, end) {
+  const inBay = p => Math.abs(p.x) < 231 && p.y > 0 && p.y < 180 && p.z > -430 && p.z < 390;
+  const post = id => /^outer-[12]\/front$/.test(id);
+  const rear = p => p.z < -550 && Math.abs(p.x) < 230 && p.y > 0 && p.y < 250;
+  if ((rear(from) && to.z > 530) || (rear(to) && from.z > 530)) {
+    // Round the outside of the rack before approaching its opposite face.
+    const entering = rear(to), front = entering ? from : to, back = entering ? to : from;
+    const side = Math.sign(Math.abs(front.x) > 300 ? front.x : back.x) || 1;
+    return (eye, t) => {
+      const u = entering ? t : 1 - t;
+      eye.x = fs(fs(front.x, side * 890, Ze(u, 0, .33)), back.x, Ze(u, .5, .9));
+      eye.y = fs(front.y, back.y, u);
+      eye.z = fs(fs(front.z, -1070, Ze(u, .24, .725)), back.z, Ze(u, .78, 1));
+    };
+  }
+  const transfer = (mouth, bench) => mouth.z > 860 && Math.abs(mouth.x) < 300 && bench.x > 1000 && bench.z < 80;
+  if (chassis.position.x > 300 && (transfer(from, to) || transfer(to, from))) {
+    return (eye, t) => {
+      const lift = Math.sin(Math.PI * t) ** 2;
+      eye.copy(from).lerp(to, t);
+      eye.z += 430 * lift;
+      eye.y += 610 * lift;
+    };
+  }
+  const a = inBay(from), b = inBay(to);
+  if (a && b) return (eye, t) => eye.copy(from).lerp(to, t);
+  const leavingPost = post(actionFrame?.previousPart), approachingPost = post(actionFrame?.moving[0]);
+  if (chassis.position.x > 300 && leavingPost !== approachingPost) {
+    const near = leavingPost ? from : to, far = leavingPost ? to : from;
+    const aisle = Math.sign(near.x) * 655;
+    return (eye, t) => {
+      const u = leavingPost ? t : 1 - t;
+      eye.x = fs(fs(near.x, aisle, Ze(u, 0, .45)), far.x, Ze(u, .51, 1));
+      eye.y = fs(near.y, far.y, u);
+      eye.z = fs(near.z, far.z, Ze(u, 0, .79)) - (far.z < 0 ? 315 * Math.sin(Math.PI * u) ** 2 : 0);
+    };
+  }
+  if (!a && !b) {
+    // An orbit between the mat and an extended node can swing behind
+    // the rack face. Stay out in the aisle, including on narrow displays.
+    if (chassis.position.x < 300 && chassis.position.z >= 740 && Math.min(from.z, to.z) > 455) {
+      return (eye, t) => {
+        const floor = Math.min(525, from.z, to.z);
+        if (eye.z < floor + 75) {
+          const weight = Ze(Math.min(t, 1 - t), 0, .13);
+          eye.z = fs(eye.z, floor + Math.max(0, eye.z - floor + 75) ** 2 / 300, weight);
+        }
+      };
+    }
+    if (chassis.position.x > 300 && /^drive-\d+\/handle$/.test(actionFrame?.moving[0]) &&
+        /^drive-\d+$/.test(actionFrame.previousPart) && actionFrame.moving.length > 1) {
+      return (eye, t) => { eye.y += 185 * Math.sin(Math.PI * t); };
+    }
+    return;
+  }
+  const inner = a ? from : to, outerEye = a ? to : from;
+  if (chassis.position.x > 300 && outerEye.z > 845) {
+    // Stay between the two runners until the eye clears the rack mouth.
+    const half = Math.max(167, Math.abs(inner.x));
+    return eye => {
+      const open = Ze(eye.z, 472, 845);
+      eye.x = fs(Kg(eye.x, -half, half), eye.x, open);
+      eye.y = fs(Kg(eye.y, Math.min(32, inner.y), Math.max(151, inner.y)), eye.y, open);
+    };
+  }
+  const side = Math.sign(Math.abs(inner.x) > 125 ? inner.x : (a ? end : start).c.x) || 1;
+  return (eye, t) => {
+    const u = a ? t : 1 - t;
+    eye.x = fs(fs(inner.x, side * 490, Ze(u, .06, .43)), outerEye.x, Ze(u, .5, 1));
+    eye.y = fs(fs(inner.y, 145, Ze(u, 0, .13)), outerEye.y, Ze(u, .37, 1));
+    eye.z = fs(inner.z, outerEye.z, Ze(u, .24, .93));
+  };
+}
 function navigate(c, yaw, tilt, d, instant = false, action = false) {
   const startDir = camera.position.clone().sub(orbit.target);
   const start = { c: orbit.target.clone(), d: startDir.length(), yaw: Math.atan2(startDir.x, startDir.z),
@@ -18610,7 +18816,9 @@ function navigate(c, yaw, tilt, d, instant = false, action = false) {
   yaw = start.yaw + Math.atan2(Math.sin(yaw - start.yaw), Math.cos(yaw - start.yaw));
   tilt = Kg(tilt, -Math.PI / 2 + .001, Math.PI / 2 - .001);
   const end = { c, yaw, tilt, d: Kg(d, orbit.minDistance, orbit.maxDistance) };
-  if (instant || motion.matches) {
+  const same = start.c.distanceToSquared(c) < 1e-6 && Math.abs(start.d - end.d) < .001 &&
+    Math.abs(start.yaw - yaw) < 1e-6 && Math.abs(start.tilt - tilt) < 1e-6;
+  if (instant || motion.matches || same) {
     flight = null;
     orbit.target.copy(c);
     camera.position.copy(c).addScaledVector(cameraVector(yaw, tilt), end.d);
@@ -18621,9 +18829,12 @@ function navigate(c, yaw, tilt, d, instant = false, action = false) {
     const span = 2 * Math.tan(on(camera.fov) / 2);
     const arc = action ? Math.acosh(1 + ((start.d - end.d) ** 2 +
       2.56 * c.distanceToSquared(start.c) / (span * span)) / (2 * start.d * end.d)) : 0;
-    const duration = action ? Kg(185 + Math.max(arc * 104, turn * 181, Math.abs(start.tilt - tilt) * 207), 250, 820) :
+    const crest = action && turn > on(85) && Math.max(start.d, end.d) < 1500 ? on(52) : 0;
+    const duration = action ? Kg(185 + Math.max(arc * 104, turn * 269, Math.abs(start.tilt - tilt) * 260), 250, 1040) :
       Kg(280 + turn * 115 + Math.abs(Math.log(end.d / start.d)) * 88, 280, 820);
-    flight = { start, end, time: performance.now(), duration, arc };
+    const path = action && rackPassage(camera.position.clone(), c.clone().addScaledVector(cameraVector(yaw, tilt), end.d), start, end);
+    const travel = path ? Math.max(duration, Kg(c.distanceTo(start.c) * .6 + 335, 385, 1030)) : duration;
+    flight = { start, end, time: performance.now(), duration: travel, arc, crest, path };
   }
   mark();
   return flight?.duration ?? 0;
@@ -18694,7 +18905,15 @@ function view(mode, instant = false) {
   }
   const size = box(c, 520, 212, 790);
   if (currentView === 'front') return fitBox(size, 0, 0, 1.35, instant);
-  if (currentView === 'rear') return fitBox(size, Math.PI, .012, 1.37, instant);
+  if (currentView === 'rear') {
+    if (chassis.position.x < 300 && chassis.position.z > 0 && chassis.position.z <= slideZ['rack/extended']) {
+      // When extended the rear is deep inside the bay. Keep the eye in
+      // this 4U opening, above the AC loops and below the next server.
+      const distance = 40 + Math.max(312 / camera.aspect, 137) / Math.tan(on(camera.fov) * .5);
+      return navigate(c.add(new I(0, 0, -371)), Math.PI, Math.max(on(6), Math.asin(72 / distance)), distance, instant);
+    }
+    return fitBox(size, Math.PI, .012, 1.37, instant);
+  }
   if (currentView === 'top') return fitBox(size, 0, on(89.9), 1.29, instant);
   if (chassis.position.x < 300 && chassis.position.z < 400) {
     // The centre of the cold-aisle face remains centred between the
@@ -18730,6 +18949,19 @@ function inChassis(local) {
 }
 const ibFront = /^(dac-1\/far|switch\/dac-)/;
 const ibAngles = [24, -10];
+function patchAngles(id, onCart) {
+  if (onCart) return [0, 72];
+  if (ibFront.test(id)) return ibAngles;
+  if (/^lc-\d+\/far$/.test(id)) return [174, 5];
+  if (id === 'lan-2/near') return [210, 5];
+  if (/^(?:ac-\d+\/near|psu-\d+\/ac)$/.test(id)) {
+    const pulled = chassis.position.x < 300 && chassis.position.z > 0;
+    return pulled ? [180, 16] : [186, 5];
+  }
+  if (remote.has(id) || id.endsWith('/far')) return [189, 10];
+  return [180, 8];
+}
+
 function focus(id) {
   endAction();
   if (id === 'rack' || id === 'chassis' || id === 'bench') return view(id === 'rack' ? 'rack' : id === 'bench' ? 'table' : 'iso');
@@ -18738,6 +18970,7 @@ function focus(id) {
   inspection = null;
   const c = box.getCenter(new I()), local = c.clone().sub(chassis.position);
   const onTable = c.x > 325, inServer = inChassis(local);
+  const external = patchTravel.has(id) || patchJacks.has(id) || remote.has(id);
   const outerFace = /^(ocp|sfp|lan|lc|dac|ac|psu|riser|nic)-|\/aiom|\/port\d|\/lc$/.test(id);
   const front = /^(drive|intake|trim)-|\/bay\d/.test(id);
   const bolt = /bolt|hole/.test(id);
@@ -18754,6 +18987,8 @@ function focus(id) {
   else if (outerFace && !/bolt/.test(id) || id.includes('/far')) { yaw = Math.PI + on(9); tilt = on(10); }
   else if (front && !bolt) { yaw = on(4); tilt = on(9); }
   else if (/^(dimm|wire|gpu|cpu|sink|bridge)-/.test(id)) { yaw = on(10); tilt = on(76); }
+  if (inServer && /^gpu-\d+$/.test(id)) c.z = box.max.z - 60;
+  if (inServer && /^nic-\d+$/.test(id)) c.y += 25;
   if (inServer && (/^drive-\d+$/.test(id) || /^psu-\d+$/.test(id) || id === 'ocp-1')) {
     c.z = front ? box.max.z - 6 : box.min.z + 8;
     // The centre of the AIOM face is occupied by its second LC plug.
@@ -18769,6 +19004,15 @@ function focus(id) {
   box.setFromCenterAndSize(c, size);
   setView(inServer ? 'iso' : onTable ? 'table' : 'rack');
   focusId = id;
+  if (id === 'system') return fitBox(box.expandByScalar(24), 0, on(3), 1.5);
+  if (external) {
+    const [a, b] = patchAngles(id, onTable && !inServer);
+    return fitBox(box.expandByScalar(66), on(a), on(b), 1.48);
+  }
+  if (inServer && /^(psu|nic|sfp)-\d+$/.test(id)) {
+    yaw = id.startsWith('nic-') ? on(186) : Math.PI;
+    tilt = on(5);
+  }
   if (inServer && /^inner-[12]$/.test(id)) {
     const side = id.endsWith('1') ? -1 : 1;
     inspection = id;
@@ -18786,6 +19030,7 @@ function focus(id) {
     if (id.startsWith('cpu-')) obstructions.add(bindings.get(id.replace('cpu-', 'sink-') + '/tim'));
     return navigate(c, 0, tilt, distance);
   }
+  if (inServer && (isFanHeader(id) || coolerHeader(id))) return frameFanHeader(id, box);
   if (inServer && isBoardFeed(id)) {
     // Both legs sit directly underneath a double-width accelerator.
     // Keep the eye above its shroud and the neighbouring branch in frame.
@@ -18810,7 +19055,20 @@ function anchor(id) {
   if (/^drive-\d+\/(left|right)$/.test(id)) inspectTip(id, p);
   const local = p.clone().sub(chassis.position);
   if (Math.abs(local.x) < 260 && Math.abs(local.z) < 420) {
-    if (/^drive-\d+$/.test(id)) p.z = box.max.z - 2;
+    if (/^drive-\d+$/.test(id)) {
+      // The handle can project well beyond the tray. Keep the marker
+      // on its fixed fascia rather than the centre of the open lever.
+      joints.get(id + '/face').g.localToWorld(p.set(0, 0, 60));
+    }
+    if (/^gpu-\d+$/.test(id)) {
+      p.y = box.max.y - 5;
+      p.z = box.max.z - 60;
+    }
+    if (/^nic-\d+$/.test(id)) p.y += 25;
+    if (/^sfp-\d+$/.test(id)) {
+      const optic = joints.get('ocp-1/optic' + id.slice(4));
+      optic.g.localToWorld(p.set(-5.8, 3, sfpFace + 1));
+    }
     if (/^psu-\d+$/.test(id) || id === 'ocp-1') p.z = box.min.z + 3;
     if (id === 'ocp-1') p.x -= 20;
   }
@@ -18827,10 +19085,32 @@ function projectPoint(p) {
 // Never infer a missing socket from its owner's (often very large) bounds.
 const aimed = new Set(), obstructions = new Set(), feedStrands = new Set();
 let inspection = null;
+const isFanHeader = id => definitions.get(id)?.kind === 'fan-header' || /^main-1\/fan[1-8]$/.test(id);
+function frameFanHeader(id, box) {
+  const pwm = coolerHeader(id), plug = id.startsWith('wire-') ? id : highlightId;
+  const c = box.getCenter(new I()), distance = pwm ? 154 : 110;
+  const [yaw, tilt] = (pwm ? (c.x < chassis.position.x ? [150, 55] : pwmAngles(c)) : [180, 50]).map(on);
+  const boxes = [box];
+  const wire = plug && (isFanHeader(plug) || coolerHeader(plug)) && plug.split('/')[0];
+  if (wire) {
+    const other = id === plug ? placementSeat(socketNames(+wire.slice(5))[0])?.box : targetBox(plug);
+    if (other && other.distanceToPoint(c) < 50) boxes.push(other);
+  }
+  inspectThrough([id], boxes, c.clone().addScaledVector(cameraVector(yaw, tilt), distance));
+  if (wire) obstructions.delete(parts.get(wire));
+  return navigate(c, yaw, tilt, distance, false, true);
+}
 const isBoardFeed = id => definitions.get(id)?.kind === 'gpu-feed' || /^main-1\/gpu\d+$/.test(id);
 function placementSeat(id) {
   if (highlightId?.startsWith('blank-') && placementSeats.has(id)) return placementSeats.get(id);
   return openings.get(id) || placementSeats.get(id);
+}
+function contactAnchor(slot) {
+  const frame = slotFrames.get(slot);
+  if (frame && ['gpu', 'nic', 'raid'].includes(frame.kind)) {
+    return projectPoint(parts.get('daughter-1').localToWorld(edgeContact(frame)));
+  }
+  return null;
 }
 function targetPoint(id) {
   const seat = placementSeat(id);
@@ -18838,6 +19118,7 @@ function targetPoint(id) {
 }
 function placementAngles(ids, box, loose) {
   const all = pattern => ids.every(id => pattern.test(id));
+  if (ids.every(isFanHeader)) return [180, 50];
   if (all(/^h100\/bracket\//)) return [90, 16];
   if (all(/^riser-1\/hole/)) return [-90, 16];
   if (all(/^riser-1\/mount/)) return [90, 18];
@@ -18870,7 +19151,29 @@ function placementAngles(ids, box, loose) {
   if (all(/^main-1\/dimm|^daughter-1\/slot/)) return [0, 89];
   return [0, 82];
 }
-function aimTargets(ids) {
+// A picker may have two levels (part, then port). Its single return
+// pose lives only while the picker is open and has no hardware history.
+function saveView() {
+  const c = orbit.target.clone(), eye = camera.position.clone().sub(c);
+  const yaw = Math.atan2(eye.x, eye.z), tilt = Math.asin(Kg(eye.y / eye.length(), -1, 1));
+  const view = currentView, id = focusId, inspect = inspection, mask = closeup, exploded = spread;
+  const blocked = [...obstructions], strands = [...feedStrands];
+  return (instant = false) => {
+    if (spread !== exploded) { spread = exploded; refresh(); }
+    focusId = id;
+    inspection = inspect;
+    closeup = mask;
+    obstructions.clear();
+    feedStrands.clear();
+    for (const node of blocked) obstructions.add(node);
+    for (const strand of strands) feedStrands.add(strand);
+    setView(view);
+    return navigate(c, yaw, tilt, eye.length(), instant, true);
+  };
+}
+let pickingSocket;
+function aimTargets(ids, socket) {
+  pickingSocket = socket;
   if (ids.length || actionFrame) endAction();
   // Completing the placement leaves the camera looking at the connector.
   // End its pick preference without closing the cutaway over the new plug.
@@ -18892,11 +19195,24 @@ function aimTargets(ids) {
     group.union(box);
   }
   if (!aimed.size) { mark(); return; }
-  const keys = [...aimed], mid = group.getCenter(new I());
+  const keys = [...aimed];
+  const patchEnds = keys.every(id => patchTravel.has(id));
+  const external = patchEnds || keys.every(id => patchJacks.has(id) || remote.has(id));
+  // Include the empty port next to the parked plugs. A distant bench
+  // must never force the entire aisle into the frame.
+  const port = socket && placementSeat(socket)?.box;
+  if (patchEnds && port && group.distanceToPoint(port.getCenter(new I())) < 565) {
+    boxes.push(port);
+    group.union(port);
+  }
+  const mid = group.getCenter(new I());
   const local = mid.clone().sub(chassis.position);
   const server = inChassis(local);
   const loose = !server && mid.x > 338;
-  const [yaw, tilt] = placementAngles(keys, group, loose).map(on);
+  const cartEnds = patchEnds && loose;
+  const angles = cartEnds ? [0, 72] : patchEnds && !keys.every(id => ibFront.test(id)) ?
+    [180, 7] : placementAngles(keys, group, loose);
+  const [yaw, tilt] = angles.map(on);
   const forward = cameraVector(yaw, tilt), right = new I(Math.cos(yaw), 0, -Math.sin(yaw));
   const up = new I().crossVectors(forward, right);
   const bounds = canvas.getBoundingClientRect(), workspace = canvas.closest('.workspace');
@@ -18908,20 +19224,35 @@ function aimTargets(ids) {
   const vertical = slope * Kg(1 - 2 * (Math.max(top, bottom) + 23) / height, .31, .85);
   // Solve the perspective constraints per corner. The empty space between
   // widely separated groups must not contribute imaginary near corners.
-  let distance = 16 / Math.min(horizontal, vertical);
+  // Keep a whole power supply and its neighbours as landmarks, even
+  // when there is a single matching plug or a very small LC ferrule.
+  let distance = (external ? 96 : 16) / Math.min(horizontal, vertical);
   const point = new I();
   for (const b of boxes) for (let i = 0; i < 8; i++) {
     point.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).sub(mid);
     const radius = Math.max(Math.abs(point.dot(right)) / horizontal, Math.abs(point.dot(up)) / vertical);
     distance = Math.max(distance, point.dot(forward) + radius);
   }
+  // Stay at the user's rear view if port and plugs already fit. In
+  // particular don't turn the camera upside down to choose a hanging cord.
+  if (external && !cartEnds && !flight && camera.getWorldDirection(new I()).dot(forward) < -.97 &&
+      camera.position.distanceTo(mid) < Math.max(distance * 2, 1050) && boxes.every(box => {
+        const p = projectPoint(box.getCenter(new I()));
+        return p && p.x > 60 && p.x < width - 60 && p.y > top + 46 && p.y < height - bottom - 46;
+      })) { mark(); return; }
   setView(server ? 'iso' : loose ? 'table' : 'rack');
   focusId = keys[0];
+  if (server && keys.length === 1 && (isFanHeader(keys[0]) || coolerHeader(keys[0]))) return frameFanHeader(keys[0], boxes[0]);
+  if (server && keys.every(isFanHeader)) {
+    distance = Math.max(distance, 135);
+    inspectThrough(keys, boxes, mid.clone().addScaledVector(forward, distance));
+    if (highlightId) obstructions.delete(parts.get(highlightId.split('/')[0]));
+  }
   if (server && keys.every(isBoardFeed)) distance = Math.max(distance, 185);
   if (server && keys.every(id => /^(main|daughter)-1\/(mcio|gpu|ra1|stby)/.test(id))) {
     inspectThrough(keys, boxes, mid.clone().addScaledVector(forward, distance));
   }
-  navigate(mid, yaw, tilt, distance);
+  navigate(mid, yaw, tilt, distance, false, true);
 }
 // The eye can start inside a cable's bounds. In that case the ray exits
 // behind the socket, even though the loom is between us and the socket.
@@ -19041,7 +19372,27 @@ function pick(x, y) {
     if (d < nearest) { nearest = d; target = id; }
   }
   if (target) return target;
+  // A populated carrier is one candidate when choosing a bay. Picking
+  // its SSD or lever outside the picker must remain independent.
+  if (aimed.size && chosen) {
+    if (aimed.has(chosen)) return chosen;
+    const parent = definitions.get(chosen)?.owner || previous?.[1][chosen]?.split('/')[0];
+    if (parent && aimed.has(parent)) return parent;
+  }
+  // A rear view can put a cord directly over its own strain relief.
+  // Prefer the actual connector there, never a plug on a different
+  // cable. The rest of the jacket still selects the whole cable.
+  for (const end of cableEnds.get(chosen) ?? []) {
+    if (!patchTravel.has(end)) continue;
+    const box = targetBox(end);
+    if (!box || !ray.ray.intersectsBox(box)) continue;
+    const tip = targetPoint(end);
+    if (tip && Math.hypot(x - tip.x, y - tip.y) <= 6) return end;
+  }
   for (const [id, opening] of openings) {
+    // A vacant bay is a virtual drop area. It must not swallow the
+    // real plugs, keepers or smaller headers visible through the cutout.
+    if (id.startsWith('fanframe-1/fan') && /^(wire-|main-1\/fan|fanframe-1\/socket)/.test(chosen)) continue;
     if (!ray.ray.intersectBox(opening.box, point)) continue;
     const d = point.distanceTo(camera.position);
     if (d > distance + opening.tolerance) continue;
@@ -19106,6 +19457,9 @@ function updateCutaway(dt) {
       target.distanceTo(closeup.centre) > Math.max(24, closeup.distance * .42) ||
       camera.getWorldDirection(new I()).dot(closeup.axis) < .5)) closeup = null;
   const revealShot = actionFrame || closeup;
+  // For an automatic close-up we have actual mesh intersections. The
+  // broad aisle test is only for free orbit and chassis transfers.
+  const inspectRack = !revealShot || actionFrame?.manual || /^chassis($|\/support$)/.test(focusId);
   const required = new Set(revealShot?.blockers);
   const fade = node => node?.traverseVisible(mesh => { if (mesh.isMesh) required.add(mesh); });
   const inspecting = inspection && inspection === focusId;
@@ -19137,7 +19491,7 @@ function updateCutaway(dt) {
     const k = (380 - target.z) / delta.z;
     if (Math.abs(target.x + k * delta.x) < 320 && Math.abs(target.y + k * delta.y - 90) < 1040) fade(rack);
   }
-  if (frame && (target.y < 750 || spread) && currentView !== 'rack' && chassis.position.x < 300) {
+  if (inspectRack && frame && (target.y < 750 || spread) && currentView !== 'rack' && chassis.position.x < 300) {
     cabinetRay.origin.copy(camera.position);
     cabinetRay.direction.copy(delta).normalize().negate();
     for (const {node, box} of neighbours) {
@@ -19148,7 +19502,7 @@ function updateCutaway(dt) {
       for (const m of routes) if (identifiers.get(m) === 'dac-1') required.add(m);
     }
   }
-  if (frame && projected > 0) {
+  if (inspectRack && frame && projected > 0) {
     for (const [key, node] of columns) {
       const [x, z] = key.split('/').map(Number);
       if (z > 0 && aimed.has('rail/outer-' + (x < 0 ? 1 : 2))) continue;
@@ -19313,7 +19667,7 @@ function resize() {
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
   if (actionFrame && !actionFrame.manual && !actionFrame.paused) fitAction(true);
-  else if (aimed.has(focusId)) aimTargets([...aimed]);
+  else if (aimed.size) aimTargets([...aimed], pickingSocket);
   mark();
 }
 const resizeObserver = new ResizeObserver(resize);
@@ -19381,7 +19735,7 @@ return {
     });
   },
   anchor, focus, view, dispose,
-  aimTargets, targetPoint, frameAction, guideOutOfView, suspendAction,
+  saveView, aimTargets, targetPoint, contactAnchor, frameAction, guideOutOfView, suspendAction,
   endAction(keepView) { clearGuide(); clearDrivers(); playbackShot = null; endAction(keepView); },
   highlight(id) { if (id !== highlightId) { highlightId = id; repaint(); } },
 };
@@ -19419,8 +19773,8 @@ return {
     slot(id, name, accepts, owner, options = {}) {
       register(this.slots, id, { ...options, id, name, accepts: typeof accepts === "string" ? [accepts] : accepts, owner });
     }
-    toggle(key, owner, open, closed, { initial = "closed", release: release3 = true } = {}) {
-      register(this.levers, key, { id: key, owner, open, closed, release: release3 });
+    toggle(key, owner, open, closed, { initial = "closed", release: release3 = true, face } = {}) {
+      register(this.levers, key, { id: key, owner, open, closed, release: release3, face });
       this.setup[key] = initial;
     }
     cable(id, name, ends, group2 = "wire") {
@@ -19509,6 +19863,9 @@ return {
       } });
     }
     issues = [];
+    // Required occupants for this operation. Repairs may temporarily
+    // move them, but must not make a prerequisite vacuously true.
+    retain = [];
     changes = /* @__PURE__ */ Object.create(null);
     reads = /* @__PURE__ */ new Set();
     from;
@@ -19961,7 +20318,7 @@ return {
       b.part(id + "/pull", 28 + i + " \u53F7\u98CE\u6247\u7EBF\u76F2\u63D2\u5EA7", "fan-socket", fanSocket(seat2), { group: "wire" });
       b.cable(id, 28 + i + " \u53F7\u98CE\u6247\u5EF6\u957F\u7EBF", [id + "/lift", id + "/pull"]);
       checkFanReach(b, id + "/lift", id + "/pull", frameLeadIssue);
-      b.toggle(clamp(seat2), fanFrame, "\u677E\u5F00\u98CE\u6247\u5EA7 " + seat2 + " \u538B\u7247", "\u56FA\u5B9A\u98CE\u6247\u5EA7 " + seat2 + " \u538B\u7247");
+      b.toggle(clamp(seat2), fanFrame, "\u677E\u5F00\u98CE\u6247\u5EA7 " + seat2 + " \u538B\u7247", "\u56FA\u5B9A\u98CE\u6247\u5EA7 " + seat2 + " \u538B\u7247", { face: seat2 <= 4 ? "front" : "rear" });
       b.guard(clamp(seat2), (c) => {
         c.need(fanFrame, "bench", "\u5148\u628A\u98CE\u6247\u67B6\u653E\u7A33\u5728\u5DE5\u4F5C\u53F0\u4E0A");
         c.empty(fanBay(seat2), "\u5148\u53D6\u51FA\u8FD9\u53EA\u76F2\u63D2\u5EA7\u4E0A\u65B9\u7684\u98CE\u6247");
@@ -20678,6 +21035,7 @@ return {
       c.isolate();
     });
     b.toggle("system", "chassis", "\u5173\u95ED\u7CFB\u7EDF", "\u542F\u52A8\u7CFB\u7EDF", { release: false });
+    b.labels.set("system", "\u524D\u9762\u677F\u7535\u6E90\u952E");
     b.guard("system", (c) => {
       if (!c.out) {
         c.present("main-1", "\u4E3B\u677F\u672A\u5B89\u88C5", "safety");
@@ -20686,6 +21044,7 @@ return {
           c.fill("main-1/sink" + n, "\u5B89\u88C5\u6563\u70ED\u5668\u540E\u518D\u5F00\u673A", "safety");
           c.fill("main-1/fan" + (8 + n), "\u5F00\u673A\u524D\u6062\u590D\u6563\u70ED\u5668\u98CE\u6247\u4F9B\u7535", "safety");
         }
+        b.require("gpu-ready", c);
         c.present("cover-1", "\u5F00\u673A\u524D\u5148\u88C5\u597D\u4E0A\u76D6", "procedure");
         for (const i of numbers(4)) {
           c.fill("psu-" + i + "/ac", "\u5148\u63A5\u4E0A\u7535\u6E90\u6A21\u5757\u7684\u4EA4\u6D41\u8F93\u5165");
@@ -20843,6 +21202,68 @@ return {
     if (mm > lengthMm)
       return problem(b.name(feed) + " \u7ED5\u7EBF\u81F3 S" + indexOfSlot(seat2) + " \u7EA6\u9700 " + mm + " mm\uFF0C\u8D85\u8FC7 Y \u7EBF\u7684 " + lengthMm + " mm \u957F\u5EA6\uFF0C\u8BF7\u6362\u7528\u66F4\u8FD1\u7684\u4F9B\u7535\u5EA7");
   }
+  function prepareGpuFeeds(c, cards2) {
+    const b = c.b;
+    const loads = cards2.flatMap((card, i) => {
+      if (!card) return [];
+      const plug = c.at(card + "/power");
+      return [{ i, lead: plug ? b.parts.get(plug).owner : void 0 }];
+    });
+    const socket = (i, side) => "main-1/gpu" + (2 * i + side + 1);
+    const banks2 = routeMm.map((_, i) => {
+      const ends = [0, 1].map((side) => c.at(socket(i, side)));
+      const owners = new Set(ends.flatMap((end) => end ? [b.parts.get(end).owner] : []));
+      return { i, ends, lead: owners.values().next().value, split: owners.size > 1 };
+    });
+    const connected = new Set(banks2.map((bank) => bank.lead).filter(Boolean));
+    const assigned = new Set(loads.map((load) => load.lead).filter(Boolean));
+    const routes = loads.map((load) => banks2.filter(
+      (bank) => !bank.split && routeMm[bank.i][load.i] <= lengthMm && (!bank.lead || !assigned.has(bank.lead) || bank.lead === load.lead) && (!load.lead || !connected.has(load.lead) || bank.lead === load.lead)
+    ).sort((a, z) => {
+      const cost = (bank) => {
+        const missing = bank.ends.filter((end) => !end).length;
+        const blocked = missing && aboveColumn[bank.i].some((n) => cards2[gpuPositions.indexOf(n)]);
+        const swap = load.lead && bank.lead && bank.lead !== load.lead;
+        return (swap ? 2e3 : 0) + (blocked ? 1e3 : 0) + 100 * missing + routeMm[bank.i][load.i];
+      };
+      return cost(a) - cost(z);
+    }));
+    const match = [], used = /* @__PURE__ */ new Set();
+    function assign(n) {
+      if (n === loads.length) return true;
+      for (const bank of routes[n]) {
+        if (used.has(bank.i)) continue;
+        used.add(bank.i);
+        match[n] = bank;
+        if (assign(n + 1)) return true;
+        used.delete(bank.i);
+      }
+      return false;
+    }
+    const plugs = /* @__PURE__ */ new Map();
+    if (!assign(0)) return plugs;
+    const loose = Array.from(b.cables.values()).filter((wire2) => b.parts.get(wire2.ends[0])?.kind === "gpu-power" && !assigned.has(wire2.id) && wire2.ends.every((key) => c.s[key] === "bench"));
+    for (const [n, load] of loads.entries()) {
+      const bank = match[n];
+      if (load.lead && bank.lead && bank.lead !== load.lead)
+        c.need(b.cables.get(load.lead).ends[0], "bench", "\u5148\u65AD\u5F00\u6CA1\u6709\u53EF\u8FBE\u4F9B\u7535\u5EA7\u7684 GPU \u7AEF", "safety");
+      const id = bank.lead ?? load.lead ?? loose.shift()?.id;
+      if (!id) continue;
+      const [plug, ...forks] = b.cables.get(id).ends;
+      const free = forks.filter((key) => c.s[key] === "bench");
+      for (const [side, end] of bank.ends.entries()) {
+        if (!end) c.need(
+          free.shift(),
+          socket(bank.i, side),
+          "\u5F00\u673A\u524D\u63A5\u597D S" + gpuPositions[load.i] + " \u7684\u4E24\u8DEF\u4E3B\u677F\u4F9B\u7535",
+          "safety"
+        );
+      }
+      const card = cards2[load.i];
+      if (card) plugs.set(card, plug);
+    }
+    return plugs;
+  }
 
   // src/hardware/accelerators.ts
   var seat = (i) => daughter + "/slot" + i;
@@ -20910,6 +21331,27 @@ return {
       if (c.out) c.empty(plateHole(i, side), "\u5148\u5378\u4E0B\u6321\u677F\u56FA\u5B9A\u87BA\u9489");
       else if (side === "B" && c.at(seat(i))?.startsWith("gpu-")) c.empty(seat(i), "\u53CC\u5BBD\u5361\u5360\u7528\u76F8\u90BB\u540E\u7A97");
     });
+    b.policy("gpu-ready", (c) => {
+      const cards2 = gpuPositions.map((i) => {
+        const key = c.at(seat(i));
+        return key && b.parts.get(key)?.kind === "gpu" ? key : void 0;
+      });
+      if (!cards2.some(Boolean)) return;
+      const plugs = prepareGpuFeeds(c, cards2);
+      for (const [n, card] of cards2.entries()) {
+        if (!card) continue;
+        const i = gpuPositions[n];
+        c.retain.push({ key: card, to: seat(i) });
+        for (const side of ["A", "B"]) c.fill(plateHole(i, side), "\u5F00\u673A\u524D\u56FA\u5B9A S" + i + " \u7684\u4E24\u9897\u540E\u7A97\u87BA\u9489", "procedure");
+        const expected = plugs.get(card), reason = "\u5F00\u673A\u524D\u63A5\u597D S" + i + " \u7684 GPU \u4F9B\u7535\u7EBF";
+        if (expected) c.need(expected, card + "/power", reason, "safety");
+        else c.fill(card + "/power", reason, "safety");
+        const plug = c.at(card + "/power"), lead = plug && b.parts.get(plug)?.owner;
+        if (lead) for (const end of b.cables.get(lead).ends) c.present(end, "\u5F00\u673A\u524D\u63A5\u597D S" + i + " \u7684\u4E24\u8DEF\u4E3B\u677F\u4F9B\u7535", "safety");
+      }
+      c.present("brace-1", "\u5F00\u673A\u524D\u590D\u4F4D GPU \u56FA\u5B9A\u6A2A\u6881", "procedure");
+      secureHoles(c, "brace-1", 4);
+    });
     b.rule("gpu", (c) => {
       rail(c);
       const i = indexOfSlot(activeSlot(c));
@@ -20941,7 +21383,9 @@ return {
       const card = c.at(seat(i));
       if (!c.out) {
         if (card && b.parts.get(card)?.kind === "gpu") {
-          for (const k of links(i)) c.fill(k, "\u5148\u88C5\u597D\u914D\u5BF9\u7684\u4E09\u7247 NVLink \u6865\uFF0C\u518D\u56FA\u5B9A\u5361", "procedure");
+          const mate = c.at(seat(gpuPositions[gpuPositions.indexOf(i) ^ 1]));
+          if (mate && b.parts.get(mate)?.kind === "gpu")
+            for (const k of links(i)) c.fill(k, "\u5148\u88C5\u597D\u914D\u5BF9\u7684\u4E09\u7247 NVLink \u6865\uFF0C\u518D\u56FA\u5B9A\u5361", "procedure");
         } else c.fill(seat(i) + (slot.endsWith("B") ? "B" : ""), "\u5148\u5BF9\u9F50\u540E\u7A97\u6321\u677F");
       }
     });
@@ -21581,8 +22025,10 @@ return {
       const name = label ?? describe(b, s, a);
       const outward = a.key === "chassis" ? slideDirection(s.chassis, a.to) > 0 : a.to === "bench" || a.to === "open" || b.parts.get(a.key)?.releaseFrom === s[a.key];
       const mode = outward ? "remove" : "assemble";
-      push([a], name, false, mode, issues[0]?.reason);
-      if (!practice && auto && issues.length && issues.every((p) => p.choices.length))
+      const barrier = issues.find((p) => p.level === "physical");
+      push([a], name, false, mode, barrier?.reason);
+      const insert2 = b.slots.has(a.to) && !b.parts.get(a.key)?.transit;
+      if (!practice && auto && issues.length && (!insert2 || barrier) && issues.every((p) => p.choices.length))
         push([a], "\u81EA\u52A8\u5B8C\u6210 \xB7 " + name, true, mode);
     }
     function fitting(socket, filter) {
@@ -21873,6 +22319,13 @@ return {
   }
 
   // src/core/waves.ts
+  function screwFace({ from, action: { to } }) {
+    const hole3 = (to === "bench" ? from : to)?.match(/^(brace|fanframe|cage|bpframe)-1\/hole(\d+)$/);
+    if (!hole3) return;
+    const n = Number(hole3[2]);
+    if (hole3[1] === "bpframe") return n === 1 ? "left" : n === 2 ? "right" : "bottom";
+    return n <= 2 ? "left" : "right";
+  }
   function waves(b, steps) {
     const key = (step) => {
       const { key: key2, to } = step.action;
@@ -21903,7 +22356,14 @@ return {
         }
         shown.add(type);
       }
-      result.push(batch.map((i) => steps[i]));
+      const faces = /* @__PURE__ */ new Map();
+      for (const i of batch) {
+        const step = steps[i];
+        const face = b.levers.get(step.action.key)?.face ?? screwFace(step) ?? "common";
+        if (!faces.has(face)) faces.set(face, []);
+        faces.get(face).push(step);
+      }
+      result.push(...faces.values());
       for (const i of batch) done.add(i);
     }
     return result;
@@ -21979,6 +22439,8 @@ return {
           else if (occupied.has(peer)) cost += 6;
         }
         if (owner && b.slots.has(a.to) && !occupied.has(a.to)) {
+          const ends = b.cables.get(owner).ends;
+          if (ends.length > 2) cost += ends.filter((id) => id !== a.key && s[id] === "bench").length;
           for (const issue of inspect(b, s, a).issues) {
             if (!issue.choices.length) cost += 100;
             else if (issue.choices.every((x) => x.to === "bench")) cost += 4;
@@ -22044,9 +22506,16 @@ return {
         if (a.to === "mounted") return mount(a.key);
         if (a.to === "filled") return choose((b.candidates.get(a.key) ?? []).map((key) => ({ key, to: a.key })), "\u7F3A\u5C11\u4E0E " + b.name(a.key) + " \u517C\u5BB9\u7684\u90E8\u4EF6");
         const seen = /* @__PURE__ */ new Set();
+        const retain = /* @__PURE__ */ new Map(), observed = /* @__PURE__ */ new Set();
         while (budget-- > 0) {
+          const displaced = Array.from(retain.values()).find((g) => !satisfied(b, s, g));
+          if (displaced) {
+            if (!achieve(displaced)) return false;
+            continue;
+          }
           if (satisfied(b, s, a)) return true;
           const result = execute(b, s, a);
+          for (const g of result.check.retain) retain.set(g.key, g);
           if (result.ok) {
             const writes = Object.keys(result.check.changes);
             if (b.parts.has(a.key)) {
@@ -22063,7 +22532,8 @@ return {
             return false;
           }
           const next = problems[0];
-          const signature = [...result.check.reads].map((k) => k + "=" + (k[0] === "@" ? b.occupancy(s).get(k.slice(1)) : s[k])).join("|");
+          for (const k of result.check.reads) observed.add(k);
+          const signature = [...observed].map((k) => k + "=" + (k[0] === "@" ? b.occupancy(s).get(k.slice(1)) : s[k])).join("|");
           if (seen.has(signature)) {
             failure = b.name(a.key) + " \xB7 " + next.reason;
             return false;
@@ -22132,8 +22602,8 @@ return {
       if (this.#running) throw Error("\u5F53\u524D\u52A8\u4F5C\u5C1A\u672A\u5B8C\u6210");
       this.#world = this.model.snapshot(snapshot);
     }
-    async direct(action, animate) {
-      return this.run([[{ action, label: "", needs: [] }]], animate);
+    async direct(action, animate, attempt) {
+      return this.run([[{ action, label: "", needs: [] }]], animate, attempt);
     }
     async auto(goals, intent, confirm2, animate, prepared) {
       if (this.#running) return { status: "blocked", reason: "\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u52A8\u4F5C" };
@@ -22158,7 +22628,7 @@ return {
       }
       return Object.keys(current).every((key) => current[key] === p.result[key]) ? groups : serial();
     }
-    async run(groups, animate) {
+    async run(groups, animate, attempt) {
       if (this.#running) return { status: "blocked", reason: "\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u52A8\u4F5C" };
       this.#running = true;
       this.#takeover = false;
@@ -22168,7 +22638,10 @@ return {
           for (const step of group2) {
             const result = execute(this.model, next, step.action);
             if (!result.ok) {
-              const problem2 = result.check.issues.find((issue) => issue.level === "physical") ?? result.check.issues[0];
+              const { issues, changes } = result.check;
+              const problem2 = issues.find((p) => p.level === "physical") ?? issues.find((p) => p.level === "safety") ?? issues[0];
+              if (attempt && problem2.level !== "physical")
+                await attempt(this.#world, Object.freeze({ ...this.#world, ...changes }), step.action, problem2);
               return { status: "blocked", reason: problem2.reason, problem: problem2 };
             }
             next = result.world;
@@ -22318,10 +22791,17 @@ return {
       document.getElementById("placement-title").textContent = picker.title;
       document.getElementById("placement-detail").textContent = picker.subject + " \xB7 " + picker.targets.length + " \u4E2A\u53EF\u9009";
       layer.setAttribute("aria-label", picker.title);
-      for (const { id, label, automatic } of picker.targets) {
+      const cart = document.createElement("div");
+      cart.className = "cart-options";
+      for (const { id, label, automatic, cart: offsite } of picker.targets) {
         const node = document.createElement("button");
         node.dataset.command = "place";
         node.dataset.id = id;
+        if (offsite) {
+          node.textContent = "\u7406\u7EBF\u8F66 \xB7 " + label;
+          cart.append(node);
+          continue;
+        }
         node.hidden = true;
         node.className = "mount-point";
         node.innerHTML = "<i></i>" + icon("plus");
@@ -22336,6 +22816,10 @@ return {
         node.append(caption);
         markers.set(id, node);
         layer.append(node);
+      }
+      if (cart.childElementCount) {
+        layer.append(cart);
+        cart.style.top = guide.offsetTop + guide.offsetHeight + 8 + "px";
       }
     }
     function project(point) {
@@ -22955,7 +23439,7 @@ return {
       marker.style.setProperty("--offset", Math.max(60 - point.x, Math.min(0, w - point.x - 60)) + "px");
       marker.classList.toggle("below", point.y < 65);
     }
-    async function risk(level, message, point, electrical = false) {
+    async function risk(level, message, point, electrical = false, signal) {
       const title = electrical ? "\u7535\u6C14\u98CE\u9669\u793A\u610F" : level === "physical" ? "\u64CD\u4F5C\u53D7\u963B" : level === "procedure" ? "\u64CD\u4F5C\u4E0D\u5408\u89C4" : "\u5B89\u5168\u98CE\u9669\u793A\u610F";
       notice(title + " \xB7 " + message, "error", true);
       marker.querySelector("span").textContent = title;
@@ -22966,6 +23450,7 @@ return {
       const current = new AbortController();
       activeMark?.abort();
       activeMark = current;
+      signal?.addEventListener("abort", () => current.abort(), { once: true });
       await new Promise((resolve) => {
         const timer = window.setTimeout(resolve, reduced ? 400 : 820);
         current.signal.addEventListener("abort", () => {
@@ -23145,21 +23630,72 @@ return {
       this.pause(false);
       this.notify(null);
     }
+    // Run the real mechanical path only as far as contact. Keep the same
+    // interpolation on the way back so the plug or card returns to its seat
+    // (or its pad), including when the user has exchanged identical parts.
+    async attempt(b, from, preview, { key, to }, contact, example) {
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const inserting = b.slots.has(to) && !b.parts.get(key)?.transit;
+      const target = inserting ? to : key;
+      const travel = this.stage.frameAction([target], { destination: to, moving: [key], after: preview, contact: true, instant: reduced || !!example });
+      const part = b.parts.get(key);
+      const card = part && ["gpu", "nic", "raid"].includes(part.kind);
+      const limit = card ? inserting ? 0.87 : 0.13 : part?.owner ? inserting ? 0.87 : 0.28 : inserting ? 0.95 : 0.22;
+      const move = (start, end, ms) => new Promise((resolve) => {
+        let elapsed = 0, last = performance.now();
+        const frame = (now) => {
+          if (example?.signal.aborted) {
+            resolve();
+            return;
+          }
+          elapsed += Math.min(55, Math.max(0, now - last)) * this.speed;
+          last = now;
+          const t = Math.min(1, elapsed / ms);
+          this.stage.transition(from, preview, key, start + (end - start) * t);
+          if (t === 1) resolve();
+          else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      });
+      try {
+        if (travel) await new Promise((resolve) => setTimeout(resolve, travel));
+        await example?.reveal();
+        if (example?.signal.aborted) return;
+        const duration = inserting ? 860 : 390;
+        if (!reduced) await move(0, limit, duration);
+        if (!example?.signal.aborted) await contact(reduced ? target : key);
+        if (!reduced) await move(limit, 0, duration);
+      } finally {
+        this.stage.render(from);
+        this.stage.endAction(true);
+      }
+    }
     animate(b, auto) {
       const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
       return async (from, to, step, index2, total, group2) => {
-        if (reduced) return;
+        if (reduced && auto) {
+          if (index2 + 1 === total && b.slots.has(step.action.to) && !b.parts.get(step.action.key)?.transit) {
+            this.stage.render(from);
+            this.stage.frameAction([step.action.to], { moving: [step.action.key], destination: step.action.to, after: to, instant: true });
+            this.stage.endAction(true);
+          }
+          return;
+        }
         const { key, to: destination } = step.action;
         const duration = strokeDuration(b, group2);
         const targets2 = group2.map(({ action: a }) => a.key !== "chassis" && b.slots.has(a.to) ? a.to : a.key);
         const moving = group2.map(({ action }) => action.key);
-        const frameShot = () => this.stage.frameAction(targets2, { destination, moving, after: to });
+        const frameShot = () => this.stage.frameAction(targets2, { destination, moving, after: to, instant: reduced });
         if (auto) {
           this.current = { title: shotTitle(b, from, group2), done: index2 + 1, total, paused: false };
           this.notify(this.current);
         }
         const reframe = auto || this.stage.guideOutOfView?.(key, destination);
         const travel = reframe ? frameShot() : 0;
+        if (reduced) {
+          if (reframe) this.stage.endAction(true);
+          return;
+        }
         let last = performance.now(), arrive = last + travel;
         let elapsed = auto ? -(travel ? 120 : 65) : 0, drawn = 0;
         await new Promise((resolve) => {
@@ -23263,6 +23799,7 @@ return {
   var demo = false;
   var responding = false;
   var speed = 1;
+  var illustration;
   var afterStroke;
   var available = [];
   var placing;
@@ -23316,34 +23853,40 @@ return {
   }
   function startPlacement(items) {
     const picking = selection(items);
-    placing = picking;
     ui.menu(null);
     ui.hints([]);
     ui.hover(null);
     stage.highlight(picking.mode === "slot" ? picking.subject : selected);
     const ids = [...picking.targets.keys()];
     const multiplePorts = picking.mode === "part" && items.some((item) => item.goals[0].to !== picking.subject);
+    const socket = picking.mode === "part" && !multiplePorts ? picking.subject : void 0;
+    const patch = picking.mode === "part" && ids.every((id) => /^(ac|lan|lc|dac)-\d+\/(near|far)$/.test(id));
+    const parked = patch ? ids.filter((id) => m.b.cables.get(m.b.parts.get(id).owner).ends.every((k) => session.world[k] === "bench")) : [];
+    const other = new Set(parked.length < ids.length ? parked : []);
+    const framed = ids.filter((id) => !other.has(id));
+    placing = { ...picking, restore: placing?.restore ?? stage.saveView(), socket, framed };
     ui.placement({
-      title: picking.mode === "slot" ? "\u9009\u62E9\u5B89\u88C5\u4F4D\u7F6E" : "\u9009\u62E9\u8981\u5B89\u88C5\u7684\u90E8\u4EF6",
+      title: picking.mode === "slot" ? "\u9009\u62E9\u5B89\u88C5\u4F4D\u7F6E" : patch ? "\u9009\u62E9\u8981\u63A5\u5165\u7684\u7EBF\u7F06" : "\u9009\u62E9\u8981\u5B89\u88C5\u7684\u90E8\u4EF6",
       subject: m.b.name(multiplePorts && selected ? selected : picking.subject),
       targets: ids.map((id) => {
         const slot = m.b.slots.get(id);
         const card = slot?.accepts.includes("gpu-power") && slot.owner;
         const label = card ? m.b.name(id) + " \xB7 " + m.b.name(session.world[card]) : m.b.name(id);
-        return { id, label, automatic: picking.targets.get(id).every((c) => c.auto) };
+        return { id, label, cart: other.has(id), automatic: picking.targets.get(id).every((c) => c.auto) };
       })
     });
-    stage.aimTargets(ids);
+    stage.aimTargets(framed, placing.socket);
     ui.canvas.focus({ preventScroll: true });
     refreshAnchors();
   }
   function cancelPlacement() {
+    const restore = placing?.restore;
     stopPlacement();
     select(selected);
-    if (selected) stage.focus(selected);
+    restore?.();
     refreshAnchors();
   }
-  function select(id) {
+  function select(id, retry) {
     stopPlacement();
     const { b } = m, s = session.world;
     selected = id;
@@ -23356,13 +23899,15 @@ return {
       return;
     }
     const detail = describePart(b, s, id);
-    if (id === "chassis") {
+    if (id === "system") detail.description = "\u5173\u95ED\u7CFB\u7EDF\u540E\u4ECD\u53EF\u80FD\u6709\u5F85\u673A\u4F9B\u7535\u3002\u7EF4\u62A4\u673A\u5185\u786C\u4EF6\u524D\uFF0C\u5148\u5173\u673A\u5E76\u65AD\u5F00\u5168\u90E8\u4EA4\u6D41\u8F93\u5165\u3002";
+    if (id === "chassis" || id === "system") {
       const power = supply(b, s);
-      detail.status = labels[power.mode] + " \xB7 " + power.feeds + " \u8DEF\u4F9B\u7535 \xB7 " + b.name(s.chassis);
+      detail.status = labels[power.mode] + " \xB7 " + power.feeds + " \u8DEF\u4F9B\u7535" + (id === "chassis" ? " \xB7 " + b.name(s.chassis) : "");
     }
     ui.hardware({ ...detail, thumbnail: thumbnail(id) });
     const raw = choices(b, s, id, !!lesson && !demo);
     available = menuCommands(b, s, id, raw);
+    if (retry) available.unshift({ id: retry.id, label: retry.label, auto: true, run: retry });
     if (lesson && !demo && recommended.length) {
       const next = recommended[0];
       if (next.action.key === id || raw.some((x) => x.goals[0].key === next.action.key && x.goals[0].to === next.action.to)) {
@@ -23385,10 +23930,14 @@ return {
     const kind = b.parts.get(id)?.kind;
     const noTarget = kind === "gpu-power" ? "\u6CA1\u6709\u53EF\u8FBE\u7684\u7A7A\u95F2 16 \u9488\u63A5\u53E3\u3002\u8BF7\u5148\u68C0\u67E5\u673A\u5185\u7684 H100 \u548C\u4E3B\u677F\u4F9B\u7535\u5EA7\u3002" : kind === "gpu-feed" ? "\u6CA1\u6709\u53EF\u7528\u7684\u914D\u5BF9\u4F9B\u7535\u5EA7\u3002\u8BF7\u68C0\u67E5\u4E3B\u677F\u53CA\u540C\u5217\u7684\u4E24\u4E2A 8 \u9488\u5EA7\u3002" : "\u5F53\u524D\u6CA1\u6709\u53EF\u7528\u7684\u64CD\u4F5C\u3002";
     const note = raw.find((c) => c.blocked)?.blocked ?? noTarget;
-    ui.menu({ ...detail, id, actions: available.map(({ id: id2, label, auto }) => ({ id: id2, label, auto })), note: available.length ? void 0 : note });
+    const actions2 = available.map(({ id: id2, label, auto }) => ({ id: id2, label, auto }));
+    if (!lesson && kind === "gpu" && s[id] !== "bench" && supply(b, s).feeds && raw.some((c) => c.id === "direct|" + id + "=bench" && c.blocked)) {
+      actions2.push({ id: "live-contact", label: "\u6A21\u62DF\u5E26\u7535\u62D4\u5361", auto: false });
+    }
+    ui.menu({ ...detail, id, actions: actions2, note: actions2.length ? void 0 : note });
     ui.anchor(stage.anchor(id));
   }
-  function refresh(id = selected) {
+  function refresh(id = selected, clearOffscreen = false, retry) {
     const s = session.world;
     stage.render(s);
     ui.header(raid ? "raid" : "direct", workspace ? "train" : "explore", speed);
@@ -23423,11 +23972,17 @@ return {
       hints.push({ id: slot.id, label: "\u5EFA\u8BAE\u8865\u88C5\u540E\u7A97\u6321\u677F" });
     }
     ui.hints([]);
-    select(id);
+    if (clearOffscreen && id) {
+      const p = stage.anchor(id);
+      if (!p || p.x < 0 || p.y < 0 || p.x > ui.canvas.clientWidth || p.y > ui.canvas.clientHeight) id = null;
+    }
+    select(id, retry);
   }
+  var contactProjection;
   function refreshAnchors() {
-    cabinetLabels(session.running || placing || selected ? [] : stage.cabinetLabels());
-    if (session.running) return;
+    if (contactProjection) ui.anchor(contactProjection());
+    cabinetLabels(session.running || illustration || placing || selected ? [] : stage.cabinetLabels());
+    if (session.running || illustration) return;
     if (placing) {
       ui.project((id) => stage.targetPoint(id));
       return;
@@ -23441,6 +23996,80 @@ return {
     }
     ui.hints(points);
   }
+  async function contactWarning(id, key, slot, level, message, live) {
+    contactProjection = () => stage.contactAnchor(slot) ?? stage.targetPoint(id) ?? stage.anchor(key);
+    try {
+      await ui.risk(level, message, contactProjection(), live, illustration?.signal);
+    } finally {
+      contactProjection = void 0;
+    }
+  }
+  async function illustrateContact(key) {
+    const { b } = m, source = session.world;
+    if (lesson || b.parts.get(key)?.kind !== "gpu" || source[key] === "bench" || !supply(b, source).feeds) return;
+    const preparation = plan(b, source, [{ key, to: "bench" }], "remove");
+    if (!preparation.ok) {
+      ui.notice(preparation.reason, "error");
+      return;
+    }
+    let from = source;
+    for (const { action } of preparation.steps) {
+      const next = execute(b, from, action);
+      if (!next.ok) return;
+      if (action.key !== key) {
+        from = next.world;
+        continue;
+      }
+      const restore = stage.saveView();
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const fade = async (show) => {
+        if (!reduced) await ui.canvas.animate([{ opacity: show ? 0 : 1 }, { opacity: show ? 1 : 0 }], { duration: 180, easing: "ease-in-out" }).finished;
+        ui.canvas.style.opacity = show ? "" : "0";
+      };
+      const message = "H100 \u4E0D\u652F\u6301\u5E26\u7535\u63D2\u62D4\uFF0C\u53EF\u80FD\u635F\u574F\u63D2\u69FD\u6216\u663E\u5361\u3002\u8BF7\u5173\u673A\u5E76\u65AD\u5F00\u5168\u90E8\u4EA4\u6D41\u8F93\u5165\u3002";
+      const { signal } = illustration = new AbortController();
+      ui.menu(null);
+      ui.hover(null);
+      ui.hints([]);
+      try {
+        ui.notice("\u5E26\u7535\u62D4\u5361\u6A21\u62DF \xB7 \u793A\u610F\u56FE\u5DF2\u79FB\u5F00\u4E0A\u76D6\u548C\u56FA\u5B9A\u4EF6\u3002\u6309 Esc \u9000\u51FA\u3002");
+        await fade(false);
+        if (signal.aborted) return;
+        stage.render(from);
+        const reveal = async () => {
+          await fade(true);
+          if (signal.aborted) return;
+          await new Promise((resolve) => {
+            const timer = setTimeout(resolve, reduced ? 350 : 580);
+            signal.addEventListener("abort", () => {
+              clearTimeout(timer);
+              resolve();
+            }, { once: true });
+          });
+        };
+        await player.attempt(
+          b,
+          from,
+          next.world,
+          action,
+          (id) => contactWarning(id, key, from[key], "safety", message, true),
+          { reveal, signal }
+        );
+        await fade(false);
+      } finally {
+        try {
+          refresh(key);
+          restore(true);
+          await fade(true);
+        } finally {
+          illustration = void 0;
+        }
+        if (signal.aborted) ui.notice("\u5DF2\u9000\u51FA\u6A21\u62DF\uFF0C\u88C5\u914D\u72B6\u6001\u672A\u6539\u53D8\u3002");
+        else ui.notice("\u6A21\u62DF\u7ED3\u675F\uFF0C\u88C5\u914D\u72B6\u6001\u672A\u6539\u53D8\u3002" + message, "error", true);
+      }
+      break;
+    }
+  }
   async function perform(goals, intent, automatic) {
     const extra = !!lesson && !automatic && !recommended.some((step) => goals.some((g) => g.key === step.action.key && g.to === step.action.to));
     const source = session.world;
@@ -23452,17 +24081,45 @@ return {
       ui.hover(null);
       return animate(...params);
     };
+    let illustrated = false, retry;
+    const attempt = async (from, preview, action, problem2) => {
+      illustrated = true;
+      ui.menu(null);
+      ui.hints([]);
+      ui.hover(null);
+      const supplyState = supply(m.b, from);
+      const live = problem2.level === "safety" && supplyState.feeds > 0 && action.key !== "system";
+      const kind = m.b.parts.get(action.key)?.kind;
+      const accelerator = kind === "gpu" || kind === "gpu-power" || kind === "gpu-feed";
+      const cause = live && accelerator ? (supplyState.mode === "standby" ? "\u5173\u673A\u540E\u4ECD\u6709\u5F85\u673A\u4F9B\u7535\u3002" : "\u7CFB\u7EDF\u4ECD\u5728\u8FD0\u884C\u3002") + "\u5E26\u7535\u63D2\u62D4" + (kind === "gpu" ? "\u663E\u5361" : " GPU \u4F9B\u7535\u7EBF") + "\u53EF\u80FD\u635F\u574F\u63A5\u53E3\uFF0C\u8BF7\u5173\u673A\u5E76\u65AD\u5F00\u5168\u90E8\u4EA4\u6D41\u8F93\u5165\u3002" : problem2.reason;
+      const slot = m.b.slots.has(action.to) ? action.to : from[action.key];
+      await player.attempt(
+        m.b,
+        from,
+        preview,
+        action,
+        (id) => contactWarning(id, action.key, slot, problem2.level, cause, live)
+      );
+      ui.notice("\u64CD\u4F5C\u5DF2\u56DE\u9000 \xB7 " + cause, "error", true);
+    };
     let result;
     try {
       result = automatic ? await session.auto(goals, intent, ui.confirm, move, (steps) => {
         activePlan = steps;
         if (!steps.length) ui.notice("\u5DF2\u7ECF\u6EE1\u8DB3\u8FD9\u4E00\u76EE\u6807");
-      }) : await session.direct(goals[0], move);
+      }) : await session.direct(goals[0], move, attempt);
       if (result.status === "cancelled" || result.status === "stale") {
         demo = false;
         return false;
       }
       if (result.status === "blocked") {
+        if (illustrated) {
+          const { key, to } = goals[0];
+          if (!lesson && m.b.slots.has(to) && !m.b.parts.get(key)?.transit && plan(m.b, source, goals, intent).ok) {
+            retry = { id: "recover", label: "\u6309\u89C4\u8303\u81EA\u52A8\u5B8C\u6210 \xB7 " + m.b.name(to), auto: true, intent, goals };
+          }
+          return false;
+        }
         const level = result.problem?.level ?? "physical";
         const anchor = stage.anchor(goals[0].key) ?? (original ? stage.anchor(original) : null);
         void ui.risk(level, result.reason, anchor, level === "safety" && supply(m.b, source).feeds > 0);
@@ -23475,10 +24132,8 @@ return {
       activePlan = void 0;
       player.clear();
       const far = original && source[original] !== session.world[original] && session.world[original] === "bench";
-      const point = far ? stage.anchor(original) : null;
-      const outside = !point || point.x < 0 || point.y < 0 || point.x > ui.canvas.clientWidth || point.y > ui.canvas.clientHeight;
-      const seated = original && /^(rail|rack)\//.test(original) ? m.b.occupancy(session.world).get(original) : null;
-      refresh(far && outside ? null : seated ?? original);
+      const seated = original && m.b.slots.has(original) ? m.b.occupancy(session.world).get(original) : null;
+      refresh(retry ? goals[0].to : seated ?? original, !!far, retry);
     }
   }
   function startTask(id) {
@@ -23554,11 +24209,11 @@ return {
       return;
     }
     if (cmd === "frame-targets") {
-      if (placing) stage.aimTargets([...placing.targets.keys()]);
+      if (placing) stage.aimTargets(placing.framed, placing.socket);
       return;
     }
     if (cmd === "focus") {
-      if (placing) stage.aimTargets([...placing.targets.keys()]);
+      if (placing) stage.aimTargets(placing.framed, placing.socket);
       else if (selected) stage.focus(selected);
       return;
     }
@@ -23578,13 +24233,18 @@ return {
       return;
     }
     if (responding || session.running) {
-      if (session.running && ["reset", "mode", "storage", "task", "preset", "part"].includes(cmd)) {
+      if ((session.running || illustration) && ["reset", "mode", "storage", "task", "preset", "part"].includes(cmd)) {
         afterStroke = { cmd, id };
+        if (illustration) {
+          illustration.abort();
+          return;
+        }
         demo = false;
         session.takeover();
         player.takeover();
         ui.notice("\u5F53\u524D\u52A8\u4F5C\u5B8C\u6210\u540E\u5207\u6362");
-      } else ui.notice("\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u52A8\u4F5C\uFF0C\u6216\u9009\u62E9\u505C\u6B62\u5E76\u63A5\u7BA1\u3002");
+      } else if (illustration) ui.notice("\u6309 Esc \u9000\u51FA\u98CE\u9669\u6A21\u62DF\u3002");
+      else ui.notice(session.running ? "\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u52A8\u4F5C\uFF0C\u6216\u9009\u62E9\u505C\u6B62\u5E76\u63A5\u7BA1\u3002" : "\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u52A8\u4F5C\u3002");
       return;
     }
     responding = true;
@@ -23602,8 +24262,15 @@ return {
             break;
           }
           const [choice] = options;
+          const restore = placing?.restore, reverse = !!placing?.socket;
           stopPlacement();
-          await perform(choice.goals, choice.intent, choice.auto);
+          if (restore && reverse && !choice.auto) {
+            const travel = restore();
+            if (travel) await new Promise((resolve) => setTimeout(() => requestAnimationFrame(() => resolve()), travel));
+          }
+          const start = session.world;
+          const completed = await perform(choice.goals, choice.intent, choice.auto);
+          if (!completed && choice.auto && start === session.world) restore?.();
           break;
         }
         case "dismiss":
@@ -23646,10 +24313,18 @@ return {
           if (!workspace) preset(id);
           break;
         case "action": {
+          if (id === "live-contact" && selected) {
+            await illustrateContact(selected);
+            break;
+          }
           const entry = available.find((x) => x.id === id);
           if (!entry) break;
           if ("pick" in entry) startPlacement(entry.pick);
-          else await perform(entry.run.goals, entry.run.intent, entry.run.auto);
+          else {
+            const before = session.world;
+            const done = await perform(entry.run.goals, entry.run.intent, entry.run.auto);
+            if (!done && entry.id === "recover" && session.world === before) select(selected, entry.run);
+          }
           break;
         }
         case "install":
@@ -23683,6 +24358,10 @@ return {
     }
   }
   document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && illustration) {
+      illustration.abort();
+      return;
+    }
     if (document.querySelector("dialog[open]") || responding) return;
     if (event.key === "Escape") {
       if (placing) cancelPlacement();
@@ -23690,7 +24369,7 @@ return {
     }
     if (placing && event.code === "KeyF" && !event.repeat) {
       event.stopPropagation();
-      stage.aimTargets([...placing.targets.keys()]);
+      stage.aimTargets(placing.framed, placing.socket);
     }
   });
   ui.canvas.addEventListener("racklab-view", refreshAnchors);
