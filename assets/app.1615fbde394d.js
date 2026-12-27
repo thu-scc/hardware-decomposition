@@ -16038,9 +16038,10 @@ function cableHarness(frame,host,ports){
    if(type==='ac'){
     const [x,y,z]=tip(near,0,0,-48),[u,v,w]=tip(far,0,0,-51),side=Math.sign(u),outer=n===1||n===4;
     if(dense){
-     // Short return bends keep the training leads within their own 4U
-     // cable manager. Pay out the outer curve as either end is withdrawn.
-     const h=outer?35:6,back=(outer?-671:-704)-22*pull-24*end;
+     // Each cord has a separate lane in the rear manager. Complete the
+     // vertical fan-out before turning across the other three leads.
+     // Keep the final bend behind the boot even during a cross-rack swap.
+     const h=[44,18,5,31][n-1],back=Math.min(-684-17*(n-1),w-42);
      // With the server on the bench, let the jacket drop onto the
      // mat and turn clear of the adjacent inlets before rising to the
      // PDU. Fade out the extra run as the loose plug returns to its rack.
@@ -16054,8 +16055,10 @@ function cableHarness(frame,host,ports){
        [u-side*62,h,back],[u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
       return;
      }
-     run([[x,y,z],[x,y,z-19],[x,y,z-67],[x,h,back+30],[x,h,back],
-       [u-side*62,h,back],[u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
+     const bend=(u-x)*.3;
+     run([[x,y,z],[x,y,z-19],[x,y,z-67],[x,h,-581],[x,h,back+25],[x,h,back],
+       [x+Kg(bend,-36,36),h,back],[u-Kg(bend,-42,42),h,back],
+       [u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
      return;
     }
     const drop=[-564,-653,-655,-566][n-1]-34*pull-55*move-2*end,channel=outer?282:214,exit=outer?-692:-752;
@@ -16076,7 +16079,9 @@ function cableHarness(frame,host,ports){
      const [u,v,w]=tip(far,-d*3.125,fibre?-.51:-.7,fibre?-28.6:-27.4);
      const lane=sign*(fibre?231+(n===2?12:0):218+(n===2?10:0)),rear=fibre?-661+n*17:-596-n*18;
      const bottom=Math.min(rear-3*pull-2*move-(fibre?172*Ze(x,255,331):0),fibre?z-97:Infinity);
-     const top=rear-(fibre?(dense?17:25):n===1?8:32)*end;
+     // The LC lanes are 17 mm apart. Withdrawing one plug must not
+     // shift its pair of fibres into the neighbouring vertical run.
+     const top=rear-(fibre?(dense?6:25):n===1?8:32)*end;
      const runHeight=(fibre?57:58)+(n-1)*15;
      const offset=d*1.32,farX=u+d*3.125,nearX=x-d*3.125;
      (d===1?second:run)([[x,y,z],[x,y,z-12],[x,y,z-27],[nearX+offset,y,z-61],
@@ -16813,6 +16818,12 @@ for (const [i, p] of patch.items.entries()) {
   const { type, id, n } = p.item;
   const port = type === 'ac' ? 'pdu/ac' + n : 'switch/' + p.b.split('/')[0];
   remote.set(port, ports[id]);
+  // Give each loose supply plug a place beside the strip and each
+  // patch lead a place below its port. A fixed axial offset would
+  // leave the plug directly in front of the socket after a swap.
+  p.farRest = new I(...ports[id]);
+  if (type === 'ac') p.farRest.x += Math.sign(p.farRest.x) * 44;
+  if (type === 'lc' || type === 'lan') p.farRest.y -= 32;
   p.local = p.origin.clone().sub(geom.get(p.item.owner).base);
   p.rot = p.near.quaternion.clone();
   const jack = type === 'lc' ? 'sfp-' + n + '/lc' : p.item.owner + '/' +
@@ -16876,6 +16887,14 @@ function routePatchCords(phase, mounted) {
     // Clear the vertical cable guides before lowering the plugs.
     if (type === 'ac') near.position.x += (n <= 2 ? 1 : -1) * Ze(a, .62, .88) * 18;
     far.position.set(...(remote.get(remoteSlot) || ports[item.id]));
+    if (b > .56) {
+      // Clear the socket before moving sideways. When crossing to the
+      // other PDU, pass behind the cable managers, not through them.
+      const rest = Ze(b, .56, 1);
+      const crossed = type === 'ac' && far.position.x * p.farRest.x < 0;
+      far.position.lerp(p.farRest, rest);
+      if (crossed) far.position.z -= 225 * Math.sin(Math.PI * rest);
+    }
     far.position.z += end * patchTravel.get(p.b);
     p.release(p.nearTabs, a, p.j.target);
     p.release(p.farTabs, b, joints.get(item.farKey).target);
@@ -17038,7 +17057,7 @@ for (const [key, slot] of terminalSlots) {
   if (!plug) continue;
   // Socket and plug drawings share a terminal tag. Only the fixed socket
   // should pick an empty port after the detachable plug has moved away.
-  if (definitions.get(id)?.kind === 'gpu-feed') plug.traverse(node => { delete node.userData.terminals; });
+  plug.traverse(node => { delete node.userData.terminals; });
   const list = wireEnds.get(wire) || [];
   list.push({ id, plug, socket, slot });
   wireEnds.set(wire, list);
@@ -17333,6 +17352,7 @@ function edgeContact({ kind, n }) {
   const x = kind === 'gpu' ? Ia[n - 1] + 13.5 : slotsX[kind === 'nic' ? 5 : 7];
   return new I(x, 59, -277);
 }
+const psuInlet = [-16.3, 2.8, -97];
 function opening(id, frame, point, size, tolerance = .25, collection = openings) {
   if (!allSlots.has(id) || occupied.has(id)) return;
   const centre = point.isVector3 ? point : new I(...point);
@@ -17853,7 +17873,7 @@ function solveSockets() {
   }
   for (const [id, p] of geom) {
     if (p.kind === 'drive') opening(id + '/disk', joints.get(id + '/face').g, [0, 0, -6], [14, 65, 96]);
-    if (p.kind === 'psu') opening(id + '/ac', p.node, [-16.3, 2.8, -97], [28, 22, 3]);
+    if (p.kind === 'psu') opening(id + '/ac', p.node, psuInlet, [28, 22, 3]);
   }
   for (const b of blankPieces) {
     if (b.side > 0 && occupied.get(b.slotId.slice(0, -1))?.startsWith('gpu-')) continue;
@@ -17882,7 +17902,7 @@ const sp5Frame = /^cpu-(\d+)\/(?:force|rail)$/;
 // leave the user looking at the empty mat while the server rolls away.
 function guideOutOfView(id, to) {
   const mounting = allSlots.has(to);
-  const external = mounting && (patchJacks.has(to) || remote.has(to));
+  const external = patchJacks.has(to) || remote.has(to) || patchTravel.has(id);
   const rail = /^(chassis($|\/(support|release)$)|(outer|inner)-\d+)/.test(id);
   const bounds = canvas.getBoundingClientRect(), workspace = canvas.closest('.workspace');
   const top = (workspace?.querySelector('.model-title')?.getBoundingClientRect().bottom ?? bounds.top) - bounds.top;
@@ -17891,15 +17911,58 @@ function guideOutOfView(id, to) {
     const p = v && projectPoint(v.clone());
     return !p || p.x < 52 || p.x > width - 52 || p.y < top + 18 || p.y > bottom - 32;
   };
+  // A projected centre can be right under the cursor while the head is
+  // behind the cooler, or the opposite connector is behind the chassis.
+  // Use the visible surface of the actual control, just as when picking.
+  const needsAngle = (p, body) => {
+    if (!p || clipped(p) || flight || spread) return true;
+    const delta = camera.position.clone().sub(p);
+    const span = delta.length() * 2 * Math.tan(on(camera.fov) / 2);
+    const node = bindings.get(id);
+    const screw = recesses.get(node);
+    if (screw) {
+      if (mounting || span > 420 || span < 128) return true;
+      screw.node.updateWorldMatrix(true, false);
+      const axis = screw.axis.clone().transformDirection(screw.node.matrixWorld);
+      // The shank and the witness mark need headroom too. A nearby
+      // screw can be visible just below the title while its bit is not.
+      const reach = screw.bit === 'offset' ? 12 : screw.bit === 'compact' ? 37 :
+        screw.bit === 'T20 deep' ? 177 : screw.bit === 'long' ? 164 : 112;
+      if (delta.normalize().dot(axis) < .42 || clipped(p.clone().addScaledVector(axis, reach))) return true;
+    }
+    if (external && !(p.x > 338 && !inChassis(p.clone().sub(chassis.position)))) {
+      const front = ibFront.test(mounting ? to : id);
+      if (span < 135 || span > 940 || delta.normalize().z * (front ? 1 : -1) < .68) return true;
+    }
+    if (body) {
+      const size = body.getSize(new I()).length();
+      // The external-port check above already allows a wider view
+      // for the full rear panel, including narrow desktop windows.
+      if (size < 100 && (span < 42 || (!external && span > 630))) return true;
+      if (size > span * 1.6) return true;
+    }
+    const screen = projectPoint(p.clone());
+    const hit = firstSurface(screen.x, screen.y);
+    if (!hit) return !mounting;
+    if (mounting) return hit.distance + 5 < camera.position.distanceTo(p);
+    for (let mesh = hit.object; mesh; mesh = mesh.parent) if (mesh === node) return false;
+    return hitId(hit) !== id;
+  };
+  // A routing gesture sweeps between two distant endpoints. The CPU
+  // carrier and a disk in a tray enter along a raised or inclined track.
+  if (/^(wire-\d+\/park|inlet-1\/route|cpu-\d+|ssd-\d+)$/.test(id)) return true;
   if (!rail && !mounting) {
     // A menu can operate the opposite latch on a DIMM, or the other
     // end of a harness. The selected part can be metres from the stroke.
     const body = targetBox(id);
-    return !!body && clipped(body.getCenter(new I()));
+    return needsAngle(hasGrip(id) ? contactPoint(id, 0) : body?.getCenter(new I()), body);
   }
   // An empty slot is only a few mm across. For upright cards include
   // the whole seated drawing and its vertical approach, as in playback.
-  if (mounting && /^(gpu|nic|raid|dimm|blank)-\d+$/.test(id)) return true;
+  // A loose fastener is bound to its tray copy, which has no driver
+  // recess. Use the destination bore before the first fitted pose.
+  if (mounting && (holes.has(to) || drawOut[geom.get(id)?.kind] ||
+      /^(gpu|nic|raid|dimm|blank|brace|daughter|main|riser)-\d+$/.test(id))) return true;
   const side = camera.position.x < chassis.position.x ? -1 : 1;
   if (id === 'chassis') {
     if (to === 'bench' || chassis.position.x > 300) return true;
@@ -17915,23 +17978,17 @@ function guideOutOfView(id, to) {
   // A latch close-up can exclude the next screw or even the centre of
   // the loose rail. Check the mounted end of the stroke in both directions.
   if (mounting && !/^(inner|outer)-/.test(id)) {
-    const p = placementSeat(to)?.box.getCenter(new I());
-    if (!p || clipped(p)) return true;
-    if (!external) return false;
-    // Reverse selection can leave the eye at a rack of hanging cords,
-    // several metres from the server on its bench.
-    const delta = camera.position.clone().sub(p);
-    const span = delta.length() * 2 * Math.tan(on(camera.fov) / 2);
-    const front = ibFront.test(to);
-    return !!flight || span < 135 || span > 940 || delta.normalize().z * (front ? 1 : -1) < .68;
+    const aperture = placementSeat(to)?.box;
+    return needsAngle(aperture?.getCenter(new I()), aperture);
   }
   if (/^(inner|outer)-\d+$/.test(id)) {
-    const rail = !mounting && targetBox(id);
-    return !rail || clipped(rail.min) || clipped(rail.max);
+    // The full runner slides clear of both ends. A view fitted only to
+    // the starting rail can lose it halfway across the rack.
+    return true;
   }
   const grip = mounting ? placementSeat(to)?.box.getCenter(new I()) :
     contactPoint(id, id === 'chassis/release' ? side : 0);
-  if (!grip || clipped(grip)) return true;
+  if (needsAngle(grip)) return true;
   const span = camera.position.distanceTo(grip) * 2 * Math.tan(on(camera.fov) / 2);
   if (id.endsWith('/middle')) return clipped(grip.clone().add(new I(0, 0, to === 'open' ? 370 : -370)));
   return span > 620 || (id === 'chassis/release' && Math.abs(camera.position.x - chassis.position.x) < 232);
@@ -17962,6 +18019,7 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
       seat?.node.updateWorldMatrix(true, false);
       const axis = seat?.axis.clone().transformDirection(seat.node.matrixWorld);
       const point = seat && node ? node.localToWorld(seat.axis.clone().multiplyScalar(seat.depth)) : box.getCenter(new I());
+      if (hasGrip(part)) inspectTip(part, point);
       entries.push({ id, part, box, axis, node, point, seated: !!body });
       group.union(box);
     }
@@ -18109,6 +18167,9 @@ function actionAngles(entries, group, view, destination, subject) {
   // The aisle behind a loose server is clear. On the slides that same
   // sightline runs through the next server, even with the lid removed.
   const onRails = chassis.position.x < 300;
+  // On the ESD mat the card, its optics and the attached LC plugs are
+  // handled from above. The rear-aisle approach only fits a seated card.
+  if (view === 'table' && /^(lc-\d+\/near|sfp-\d+(\/bail)?|ocp-1\/bolt)$/.test(subject)) return [0, 72];
   if (!multiple && subject.endsWith('/near')) {
     if (subject.startsWith('ac-')) {
       const sign = entries[0].point.x < chassis.position.x ? 1 : -1;
@@ -18178,7 +18239,7 @@ function actionAngles(entries, group, view, destination, subject) {
   if (work === 'pcie-bottom') {
     // Through the service gap above the rear wall, clear of the mat.
     const p = entries[0].point.clone().sub(chassis.position);
-    if (!onRails && p.x < 0 && p.z > -270) return [196, -7];
+    if (!onRails && p.x < 0 && p.z > -270) return [208, -7];
     return [180, onRails ? -10 : -4];
   }
   if (work === 'gpu-feed') {
@@ -18186,7 +18247,7 @@ function actionAngles(entries, group, view, destination, subject) {
     return [entries[0].point.x < chassis.position.x ? -90 : 90, 68];
   }
   if (subject === 'battery-1') return [-35, 68];
-  if (subject === 'inlet-1/plug') return [18, 39];
+  if (subject === 'inlet-1/plug') return [18, 35];
   if (subject === 'inlet-1/route') return [37, 39];
   if (/^drive-\d+(?:\/handle)?$/.test(subject)) return multiple ? [0, 16] : [32, 14];
   if (/^bp-(mcio|sas|sata)$/.test(work)) return [162, onRails ? 52 : 38];
@@ -18303,6 +18364,7 @@ function fitAction(instant) {
     first === 'system' ? 105 :
     /^(drive-\d+(\/handle)?|ac-\d+\/near)$/.test(first) ? 135 :
     work === 'cooler-pwm' ? 110 : work === 'fan-header' ? 123 :
+    first === 'inlet-1/plug' || (!actionFrame.server && /^(lc-\d+\/near|sfp-\d+(\/bail)?)$/.test(first)) ? 112 :
     (work === 'fan-socket' || first.endsWith('/lock/b')) && entries.length === 1 ? 86 :
     work === 'gpu-feed' && entries.length <= 2 ? 86 :
     /^(bp-root|bp-power|panel-jp1|panel-root)$/.test(work) ? 130 :
@@ -18387,10 +18449,10 @@ function trackStroke(progress) {
 // Probe the actual triangles, not the envelope of a bent cable. An envelope
 // can enclose both the connector and a large empty space above its socket.
 // Accumulate blockers for the stroke so a moving lead never flickers in and out.
-function actionBlockers(entries, eye, right, up, blockers) {
+function actionBlockers(entries, eye, right, up, blockers, solids = actionFrame.solids) {
   if (/^(chassis|chassis\/support|system)$/.test(entries[0].id)) return;
   if (dirtyPick) rebuildPickList();
-  const protectedMeshes = new Set(actionFrame.solids);
+  const protectedMeshes = new Set(solids);
   const first = entries[0].id;
   if (isBoardFeed(first)) {
     for (const [slot, id] of occupied) if (isBoardFeed(slot)) {
@@ -18524,7 +18586,7 @@ function contactPoint(id, side) {
   const box = targetBox(id);
   if (!box) return null;
   const p = box.getCenter(new I());
-  if (/^drive-\d+\/(left|right)$/.test(id)) inspectTip(id, p);
+  if (hasGrip(id)) inspectTip(id, p);
   if (id === 'chassis' || /^drive-\d+$/.test(id)) p.z = box.max.z - 2;
   if (/^(psu|ocp)-\d+$/.test(id)) p.z = box.min.z + 3;
   return p;
@@ -18580,6 +18642,19 @@ function guideSymbol(layer, index) {
 function projectGuide() {
   if (!guide) return;
   const { layer, marks, progress } = guide;
+  // A part travelling to storage can pass behind the title or dock
+  // while it is still on the canvas. Return the cue to its mounting
+  // point before it crosses one of those overlays.
+  if (guide.w !== width || guide.h !== height) {
+    guide.w = width; guide.h = height;
+    const origin = canvas.getBoundingClientRect();
+    guide.blocks = [...canvas.closest('.workspace').querySelectorAll('.model-title,.dock')].map(el => {
+      const r = el.getBoundingClientRect();
+      return [r.left - origin.left, r.top - origin.top, r.right - origin.left, r.bottom - origin.top];
+    });
+  }
+  const clear = (p, r) => p && guide.blocks.every(([x, y, x1, y1]) =>
+    p.x < x - r || p.y < y - r || p.x > x1 + r || p.y > y1 + r);
   const shown = [], compact = marks.length > 2 || width < 520;
   const project = p => projectPoint(p.clone());
   const visible = (p, margin = 18) => p && p.x > margin && p.y > margin &&
@@ -18603,9 +18678,12 @@ function projectGuide() {
     let at = away ? null : start;
     // An outgoing part can leave the shot in a single frame. Pin the
     // mark to its seat before the arrowhead crosses the canvas edge.
-    if (!visible(at, screw ? 72 : 54)) {
+    const margin = screw ? 72 : 54;
+    // During a turn the cue belongs to the moving screw head. Falling
+    // back to its original hole while the bit is engaged is misleading.
+    if ((!screw || away || !visible(at)) && (!visible(at, margin) || !clear(at, margin))) {
       const seatPoint = project(home);
-      if (!visible(at) || visible(seatPoint, screw ? 72 : 54)) at = seatPoint;
+      if (!visible(at) || (visible(seatPoint, margin) && clear(seatPoint, 18))) at = seatPoint;
     }
     if (!visible(at) || shown.some(p => Math.hypot(p.x - at.x, p.y - at.y) < (compact ? 79 : 100))) continue;
     const g = guideSymbol(layer, shown.length);
@@ -18761,8 +18839,19 @@ function rackPassage(from, to, start, end) {
     };
   }
   const a = inBay(from), b = inBay(to);
-  if (a && b) return (eye, t) => eye.copy(from).lerp(to, t);
-  const leavingPost = post(actionFrame?.previousPart), approachingPost = post(actionFrame?.moving[0]);
+  const empty = chassis.position.x > 300;
+  // With the server on the mat there is a clear path down the centre
+  // aisle of its vacant bay. Do not arc out across the rear cable ducts.
+  if ((a && b) || (empty && ((a && rear(to)) || (b && rear(from)))))
+    return (eye, t) => eye.copy(from).lerp(to, t);
+  // A manual action releases its frame before the next click. Detect
+  // the close view at a front hook from the actual pivot as well.
+  const nextRail = /^outer-([12])(?:\/reach)?$/.exec(actionFrame?.moving[0]);
+  const hook = nextRail && outer.points(nextRail[1] === '1' ? -1 : 1).frontPost[0];
+  const leavingPost = post(actionFrame?.previousPart) || !!hook && start.c.distanceTo(new I(...hook)) < 55;
+  // Between seating the rail and engaging its front hook the user
+  // can also reselect the hook from the catalogue in the front aisle.
+  const approachingPost = post(actionFrame?.moving[0]) || (from.z > 845 && post(focusId));
   if (chassis.position.x > 300 && leavingPost !== approachingPost) {
     const near = leavingPost ? from : to, far = leavingPost ? to : from;
     const aisle = Math.sign(near.x) * 655;
@@ -18774,6 +18863,27 @@ function rackPassage(from, to, start, end) {
     };
   }
   if (!a && !b) {
+    if (empty && rear(from) !== rear(to) && /^outer-[12]/.test(focusId)) {
+      const back = rear(from) ? from : to, side = back === from ? to : from;
+      if (Math.abs(side.x) > 320 && side.z > -460) {
+        // Stay outside the rear post until clear of the vertical looms.
+        return (eye, t) => {
+          const u = back === from ? t : 1 - t;
+          eye.x = fs(back.x, side.x, Ze(u, 0, .62));
+          eye.z = fs(fs(back.z, Math.min(-870, back.z), Ze(u, 0, .26)), side.z, Ze(u, .46, 1));
+          eye.y = fs(back.y, side.y, u);
+        };
+      }
+    }
+    // Locating an inner runner on the opposite side of a loose case
+    // can otherwise send the eye straight through its fitted cover.
+    const across = (left, right) => left.x < chassis.position.x - 300 && right.x > chassis.position.x + 300;
+    if (empty && /^inner-[12]/.test(focusId) && (across(from, to) || across(to, from))) {
+      return (eye, t) => {
+        eye.copy(from).lerp(to, t);
+        eye.y += 340 * Math.sin(Math.PI * t);
+      };
+    }
     // An orbit between the mat and an extended node can swing behind
     // the rack face. Stay out in the aisle, including on narrow displays.
     if (chassis.position.x < 300 && chassis.position.z >= 740 && Math.min(from.z, to.z) > 455) {
@@ -18832,7 +18942,11 @@ function navigate(c, yaw, tilt, d, instant = false, action = false) {
     const crest = action && turn > on(85) && Math.max(start.d, end.d) < 1500 ? on(52) : 0;
     const duration = action ? Kg(185 + Math.max(arc * 104, turn * 269, Math.abs(start.tilt - tilt) * 260), 250, 1040) :
       Kg(280 + turn * 115 + Math.abs(Math.log(end.d / start.d)) * 88, 280, 820);
-    const path = action && rackPassage(camera.position.clone(), c.clone().addScaledVector(cameraVector(yaw, tilt), end.d), start, end);
+    // Locating a runner from the parts list crosses the very same
+    // neighbouring machines as an animated service action.
+    const runner = /^(outer|inner)-[12](?:\/|$)/.test(focusId);
+    const path = (action || runner) && rackPassage(camera.position.clone(),
+      c.clone().addScaledVector(cameraVector(yaw, tilt), end.d), start, end);
     const travel = path ? Math.max(duration, Kg(c.distanceTo(start.c) * .6 + 335, 385, 1030)) : duration;
     flight = { start, end, time: performance.now(), duration: travel, arc, crest, path };
   }
@@ -18948,11 +19062,12 @@ function inChassis(local) {
   return Math.abs(local.x) < 270 && Math.abs(local.z) < 465 && Math.abs(local.y) < 400;
 }
 const ibFront = /^(dac-1\/far|switch\/dac-)/;
-const ibAngles = [24, -10];
+// Look past the released OSFP boot at the switch opening.
+const ibAngles = [-44, -13];
 function patchAngles(id, onCart) {
   if (onCart) return [0, 72];
   if (ibFront.test(id)) return ibAngles;
-  if (/^lc-\d+\/far$/.test(id)) return [174, 5];
+  if (/^lc-\d+\/far$/.test(id) || id.startsWith('switch/lc-')) return [174, 5];
   if (id === 'lan-2/near') return [210, 5];
   if (/^(?:ac-\d+\/near|psu-\d+\/ac)$/.test(id)) {
     const pulled = chassis.position.x < 300 && chassis.position.z > 0;
@@ -18973,6 +19088,106 @@ function focus(id) {
   const external = patchTravel.has(id) || patchJacks.has(id) || remote.has(id);
   const outerFace = /^(ocp|sfp|lan|lc|dac|ac|psu|riser|nic)-|\/aiom|\/port\d|\/lc$/.test(id);
   const front = /^(drive|intake|trim)-|\/bay\d/.test(id);
+  // The deck carries the chassis. Its top is completely covered at
+  // the service stop, whereas the front lip is visible from below.
+  if (id === 'chassis/support') {
+    setView('rack');
+    focusId = id;
+    return navigate(contactPoint(id, 0), on(-26), on(-9), 1040);
+  }
+  const rail = /^(outer|inner)-([12])(?:\/(slide|middle|reach|lock))?$/.exec(id);
+  const outerMember = rail?.[1] === 'outer';
+  const stop = id === 'chassis/release';
+  if (stop || (rail && previous[1][rail[1] + '-' + rail[2]] !== 'bench' &&
+      (outerMember || rail[3] === 'slide'))) {
+    // Look at the outside of the chosen rail. Looking across the rack
+    // through a seated machine can put the far stop behind a whole GPU.
+    const sign = rail?.[2] === '2' ? 1 : -1;
+    const folded = previous[1].chassis !== 'bench' && !spread;
+    const side = stop || !outerMember || !rail[3] || rail[3] === 'reach' || folded;
+    const [a, b] = (side ? [sign * 87, 8] : actionAngles([{ id }], box, 'rack', undefined, id)).map(on);
+    if (stop) c.copy(contactPoint(id, -1));
+    if (rail?.[3] === 'reach') c.copy(contactPoint(id, 0));
+    const d = Math.max(240, box.getSize(new I()).length() * 1.85);
+    setView(inServer ? 'iso' : 'rack');
+    focusId = id;
+    inspectControl(id, box, c, a, b, d);
+    return navigate(c, a, b, d);
+  }
+  // Use the actual seated axis. A rear captive screw and a top-down
+  // fastener can belong to the very same object.
+  // A drive's side clips and bottom screws are buried inside the
+  // populated cage. Look down the channel of this specific bay, and
+  // cut away only the intervening surfaces. The tray still has to
+  // come out before its hardware can actually be operated.
+  if (inServer && /^(?:drive-\d+\/(?:left|right|bolt\d+)|(?:ssd|filler)-\d+)$/.test(id)) {
+    const latch = hasGrip(id), screw = id.includes('/bolt');
+    if (latch) {
+      inspectTip(id, c);
+      box.setFromCenterAndSize(c, new I(6, 6, 6));
+    }
+    const yaw = screw ? on(-55) : 0, tilt = on(screw ? -25 : latch ? 39 : 0);
+    const distance = screw || latch ? 233 : 306;
+    setView('iso');
+    focusId = id;
+    inspectControl(id, box, c, yaw, tilt, distance);
+    return navigate(c, yaw, tilt, distance);
+  }
+  const screw = recesses.get(bindings.get(id));
+  if (screw && previous[1][id] !== 'bench') {
+    screw.node.updateWorldMatrix(true, false);
+    const axis = screw.axis.clone().transformDirection(screw.node.matrixWorld);
+    const [a, b] = actionAngles([{ id, axis, point: c }], box, 'iso', undefined, id).map(on);
+    setView(inServer ? 'iso' : onTable ? 'table' : 'rack');
+    focusId = id;
+    if (/^inner-/.test(id)) {
+      inspectControl(id, box, c, a, b, 312);
+      return navigate(c, a, b, 312);
+    }
+    return fitBox(box.expandByScalar(55), a, b, 1.4);
+  }
+  const kind = definitions.get(id)?.kind;
+  // F on a seated connector uses its own approach side, including a
+  // blind-mate socket that travelled to the bench with its fan carrier.
+  const port = /^(fan-socket|pcie-bottom|bottom-root|aiom-root|bp-power|bp-sas|bp-mcio|bp-sata|rear-com|rear-vga|inlet)$/.test(kind);
+  if (inServer && kind === 'pcie-bottom' && raisedTray()) {
+    // A single detached plug stays under the board, beside its socket.
+    setView('iso');
+    focusId = id;
+    return navigate(c, on(underTrayAngles[0]), on(underTrayAngles[1]), underTrayDistance);
+  }
+  if ((inServer || kind === 'fan-socket') && previous[1][id] !== 'bench' &&
+      (port || id === 'ocp-1/bolt' || id === 'inlet-1/route')) {
+    const mode = inServer ? 'iso' : 'table';
+    const [a, b] = actionAngles([{ id, point:c }], box, mode, undefined, id).map(on);
+    const d = Math.max(238, box.getSize(new I()).length() * 2.8);
+    setView(mode);
+    focusId = id;
+    inspectControl(id, box, c, a, b, d);
+    return navigate(c, a, b, d);
+  }
+  if (inServer && /^dimm-\d+\/(front|rear)$/.test(id)) {
+    // Look beside, rather than along, the braid that crosses the clips.
+    // Start on the same side as the normal memory shot.
+    const d = 215;
+    let yaw = 0, tilt = on(88);
+    setView('iso');
+    focusId = id;
+    inspectControl(id, box, c, yaw, tilt, d);
+    if (obstructions.size) {
+      const mask = new Set(obstructions);
+      const a = on(local.x > 0 ? 50 : -50), b = on(68);
+      inspectControl(id, box, c, a, b, d);
+      if (obstructions.size < mask.size) { yaw = a; tilt = b; }
+      else { obstructions.clear(); for (const m of mask) obstructions.add(m); }
+    }
+    return navigate(c, yaw, tilt, d);
+  }
+  if (id === 'bpframe-1' && inServer) {
+    setView('iso');
+    focusId = id;
+    return fitBox(box, Math.PI, on(58), 1.55);
+  }
   const bolt = /bolt|hole/.test(id);
   let yaw = on(-14), tilt = on(64);
   if (/^rail\/(inner|outer)-/.test(id)) [yaw, tilt] = placementAngles([id], box, false).map(on);
@@ -19000,10 +19215,16 @@ function focus(id) {
     tilt = on(34);
     inspectTip(id, c);
   }
+  if (/^sfp-\d+\/bail$/.test(id)) {
+    if (inServer) { yaw = on(175); tilt = on(14); }
+    inspectTip(id, c);
+  }
+  connectorTip(id, c);
   const size = box.getSize(new I()).max(new I(35, 27, 38));
   box.setFromCenterAndSize(c, size);
   setView(inServer ? 'iso' : onTable ? 'table' : 'rack');
   focusId = id;
+  if (inServer && id === 'main-1/jipmb1') return frameInlet(id, box);
   if (id === 'system') return fitBox(box.expandByScalar(24), 0, on(3), 1.5);
   if (external) {
     const [a, b] = patchAngles(id, onTable && !inServer);
@@ -19021,7 +19242,7 @@ function focus(id) {
     if (previous[1][rail] !== 'bench') obstructions.add(bindings.get(rail));
     // Frame the web behind the paddle. The latch itself is a separate
     // pick target and must not steal a click aimed at the runner body.
-    box.min.z -= 118;
+    box.min.z -= 2 * railWebOffset;
     return fitBox(box, on(side * 84), on(8), 1.12);
   }
   if (inServer && (/^cpu-\d+$/.test(id) || id === 'battery-1')) {
@@ -19034,44 +19255,65 @@ function focus(id) {
   if (inServer && isBoardFeed(id)) {
     // Both legs sit directly underneath a double-width accelerator.
     // Keep the eye above its shroud and the neighbouring branch in frame.
-    const tilt = on(76), distance = 185;
-    inspectThrough([id], [box], c.clone().addScaledVector(cameraVector(0, tilt), distance));
-    return navigate(c, 0, tilt, distance);
+    const yaw = on(c.x < chassis.position.x ? -90 : 90), tilt = on(68), distance = 208;
+    inspectControl(id, box, c, yaw, tilt, distance);
+    return navigate(c, yaw, tilt, distance);
   }
   fitBox(box, yaw, tilt, 1.6);
 }
+const railWebOffset = 59;
+// The optical bail is hollow. Its centre points into the LC socket,
+// whereas the joint landmark follows the middle of its moving crossbar.
+const hasGrip = id => /^(drive-\d+\/(left|right)|sfp-\d+\/bail)$/.test(id);
 function inspectTip(id, point) {
   const target = targets.get(definitions.get(id)?.mesh);
   if (target?.g) point.copy(target.g.localToWorld(target.point.clone()));
 }
+// Follow the live module through a port swap. The rear view sees the
+// metal rim around the LC opening; on the mat the top is exposed instead.
+// The midpoint of the two fibres falls in the gap between their boots.
+function connectorTip(id, p) {
+  // Even a released 8-pin boot beside its mate is covered by its wires.
+  // Aim at the outer cheek so a click identifies the individual leg.
+  if (definitions.get(id)?.kind === 'gpu-feed' && inChassis(p.clone().sub(chassis.position))) {
+    p.x += Math.sign(p.x - chassis.position.x) * 5;
+  }
+  if (/^sfp-\d+$/.test(id)) {
+    if (inChassis(p.clone().sub(chassis.position))) bindings.get(id).localToWorld(p.set(-5.1, 3.79, sfpFace + .2));
+    else if (previous[1][id] !== 'bench') bindings.get(id).localToWorld(p.set(0, 4.1, -6));
+  } else if (/^lc-\d+\/near$/.test(id) && p.x > 325 && !inChassis(p.clone().sub(chassis.position))) {
+    bindings.get(id).localToWorld(p.set(0, 1.9, -8));
+  }
+}
 function anchor(id) {
   const box = targetBox(id);
   if (!box) return null;
+  if (id === 'chassis/support' || (/^outer-\d+\/reach$/.test(id) && previous[1][id.split('/')[0]] !== 'bench'))
+    return projectPoint(contactPoint(id, 0));
   if (id === 'chassis/release') {
     const side = camera.position.x < chassis.position.x ? -1 : 1;
     return projectPoint(contactPoint(id, side));
   }
   const p = box.getCenter(new I());
-  if (/^drive-\d+\/(left|right)$/.test(id)) inspectTip(id, p);
+  if (hasGrip(id)) inspectTip(id, p);
+  // The centre of the folded blank is in a through-vent. Its solid
+  // lower web stays selectable when it lies flat on the mat, too.
+  if (definitions.get(id)?.kind === 'blank') bindings.get(id).localToWorld(p.set(0, -29, -.55));
+  if (/^inner-[12]$/.test(id) && previous[1][id] !== 'bench') p.z -= railWebOffset;
+  // The fixed foot of the fascia remains exposed on the bench as
+  // well as in the cage, even with an open lever and an SSD fitted.
+  if (/^drive-\d+$/.test(id)) joints.get(id + '/face').g.localToWorld(p.set(0, -27, 60));
   const local = p.clone().sub(chassis.position);
   if (Math.abs(local.x) < 260 && Math.abs(local.z) < 420) {
-    if (/^drive-\d+$/.test(id)) {
-      // The handle can project well beyond the tray. Keep the marker
-      // on its fixed fascia rather than the centre of the open lever.
-      joints.get(id + '/face').g.localToWorld(p.set(0, 0, 60));
-    }
     if (/^gpu-\d+$/.test(id)) {
       p.y = box.max.y - 5;
       p.z = box.max.z - 60;
     }
     if (/^nic-\d+$/.test(id)) p.y += 25;
-    if (/^sfp-\d+$/.test(id)) {
-      const optic = joints.get('ocp-1/optic' + id.slice(4));
-      optic.g.localToWorld(p.set(-5.8, 3, sfpFace + 1));
-    }
     if (/^psu-\d+$/.test(id) || id === 'ocp-1') p.z = box.min.z + 3;
     if (id === 'ocp-1') p.x -= 20;
   }
+  connectorTip(id, p);
   return projectPoint(p);
 }
 function projectPoint(p) {
@@ -19086,18 +19328,29 @@ function projectPoint(p) {
 const aimed = new Set(), obstructions = new Set(), feedStrands = new Set();
 let inspection = null;
 const isFanHeader = id => definitions.get(id)?.kind === 'fan-header' || /^main-1\/fan[1-8]$/.test(id);
+function inspectControl(id, box, centre, yaw, tilt, distance) {
+  inspection = id;
+  obstructions.clear();
+  feedStrands.clear();
+  const forward = cameraVector(yaw, tilt), right = new I(Math.cos(yaw), 0, -Math.sin(yaw));
+  const up = new I().crossVectors(forward, right);
+  const solids = new Set();
+  const protect = node => node?.traverseVisible(m => { if (m.isMesh) solids.add(m); });
+  protect(bindings.get(id));
+  if (id.startsWith('wire-')) protect(parts.get(id.split('/')[0]));
+  actionBlockers([{id, part:id, point:centre, box}], centre.clone().addScaledVector(forward, distance),
+    right, up, obstructions, solids);
+}
+function frameInlet(id, box) {
+  const c = box.getCenter(new I()), yaw = on(18), tilt = on(35), distance = 260;
+  inspectControl(id, box, c, yaw, tilt, distance);
+  return navigate(c, yaw, tilt, distance, false, true);
+}
 function frameFanHeader(id, box) {
-  const pwm = coolerHeader(id), plug = id.startsWith('wire-') ? id : highlightId;
-  const c = box.getCenter(new I()), distance = pwm ? 154 : 110;
-  const [yaw, tilt] = (pwm ? (c.x < chassis.position.x ? [150, 55] : pwmAngles(c)) : [180, 50]).map(on);
-  const boxes = [box];
-  const wire = plug && (isFanHeader(plug) || coolerHeader(plug)) && plug.split('/')[0];
-  if (wire) {
-    const other = id === plug ? placementSeat(socketNames(+wire.slice(5))[0])?.box : targetBox(plug);
-    if (other && other.distanceToPoint(c) < 50) boxes.push(other);
-  }
-  inspectThrough([id], boxes, c.clone().addScaledVector(cameraVector(yaw, tilt), distance));
-  if (wire) obstructions.delete(parts.get(wire));
+  const pwm = coolerHeader(id);
+  const c = box.getCenter(new I()), distance = pwm ? 230 : 190;
+  const [yaw, tilt] = (pwm ? (c.x < chassis.position.x ? [150, 58] : [-90, 48]) : [165, 53]).map(on);
+  inspectControl(id, box, c, yaw, tilt, distance);
   return navigate(c, yaw, tilt, distance, false, true);
 }
 const isBoardFeed = id => definitions.get(id)?.kind === 'gpu-feed' || /^main-1\/gpu\d+$/.test(id);
@@ -19105,7 +19358,20 @@ function placementSeat(id) {
   if (highlightId?.startsWith('blank-') && placementSeats.has(id)) return placementSeats.get(id);
   return openings.get(id) || placementSeats.get(id);
 }
-function contactAnchor(slot) {
+function contactAnchor(slot, key) {
+  // The boot moves away from the live contacts. The inlet belongs to
+  // the actual PSU (or PDU outlet), even when the leads were swapped.
+  if (remote.has(slot)) return projectPoint(new I(...remote.get(slot)));
+  if (slot.endsWith('/ac')) {
+    const host = geom.get(slot.split('/')[0]);
+    if (host) return projectPoint(host.node.localToWorld(new I(...psuInlet)));
+  }
+  // A filler uses the rear window of a PCIe seat, never its gold contacts.
+  if (definitions.get(key)?.kind === 'blank') {
+    // With reduced motion the loose plate stays on the mat throughout.
+    const windowSeat = placementSeats.get(slot) ?? openings.get(slot);
+    return windowSeat ? projectPoint(windowSeat.box.getCenter(new I())) : anchor(key);
+  }
   const frame = slotFrames.get(slot);
   if (frame && ['gpu', 'nic', 'raid'].includes(frame.kind)) {
     return projectPoint(parts.get('daughter-1').localToWorld(edgeContact(frame)));
@@ -19116,8 +19382,12 @@ function targetPoint(id) {
   const seat = placementSeat(id);
   return seat ? projectPoint(seat.box.getCenter(new I())) : anchor(id);
 }
+const bottomSocket = /^daughter-1\/mcio(?:9|10|20)$/;
+const underTrayAngles = [240, -24], underTrayDistance = 170;
+const raisedTray = () => previous[1]['daughter-1/prelift'] === 'open';
 function placementAngles(ids, box, loose) {
   const all = pattern => ids.every(id => pattern.test(id));
+  if (loose && all(/^(sfp-\d+\/lc|ocp-1\/port\d+)$/)) return [0, 72];
   if (ids.every(isFanHeader)) return [180, 50];
   if (all(/^h100\/bracket\//)) return [90, 16];
   if (all(/^riser-1\/hole/)) return [-90, 16];
@@ -19130,9 +19400,9 @@ function placementAngles(ids, box, loose) {
   if (all(/^(switch|pdu)\/|^chassis\/(psu|com|vga)|^jumper-\d+\/hole|\/aiom$|\/(ac|lc|osfp|lan\d|port\d)$/)) return [180, 9];
   if (all(/^daughter-1\/slot/) && (highlightId?.startsWith('blank-') ||
       ids.every(id => !slotFrames.has(id)))) return [180, 12];
-  if (all(/^daughter-1\/mcio(?:9|10|20)$/)) {
+  if (all(bottomSocket)) {
     // Once the tray has been lifted, look into the service gap from below.
-    return !loose && parts.get('daughter-1').position.y > 90 ? [0, -37] : [0, 81];
+    return !loose && raisedTray() ? underTrayAngles : [0, 81];
   }
   if (all(/^daughter-1\/mcio|^main-1\/ra1$/)) return [0, 59];
   // Align the length of a small DIMM cluster with the wider screen axis.
@@ -19242,11 +19512,15 @@ function aimTargets(ids, socket) {
       })) { mark(); return; }
   setView(server ? 'iso' : loose ? 'table' : 'rack');
   focusId = keys[0];
+  if (server && keys.length === 1 && keys[0] === 'main-1/jipmb1') return frameInlet(keys[0], boxes[0]);
   if (server && keys.length === 1 && (isFanHeader(keys[0]) || coolerHeader(keys[0]))) return frameFanHeader(keys[0], boxes[0]);
   if (server && keys.every(isFanHeader)) {
     distance = Math.max(distance, 135);
     inspectThrough(keys, boxes, mid.clone().addScaledVector(forward, distance));
     if (highlightId) obstructions.delete(parts.get(highlightId.split('/')[0]));
+  }
+  if (server && keys.every(id => bottomSocket.test(id)) && raisedTray()) {
+    return navigate(mid, yaw, tilt, Math.max(distance, underTrayDistance), false, true);
   }
   if (server && keys.every(isBoardFeed)) distance = Math.max(distance, 185);
   if (server && keys.every(id => /^(main|daughter)-1\/(mcio|gpu|ra1|stby)/.test(id))) {
@@ -19298,7 +19572,9 @@ function rebuildPickList() {
   let i = 0;
   root.updateMatrixWorld(true);
   root.traverseVisible(mesh => {
-    if (!mesh.isMesh || !mesh.material.visible || mesh.userData.ignorePick) return;
+    // Multi-material meshes (e.g. the braided SAS jacket) have no
+    // .visible flag on the array. They occlude and receive picks too.
+    if (!mesh.isMesh || mesh.userData.ignorePick || mesh.material.visible === false) return;
     const g = mesh.geometry;
     if (!g.boundingBox) g.computeBoundingBox();
     const record = pickList[i] ??= { b: new ln() };
@@ -19393,6 +19669,10 @@ function pick(x, y) {
     // A vacant bay is a virtual drop area. It must not swallow the
     // real plugs, keepers or smaller headers visible through the cutout.
     if (id.startsWith('fanframe-1/fan') && /^(wire-|main-1\/fan|fanframe-1\/socket)/.test(chosen)) continue;
+    // The rear aperture is an empty plane, not a solid wall. A real
+    // connector visible through it must remain clickable from the aisle.
+    if (id.startsWith('daughter-1/slot') && /^(wire|inlet|jumper)-/.test(chosen)) continue;
+    if (id.startsWith('brace-1/hole') && isBoardFeed(chosen)) continue;
     if (!ray.ray.intersectBox(opening.box, point)) continue;
     const d = point.distanceTo(camera.position);
     if (d > distance + opening.tolerance) continue;
@@ -19561,9 +19841,8 @@ function repaint() {
   for (const [mesh, material] of painted) mesh.material = material;
   painted.clear();
   const colours = actionFrame ? actionPaints : paints;
-  const tint = m => {
-    if (!m.isMesh || painted.has(m) || Array.isArray(m.material) || !m.material.emissive) return;
-    const original = m.material;
+  const paint = original => {
+    if (!original.emissive) return original;
     let mat = colours.get(original);
     if (!mat) {
       mat = original.clone();
@@ -19571,8 +19850,13 @@ function repaint() {
       mat.emissiveIntensity = actionFrame ? .18 : .35;
       colours.set(original, mat);
     }
+    return mat;
+  };
+  const tint = m => {
+    if (!m.isMesh || painted.has(m)) return;
+    const original = m.material;
     painted.set(m, original);
-    m.material = mat;
+    m.material = Array.isArray(original) ? original.map(paint) : paint(original);
   };
   if (actionFrame) {
     for (const id of actionFrame.moving) bindings.get(id)?.traverseVisible(tint);
@@ -19866,6 +20150,9 @@ return {
     // Required occupants for this operation. Repairs may temporarily
     // move them, but must not make a prerequisite vacuously true.
     retain = [];
+    // Deterministic preparations that share access to an obstructed area.
+    // They still run as independent validated actions with separate DAG nodes.
+    beforeRestore = [];
     changes = /* @__PURE__ */ Object.create(null);
     reads = /* @__PURE__ */ new Set();
     from;
@@ -19880,6 +20167,12 @@ return {
     }
     need(key, value, reason, level = "physical") {
       if (this.s[key] !== value) this.issues.push({ reason, level, choices: [{ key, to: value }] });
+    }
+    prepare(key, to, reason, level = "physical") {
+      if (this.s[key] === to) return;
+      const action = { key, to };
+      this.beforeRestore.push(action);
+      this.issues.push({ reason, level, choices: [action] });
     }
     empty(slot, reason, level = "physical") {
       const key = this.at(slot);
@@ -20222,8 +20515,8 @@ return {
   var headerX = [184, 154, 104, 43, -18, -77, -137, -195];
   var columnX = [-155, -52, 52, 155];
   var extensionMm = 300;
-  function frameLeadIssue(socket, header2) {
-    const seat2 = indexOfSlot(socket), port2 = indexOfSlot(header2);
+  function frameLeadIssue(socket2, header2) {
+    const seat2 = indexOfSlot(socket2), port2 = indexOfSlot(header2);
     const x = columnX[(seat2 - 1) % 4] - 40.3;
     const z = seat2 <= 4 ? 177 : 119;
     const span = Math.hypot(x - headerX[port2 - 1], 56.15 + 22 - 28.2, z - 103.2);
@@ -20507,25 +20800,25 @@ return {
     for (const i of [1, 2]) {
       const cpu = "cpu-" + i, sink = "sink-" + i;
       const bolt = cpu + "/bolt", force = cpu + "/force", rail = cpu + "/rail";
-      const socket = "SP5 \u63D2\u5EA7 " + i;
+      const socket2 = "SP5 \u63D2\u5EA7 " + i;
       mounted(b, cpu, "EPYC \u5904\u7406\u5668 " + i, "processor", cpuSeat(i), main, "cpu", "\u542B\u6A59\u8272\u8F7D\u67B6\u3002\u8BF7\u63E1\u4F4F\u63D0\u624B\u6CBF\u5BFC\u8F68\u62BD\u63D2\u3002");
       mounted(b, sink, "CPU \u6563\u70ED\u5668 " + i, "cooling", coolerSeat(i), main, "sink", "SNK-P0084AP4 \u4E3B\u52A8\u5F0F\u6563\u70ED\u5668\uFF0C\u516D\u9897\u5F39\u7C27\u87BA\u9489\u968F\u4EF6\u4FDD\u7559\u3002");
       const frameAccess = (c) => {
         boardAccess(c);
         c.empty(coolerSeat(i), "\u5148\u79FB\u5F00\u8BE5\u63D2\u5EA7\u4E0A\u7684\u6563\u70ED\u5668");
       };
-      b.toggle(bolt, main, "\u677E\u5F00 " + socket + " \u538B\u6846\u87BA\u9489", "\u9501\u7D27 " + socket + " \u538B\u6846\u87BA\u9489");
+      b.toggle(bolt, main, "\u677E\u5F00 " + socket2 + " \u538B\u6846\u87BA\u9489", "\u9501\u7D27 " + socket2 + " \u538B\u6846\u87BA\u9489");
       b.guard(bolt, (c) => {
         frameAccess(c);
         c.need(force, "closed", "\u5148\u5408\u4E0B\u5916\u4FA7\u5F39\u7C27\u538B\u6846");
       });
-      b.toggle(force, main, "\u6253\u5F00 " + socket + " \u538B\u6846", "\u5408\u4E0B " + socket + " \u538B\u6846", { release: false });
+      b.toggle(force, main, "\u6253\u5F00 " + socket2 + " \u538B\u6846", "\u5408\u4E0B " + socket2 + " \u538B\u6846", { release: false });
       b.guard(force, (c) => {
         frameAccess(c);
         c.need(bolt, "open", "\u5148\u677E\u5F00\u538B\u6846\u4E2D\u592E\u87BA\u9489");
         c.need(rail, "closed", "\u5148\u653E\u4E0B\u5BFC\u8F68\u6846");
       });
-      b.toggle(rail, main, "\u62AC\u8D77 " + socket + " \u5BFC\u8F68\u6846", "\u653E\u4E0B " + socket + " \u5BFC\u8F68\u6846");
+      b.toggle(rail, main, "\u62AC\u8D77 " + socket2 + " \u5BFC\u8F68\u6846", "\u653E\u4E0B " + socket2 + " \u5BFC\u8F68\u6846");
       b.guard(rail, (c) => {
         frameAccess(c);
         c.need(force, "open", "\u5148\u6253\u5F00\u5916\u4FA7\u538B\u6846");
@@ -20935,7 +21228,7 @@ return {
     });
     for (const [n, side] of [[1, "\u5DE6"], [2, "\u53F3"]]) {
       const inner = "inner-" + n, slide = inner + "/slide", outer = "outer-" + n;
-      const front = outer + "/front", lock = outer + "/lock", middle = outer + "/middle", rear = outer + "/rear", reach = outer + "/reach";
+      const front = outer + "/front", lock = outer + "/lock", middle = outer + "/middle", rear2 = outer + "/rear", reach = outer + "/reach";
       const unloaded = (c) => c.need("chassis", "bench", "\u5148\u7528\u5347\u964D\u53F0\u6258\u7A33\u673A\u7BB1\u5E76\u5B8C\u5168\u8131\u8F68");
       b.slot("rail/" + inner, side + "\u5185\u8F68\u6302\u94A9", inner, "chassis");
       b.part(inner, side + "\u5185\u8F68", inner, "rail/" + inner, { group: "rails", description: "\u5BF9\u51C6\u4FA7\u58C1\u4E24\u6392\u6302\u94A9\uFF0C\u5411\u673A\u5934\u6ED1\u5165\u7A84\u69FD\u540E\u7528\u4E24\u9897\u5E73\u5934\u87BA\u9489\u56FA\u5B9A\u3002\u62C6\u4E0B\u65F6\u5148\u5378\u87BA\u9489\uFF0C\u518D\u5411\u673A\u5C3E\u6ED1\u56DE\u5BBD\u5B54\u3002" });
@@ -20964,13 +21257,13 @@ return {
       b.toggle(front, outer, "\u6258\u4F4F" + side + "\u5916\u8F68\uFF0C\u6309\u4F4F\u6B62\u9000\u4EF6\uFF0C\u4E0A\u63D0\u524D\u94A9\u5E76\u9000\u51FA\u65B9\u5B54", side + "\u524D\u94A9\u7A7F\u5165\u524D\u67F1\u65B9\u5B54\uFF0C\u4E0B\u6302\u9501\u7A33");
       b.labels.set(lock, side + "\u4E2D\u8F68\u540E\u7AEF\u9501\u7247");
       b.labels.set(middle, side + "\u4E2D\u8F68");
-      b.labels.set(rear, side + "\u5916\u8F68\u540E\u6302\u94A9");
+      b.labels.set(rear2, side + "\u5916\u8F68\u540E\u6302\u94A9");
       b.labels.set(reach, side + "\u5916\u8F68\u4F38\u7F29\u6BB5");
       b.toggle(lock, outer, "\u5411\u4E0A\u538B\u4F4F" + side + "\u4E2D\u8F68\u540E\u7AEF\u9501\u7247", "\u677E\u5F00" + side + "\u4E2D\u8F68\u540E\u7AEF\u9501\u7247", { release: false });
       b.toggle(middle, outer, "\u62C9\u51FA" + side + "\u4E2D\u8F68\u81F3\u9501\u5B9A\uFF0C\u6EDA\u73E0\u67B6\u505C\u5728\u524D\u53E3", "\u63A8\u8FC7\u6B62\u6321\uFF0C\u677E\u5F00\u9501\u7247\u5E76\u6536\u56DE" + side + "\u4E2D\u8F68", { release: false });
-      b.toggle(rear, outer, "\u6309\u4F4F\u6B62\u9000\u4EF6\uFF0C\u4E0A\u63D0" + side + "\u540E\u94A9\uFF0C\u5411\u67DC\u5185\u9000\u51FA\u65B9\u5B54", side + "\u540E\u94A9\u7A7F\u5165\u540C\u9AD8\u65B9\u5B54\uFF0C\u5411\u4E0B\u843D\u5EA7");
+      b.toggle(rear2, outer, "\u6309\u4F4F\u6B62\u9000\u4EF6\uFF0C\u4E0A\u63D0" + side + "\u540E\u94A9\uFF0C\u5411\u67DC\u5185\u9000\u51FA\u65B9\u5B54", side + "\u540E\u94A9\u7A7F\u5165\u540C\u9AD8\u65B9\u5B54\uFF0C\u5411\u4E0B\u843D\u5EA7");
       b.toggle(reach, outer, "\u4FDD\u6301\u524D\u94A9\u6302\u7A33\uFF0C\u7F29\u56DE" + side + "\u5916\u8F68\u540E\u6BB5", "\u6CBF\u957F\u69FD\u62C9\u51FA" + side + "\u5916\u8F68\u540E\u6BB5\u81F3\u540E\u67F1");
-      for (const key of [front, lock, middle, rear, reach]) b.guard(key, (c) => {
+      for (const key of [front, lock, middle, rear2, reach]) b.guard(key, (c) => {
         unloaded(c);
         c.present(outer, "\u5148\u628A\u5916\u8F68\u9001\u5165\u673A\u67DC");
         if (key === front) {
@@ -20981,25 +21274,25 @@ return {
         if (key === lock) {
           c.need(middle, "open", "\u5148\u62C9\u51FA\u4E2D\u8F68\u81F3\u6B62\u6321");
         } else if (key === middle) {
-          c.need(rear, "closed", "\u540E\u7AEF\u6302\u7262\u540E\u624D\u53EF\u4F38\u7F29\u4E2D\u8F68");
+          c.need(rear2, "closed", "\u540E\u7AEF\u6302\u7262\u540E\u624D\u53EF\u4F38\u7F29\u4E2D\u8F68");
           if (!c.out) c.need(lock, "open", "\u5148\u5411\u4E0A\u538B\u4F4F\u7A7A\u8F7D\u4E2D\u8F68\u7684\u540E\u7AEF\u9501\u7247");
           c.set(lock, "closed");
-        } else if (key === rear) {
+        } else if (key === rear2) {
           c.need(middle, "closed", "\u6536\u56DE\u7A7A\u8F7D\u4E2D\u8F68\u540E\u518D\u64CD\u4F5C\u540E\u94A9");
           c.need(reach, "closed", "\u5148\u5C06\u53EF\u8C03\u540E\u6BB5\u62C9\u5230\u540E\u7ACB\u67F1");
-        } else c.need(rear, "open", "\u5148\u4E0A\u63D0\u540E\u94A9\uFF0C\u9000\u51FA\u7ACB\u67F1\u65B9\u5B54");
+        } else c.need(rear2, "open", "\u5148\u4E0A\u63D0\u540E\u94A9\uFF0C\u9000\u51FA\u7ACB\u67F1\u65B9\u5B54");
       });
       b.rule(outer, (c) => {
         unloaded(c);
         if (c.out) {
           c.need(middle, "closed", "\u5148\u89E3\u9501\u5E76\u6536\u56DE\u4E2D\u8F68");
-          c.need(rear, "open", "\u4ECE\u540E\u7ACB\u67F1\u4E0A\u63D0\u5E76\u9000\u51FA\u540E\u94A9");
+          c.need(rear2, "open", "\u4ECE\u540E\u7ACB\u67F1\u4E0A\u63D0\u5E76\u9000\u51FA\u540E\u94A9");
           c.need(reach, "open", "\u6536\u56DE\u53EF\u8C03\u6BB5\u540E\u518D\u53D6\u4E0B\u524D\u94A9");
           c.need(front, "open", "\u6258\u7A33\u8F68\u8EAB\uFF0C\u9000\u51FA\u524D\u67F1\u65B9\u5B54");
         } else {
           c.set(front, "open");
           c.set(reach, "open");
-          c.set(rear, "open");
+          c.set(rear2, "open");
         }
       });
     }
@@ -21202,65 +21495,135 @@ return {
     if (mm > lengthMm)
       return problem(b.name(feed) + " \u7ED5\u7EBF\u81F3 S" + indexOfSlot(seat2) + " \u7EA6\u9700 " + mm + " mm\uFF0C\u8D85\u8FC7 Y \u7EBF\u7684 " + lengthMm + " mm \u957F\u5EA6\uFF0C\u8BF7\u6362\u7528\u66F4\u8FD1\u7684\u4F9B\u7535\u5EA7");
   }
-  function prepareGpuFeeds(c, cards2) {
-    const b = c.b;
+  var rear = (i) => ["A", "B"].map((side) => "chassis/rear" + gpuPositions[i] + side);
+  var bridges = (pair2) => [1, 2, 3].map((n) => "daughter-1/link" + (pair2 * 3 + n));
+  var socket = (i, side) => "main-1/gpu" + (2 * i + side + 1);
+  function layout(b, cards2, at) {
     const loads = cards2.flatMap((card, i) => {
       if (!card) return [];
-      const plug = c.at(card + "/power");
-      return [{ i, lead: plug ? b.parts.get(plug).owner : void 0 }];
+      const plug = at(card + "/power");
+      return [{ i, card, lead: plug ? b.parts.get(plug).owner : void 0 }];
     });
-    const socket = (i, side) => "main-1/gpu" + (2 * i + side + 1);
     const banks2 = routeMm.map((_, i) => {
-      const ends = [0, 1].map((side) => c.at(socket(i, side)));
+      const ends = [0, 1].map((side) => at(socket(i, side)));
       const owners = new Set(ends.flatMap((end) => end ? [b.parts.get(end).owner] : []));
-      return { i, ends, lead: owners.values().next().value, split: owners.size > 1 };
+      const missing = ends.filter((end) => !end).length;
+      const blocked = missing ? aboveColumn[i].filter((n) => cards2[gpuPositions.indexOf(n)]) : [];
+      const disturbed = blocked.flatMap((n) => {
+        const j = gpuPositions.indexOf(n);
+        const links2 = bridges(j >> 1).filter((slot) => at(slot));
+        const mate = links2.length && cards2[j ^ 1] ? rear(j ^ 1) : [];
+        return [...links2, ...[cards2[j] + "/power", ...rear(j), ...mate].filter((slot) => at(slot))];
+      });
+      return { i, ends, lead: owners.values().next().value, split: owners.size > 1, missing, blocked, disturbed };
     });
     const connected = new Set(banks2.map((bank) => bank.lead).filter(Boolean));
-    const assigned = new Set(loads.map((load) => load.lead).filter(Boolean));
-    const routes = loads.map((load) => banks2.filter(
-      (bank) => !bank.split && routeMm[bank.i][load.i] <= lengthMm && (!bank.lead || !assigned.has(bank.lead) || bank.lead === load.lead) && (!load.lead || !connected.has(load.lead) || bank.lead === load.lead)
-    ).sort((a, z) => {
-      const cost = (bank) => {
-        const missing = bank.ends.filter((end) => !end).length;
-        const blocked = missing && aboveColumn[bank.i].some((n) => cards2[gpuPositions.indexOf(n)]);
-        const swap = load.lead && bank.lead && bank.lead !== load.lead;
-        return (swap ? 2e3 : 0) + (blocked ? 1e3 : 0) + 100 * missing + routeMm[bank.i][load.i];
-      };
-      return cost(a) - cost(z);
-    }));
-    const match = [], used = /* @__PURE__ */ new Set();
-    function assign(n) {
-      if (n === loads.length) return true;
-      for (const bank of routes[n]) {
-        if (used.has(bank.i)) continue;
-        used.add(bank.i);
-        match[n] = bank;
-        if (assign(n + 1)) return true;
-        used.delete(bank.i);
+    const routes = loads.map((load) => banks2.filter((bank) => !bank.split && routeMm[bank.i][load.i] <= lengthMm));
+    return { loads, routes, connected };
+  }
+  function matchFeeds({ loads, routes, connected }, start, fixed) {
+    const indices = loads.flatMap(({ i }, n) => i >= start && i < start + 4 ? [n] : []);
+    const used = /* @__PURE__ */ new Set(), path = [];
+    let best;
+    function visit(n, swaps, missing, length) {
+      if (n === indices.length) {
+        const blocked = new Set(path.flatMap((bank) => bank.blocked)).size;
+        const attachments = new Set(path.flatMap((bank) => bank.disturbed)).size;
+        const cost = [swaps, blocked, attachments, missing, length];
+        const prior = best?.cost;
+        const difference = prior && cost.map((v, i2) => v - prior[i2]).find((d) => d !== 0);
+        if (!best || difference && difference < 0) best = { banks: path.slice(), cost, swaps };
+        return;
       }
-      return false;
+      const i = indices[n], load = loads[i];
+      for (const bank of routes[i]) {
+        if (used.has(bank) || fixed && fixed.index === i !== (fixed.bank === bank)) continue;
+        const swap = load.lead && bank.lead !== load.lead && (bank.lead || connected.has(load.lead));
+        used.add(bank);
+        path.push(bank);
+        visit(n + 1, swaps + (swap ? 1 : 0), missing + bank.missing, length + routeMm[bank.i][load.i]);
+        path.pop();
+        used.delete(bank);
+      }
     }
+    visit(0, 0, 0, 0);
+    return best;
+  }
+  function forkGoals(b, s, id, bank) {
+    const free = b.cables.get(id).ends.slice(1).filter((key) => s[key] === "bench");
+    return bank.ends.flatMap((end, side) => end ? [] : [{ key: free.shift(), to: socket(bank.i, side) }]);
+  }
+  function connectGpuLead(b, s, id) {
+    const occupied = b.occupancy(s);
+    const cards2 = gpuPositions.map((n) => {
+      const key = occupied.get("daughter-1/slot" + n);
+      return key && b.parts.get(key)?.kind === "gpu" ? key : void 0;
+    });
+    const state = layout(b, cards2, (slot) => occupied.get(slot));
+    const { loads, routes } = state;
+    const [plug, a, z] = b.cables.get(id).ends;
+    const allowed = [0, 4].map((start) => matchFeeds(state, start)?.swaps ?? 0);
+    const missing = (i) => rear(i).filter((slot) => !occupied.has(slot)).length;
+    const options = loads.flatMap((load2, i) => routes[i].flatMap((bank2) => {
+      if (load2.lead !== (s[plug] === "bench" ? void 0 : id)) return [];
+      if (bank2.lead !== (s[a] === "bench" && s[z] === "bench" ? void 0 : id)) return [];
+      const half = load2.i < 4 ? 0 : 1;
+      const match = matchFeeds(state, half * 4, { index: i, bank: bank2 });
+      return match && match.swaps <= allowed[half] ? [{ bank: bank2, load: load2, swaps: match.swaps }] : [];
+    }));
+    const [target] = options.sort((x, y) => x.swaps - y.swaps || x.bank.blocked.length - y.bank.blocked.length || new Set(x.bank.disturbed).size - new Set(y.bank.disturbed).size || missing(x.load.i) - missing(y.load.i) || routeMm[x.bank.i][x.load.i] - routeMm[y.bank.i][y.load.i]);
+    if (!target) return [];
+    const { bank, load } = target;
+    const goals = forkGoals(b, s, id, bank);
+    const keep = (slot) => {
+      const key = occupied.get(slot);
+      if (key) goals.push({ key, to: slot });
+    };
+    for (const n of bank.blocked) keep("daughter-1/slot" + n);
+    const pairs = new Set(bank.blocked.map((n) => gpuPositions.indexOf(n) >> 1));
+    pairs.add(load.i >> 1);
+    const affected = [...pairs].flatMap((pair2) => [pair2 * 2, pair2 * 2 + 1]);
+    for (const pair2 of pairs) {
+      const joining = pair2 === load.i >> 1 && cards2[load.i ^ 1] && missing(load.i);
+      for (const slot of bridges(pair2)) {
+        if (joining && !occupied.has(slot)) goals.push({ key: slot, to: "filled" });
+        else keep(slot);
+      }
+    }
+    for (const i of affected) for (const slot of rear(i)) keep(slot);
+    for (const slot of rear(load.i)) if (!occupied.has(slot)) goals.push({ key: slot, to: "filled" });
+    for (const i of affected) if (cards2[i] && i !== load.i) keep(cards2[i] + "/power");
+    goals.push({ key: plug, to: load.card + "/power" });
+    return goals;
+  }
+  function prepareGpuFeeds(c, cards2) {
+    const b = c.b;
+    const state = layout(b, cards2, (slot) => c.at(slot));
+    const { loads, connected } = state;
     const plugs = /* @__PURE__ */ new Map();
-    if (!assign(0)) return plugs;
-    const loose = Array.from(b.cables.values()).filter((wire2) => b.parts.get(wire2.ends[0])?.kind === "gpu-power" && !assigned.has(wire2.id) && wire2.ends.every((key) => c.s[key] === "bench"));
+    const left = matchFeeds(state, 0), right = matchFeeds(state, 4);
+    if (!left || !right) return plugs;
+    const match = [...left.banks, ...right.banks];
+    const leads = match.map((bank, i) => {
+      const lead = loads[i].lead;
+      return bank.lead ?? (lead && !connected.has(lead) ? lead : void 0);
+    });
+    const loose = Array.from(b.cables.values()).filter((wire2) => b.parts.get(wire2.ends[0])?.kind === "gpu-power" && !connected.has(wire2.id) && !leads.includes(wire2.id));
+    for (const [i, { lead }] of loads.entries()) {
+      if (lead && lead !== leads[i]) c.prepare(
+        b.cables.get(lead).ends[0],
+        "bench",
+        "\u5148\u65AD\u5F00\u9700\u8981\u6539\u63A5\u7684 GPU \u7AEF\uFF0C\u7ED9\u5176\u4F59\u663E\u5361\u7559\u51FA\u53EF\u8FBE\u7684\u4F9B\u7535\u7EBF",
+        "safety"
+      );
+    }
     for (const [n, load] of loads.entries()) {
       const bank = match[n];
-      if (load.lead && bank.lead && bank.lead !== load.lead)
-        c.need(b.cables.get(load.lead).ends[0], "bench", "\u5148\u65AD\u5F00\u6CA1\u6709\u53EF\u8FBE\u4F9B\u7535\u5EA7\u7684 GPU \u7AEF", "safety");
-      const id = bank.lead ?? load.lead ?? loose.shift()?.id;
+      const id = leads[n] ?? loose.shift()?.id;
       if (!id) continue;
-      const [plug, ...forks] = b.cables.get(id).ends;
-      const free = forks.filter((key) => c.s[key] === "bench");
-      for (const [side, end] of bank.ends.entries()) {
-        if (!end) c.need(
-          free.shift(),
-          socket(bank.i, side),
-          "\u5F00\u673A\u524D\u63A5\u597D S" + gpuPositions[load.i] + " \u7684\u4E24\u8DEF\u4E3B\u677F\u4F9B\u7535",
-          "safety"
-        );
-      }
-      const card = cards2[load.i];
-      if (card) plugs.set(card, plug);
+      for (const { key, to } of forkGoals(b, c.s, id, bank))
+        c.prepare(key, to, "\u5F00\u673A\u524D\u63A5\u597D S" + gpuPositions[load.i] + " \u7684\u4E24\u8DEF\u4E3B\u677F\u4F9B\u7535", "safety");
+      plugs.set(load.card, b.cables.get(id).ends[0]);
     }
     return plugs;
   }
@@ -21349,6 +21712,10 @@ return {
         const plug = c.at(card + "/power"), lead = plug && b.parts.get(plug)?.owner;
         if (lead) for (const end of b.cables.get(lead).ends) c.present(end, "\u5F00\u673A\u524D\u63A5\u597D S" + i + " \u7684\u4E24\u8DEF\u4E3B\u677F\u4F9B\u7535", "safety");
       }
+      for (const [card, key] of plugs) {
+        const to = card + "/power";
+        if (c.s[key] === to) c.retain.push({ key, to });
+      }
       c.present("brace-1", "\u5F00\u673A\u524D\u590D\u4F4D GPU \u56FA\u5B9A\u6A2A\u6881", "procedure");
       secureHoles(c, "brace-1", 4);
     });
@@ -21398,7 +21765,14 @@ return {
       c.lid();
       if (!c.out) {
         const id = c.to.split("/")[0];
-        if (c.s[id] !== "bench") for (const side of ["A", "B"]) c.fill(plateHole(indexOfSlot(c.s[id]), side), "\u5148\u56FA\u5B9A\u540E\u7A97\u518D\u63A5 GPU \u4F9B\u7535", "procedure");
+        if (c.s[id] !== "bench") {
+          const i = indexOfSlot(c.s[id]), mate = gpuPositions[gpuPositions.indexOf(i) ^ 1];
+          for (const n of [i, mate]) for (const side of ["A", "B"]) {
+            const hole3 = plateHole(n, side), screw = c.at(hole3);
+            if (screw) c.retain.push({ key: screw, to: hole3 });
+            else if (n === i) c.fill(hole3, "\u5148\u56FA\u5B9A\u540E\u7A97\u518D\u63A5 GPU \u4F9B\u7535", "procedure");
+          }
+        }
       }
     });
     b.rule("gpu-feed", (c) => {
@@ -22031,8 +22405,8 @@ return {
       if (!practice && auto && issues.length && (!insert2 || barrier) && issues.every((p) => p.choices.length))
         push([a], "\u81EA\u52A8\u5B8C\u6210 \xB7 " + name, true, mode);
     }
-    function fitting(socket, filter) {
-      for (const act of actions(b, s, socket)) if (!filter || filter(act.key)) offer(act, false);
+    function fitting(socket2, filter) {
+      for (const act of actions(b, s, socket2)) if (!filter || filter(act.key)) offer(act, false);
     }
     function mechanisms(prefix) {
       for (const key of b.levers.keys()) if (key.startsWith(prefix + "/")) offer(actions(b, s, key)[0], false);
@@ -22055,7 +22429,10 @@ return {
       const plugs = cable.ends.filter((key) => s[key] !== "bench");
       const unseated = cable.ends.filter((key) => s[key] === "bench");
       if (plugs.length > 1) push(plugs.map((key) => ({ key, to: "bench" })), "\u81EA\u52A8\u62C6\u4E0B\u6574\u6839\u7EBF", true, "remove");
-      if (unseated.length > 1) push(unseated.map((key) => ({ key, to: "mounted" })), "\u81EA\u52A8\u63A5\u597D\u6574\u6839\u7EBF", true, "assemble");
+      if (unseated.length > 1) {
+        const goals = b.parts.get(cable.ends[0])?.kind === "gpu-power" ? connectGpuLead(b, s, cable.id) : unseated.map((key) => ({ key, to: "mounted" }));
+        if (goals.length) push(goals, "\u81EA\u52A8\u63A5\u597D\u6574\u6839\u7EBF", true, "assemble");
+      }
     }
     if (entity) {
       if (["dimm", "cpu"].includes(entity.kind)) {
@@ -22096,8 +22473,8 @@ return {
       if (entity.kind.startsWith("tray-")) fitting(id + "/disk");
       if (entity.kind === "psu") fitting(id + "/ac");
       if (entity.kind === "nic") fitting(id + "/osfp");
-      for (const socket of b.slots.values()) {
-        if (socket.owner === id && socket.id.startsWith(id + "/hole") && occupancy.has(socket.id)) fitting(socket.id);
+      for (const socket2 of b.slots.values()) {
+        if (socket2.owner === id && socket2.id.startsWith(id + "/hole") && occupancy.has(socket2.id)) fitting(socket2.id);
       }
       if (entity.owner && !practice && position !== "bench") {
         const ends = b.cables.get(entity.owner).ends.filter((k) => s[k] !== "bench");
@@ -22186,7 +22563,7 @@ return {
     if (to !== "bench" && to !== "open") return;
     if (/^(inner|outer)-/.test(key)) return railOperation(key, false);
     const part = b.parts.get(key), kind = part?.kind, loom2 = part?.owner;
-    const socket = from?.split("/")[0];
+    const socket2 = from?.split("/")[0];
     if (kind === "pcie-top" || kind === "pcie-root") {
       const channel = from?.match(/\/mcio(\d+)$/);
       if (channel) {
@@ -22214,8 +22591,8 @@ return {
     if (/^drive-\d+\/handle$/.test(key)) return ["tray", owner, 0];
     if (part?.batch === "tray") return ["tray", key, 1];
     if (/^drive-\d+\/(left|right)$/.test(key)) return ["nvme", owner, 0];
-    if (kind?.startsWith("screw-drive-") && socket) return ["sata", socket, 0];
-    if ((kind === "sata" || kind === "nvme") && socket) return [kind, socket, 1];
+    if (kind?.startsWith("screw-drive-") && socket2) return ["sata", socket2, 0];
+    if ((kind === "sata" || kind === "nvme") && socket2) return [kind, socket2, 1];
     if (/^dimm-\d+\/(front|rear)$/.test(key)) return ["memory", owner, 0];
     if (kind === "dimm" && from) return ["memory", from.replace(/^.*\/dimm/, "dimm-"), 1];
     if (/^wire-\d+\/lock\/b$/.test(key)) return ["socket", key, 0];
@@ -22245,13 +22622,13 @@ return {
     }
     if (kind === "gpu-feed") return ["feed-in", part.owner, key.endsWith("/liftB") ? 1 : 0];
     if (kind === "bridge") return ["links", String(Math.ceil(Number(to.match(/\d+$/)?.[0]) / 3)), 0];
-    const rear = to.match(/^chassis\/rear(\d+)([AB]?)$/);
+    const rear2 = to.match(/^chassis\/rear(\d+)([AB]?)$/);
     if (kind === "blank") return ["blanks-in", to, 0];
-    if (rear) {
-      const slot = "daughter-1/slot" + rear[1] + (rear[2] === "B" ? "B" : "");
-      if (!rear[2] || steps.some((s) => s.action.to === slot && b.parts.get(s.action.key)?.kind === "blank"))
+    if (rear2) {
+      const slot = "daughter-1/slot" + rear2[1] + (rear2[2] === "B" ? "B" : "");
+      if (!rear2[2] || steps.some((s) => s.action.to === slot && b.parts.get(s.action.key)?.kind === "blank"))
         return ["blanks-in", slot, 1];
-      return ["gpu-bolts", rear[1], 0];
+      return ["gpu-bolts", rear2[1], 0];
     }
     if (kind === "sata" || kind === "nvme") return [kind, seat2, 0];
     if (kind?.startsWith("screw-drive-")) return ["sata", seat2, 1];
@@ -22539,7 +22916,10 @@ return {
             return false;
           }
           seen.add(signature);
-          if (!choose(next.choices, next.reason)) return false;
+          const preparing = result.check.beforeRestore;
+          if (preparing.length && preparing[0] === next.choices[0]) {
+            for (const g of preparing) if (!achieve(g)) return false;
+          } else if (!choose(next.choices, next.reason)) return false;
         }
         return false;
       } finally {
@@ -22793,12 +23173,12 @@ return {
       layer.setAttribute("aria-label", picker.title);
       const cart = document.createElement("div");
       cart.className = "cart-options";
-      for (const { id, label, automatic, cart: offsite } of picker.targets) {
+      for (const { id, label, automatic, offsite } of picker.targets) {
         const node = document.createElement("button");
         node.dataset.command = "place";
         node.dataset.id = id;
         if (offsite) {
-          node.textContent = "\u7406\u7EBF\u8F66 \xB7 " + label;
+          node.textContent = offsite + " \xB7 " + label;
           cart.append(node);
           continue;
         }
@@ -22825,6 +23205,16 @@ return {
     function project(point) {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       const used = [];
+      const origin = canvas.getBoundingClientRect();
+      const reserved = Array.from(workspace2.querySelectorAll("#placement-guide,.dock,.cart-options"), (el2) => {
+        const r = el2.getBoundingClientRect();
+        return {
+          left: r.left - origin.left - 15,
+          right: r.right - origin.left + 15,
+          top: r.top - origin.top - 15,
+          bottom: r.bottom - origin.top + 15
+        };
+      });
       for (const [id, button] of markers) {
         const p = point(id);
         if (!p || p.x < 0 || p.x > w || p.y < 0 || p.y > h) {
@@ -22833,9 +23223,9 @@ return {
         }
         const baseX = Math.max(14, Math.min(w - 14, p.x)), baseY = Math.max(14, Math.min(h - 14, p.y));
         let x = baseX, y = baseY;
-        const fits = () => x >= 13 && x < w - 12 && y >= 13 && y < h - 12 && used.every((q) => (x - q.x) ** 2 + (y - q.y) ** 2 >= 25 ** 2);
+        const fits = () => x >= 13 && x < w - 12 && y >= 13 && y < h - 12 && reserved.every((r) => x < r.left || x > r.right || y < r.top || y > r.bottom) && used.every((q) => (x - q.x) ** 2 + (y - q.y) ** 2 >= 25 ** 2);
         if (!fits()) {
-          search: for (let ring = 1; ring <= 6; ring++) {
+          search: for (let ring = 1; ring <= Math.ceil(Math.hypot(w, h) / 27); ring++) {
             for (let i = 0; i < 8 * ring; i++) {
               const angle = Math.PI / 4 * i / ring;
               x = baseX + 27 * ring * Math.sin(angle);
@@ -23859,12 +24249,13 @@ return {
     stage.highlight(picking.mode === "slot" ? picking.subject : selected);
     const ids = [...picking.targets.keys()];
     const multiplePorts = picking.mode === "part" && items.some((item) => item.goals[0].to !== picking.subject);
-    const socket = picking.mode === "part" && !multiplePorts ? picking.subject : void 0;
+    const socket2 = picking.mode === "part" && !multiplePorts ? picking.subject : void 0;
     const patch = picking.mode === "part" && ids.every((id) => /^(ac|lan|lc|dac)-\d+\/(near|far)$/.test(id));
-    const parked = patch ? ids.filter((id) => m.b.cables.get(m.b.parts.get(id).owner).ends.every((k) => session.world[k] === "bench")) : [];
+    const optics2 = picking.mode === "slot" && ids.every((id) => /^sfp-\d+\/lc$/.test(id));
+    const parked = patch ? ids.filter((id) => m.b.cables.get(m.b.parts.get(id).owner).ends.every((k) => session.world[k] === "bench")) : optics2 ? ids.filter((id) => session.world[m.b.slots.get(id).owner] === "bench") : [];
     const other = new Set(parked.length < ids.length ? parked : []);
     const framed = ids.filter((id) => !other.has(id));
-    placing = { ...picking, restore: placing?.restore ?? stage.saveView(), socket, framed };
+    placing = { ...picking, restore: placing?.restore ?? stage.saveView(), socket: socket2, framed };
     ui.placement({
       title: picking.mode === "slot" ? "\u9009\u62E9\u5B89\u88C5\u4F4D\u7F6E" : patch ? "\u9009\u62E9\u8981\u63A5\u5165\u7684\u7EBF\u7F06" : "\u9009\u62E9\u8981\u5B89\u88C5\u7684\u90E8\u4EF6",
       subject: m.b.name(multiplePorts && selected ? selected : picking.subject),
@@ -23872,7 +24263,8 @@ return {
         const slot = m.b.slots.get(id);
         const card = slot?.accepts.includes("gpu-power") && slot.owner;
         const label = card ? m.b.name(id) + " \xB7 " + m.b.name(session.world[card]) : m.b.name(id);
-        return { id, label, cart: other.has(id), automatic: picking.targets.get(id).every((c) => c.auto) };
+        const offsite = other.has(id) ? optics2 ? "\u5DE5\u4F5C\u53F0" : "\u7406\u7EBF\u8F66" : void 0;
+        return { id, label, offsite, automatic: picking.targets.get(id).every((c) => c.auto) };
       })
     });
     stage.aimTargets(framed, placing.socket);
@@ -23886,6 +24278,17 @@ return {
     restore?.();
     refreshAnchors();
   }
+  function showHardware(id, s) {
+    const { b } = m;
+    const detail = describePart(b, s, id);
+    if (id === "system") detail.description = "\u5173\u95ED\u7CFB\u7EDF\u540E\u4ECD\u53EF\u80FD\u6709\u5F85\u673A\u4F9B\u7535\u3002\u7EF4\u62A4\u673A\u5185\u786C\u4EF6\u524D\uFF0C\u5148\u5173\u673A\u5E76\u65AD\u5F00\u5168\u90E8\u4EA4\u6D41\u8F93\u5165\u3002";
+    if (id === "chassis" || id === "system") {
+      const power = supply(b, s);
+      detail.status = labels[power.mode] + " \xB7 " + power.feeds + " \u8DEF\u4F9B\u7535" + (id === "chassis" ? " \xB7 " + b.name(s.chassis) : "");
+    }
+    ui.hardware({ ...detail, thumbnail: thumbnail(id) });
+    return detail;
+  }
   function select(id, retry) {
     stopPlacement();
     const { b } = m, s = session.world;
@@ -23898,13 +24301,7 @@ return {
       ui.hardware(null);
       return;
     }
-    const detail = describePart(b, s, id);
-    if (id === "system") detail.description = "\u5173\u95ED\u7CFB\u7EDF\u540E\u4ECD\u53EF\u80FD\u6709\u5F85\u673A\u4F9B\u7535\u3002\u7EF4\u62A4\u673A\u5185\u786C\u4EF6\u524D\uFF0C\u5148\u5173\u673A\u5E76\u65AD\u5F00\u5168\u90E8\u4EA4\u6D41\u8F93\u5165\u3002";
-    if (id === "chassis" || id === "system") {
-      const power = supply(b, s);
-      detail.status = labels[power.mode] + " \xB7 " + power.feeds + " \u8DEF\u4F9B\u7535" + (id === "chassis" ? " \xB7 " + b.name(s.chassis) : "");
-    }
-    ui.hardware({ ...detail, thumbnail: thumbnail(id) });
+    const detail = showHardware(id, s);
     const raw = choices(b, s, id, !!lesson && !demo);
     available = menuCommands(b, s, id, raw);
     if (retry) available.unshift({ id: retry.id, label: retry.label, auto: true, run: retry });
@@ -23997,7 +24394,7 @@ return {
     ui.hints(points);
   }
   async function contactWarning(id, key, slot, level, message, live) {
-    contactProjection = () => stage.contactAnchor(slot) ?? stage.targetPoint(id) ?? stage.anchor(key);
+    contactProjection = () => stage.contactAnchor(slot, key) ?? stage.targetPoint(id) ?? stage.anchor(key);
     try {
       await ui.risk(level, message, contactProjection(), live, illustration?.signal);
     } finally {
@@ -24079,6 +24476,7 @@ return {
       ui.menu(null);
       ui.hints([]);
       ui.hover(null);
+      if (automatic && original) showHardware(original, params[0]);
       return animate(...params);
     };
     let illustrated = false, retry;
