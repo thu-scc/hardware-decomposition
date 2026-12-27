@@ -226,12 +226,13 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); height
 #notice[data-kind="error"] { color: var(--error); background: var(--negative); border: 1px solid currentColor; }
 #notice[data-kind="suggestion"] { color: var(--warn); background: var(--warning); border: 1px solid #e5b556; }
 #hints, #work-line { pointer-events: none; }
+#hints { isolation: isolate; }
 .hint {
   position: absolute; top: -7px; left: -7px; width: 14px; height: 14px; border-radius: 50%; pointer-events: auto;
   background: #ffca31; border: 2px solid white; box-shadow: 0 0 0 4px #f5b8004d;
 }
 .hint span {
-  position: absolute; left: 19px; font-size: 11.5px; max-width: 180px; padding: 3px 7px;
+  pointer-events: none; position: absolute; left: 19px; font-size: 11.5px; max-width: 180px; padding: 3px 7px;
   overflow: hidden; text-overflow: ellipsis; color: #694100; background: #fff2bb; border-radius: 6px; border: 1px solid #efc863;
 }
 .hint:not(:hover):not(:focus-visible) span { visibility: hidden; }
@@ -549,6 +550,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #placements { position: absolute; inset: 0; pointer-events: none; }
 .cart-options {
   position: absolute; left: clamp(20px, 3cqw, 44px); display: grid; gap: 5px; pointer-events: auto;
+  max-height: max(48px, calc(100% - 205px)); overflow-y: auto; overscroll-behavior: contain;
 }
 .cart-options button {
   background: var(--surface); border: 1px solid var(--border); color: var(--accent); border-radius: 9px;

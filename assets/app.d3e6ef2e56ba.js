@@ -1,6 +1,6 @@
 window.RackLabVisual = (() => { "use strict";
 const { $r, Ca, Ci, De, Fe, Fg, Fr, Gs, I, Ic, Jc, Kt, Lc, Ni, Oe, Qa, Qt, Ri, Ro, Ti, Ug, Ui, Xt, Ye, Yf, Za, Zn, Zr, Zs, _s, ae, be, cf, fi, gn, gs, he, it, ja, jf, jg, js, ln, mn, vs, wn } = RackLabVendor;
-return function createWorld(canvas, items, withRaid, select, hover) {
+return function createWorld(canvas, items, withRaid, select, hover, peerSlots = new Map()) {
 // Geometry builders register pivots here. Each draw is a projection of the
 // caller's world, so seeking backward does not require replaying any actions.
 const { clamp: Kg, lerp: fs, smoothstep: Ze, degToRad: on } = fi;
@@ -10668,9 +10668,10 @@ function standbyBundle(owner,h){
   standbyTail(frame,rocker);
  }
  for(const [part,key] of [[a,'/a'],[b,'/b']]){
-  part.updateMatrix();
-  const latch=new I(part===a?-3.85:3.85,5.13,5.7).applyMatrix4(part.matrix);
-  target(part.parent,h.id+key,latch.x,latch.y,latch.z);
+  // The lift pivot also carries the label and both wire runs. Keep
+  // each connector as a rigid pick target when batching the harness.
+  part.userData.joint=true;
+  target(part,h.id+key,part===a?-3.85:3.85,5.13,5.7);
  }
  const holder=Xe(g),paper=0xf7f4e8;
  holder.userData.joint=true;
@@ -15866,15 +15867,29 @@ function overheadDac([x,y,z],[u,v,w],spare,pull,move,end,dense=false){
  if(dense&&!spare){
   // A horizontal sweep above the I/O panel meets the side channel.
   // Use two tangent quarter circles to keep the exhaust field clear.
-  const side=-214,bend=(x-side)*.5;
-  points[1].z=back+bend;
+  // When the rails extend, lead the DAC off to the inner side of the
+  // runners after the rigid boot. Pay out the straight section there,
+  // instead of stretching it down the centre of the service opening.
+  const feed=Ze(z,-372,-55)*(1-Ze(Math.abs(x),40,240))*Ze(z-back-(x+214)*.5,40,120);
+  const lift=feed*Math.max(0,Math.min(45,150-y));
+  const side=fs(-214,-189,feed),bend=(x-side)*.5;
+  const turn=back+bend*(1+feed);
+  points[1].z=turn;
+  if(feed>0){
+   const start=z-32,span=Math.min(326,start-turn);
+   points[1].z=start;
+   sweep(9,t=>new I(fs(x,side,feed*Ze(t,0,1)),y+lift*Ze(t,0,1),start-span*t));
+   if(start-span>turn+.01)points.push(new I(fs(x,side,feed),y+lift,turn));
+  }
   sweep(14,t=>{
    const a=t*Math.PI/2;
-   return new I(x-bend*(1-Math.cos(a)),y,back+bend*(1-Math.sin(a)));
+   return new I(fs(x-bend*(1-Math.cos(a)),side,feed),y+lift*(1-Ze(t,0,1)),
+    back+bend*fs(1-Math.sin(a),2-t,feed));
   });
   sweep(14,t=>{
    const a=t*Math.PI/2;
-   return new I(side+bend*(1-Math.sin(a)),y+bend*(1-Math.cos(a)),back);
+   return new I(side+bend*(1-Math.sin(a))*(1-feed),y+bend*(1-Math.cos(a)),
+    back+bend*(1-Math.sin(a))*feed);
   });
   sweep(27,t=>new I(fs(side,lane,Ze(t,.64,.98)),fs(y+bend,roof-upper,t),back));
  }else{
@@ -16773,8 +16788,11 @@ for (const key of jumperIds) {
   bindings.set(key, node);
   for (const piece of node.children) if (piece.name.startsWith('PTG/')) bind(key, piece);
 }
-const standby = targets.get('wire-43/b');
-bind('wire-43/pull', standby.g);
+// The common lift transform is not the motherboard plug. A click on
+// the jacket should still select the cable between the two housings.
+identifiers.set(joints.get('wire-43/lift').g, 'wire-43');
+bind('wire-43/lift', targets.get('wire-43/a').g);
+bind('wire-43/pull', targets.get('wire-43/b').g);
 // Actuators with no separate housing use the solid that moves with them.
 for (const item of items) if (item.kind === 'lever' &&
   (!bindings.has(item.id) || !bindings.get(item.id).children.length)) {
@@ -16883,7 +16901,12 @@ function routePatchCords(phase, mounted) {
       near.position.lerp(origin, move);
     }
     near.position.z += pull * patchTravel.get(p.a);
-    near.position.y += ({ ib: 55, ac: -78, lc: -29, lan: 41 })[type] * move;
+    near.position.y += ({ ib: 55, ac: -78, lc: -29, lan: n === 1 ? -31 : 41 })[type] * move;
+    // A dangling LC must not share the rising bend of a patch routed
+    // into the neighbouring port. Stagger the two RJ45 boots vertically
+    // after they have cleared the stacked jacks for the same reason.
+    if (type === 'lc' && n === 2) near.position.x -= 12 * move;
+    if (type === 'lan') near.position.x += (n === 1 ? 9 : -13) * move;
     // Clear the vertical cable guides before lowering the plugs.
     if (type === 'ac') near.position.x += (n <= 2 ? 1 : -1) * Ze(a, .62, .88) * 18;
     far.position.set(...(remote.get(remoteSlot) || ports[item.id]));
@@ -17152,14 +17175,20 @@ function fitLooms(phase, mounted) {
         if (gpuShift) active.push({ plug, delta: new I(gpuShift, 0, 0) });
         continue;
       }
-      const at = mounted(id), destination = bySocket.get(at);
+      // A single unplugged ribbon end stays beside the live lane.
+      // Return to the drawing's route only as the whole loom leaves.
+      const mate = peerSlots.has(slot) && sockets.find(end => end.id !== id);
+      const seat = mounted(id);
+      const at = mate && seat === 'bench' ? peerSlots.get(mounted(mate.id)) : seat;
+      const destination = bySocket.get(at);
       if (!destination) continue;
       const cooler = wire === 'wire-37' || wire === 'wire-38';
       if (at === slot && !cooler) continue;
       const start = socket.owner.localToWorld(socket.centre.clone());
       if (cooler) start.add(host.position);
       const delta = destination.owner.localToWorld(destination.centre.clone()).sub(start);
-      delta.multiplyScalar(1 - Ze(phase(id), .32, .97));
+      const released = mate ? Math.min(phase(id), phase(mate.id)) : phase(id);
+      delta.multiplyScalar(1 - Ze(released, .32, .97));
       if (delta.lengthSq() > .0001) active.push({ plug, delta });
     }
     if (!active.length) continue;
@@ -17883,7 +17912,9 @@ function solveSockets() {
   opening('nic-1/osfp', parts.get('nic-1'), cxPort, [19, 28, 4]);
   opening('riser-1/lan1', parts.get('riser-1'), ptgLan[0], [11, 13, 3]);
   opening('riser-1/lan2', parts.get('riser-1'), ptgLan[1], [11, 13, 3]);
-  opening('main-1/bt1', parts.get(mainId), bt1Datum, [20, 4, 20]);
+  // BT1's fixed rim and spring are up to 5.71 mm above the PCB. The
+  // empty seat starts at board level, not three millimetres below it.
+  opening('main-1/bt1', parts.get(mainId), [bt1Datum[0], bt1Datum[1] + 3, bt1Datum[2]], [20, 6, 20]);
   for (const [key, slot] of terminalSlots) {
     const socket = fixedSockets.get(key);
     if (lab?.visible && slot === 'gpu-1/power') continue;
@@ -17955,7 +17986,9 @@ function guideOutOfView(id, to) {
     // A menu can operate the opposite latch on a DIMM, or the other
     // end of a harness. The selected part can be metres from the stroke.
     const body = targetBox(id);
-    return needsAngle(hasGrip(id) ? contactPoint(id, 0) : body?.getCenter(new I()), body);
+    const centre = hasGrip(id) ? contactPoint(id, 0) : body?.getCenter(new I());
+    if (centre && isBoardFeed(id)) connectorTip(id, centre);
+    return needsAngle(centre, body);
   }
   // An empty slot is only a few mm across. For upright cards include
   // the whole seated drawing and its vertical approach, as in playback.
@@ -18020,6 +18053,7 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
       const axis = seat?.axis.clone().transformDirection(seat.node.matrixWorld);
       const point = seat && node ? node.localToWorld(seat.axis.clone().multiplyScalar(seat.depth)) : box.getCenter(new I());
       if (hasGrip(part)) inspectTip(part, point);
+      if (isBoardFeed(part)) connectorTip(part, point);
       entries.push({ id, part, box, axis, node, point, seated: !!body });
       group.union(box);
     }
@@ -18027,15 +18061,43 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
     if (mounting) place(...prior);
   }
   if (!entries.length) { endAction(); return 0; }
+  // A loose plug can be behind a different obstruction from the empty
+  // jack. Keep both in sight when a rejected insertion springs back.
+  if (contact && mounting) for (const entry of entries) {
+    const rest = targetBox(entry.part);
+    if (!rest) continue;
+    const p = rest.getCenter(new I()), kind = definitions.get(entry.part)?.kind;
+    // The two levels on the drive backplane are farther apart than
+    // adjacent board headers. A swapped lead can spring to either level.
+    if (entry.box.distanceToPoint(p) < 60 || (kind === 'bp-power' && inChassis(p.sub(chassis.position))))
+      entry.rest = rest.clone();
+  }
   const centre = group.getCenter(new I()), local = centre.clone().sub(chassis.position);
   const server = inChassis(local);
   const view = server ? 'iso' : centre.x > 338 ? 'table' : 'rack';
   const first = entries[0].id;
-  // During a live-contact illustration the vertical travel is only a
-  // few millimetres. Look along the cards instead of down their edges.
-  const [yaw, tilt] = (contact && chassis.position.x < 300 && /^gpu-\d+$/.test(moving[0]) ?
-    [local.x > 0 ? -7 : 7, 47] : actionAngles(entries, group, view, destination, moving[0])).map(on);
+  // A short live-contact stroke barely raises the card. Sight down its
+  // own PCB, clear of the next cooler and the neighbouring NVLink pair.
+  const [yaw, tilt] = (contact && /^gpu-\d+$/.test(moving[0]) ?
+    [chassis.position.x < 300 ? -10 : 190, 68] :
+    contact && definitions.get(moving[0])?.kind === 'bp-root' ? [90, 26] :
+    contact && moving[0] === 'inlet-1/plug' ? [0, 20] :
+    contact && coolerHeader(moving[0]) ? (local.x < 0 ? [150, 55] : [-150, 55]) :
+    actionAngles(entries, group, view, destination, moving[0])).map(on);
   const boxes = entries.map(entry => actionBounds(entry, server));
+  for (const entry of entries) if (entry.rest) boxes.push(entry.rest);
+  // When working on a power harness, preserve the sight line to its
+  // neighbouring disconnected leg, including a non-default pairing.
+  if (contact) for (const entry of entries) {
+    if (!isBoardFeed(entry.part)) continue;
+    const sibling = entry.part.endsWith('B') ? entry.part.slice(0, -1) : entry.part + 'B';
+    if (previous[1][sibling] !== 'bench') continue;
+    const mate = targetBox(sibling);
+    if (mate && mate.distanceToPoint(entry.point) < 38) {
+      entry.mate = mate.clone();
+      boxes.push(entry.mate);
+    }
+  }
   // Unlike storage on the main bench, the flip and placement on the
   // H100 pad are the lesson. Keep both contact surfaces in the same shot.
   if (lab?.visible && /^h100\/(back|spring|pcb|cooler)$/.test(moving[0]))
@@ -18167,9 +18229,11 @@ function actionAngles(entries, group, view, destination, subject) {
   // The aisle behind a loose server is clear. On the slides that same
   // sightline runs through the next server, even with the lid removed.
   const onRails = chassis.position.x < 300;
-  // On the ESD mat the card, its optics and the attached LC plugs are
-  // handled from above. The rear-aisle approach only fits a seated card.
-  if (view === 'table' && /^(lc-\d+\/near|sfp-\d+(\/bail)?|ocp-1\/bolt)$/.test(subject)) return [0, 72];
+  // Look into the two cages on the mat. From overhead the next empty
+  // port is hidden by the PCB and the LC aperture by the bail.
+  if (view === 'table' && /^lc-\d+\/near$/.test(subject)) return benchFibreAngle(subject, destination);
+  if (view === 'table' && /^sfp-\d+(\/bail)?$/.test(subject)) return [180, 12];
+  if (view === 'table' && subject === 'ocp-1/bolt') return [0, 72];
   if (!multiple && subject.endsWith('/near')) {
     if (subject.startsWith('ac-')) {
       const sign = entries[0].point.x < chassis.position.x ? 1 : -1;
@@ -18178,7 +18242,7 @@ function actionAngles(entries, group, view, destination, subject) {
     }
     if (subject.startsWith('dac-')) return [165, 1];
     if (subject.startsWith('lc-')) return [210, 16];
-    if (subject === 'lan-2/near') return [210, 8];
+    if (secondLan(subject, destination)) return [210, 8];
     return [160, 1];
   }
   if (/^h100\/(back|spring|pcb|cooler)$/.test(subject)) return [0, 70];
@@ -18235,6 +18299,7 @@ function actionAngles(entries, group, view, destination, subject) {
   if (work === 'panel-jp1') return [-155, 77];
   if (work === 'panel-root') return [-115, 85];
   if (work === 'stby-board') return [0, 33];
+  if (work === 'stby-root') return standbyAngles;
   if (work === 'aiom-ra') return [-30, 52];
   if (work === 'pcie-bottom') {
     // Through the service gap above the rear wall, clear of the mat.
@@ -18244,7 +18309,7 @@ function actionAngles(entries, group, view, destination, subject) {
   }
   if (work === 'gpu-feed') {
     if (entries.length > 2) return [0, 85];
-    return [entries[0].point.x < chassis.position.x ? -90 : 90, 68];
+    return feedAngles(entries[0].point);
   }
   if (subject === 'battery-1') return [-35, 68];
   if (subject === 'inlet-1/plug') return [18, 35];
@@ -18335,7 +18400,7 @@ function fitAction(instant) {
   const bounds = canvas.getBoundingClientRect(), workspace = canvas.closest('.workspace');
   const top = (workspace?.querySelector('.model-title')?.getBoundingClientRect().bottom ?? bounds.top) - bounds.top;
   const bottom = bounds.bottom - (workspace?.querySelector('.dock')?.getBoundingClientRect().top ?? bounds.bottom);
-  const slope = Math.tan(on(camera.fov) / 2);
+  const slope = Math.tan(on(normalFov) / 2);
   const horizontal = slope * camera.aspect * Kg(1 - 96 / width, .73, .86);
   const upper = slope * Kg(1 - 2 * (top + 27) / height, .28, .79);
   const lower = slope * Kg(1 - 2 * (bottom + 27) / height, .28, .79);
@@ -18483,7 +18548,14 @@ function actionBlockers(entries, eye, right, up, blockers, solids = actionFrame.
     }
     return obscured;
   };
-  for (const { box, point: centre } of entries) {
+  for (const { box, point: centre, rest, mate } of entries) {
+    if (mate) {
+      const tip = mate.getCenter(new I());
+      tip.x += 5 * Math.sign(tip.x - chassis.position.x);
+      probe(tip, mate);
+      probe(tip.clone().add(new I(0, -10, 0)));
+    }
+    if (rest) probe(rest.getCenter(new I()), rest);
     const size = box.getSize(new I()), span = Math.max(size.x, size.y, size.z);
     if (span > 165) {
       // Check the near face rather than tracing through a full length
@@ -18494,6 +18566,32 @@ function actionBlockers(entries, eye, right, up, blockers, solids = actionFrame.
       continue;
     }
     const blocked = probe(centre, box);
+    // The STBY boot slides straight up between two folded ribbons.
+    // Check the full stroke so the freed plug and socket both stay visible.
+    if (definitions.get(entries[0].part)?.kind === 'stby-root') {
+      for (const sign of [-1, 1]) {
+        const offset = new I(0, sign * standbyStroke, 0);
+        probe(centre.clone().add(offset), box.clone().translate(offset));
+      }
+    }
+    // A plug can be visible while the lip directly below it is hidden
+    // by the next folded ribbon. Test the exposed cheek and its socket
+    // as well as the top of the release stroke, using the actual seat.
+    if (isBoardFeed(first) || isFanHeader(first)) {
+      const feed = isBoardFeed(first);
+      let nearest = feed ? 11 : 46, lip;
+      for (const [slot, socket] of bySocket) {
+        if (!(feed ? isBoardFeed(slot) : isFanHeader(slot))) continue;
+        const at = socket.owner.localToWorld(socket.mouth.clone());
+        if (feed) at.x += 5 * Math.sign(at.x - chassis.position.x);
+        const dist = at.distanceTo(centre);
+        if (dist < nearest) { nearest = dist; lip = at; }
+      }
+      if (lip) {
+        probe(lip.clone().add(new I(0, 2, 0)));
+        if (feed) probe(lip.clone().add(new I(0, 7, 0)));
+      }
+    }
     const plug = coolerHeader(first) || isBoardFeed(first) || /^wire-\d+\/(lift|pull)/.test(entries[0].part);
     if (plug) probe(centre.clone().add(new I(0, 11, 0)));
     // A peripheral ray can miss the part altogether and make an entire
@@ -18723,7 +18821,8 @@ function projectGuide() {
 
 // One camera and one scene for the whole room. Draw only on a change, or
 // while the operator is moving. The application owns the assembly clock.
-const camera = new mn(32, 1, 1, 20000);
+const normalFov = 32;
+const camera = new mn(normalFov, 1, 1, 20000);
 const renderer = new Ug({ canvas, antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
 renderer.setClearColor(0, 0);
 renderer.toneMapping = Ic;
@@ -18764,6 +18863,7 @@ function tick(now) {
   if (flight) {
     const { start, end, time, duration, arc, crest } = flight;
     const t = Ze((now - time) / duration, 0, 1);
+    camera.fov = fs(start.fov, end.fov, t);
     let pan = t, distance = fs(start.d, end.d, t);
     // Pull back during long transfers between close-ups. This keeps the
     // apparent travel speed bounded as the camera approaches a tiny socket.
@@ -18919,17 +19019,19 @@ function rackPassage(from, to, start, end) {
     eye.z = fs(inner.z, outerEye.z, Ze(u, .24, .93));
   };
 }
-function navigate(c, yaw, tilt, d, instant = false, action = false) {
+function navigate(c, yaw, tilt, d, instant = false, action = false, fov = normalFov) {
   const startDir = camera.position.clone().sub(orbit.target);
-  const start = { c: orbit.target.clone(), d: startDir.length(), yaw: Math.atan2(startDir.x, startDir.z),
+  const start = { c: orbit.target.clone(), fov: camera.fov, d: startDir.length(), yaw: Math.atan2(startDir.x, startDir.z),
     tilt: Math.asin(Kg(startDir.normalize().y, -1, 1)) };
   yaw = start.yaw + Math.atan2(Math.sin(yaw - start.yaw), Math.cos(yaw - start.yaw));
   tilt = Kg(tilt, -Math.PI / 2 + .001, Math.PI / 2 - .001);
-  const end = { c, yaw, tilt, d: Kg(d, orbit.minDistance, orbit.maxDistance) };
-  const same = start.c.distanceToSquared(c) < 1e-6 && Math.abs(start.d - end.d) < .001 &&
+  const end = { c, yaw, tilt, fov, d: Kg(d, orbit.minDistance, orbit.maxDistance) };
+  const same = Math.abs(start.fov - fov) < .001 && start.c.distanceToSquared(c) < 1e-6 && Math.abs(start.d - end.d) < .001 &&
     Math.abs(start.yaw - yaw) < 1e-6 && Math.abs(start.tilt - tilt) < 1e-6;
   if (instant || motion.matches || same) {
     flight = null;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
     orbit.target.copy(c);
     camera.position.copy(c).addScaledVector(cameraVector(yaw, tilt), end.d);
     orbit.update();
@@ -18956,7 +19058,7 @@ function navigate(c, yaw, tilt, d, instant = false, action = false) {
 function fitBox(b, yaw, tilt, padding = 1.26, instant = false) {
   const forward = cameraVector(yaw, tilt), right = new I(Math.cos(yaw), 0, -Math.sin(yaw));
   const up = new I().crossVectors(forward, right), mid = b.getCenter(new I());
-  const p = new I(), slope = Math.tan(on(camera.fov) * .5);
+  const p = new I(), slope = Math.tan(on(normalFov) * .5);
   let d = 12;
   for (let i = 0; i < 8; i++) {
     p.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).sub(mid);
@@ -18975,7 +19077,7 @@ function view(mode, instant = false) {
     beginManual();
     const delta = camera.position.clone().sub(orbit.target);
     navigate(orbit.target.clone(), Math.atan2(delta.x, delta.z), Math.asin(delta.y / delta.length()),
-      delta.length() * (mode === 'zoom-in' ? .76 : 1.32));
+      delta.length() * (mode === 'zoom-in' ? .76 : 1.32), false, false, camera.fov);
     return;
   }
   endAction();
@@ -19021,12 +19123,17 @@ function view(mode, instant = false) {
   if (currentView === 'front') return fitBox(size, 0, 0, 1.35, instant);
   if (currentView === 'rear') {
     if (chassis.position.x < 300 && chassis.position.z > 0 && chassis.position.z <= slideZ['rack/extended']) {
-      // When extended the rear is deep inside the bay. Keep the eye in
-      // this 4U opening, above the AC loops and below the next server.
-      const distance = 40 + Math.max(312 / camera.aspect, 137) / Math.tan(on(camera.fov) * .5);
-      return navigate(c.add(new I(0, 0, -371)), Math.PI, Math.max(on(6), Math.asin(72 / distance)), distance, instant);
+      // Look down the open 4U bay. Backing up to fit a narrow window
+      // would put the orbit through both PDUs and the adjacent servers.
+      const extended = chassis.position.z === slideZ['rack/extended'];
+      const distance = extended ? 470 : 375;
+      const half = Math.max(294 / camera.aspect, 134);
+      const fov = Math.max(normalFov, 2 * Math.atan(half / (distance - 22)) * 180 / Math.PI);
+      return navigate(c.add(new I(0, 0, -371)), Math.PI, on(extended ? 7 : 5), distance, instant, true, fov);
     }
-    return fitBox(size, Math.PI, .012, 1.37, instant);
+    // At eye level a cross-patched IEC cord lines up with the other
+    // three strain reliefs. Stay just above their horizontal run.
+    return fitBox(size, Math.PI, chassis.position.x < 300 ? on(8) : .012, 1.37, instant);
   }
   if (currentView === 'top') return fitBox(size, 0, on(89.9), 1.29, instant);
   if (chassis.position.x < 300 && chassis.position.z < 400) {
@@ -19064,14 +19171,38 @@ function inChassis(local) {
 const ibFront = /^(dac-1\/far|switch\/dac-)/;
 // Look past the released OSFP boot at the switch opening.
 const ibAngles = [-44, -13];
+// A patch cord can be moved to either RJ45 jack. Only a loose end on
+// the loom uses its own numbered parking position.
+function secondLan(id, destination) {
+  if (!/^lan-\d+\/near$/.test(id)) return false;
+  const slot = destination && destination !== 'bench' ? destination : previous[1][id];
+  return slot === 'bench' ? id === 'lan-2/near' : slot === 'riser-1/lan2';
+}
+function benchFibreAngle(id, destination) {
+  const slot = destination && destination !== 'bench' ? destination : previous[1][id];
+  const optic = slot?.split('/')[0];
+  // On the mat the module is only 4.5 mm off the deck. Sight across
+  // the strain relief, instead of looking along the two fibre jackets.
+  if (previous[1][optic] === 'bench') return [optic === 'sfp-1' ? 143 : 217, 39];
+  return [180, 10];
+}
 function patchAngles(id, onCart) {
-  if (onCart) return [0, 72];
+  // A loose cable rests flat, but an empty inlet travels with the
+  // PSU or transceiver. Face its mouth, including on the service mat.
+  if (onCart && /^lc-\d+\/near$/.test(id) && previous[1][id] !== 'bench') return benchFibreAngle(id);
+  if (onCart && patchTravel.has(id)) return previous[1][id] === 'bench' ? [0, 72] : [180, 7];
+  if (onCart && patchJacks.has(id)) return [180, 7];
   if (ibFront.test(id)) return ibAngles;
-  if (/^lc-\d+\/far$/.test(id) || id.startsWith('switch/lc-')) return [174, 5];
-  if (id === 'lan-2/near') return [210, 5];
+  if (/^lc-\d+\/far$/.test(id) || id.startsWith('switch/lc-')) return [176, 8];
+  if (/^(lan-\d+\/near|riser-1\/lan\d+)$/.test(id)) return [195, 16];
+  if (/^(lc-\d+\/near|sfp-\d+\/lc)$/.test(id)) return [182, 6];
   if (/^(?:ac-\d+\/near|psu-\d+\/ac)$/.test(id)) {
     const pulled = chassis.position.x < 300 && chassis.position.z > 0;
-    return pulled ? [180, 16] : [186, 5];
+    // Sight past the next AC jacket to the hanging plug below the
+    // outside inlet, including a PSU moved to the leftmost bay.
+    if (!pulled && chassis.position.x < 300 && /^psu-/.test(id) &&
+        previous[1][id.split('/')[0]] === 'chassis/psu1') return [185, 7];
+    return pulled ? [180, 6] : [186, 5];
   }
   if (remote.has(id) || id.endsWith('/far')) return [189, 10];
   return [180, 8];
@@ -19149,17 +19280,31 @@ function focus(id) {
   const kind = definitions.get(id)?.kind;
   // F on a seated connector uses its own approach side, including a
   // blind-mate socket that travelled to the bench with its fan carrier.
+  const withFrame = kind === 'fan-header' && previous[1][id.replace('/lift', '/pull')] !== 'bench';
+  if ((inServer && serviceEnd(id)) || (!inServer && withFrame)) {
+    setView(inServer ? 'iso' : 'table');
+    focusId = id;
+    return frameServiceEnd(id, box);
+  }
   const port = /^(fan-socket|pcie-bottom|bottom-root|aiom-root|bp-power|bp-sas|bp-mcio|bp-sata|rear-com|rear-vga|inlet)$/.test(kind);
-  if (inServer && kind === 'pcie-bottom' && raisedTray()) {
+  if (inServer && (kind === 'pcie-bottom' || bottomSocket.test(id)) && raisedTray()) {
     // A single detached plug stays under the board, beside its socket.
     setView('iso');
     focusId = id;
     return navigate(c, on(underTrayAngles[0]), on(underTrayAngles[1]), underTrayDistance);
   }
-  if ((inServer || kind === 'fan-socket') && previous[1][id] !== 'bench' &&
-      (port || id === 'ocp-1/bolt' || id === 'inlet-1/route')) {
+  // A released end is logically free even while the other end keeps
+  // it inside the case. Frame the physical plug, including its approach.
+  if ((inServer || (kind === 'fan-socket' && previous[1][id] !== 'bench')) &&
+      (port || kind === 'pcie-top' || kind === 'stby-board' ||
+        id === 'ocp-1/bolt' || id === 'inlet-1/route')) {
     const mode = inServer ? 'iso' : 'table';
-    const [a, b] = actionAngles([{ id, point:c }], box, mode, undefined, id).map(on);
+    // A ribbon rerouted to another lane bends across the normal line
+    // of sight. Its drawn terminal is a geometry reference only.
+    const far = kind === 'pcie-top' && previous[1][id.replace('/pull', '/lift')];
+    const rerouted = far && far !== 'bench' && far !== terminalSlots.get(id.split('/')[0] + '/a');
+    const [a, b] = (rerouted ? [-32, 44] : kind === 'inlet' ? [0, 20] :
+      actionAngles([{ id, point:c }], box, mode, undefined, id)).map(on);
     const d = Math.max(238, box.getSize(new I()).length() * 2.8);
     setView(mode);
     focusId = id;
@@ -19191,6 +19336,10 @@ function focus(id) {
   const bolt = /bolt|hole/.test(id);
   let yaw = on(-14), tilt = on(64);
   if (/^rail\/(inner|outer)-/.test(id)) [yaw, tilt] = placementAngles([id], box, false).map(on);
+  else if (onTable && !inServer && (/^ocp-1\/port[12]$/.test(id) ||
+      (/^sfp-\d+(\/bail)?$/.test(id) && previous[1][id.split('/')[0]] !== 'bench'))) {
+    yaw = Math.PI; tilt = on(7);
+  }
   else if (onTable && !inServer) { yaw = 0; tilt = on(73); }
   else if (id === 'chassis/release' || /^outer-\d+\//.test(id) || /^inner-\d+\/slide$/.test(id)) {
     [yaw, tilt] = actionAngles([{ id }], box, 'rack', undefined, id).map(on);
@@ -19224,7 +19373,16 @@ function focus(id) {
   box.setFromCenterAndSize(c, size);
   setView(inServer ? 'iso' : onTable ? 'table' : 'rack');
   focusId = id;
-  if (inServer && id === 'main-1/jipmb1') return frameInlet(id, box);
+  if (inServer && id === 'main-1/jipmb1') return frameInlet(id, targetBox(id));
+  if (inServer && (/^backplane-1\/power\d+$/.test(id) || /^daughter-1\/mcio\d+$/.test(id) && !bottomSocket.test(id))) {
+    const paired = occupied.get(peerSlots.get(id));
+    const rerouted = paired?.endsWith('/lift') && previous[1][paired] !== terminalSlots.get(paired.split('/')[0] + '/a');
+    const [a,b] = (id.startsWith('backplane-') ? [-115,72] : rerouted ? [-22,44] : [0,59]).map(on);
+    // The generic inspection envelope is wider than the neighbouring
+    // ribbon. Use the lip of the real aperture to test its line of sight.
+    inspectControl(id, targetBox(id), c, a, b, 238);
+    return navigate(c, a, b, 238);
+  }
   if (id === 'system') return fitBox(box.expandByScalar(24), 0, on(3), 1.5);
   if (external) {
     const [a, b] = patchAngles(id, onTable && !inServer);
@@ -19251,12 +19409,12 @@ function focus(id) {
     if (id.startsWith('cpu-')) obstructions.add(bindings.get(id.replace('cpu-', 'sink-') + '/tim'));
     return navigate(c, 0, tilt, distance);
   }
-  if (inServer && (isFanHeader(id) || coolerHeader(id))) return frameFanHeader(id, box);
+  if (inServer && (isFanHeader(id) || coolerHeader(id))) return frameFanHeader(id, targetBox(id));
   if (inServer && isBoardFeed(id)) {
     // Both legs sit directly underneath a double-width accelerator.
     // Keep the eye above its shroud and the neighbouring branch in frame.
-    const yaw = on(c.x < chassis.position.x ? -90 : 90), tilt = on(68), distance = 208;
-    inspectControl(id, box, c, yaw, tilt, distance);
+    const [yaw, tilt] = feedAngles(c).map(on), distance = 208;
+    inspectControl(id, targetBox(id), c, yaw, tilt, distance);
     return navigate(c, yaw, tilt, distance);
   }
   fitBox(box, yaw, tilt, 1.6);
@@ -19270,7 +19428,7 @@ function inspectTip(id, point) {
   if (target?.g) point.copy(target.g.localToWorld(target.point.clone()));
 }
 // Follow the live module through a port swap. The rear view sees the
-// metal rim around the LC opening; on the mat the top is exposed instead.
+// metal rim around the LC opening, even on a card moved to the mat.
 // The midpoint of the two fibres falls in the gap between their boots.
 function connectorTip(id, p) {
   // Even a released 8-pin boot beside its mate is covered by its wires.
@@ -19279,9 +19437,8 @@ function connectorTip(id, p) {
     p.x += Math.sign(p.x - chassis.position.x) * 5;
   }
   if (/^sfp-\d+$/.test(id)) {
-    if (inChassis(p.clone().sub(chassis.position))) bindings.get(id).localToWorld(p.set(-5.1, 3.79, sfpFace + .2));
-    else if (previous[1][id] !== 'bench') bindings.get(id).localToWorld(p.set(0, 4.1, -6));
-  } else if (/^lc-\d+\/near$/.test(id) && p.x > 325 && !inChassis(p.clone().sub(chassis.position))) {
+    if (previous[1][id] !== 'bench') bindings.get(id).localToWorld(p.set(-5.1, 3.79, sfpFace + .2));
+  } else if (/^lc-\d+\/(near|far)$/.test(id) && p.x > 325 && !inChassis(p.clone().sub(chassis.position))) {
     bindings.get(id).localToWorld(p.set(0, 1.9, -8));
   }
 }
@@ -19336,25 +19493,113 @@ function inspectControl(id, box, centre, yaw, tilt, distance) {
   const up = new I().crossVectors(forward, right);
   const solids = new Set();
   const protect = node => node?.traverseVisible(m => { if (m.isMesh) solids.add(m); });
-  protect(bindings.get(id));
-  if (id.startsWith('wire-')) protect(parts.get(id.split('/')[0]));
-  actionBlockers([{id, part:id, point:centre, box}], centre.clone().addScaledVector(forward, distance),
+  // A loose plug and its socket need to remain usable in the same shot.
+  // Follow the connected end across cable swaps, not the wire number.
+  let rest, part = id === 'main-1/stby' ? 'wire-43/lift' : id;
+  if (/^main-1\/mcio/.test(id)) {
+    const paired = occupied.get(peerSlots.get(id) || (id === 'main-1/mcio19' ? 'main-1/ra1' : ''));
+    if (paired?.endsWith('/pull')) {
+      part = paired.replace('/pull', '/lift');
+      rest = targetBox(part);
+    }
+  } else if (previous[1][id] === 'bench' && /^(pcie-top|pcie-root|bottom-root|aiom-root|direct-nvme)$/.test(definitions.get(id)?.kind)) {
+    const mate = id.endsWith('/lift') ? id.replace('/lift', '/pull') : id.replace('/pull', '/lift');
+    const at = previous[1][mate];
+    const jack = at === 'main-1/ra1' ? 'main-1/mcio19' : peerSlots.get(at);
+    if (jack) rest = placementSeat(jack)?.box;
+  }
+  protect(bindings.get(part));
+  if (part.startsWith('wire-')) protect(parts.get(part.split('/')[0]));
+  actionBlockers([{id, part, point:centre, box, rest}], centre.clone().addScaledVector(forward, distance),
     right, up, obstructions, solids);
 }
+// The same approach applies from the end, the socket and the picker.
+function serviceEnd(id) {
+  return /^(main-1\/(mcio\d+|stby|bp[12]|jf1|ra1)|raid-1\/J1[78])$/.test(id) ||
+    /^(stby-root|bp-root|panel-root|pcie-root|bottom-root|aiom-root|direct-nvme|raid-head-.*)$/.test(definitions.get(id)?.kind);
+}
+const standbyAngles = [12, 26];
+function frameStandby(id, box) {
+  const [yaw, tilt] = standbyAngles.map(on), c = box.getCenter(new I()), distance = 238;
+  inspectControl(id, box, c, yaw, tilt, distance);
+  return navigate(c, yaw, tilt, distance, false, true);
+}
+function frameServiceEnd(id, box) {
+  if (id === 'main-1/stby' || definitions.get(id)?.kind === 'stby-root') return frameStandby(id, box);
+  const c = box.getCenter(new I()), d = 238;
+  const kind = definitions.get(id)?.kind;
+  if (/^(pcie-root|bottom-root|aiom-root|direct-nvme)$/.test(kind) || /^main-1\/mcio/.test(id)) {
+    const lower = kind ? kind !== 'pcie-root' : /mcio(?:9|10|19|20)$/.test(id);
+    // The freed far end folds across the cable's other cheek.
+    const farFree = kind ? previous[1][id.replace('/lift', '/pull')] === 'bench' : !occupied.has(peerSlots.get(id));
+    const [yaw, tilt] = (lower ? [120, 43] : [farFree ? -30 : 30, 43]).map(on);
+    inspectControl(id, box, c, yaw, tilt, d);
+    return navigate(c, yaw, tilt, d, false, true);
+  }
+  const side = c.x < chassis.position.x ? -1 : 1;
+  const first = /^main-1\/bp/.test(id) ? [90, 26] : kind === 'bp-root' ? [0, 26] :
+    id.startsWith('raid-1/') || kind?.startsWith('raid-head') ? [-111, 48] : [side * 20, 56];
+  // Try direct views before making foreground metal translucent.
+  const sight = new jf(), seat = placementSeat(id);
+  let best;
+  for (const angles of [first, [side * 90, 45], [-side * 90, 35], [0, 26], [180, 56], [0, 75], [90, 26], [-90, 75]]) {
+    const [yaw, tilt] = angles.map(on);
+    inspectControl(id, box, c, yaw, tilt, d);
+    // An overhanging strain relief can obscure its own plug even
+    // with no external obstruction. Test what a centre click will hit.
+    sight.ray.origin.copy(c).addScaledVector(cameraVector(yaw, tilt), d);
+    sight.ray.direction.copy(c).sub(sight.ray.origin).normalize();
+    const hit = closestSurface(sight, obstructions);
+    const clear = hit && hitId(hit) === id || seat && sight.ray.intersectBox(seat.box, point) &&
+      point.distanceTo(sight.ray.origin) <= (hit?.distance ?? Infinity) + seat.tolerance;
+    const cost = obstructions.size + (clear ? 0 : 100);
+    if (!best || cost < best.cost) best = { yaw, tilt, cost, hidden: [...obstructions] };
+    if (!cost) break;
+  }
+  obstructions.clear();
+  for (const mesh of best.hidden) obstructions.add(mesh);
+  return navigate(c, best.yaw, best.tilt, d, false, true);
+}
+function inspectPlugs(keys, boxes, mid, yaw, tilt, distance) {
+  // The envelope of one long harness can contain all its neighbours.
+  // Probe actual grip points and protect every candidate plug.
+  inspection = keys[0];
+  obstructions.clear();
+  feedStrands.clear();
+  const solids = new Set(), entries = keys.map((id, i) => {
+    bindings.get(id)?.traverseVisible(m => { if (m.isMesh) solids.add(m); });
+    return { id, part:id, point:boxes[i].getCenter(new I()), box:boxes[i] };
+  });
+  const forward = cameraVector(yaw, tilt), right = new I(Math.cos(yaw), 0, -Math.sin(yaw));
+  actionBlockers(entries, mid.clone().addScaledVector(forward, distance),
+    right, new I().crossVectors(forward, right), obstructions, solids);
+}
 function frameInlet(id, box) {
-  const c = box.getCenter(new I()), yaw = on(18), tilt = on(35), distance = 260;
+  const c = box.getCenter(new I()), yaw = 0, tilt = on(27), distance = 260;
   inspectControl(id, box, c, yaw, tilt, distance);
   return navigate(c, yaw, tilt, distance, false, true);
 }
 function frameFanHeader(id, box) {
   const pwm = coolerHeader(id);
   const c = box.getCenter(new I()), distance = pwm ? 230 : 190;
-  const [yaw, tilt] = (pwm ? (c.x < chassis.position.x ? [150, 58] : [-90, 48]) : [165, 53]).map(on);
+  const [yaw, tilt] = (pwm ? (c.x < chassis.position.x ? [150, 55] : [-150, 55]) : [165, 60]).map(on);
   inspectControl(id, box, c, yaw, tilt, distance);
   return navigate(c, yaw, tilt, distance, false, true);
 }
+function feedAngles(point) {
+  return [point.x < chassis.position.x ? -90 : 90, 68];
+}
 const isBoardFeed = id => definitions.get(id)?.kind === 'gpu-feed' || /^main-1\/gpu\d+$/.test(id);
-function placementSeat(id) {
+// A carrier must be withdrawn before receiving a disk. During selection
+// indicate the accessible front of a seated tray, not its hidden interior.
+function placementSeat(id, choosing = aimed.has(id)) {
+  if (choosing && /^drive-\d+\/disk$/.test(id)) {
+    const tray = id.split('/')[0];
+    if (previous[1][tray] !== 'bench') {
+      const face = joints.get(tray + '/face').g.localToWorld(new I(0, 0, 60));
+      return { box:new ln().setFromCenterAndSize(face, new I(14, 65, 4)) };
+    }
+  }
   if (highlightId?.startsWith('blank-') && placementSeats.has(id)) return placementSeats.get(id);
   return openings.get(id) || placementSeats.get(id);
 }
@@ -19380,19 +19625,31 @@ function contactAnchor(slot, key) {
 }
 function targetPoint(id) {
   const seat = placementSeat(id);
-  return seat ? projectPoint(seat.box.getCenter(new I())) : anchor(id);
+  if (!seat) return anchor(id);
+  const p = seat.box.getCenter(new I());
+  // The released 8-pin boot covers the centre of its receptacle.
+  // Project the visible outer rim, on the same side as the grip.
+  if (/^main-1\/gpu\d+$/.test(id)) p.x += Math.sign(p.x - chassis.position.x) * 5;
+  return projectPoint(p);
 }
 const bottomSocket = /^daughter-1\/mcio(?:9|10|20)$/;
 const underTrayAngles = [240, -24], underTrayDistance = 170;
 const raisedTray = () => previous[1]['daughter-1/prelift'] === 'open';
 function placementAngles(ids, box, loose) {
   const all = pattern => ids.every(id => pattern.test(id));
-  if (loose && all(/^(sfp-\d+\/lc|ocp-1\/port\d+)$/)) return [0, 72];
-  if (ids.every(isFanHeader)) return [180, 50];
+  if (ids.length > 1 && all(/^main-1\/mcio(?!9$|10$|19$|20$)/)) return [-30, 43];
+  if (loose && all(/^ocp-1\/port\d+$/)) return [180, 7];
+  if (all(/^drive-\d+\/disk$/)) return loose ? [0, 72] : [0, chassis.position.x > 300 ? 16 : 4];
+  if (ids.every(isFanHeader)) return [180, 52];
+  if (ids.every(id => definitions.get(id)?.kind === 'bp-power' || /^backplane-1\/power/.test(id))) return [-115, 72];
+  if (!loose && ids.every(isBoardFeed)) return feedAngles(box.getCenter(new I()));
   if (all(/^h100\/bracket\//)) return [90, 16];
   if (all(/^riser-1\/hole/)) return [-90, 16];
   if (all(/^riser-1\/mount/)) return [90, 18];
   if (all(/^gpu-\d+\/power$/)) return [0, 57];
+  if (loose && all(/^sfp-\d+\/lc$/) && ids.every(id => previous[1][id.split('/')[0]] === 'bench'))
+    return [150, 38];
+  if (loose && all(/^(psu-\d+\/ac|sfp-\d+\/lc)$/)) return [180, 7];
   if (all(/^rail\/outer-/)) return [ids[0].endsWith('1') ? 21 : -21, 9];
   if (all(/^rack\//)) return [-18, 19];
   if (all(ibFront)) return ibAngles;
@@ -19424,11 +19681,15 @@ function placementAngles(ids, box, loose) {
 // A picker may have two levels (part, then port). Its single return
 // pose lives only while the picker is open and has no hardware history.
 function saveView() {
-  const c = orbit.target.clone(), eye = camera.position.clone().sub(c);
-  const yaw = Math.atan2(eye.x, eye.z), tilt = Math.asin(Kg(eye.y / eye.length(), -1, 1));
+  // Reopening a picker while it is returning should keep the intended
+  // view, not a transient point somewhere between the bench and rack.
+  const end = flight?.end;
+  const c = (end?.c ?? orbit.target).clone(), eye = camera.position.clone().sub(c);
+  const yaw = end?.yaw ?? Math.atan2(eye.x, eye.z), tilt = end?.tilt ?? Math.asin(Kg(eye.y / eye.length(), -1, 1));
+  const distance = end?.d ?? eye.length(), fov = end?.fov ?? camera.fov;
   const view = currentView, id = focusId, inspect = inspection, mask = closeup, exploded = spread;
   const blocked = [...obstructions], strands = [...feedStrands];
-  return (instant = false) => {
+  return async (instant = false) => {
     if (spread !== exploded) { spread = exploded; refresh(); }
     focusId = id;
     inspection = inspect;
@@ -19438,7 +19699,14 @@ function saveView() {
     for (const node of blocked) obstructions.add(node);
     for (const strand of strands) feedStrands.add(strand);
     setView(view);
-    return navigate(c, yaw, tilt, eye.length(), instant, true);
+    navigate(c, yaw, tilt, distance, instant, true, fov);
+    // The presentation timestamp can trail performance.now() by a frame.
+    // Wait for the returning flight itself, not a timer of equal duration.
+    // A manual takeover or another view replaces that flight immediately.
+    const returning = flight;
+    while (returning && returning === flight && !disposed) {
+      await new Promise(requestAnimationFrame);
+    }
   };
 }
 let pickingSocket;
@@ -19458,7 +19726,7 @@ function aimTargets(ids, socket) {
   inspection = null;
   const group = new ln(), boxes = [];
   for (const id of ids) {
-    const box = placementSeat(id)?.box || targetBox(id);
+    const box = placementSeat(id, true)?.box || targetBox(id);
     if (!box || box.isEmpty() || aimed.has(id)) continue;
     aimed.add(id);
     boxes.push(box);
@@ -19480,8 +19748,13 @@ function aimTargets(ids, socket) {
   const server = inChassis(local);
   const loose = !server && mid.x > 338;
   const cartEnds = patchEnds && loose;
-  const angles = cartEnds ? [0, 72] : patchEnds && !keys.every(id => ibFront.test(id)) ?
-    [180, 7] : placementAngles(keys, group, loose);
+  // An oblique view of the hanging IEC ends separates them from the
+  // PCIe blanks of the fixed node behind them. Keep space for the boots
+  // to approach the two outside inlets when the user chooses a jack.
+  const acPlugs = patchEnds && !cartEnds && keys.every(id => /^ac-\d+\/near$/.test(id));
+  const acInlets = keys.every(id => /^psu-\d+\/ac$/.test(id));
+  const angles = cartEnds ? [0, 72] : acPlugs ? [188, 26] :
+    patchEnds && !keys.every(id => ibFront.test(id)) ? [180, 7] : placementAngles(keys, group, loose);
   const [yaw, tilt] = angles.map(on);
   const forward = cameraVector(yaw, tilt), right = new I(Math.cos(yaw), 0, -Math.sin(yaw));
   const up = new I().crossVectors(forward, right);
@@ -19489,40 +19762,51 @@ function aimTargets(ids, socket) {
   const top = Math.max(...['.model-title', '#placement-guide'].map(selector =>
     (workspace?.querySelector(selector)?.getBoundingClientRect().bottom ?? bounds.top) - bounds.top));
   const bottom = bounds.bottom - (workspace?.querySelector('.dock')?.getBoundingClientRect().top ?? bounds.bottom);
-  const slope = Math.tan(on(camera.fov) * .5);
-  const horizontal = slope * camera.aspect * Kg(1 - 80 / width, .68, .90);
+  const slope = Math.tan(on(normalFov) * .5);
+  // Reserve real screen space for the off-camera part list. Moving a
+  // marker away from that list alone leaves its physical socket hidden.
+  const list = workspace?.querySelector('.cart-options')?.getBoundingClientRect();
+  const inset = list ? Math.min(width * .55, Math.max(0, list.right - bounds.left + 12)) : 0;
+  const horizontal = slope * camera.aspect * Kg(1 - (80 + inset) / width, inset ? .28 : .68, .90);
   const vertical = slope * Kg(1 - 2 * (Math.max(top, bottom) + 23) / height, .31, .85);
   // Solve the perspective constraints per corner. The empty space between
   // widely separated groups must not contribute imaginary near corners.
   // Keep a whole power supply and its neighbours as landmarks, even
   // when there is a single matching plug or a very small LC ferrule.
-  let distance = (external ? 96 : 16) / Math.min(horizontal, vertical);
+  let distance = (acPlugs ? 139 : external ? 96 : 16) / Math.min(horizontal, vertical);
+  if (acPlugs) distance = Math.max(distance, 918);
+  if (server && keys.every(id => /^drive-\d+\/disk$/.test(id))) distance = Math.max(distance, 360);
+  const approachBoxes = acInlets ? boxes.concat(boxes.map(b =>
+    b.clone().translate(new I(0, 0, -112)).expandByScalar(16))) : boxes;
   const point = new I();
-  for (const b of boxes) for (let i = 0; i < 8; i++) {
+  for (const b of approachBoxes) for (let i = 0; i < 8; i++) {
     point.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).sub(mid);
     const radius = Math.max(Math.abs(point.dot(right)) / horizontal, Math.abs(point.dot(up)) / vertical);
     distance = Math.max(distance, point.dot(forward) + radius);
   }
+  if (inset) mid.addScaledVector(right, -distance * slope * camera.aspect * inset / width);
   // Stay at the user's rear view if port and plugs already fit. In
   // particular don't turn the camera upside down to choose a hanging cord.
-  if (external && !cartEnds && !flight && camera.getWorldDirection(new I()).dot(forward) < -.97 &&
+  const approach = acPlugs && port ? cameraVector(Math.PI, on(7)) : forward;
+  if (external && !cartEnds && !flight && camera.getWorldDirection(new I()).dot(approach) < -.97 &&
       camera.position.distanceTo(mid) < Math.max(distance * 2, 1050) && boxes.every(box => {
         const p = projectPoint(box.getCenter(new I()));
-        return p && p.x > 60 && p.x < width - 60 && p.y > top + 46 && p.y < height - bottom - 46;
+        return p && p.x > inset + 60 && p.x < width - 60 && p.y > top + 46 && p.y < height - bottom - 46;
       })) { mark(); return; }
   setView(server ? 'iso' : loose ? 'table' : 'rack');
   focusId = keys[0];
   if (server && keys.length === 1 && keys[0] === 'main-1/jipmb1') return frameInlet(keys[0], boxes[0]);
   if (server && keys.length === 1 && (isFanHeader(keys[0]) || coolerHeader(keys[0]))) return frameFanHeader(keys[0], boxes[0]);
-  if (server && keys.every(isFanHeader)) {
-    distance = Math.max(distance, 135);
-    inspectThrough(keys, boxes, mid.clone().addScaledVector(forward, distance));
-    if (highlightId) obstructions.delete(parts.get(highlightId.split('/')[0]));
+  if (server && keys.length === 1 && serviceEnd(keys[0])) return frameServiceEnd(keys[0], boxes[0]);
+  if (server && (keys.every(isFanHeader) || keys.every(id =>
+    definitions.get(id)?.kind === 'bp-power' || /^backplane-1\/power/.test(id)))) {
+    distance = Math.max(distance, 238);
+    inspectPlugs(keys, boxes, mid, yaw, tilt, distance);
   }
   if (server && keys.every(id => bottomSocket.test(id)) && raisedTray()) {
     return navigate(mid, yaw, tilt, Math.max(distance, underTrayDistance), false, true);
   }
-  if (server && keys.every(isBoardFeed)) distance = Math.max(distance, 185);
+  if (server && keys.every(isBoardFeed)) distance = Math.max(distance, 208);
   if (server && keys.every(id => /^(main|daughter)-1\/(mcio|gpu|ra1|stby)/.test(id))) {
     inspectThrough(keys, boxes, mid.clone().addScaledVector(forward, distance));
   }
@@ -19616,12 +19900,16 @@ function firstSurface(x, y) {
   if (dirtyPick) rebuildPickList();
   camera.updateMatrixWorld();
   ray.setFromCamera(ndc.set(x / width * 2 - 1, 1 - y / height * 2), camera);
+  return closestSurface(ray, fadeLevel);
+}
+function closestSurface(ray, hidden) {
+  const eye = ray.ray.origin;
   candidates.length = 0;
   for (const record of pickList) {
     // repaint() briefly restores materials between two RAFs. The fade map
     // still describes the last presented frame during an input event.
-    if (fadeLevel.has(record.mesh) || !ray.ray.intersectBox(record.b, point)) continue;
-    record.d = record.b.containsPoint(camera.position) ? 0 : point.distanceTo(camera.position);
+    if (hidden.has(record.mesh) || !ray.ray.intersectBox(record.b, point)) continue;
+    record.d = record.b.containsPoint(eye) ? 0 : point.distanceTo(eye);
     candidates.push(record);
   }
   candidates.sort((a, b) => a.d - b.d);
@@ -19672,10 +19960,15 @@ function pick(x, y) {
     // The rear aperture is an empty plane, not a solid wall. A real
     // connector visible through it must remain clickable from the aisle.
     if (id.startsWith('daughter-1/slot') && /^(wire|inlet|jumper)-/.test(chosen)) continue;
-    if (id.startsWith('brace-1/hole') && isBoardFeed(chosen)) continue;
+    // The crossbar screws use fixed case datums. With the bar on the
+    // mat these virtual holes must not intercept a click into the bay.
+    if (id.startsWith('brace-1/hole') && (out(previous[1]['brace-1']) || isBoardFeed(chosen))) continue;
     if (!ray.ray.intersectBox(opening.box, point)) continue;
     const d = point.distanceTo(camera.position);
-    if (d > distance + opening.tolerance) continue;
+    // The filler outline is empty space. A socket visible through
+    // that outline under a raised tray is still the real pick surface.
+    const throughWindow = bottomSocket.test(id) && /^daughter-1\/slot\d+B$/.test(chosen);
+    if (d > (throughWindow ? closest?.distance ?? Infinity : distance) + opening.tolerance) continue;
     chosen = id;
     distance = d;
   }
@@ -19994,6 +20287,9 @@ return {
     foldForSlide(world);
     manualSolids.clear();
     place(world, world, null, 1);
+    // A reduced-motion insertion can be committed before the next RAF.
+    // Retire the pick mask for the old empty socket in the same turn.
+    if (motion.matches && fadeLevel.size) updateCutaway(1);
   },
   transition(a, b, id, t) {
     if (id === 'chassis') foldForSlide(b);
@@ -20633,6 +20929,13 @@ return {
     });
     b.rule("fan-header", (c) => {
       boardAccess(c);
+      const socket2 = c.key.split("/")[0] + "/pull";
+      if (!c.out && c.s[socket2] === "bench") {
+        const preferred = b.slots.get(c.to)?.preferredPeer;
+        const slots = b.parts.get(socket2).slots.filter((to) => !frameLeadIssue(to, c.to));
+        const choices2 = slots.sort((a, z) => Number(z === preferred) - Number(a === preferred)).map((to) => ({ key: socket2, to }));
+        c.issues.push({ level: "physical", choices: choices2, reason: "\u5148\u5C06\u8FD9\u6839\u7EBF\u7684\u76F2\u63D2\u5EA7\u56FA\u5B9A\u5230\u53EF\u8FBE\u7684\u98CE\u6247\u67B6\u5B54\u4F4D" });
+      }
       c.present(fanFrame, "\u5148\u628A\u98CE\u6247\u67B6\u6258\u56DE\u4E3B\u677F\u4E0A\u65B9");
       const i = indexOfSlot(activeSlot(c));
       const bay = accessBay(i), fan = c.at(fanBay(bay));
@@ -20645,7 +20948,6 @@ return {
           reason: "\u53D6\u51FA\u540E\u6392 " + bay + " \u53F7\u4F4D\u7684\u98CE\u6247\uFF0C\u6216\u5FAE\u62AC\u98CE\u6247\u67B6\u4EE5\u9732\u51FA FAN" + i
         });
       }
-      if (!c.out) c.present(c.key.split("/")[0] + "/pull", "\u5148\u5C06\u8FD9\u6839\u7EBF\u7684\u76F2\u63D2\u5EA7\u56FA\u5B9A\u5230\u98CE\u6247\u67B6");
     });
     b.rule("fan-socket", (c) => {
       const seat2 = indexOfSlot(activeSlot(c));
@@ -21483,6 +21785,12 @@ return {
     const feed = a === "bench" ? z : a;
     if (z !== "bench" && column(z) !== column(feed))
       return problem("Y \u7EBF\u7684\u4E24\u652F 8 \u9488\u63D2\u5934\u9700\u63A5\u5230\u4E3B\u677F\u540C\u4E00\u5217\u7684\u4E24\u4E2A\u4F9B\u7535\u5EA7");
+    if (feed !== "bench" && (a === "bench" || z === "bench")) {
+      const other = socket(column(feed), indexOfSlot(feed) % 2);
+      const end = change ? change.at(other) : b.occupancy(s).get(other);
+      if (end && b.parts.get(end)?.owner !== cable)
+        return problem("\u540C\u4E00\u5217\u7684\u4E24\u4E2A\u4F9B\u7535\u5EA7\u987B\u7559\u7ED9\u540C\u4E00\u6839 Y \u7EBF");
+    }
     if (power === "bench") return;
     const card = b.slots.get(power).owner;
     const distance = (seat3) => feed === "bench" ? 0 : routeMm[column(feed)][gpuPositions.indexOf(indexOfSlot(seat3))];
@@ -21596,31 +21904,51 @@ return {
     goals.push({ key: plug, to: load.card + "/power" });
     return goals;
   }
-  function prepareGpuFeeds(c, cards2) {
-    const b = c.b;
-    const state = layout(b, cards2, (slot) => c.at(slot));
+  function assignments(b, state) {
     const { loads, connected } = state;
-    const plugs = /* @__PURE__ */ new Map();
     const left = matchFeeds(state, 0), right = matchFeeds(state, 4);
-    if (!left || !right) return plugs;
+    if (!left || !right) return [];
     const match = [...left.banks, ...right.banks];
     const leads = match.map((bank, i) => {
       const lead = loads[i].lead;
       return bank.lead ?? (lead && !connected.has(lead) ? lead : void 0);
     });
     const loose = Array.from(b.cables.values()).filter((wire2) => b.parts.get(wire2.ends[0])?.kind === "gpu-power" && !connected.has(wire2.id) && !leads.includes(wire2.id));
-    for (const [i, { lead }] of loads.entries()) {
-      if (lead && lead !== leads[i]) c.prepare(
+    return loads.flatMap((load, i) => {
+      const id = leads[i] ?? loose.shift()?.id;
+      return id ? [{ load, bank: match[i], id }] : [];
+    });
+  }
+  function gpuAssembly(b, s) {
+    const occupied = b.occupancy(s), targets2 = /* @__PURE__ */ new Map();
+    const cards2 = [...b.parts.values()].filter((p) => p.kind === "gpu");
+    if (cards2.length !== gpuPositions.length) return targets2;
+    const loose = cards2.filter((p) => s[p.id] === "bench");
+    const seats = gpuPositions.map((n) => {
+      const slot = "daughter-1/slot" + n, current = occupied.get(slot);
+      const card = current && b.parts.get(current)?.kind === "gpu" ? current : loose.shift().id;
+      targets2.set(card, slot);
+      return card;
+    });
+    for (const { load, bank, id } of assignments(b, layout(b, seats, (slot) => occupied.get(slot)))) {
+      for (const { key, to } of forkGoals(b, s, id, bank)) targets2.set(key, to);
+      targets2.set(b.cables.get(id).ends[0], load.card + "/power");
+    }
+    return targets2;
+  }
+  function prepareGpuFeeds(c, cards2) {
+    const b = c.b;
+    const pairs = assignments(b, layout(b, cards2, (slot) => c.at(slot)));
+    const plugs = /* @__PURE__ */ new Map();
+    for (const { load: { lead }, id } of pairs) {
+      if (lead && lead !== id) c.prepare(
         b.cables.get(lead).ends[0],
         "bench",
         "\u5148\u65AD\u5F00\u9700\u8981\u6539\u63A5\u7684 GPU \u7AEF\uFF0C\u7ED9\u5176\u4F59\u663E\u5361\u7559\u51FA\u53EF\u8FBE\u7684\u4F9B\u7535\u7EBF",
         "safety"
       );
     }
-    for (const [n, load] of loads.entries()) {
-      const bank = match[n];
-      const id = leads[n] ?? loose.shift()?.id;
-      if (!id) continue;
+    for (const { load, bank, id } of pairs) {
       for (const { key, to } of forkGoals(b, c.s, id, bank))
         c.prepare(key, to, "\u5F00\u673A\u524D\u63A5\u597D S" + gpuPositions[load.i] + " \u7684\u4E24\u8DEF\u4E3B\u677F\u4F9B\u7535", "safety");
       plugs.set(load.card, b.cables.get(id).ends[0]);
@@ -22287,12 +22615,17 @@ return {
       add("chassis", "bench");
       for (const i of [1, 2]) if (s["outer-" + i] !== "bench") add("outer-" + i + "/middle", "closed");
     }
+    const routing = put && (all || group2 === "wire") ? gpuAssembly(b, s) : void 0;
+    if (group2 === "wire" && routing) for (const key of routing.keys()) {
+      const part = b.parts.get(key);
+      if (part.kind === "gpu") list.push(part);
+    }
     const scores = new Map(list.map((p) => [p.id, priority(b, s, p, put)]));
     if (!put) list.sort((a, z) => scores.get(z.id) - scores.get(a.id));
     for (const p of list) {
       if (p.id === "chassis") continue;
       if (put && p.kind === "blank") continue;
-      add(p.id, !put || p.accessory ? "bench" : "mounted");
+      add(p.id, !put || p.accessory ? "bench" : routing?.get(p.id) ?? "mounted");
       if (!put && all) {
         if (p.kind === "daughter" && b.levers.has("wire-45/park")) {
           add("wire-45/park", "closed");
@@ -22314,7 +22647,8 @@ return {
     }
     const unique = [...new Map(goals.map((g) => [g.key, g])).values()];
     if (!put) return unique;
-    const score = (g) => scores.get(g.key) ?? rank(g.to === "filled" ? "blank" : mechanism(g.key));
+    const tetheredOptic = all && [1, 2].some((i) => s["lc-" + i + "/near"] !== "bench" && s["lc-" + i + "/far"] !== "bench");
+    const score = (g) => g.key === "chassis" && tetheredOptic ? rank("ocp") - 0.5 : scores.get(g.key) ?? rank(g.to === "filled" ? "blank" : mechanism(g.key));
     return unique.sort((a, z) => score(a) - score(z));
   }
 
@@ -22926,6 +23260,12 @@ return {
         chain.delete(path);
       }
     }
+    const rerouted = /* @__PURE__ */ new Map();
+    for (const { key, to } of goals) {
+      const owner = b.parts.get(key)?.owner;
+      if (!owner || start[key] === "bench" || start[key] === to || !b.slots.has(to)) continue;
+      rerouted.set(owner, [...rerouted.get(owner) ?? [], key]);
+    }
     for (let pass = 0; pass < 10; pass++) {
       const missing = goals.filter((g) => !satisfied(b, s, g));
       if (!missing.length) {
@@ -22953,6 +23293,12 @@ return {
       const prev = s;
       for (const g of goals) {
         failure = "";
+        const owner = b.parts.get(g.key)?.owner;
+        if (owner && rerouted.has(owner) && !satisfied(b, s, g)) {
+          for (const key of rerouted.get(owner)) if (s[key] === start[key] && !achieve({ key, to: "bench" }))
+            return { ok: false, reason: failure || "\u65E0\u6CD5\u65AD\u5F00 " + b.name(key) };
+          rerouted.delete(owner);
+        }
         if (!achieve(g)) return { ok: false, reason: failure || "\u65E0\u6CD5\u6EE1\u8DB3 " + b.name(g.key) + " \u7684\u64CD\u4F5C\u6761\u4EF6" };
       }
       if (prev === s) break;
@@ -23178,7 +23524,7 @@ return {
         node.dataset.command = "place";
         node.dataset.id = id;
         if (offsite) {
-          node.textContent = offsite + " \xB7 " + label;
+          node.textContent = offsite + " \xB7 " + label + (automatic ? " \xB7 \u81EA\u52A8\u5B8C\u6210\u524D\u7F6E\u64CD\u4F5C" : "");
           cart.append(node);
           continue;
         }
@@ -23274,13 +23620,14 @@ return {
     const choices2 = document.getElementById("work-choices");
     const warning = document.getElementById("work-warning");
     const hintsLayer = document.getElementById("hints");
+    const notice = document.getElementById("notice");
     const focus = document.querySelector("#focus");
     const dock = document.querySelector(".dock");
     const heading = document.querySelector(".model-title");
     let selected2 = "", lastMenu = "", previousSide = "";
-    let lastPoint = null;
+    let lastPoint = null, keepClear = [];
     let left = 0, top = 0, width = 0, height = 0, w = 0, h = 0;
-    let low = 0, high = 0;
+    let low = 0, high = 0, titleRight = 0;
     let hintItems = [];
     const hintButtons = /* @__PURE__ */ new Map();
     function placeHints() {
@@ -23293,7 +23640,9 @@ return {
         if (!hide) {
           const transform = "translate3d(" + Math.round(x) + "px," + Math.round(y) + "px,0)";
           if (button.style.transform !== transform) button.style.transform = transform;
-          button.classList.toggle("flip", x > w * 0.63);
+          const beside = selected2 && y >= top - 18 && y <= top + height + 18;
+          const flip = beside && x < left ? x >= 193 : beside && x > left + width ? x > w - 193 : x > w * 0.63;
+          button.classList.toggle("flip", flip);
         }
       }
     }
@@ -23333,10 +23682,16 @@ return {
       const upper2 = Math.max(lower, high - height);
       let score = Infinity, bestSide = "";
       function candidate(px, py, side) {
-        const a = clamp2(px, pad, w - width - pad), b = clamp2(py, lower, upper2);
+        const a = clamp2(px, pad, w - width - pad);
+        const b = clamp2(py, a >= titleRight ? pad : lower, upper2);
         const dx = Math.max(a - x, 0, x - (a + width)), dy = Math.max(b - y, 0, y - (b + height));
         const proximity = Math.hypot(dx, dy);
-        const cost = Math.abs(a - px) + 0.5 * Math.abs(b - py) + (side === previousSide ? -32 : 0) + (side === "top" || side === "bottom" ? 16 : 0) + (proximity < 16 ? 3e3 + (16 - proximity) * 4 : 0);
+        let clearance = 47;
+        for (const p of keepClear) clearance = Math.min(clearance, Math.hypot(
+          Math.max(a - p.x, 0, p.x - a - width),
+          Math.max(b - p.y, 0, p.y - b - height)
+        ));
+        const cost = Math.abs(a - px) + 0.5 * Math.abs(b - py) + (side === previousSide ? -32 : 0) + (side === "top" || side === "bottom" ? 16 : 0) + Math.max(0, 47 - clearance) * 12 + (proximity < 16 ? 3e3 + (16 - proximity) * 4 : 0);
         if (cost < score) {
           score = cost;
           bestSide = side;
@@ -23350,6 +23705,13 @@ return {
         candidate(x - width - gap, y - offset, "left");
         candidate(x - width / 2, y - height - gap, "top");
         candidate(x - width / 2, y + gap, "bottom");
+        if (keepClear.length) {
+          candidate(x - width - gap, y - height - gap, "top-left");
+          candidate(x + gap, y - height - gap, "top-right");
+          candidate(x - width - gap, y + gap, "bottom-left");
+          candidate(x + gap, y + gap, "bottom-right");
+          if (titleRight + width + pad <= w) candidate(w - width - pad, pad, "beside-title");
+        }
       } else {
         candidate(w - width - pad, lower, "");
       }
@@ -23373,8 +23735,9 @@ return {
     function measure() {
       w = canvas.clientWidth;
       h = canvas.clientHeight;
+      titleRight = heading.offsetLeft + heading.offsetWidth + 10;
       low = heading.offsetTop + heading.offsetHeight + 12;
-      high = dock.offsetTop - 12;
+      high = Math.min(dock.offsetTop, notice.offsetHeight ? notice.offsetTop : h) - 12;
       if (!selected2) return placeHints();
       box.style.maxHeight = Math.max(Math.min(170, h - 20), high - low) + "px";
       width = box.offsetWidth;
@@ -23382,7 +23745,7 @@ return {
       position(lastPoint);
     }
     const observer = new ResizeObserver(measure);
-    for (const node of [canvas, box, heading, dock]) observer.observe(node);
+    for (const node of [canvas, box, heading, dock, notice]) observer.observe(node);
     measure();
     function menu(item) {
       const value = item ? JSON.stringify(item) : "";
@@ -23394,6 +23757,7 @@ return {
       focus.disabled = !item;
       if (changed) {
         lastPoint = null;
+        keepClear = [];
         previousSide = "";
       }
       if (!item) {
@@ -23412,8 +23776,9 @@ return {
       choices2.scrollTop = scroll;
       measure();
     }
-    function anchor(point) {
-      if (!selected2 || lastPoint?.x === point?.x && lastPoint?.y === point?.y) return;
+    function anchor(point, extra = []) {
+      if (!selected2 || lastPoint?.x === point?.x && lastPoint?.y === point?.y && keepClear.length === extra.length && keepClear.every((p, i) => p.x === extra[i].x && p.y === extra[i].y)) return;
+      keepClear = extra;
       lastPoint = point && { x: point.x, y: point.y };
       position(lastPoint);
     }
@@ -23804,6 +24169,7 @@ return {
       const node = el("notice");
       node.dataset.kind = kind;
       node.hidden = !message;
+      if (!message) return;
       node.innerHTML = icon(kind === "error" ? "warning" : kind === "suggestion" ? "tip" : "info");
       node.append(document.createTextNode(message));
       if (!persistent) {
@@ -23854,8 +24220,8 @@ return {
       }
     }
     let activeMark;
-    function anchor(point) {
-      callout.anchor(point);
+    function anchor(point, keepClear = []) {
+      callout.anchor(point, keepClear);
       if (activeMark) placeRisk(point);
     }
     function hover(name, x = 0, y = 0) {
@@ -23907,7 +24273,7 @@ return {
     return id;
   }
   function createStage(canvas, items, raid2, select2, hover) {
-    return window.RackLabVisual(canvas, items.map((item) => ({ ...item, mesh: drawing(item) })), raid2, select2, hover);
+    return window.RackLabVisual(canvas, items.map((item) => ({ ...item, mesh: drawing(item) })), raid2, select2, hover, pcieRoutes(raid2));
   }
 
   // src/animation/sequence.ts
@@ -24218,7 +24584,7 @@ return {
       if (!placing) select(id);
       else if (!id) void dispatch("cancel-place");
       else if (placing.targets.has(id)) void dispatch("place", id);
-    }, (id, x, y) => ui.hover(id && !session.running && !placing ? m.b.name(id) : null, x, y));
+    }, (id, x, y) => ui.hover(id && !session.running && !responding && !placing ? m.b.name(id) : null, x, y));
     player = new Player(stage, ui.playback);
     player.speed = speed;
     const groups = new Set(items.map((x) => x.group));
@@ -24251,8 +24617,8 @@ return {
     const multiplePorts = picking.mode === "part" && items.some((item) => item.goals[0].to !== picking.subject);
     const socket2 = picking.mode === "part" && !multiplePorts ? picking.subject : void 0;
     const patch = picking.mode === "part" && ids.every((id) => /^(ac|lan|lc|dac)-\d+\/(near|far)$/.test(id));
-    const optics2 = picking.mode === "slot" && ids.every((id) => /^sfp-\d+\/lc$/.test(id));
-    const parked = patch ? ids.filter((id) => m.b.cables.get(m.b.parts.get(id).owner).ends.every((k) => session.world[k] === "bench")) : optics2 ? ids.filter((id) => session.world[m.b.slots.get(id).owner] === "bench") : [];
+    const inlets = picking.mode === "slot" && ids.every((id) => /^(sfp-\d+\/lc|psu-\d+\/ac|drive-\d+\/disk)$/.test(id));
+    const parked = patch ? ids.filter((id) => m.b.cables.get(m.b.parts.get(id).owner).ends.every((k) => session.world[k] === "bench")) : inlets ? ids.filter((id) => session.world[m.b.slots.get(id).owner] === "bench") : [];
     const other = new Set(parked.length < ids.length ? parked : []);
     const framed = ids.filter((id) => !other.has(id));
     placing = { ...picking, restore: placing?.restore ?? stage.saveView(), socket: socket2, framed };
@@ -24263,7 +24629,7 @@ return {
         const slot = m.b.slots.get(id);
         const card = slot?.accepts.includes("gpu-power") && slot.owner;
         const label = card ? m.b.name(id) + " \xB7 " + m.b.name(session.world[card]) : m.b.name(id);
-        const offsite = other.has(id) ? optics2 ? "\u5DE5\u4F5C\u53F0" : "\u7406\u7EBF\u8F66" : void 0;
+        const offsite = other.has(id) ? inlets ? "\u5DE5\u4F5C\u53F0" : "\u7406\u7EBF\u8F66" : void 0;
         return { id, label, offsite, automatic: picking.targets.get(id).every((c) => c.auto) };
       })
     });
@@ -24384,7 +24750,19 @@ return {
       ui.project((id) => stage.targetPoint(id));
       return;
     }
-    if (selected) ui.anchor(stage.anchor(selected));
+    if (selected) {
+      const nearby = [];
+      if (/^drive-\d+$/.test(selected) && session.world[selected] === "bench") nearby.push(selected + "/disk");
+      if (selected === "ocp-1" || /^sfp-\d+$/.test(selected) && session.world[selected] !== "bench") {
+        nearby.push("ocp-1/bolt", "ocp-1/port1", "ocp-1/port2");
+        if (selected !== "ocp-1") nearby.push(selected + "/bail", selected + "/lc");
+      }
+      const clear = nearby.flatMap((slot) => {
+        const p = stage.targetPoint(m.b.occupancy(session.world).get(slot) ?? slot);
+        return p ? [p] : [];
+      });
+      ui.anchor(stage.anchor(selected), clear);
+    }
     if (!hints.length) return;
     const points = [];
     for (const item of hints) {
@@ -24596,6 +24974,7 @@ return {
     ui.graph(steps.map((s, i) => ({ id: String(i + 1), label: s.label, needs: s.needs.map((k) => String(k + 1)) })));
   }
   async function dispatch(cmd, id = "") {
+    if (cmd === "storage" && raid === (id === "raid")) return;
     if (cmd === "speed") {
       speed = Number(id);
       player.speed = speed;
@@ -24647,6 +25026,7 @@ return {
     }
     responding = true;
     try {
+      if (["mode", "task", "reset", "preset"].includes(cmd)) ui.notice("");
       if (placing && cmd !== "place" && cmd !== "cancel-place") stopPlacement();
       switch (cmd) {
         case "cancel-place":
@@ -24662,10 +25042,7 @@ return {
           const [choice] = options;
           const restore = placing?.restore, reverse = !!placing?.socket;
           stopPlacement();
-          if (restore && reverse && !choice.auto) {
-            const travel = restore();
-            if (travel) await new Promise((resolve) => setTimeout(() => requestAnimationFrame(() => resolve()), travel));
-          }
+          if (restore && reverse && !choice.auto) await restore();
           const start = session.world;
           const completed = await perform(choice.goals, choice.intent, choice.auto);
           if (!completed && choice.auto && start === session.world) restore?.();
@@ -24679,7 +25056,6 @@ return {
           stage.focus(id);
           break;
         case "storage": {
-          if (raid === (id === "raid")) break;
           const url = new URL(location.href);
           url.searchParams.set("storage", id);
           location.assign(url);
@@ -24729,10 +25105,12 @@ return {
         case "remove": {
           if (workspace) break;
           const mode = cmd === "remove" ? "remove" : "assemble";
-          const completed = await perform(targets(m.b, session.world, mode, id), mode, true);
-          if (completed && mode === "remove" && id === "all" && !afterStroke) {
+          const before = session.world;
+          const completed = await perform(targets(m.b, before, mode, id), mode, true);
+          if (completed && before !== session.world && id === "all" && !afterStroke) {
             select(null);
-            stage.view("table");
+            if (mode === "remove") stage.view("table");
+            else if (matchMedia("(prefers-reduced-motion: reduce)").matches) stage.view("iso");
           }
           break;
         }
