@@ -98,7 +98,12 @@ function routePatchCords(phase, mounted) {
       near.position.lerp(origin, move);
     }
     near.position.z += pull * patchTravel.get(p.a);
-    near.position.y += ({ ib: 55, ac: -78, lc: -29, lan: 41 })[type] * move;
+    near.position.y += ({ ib: 55, ac: -78, lc: -29, lan: n === 1 ? -31 : 41 })[type] * move;
+    // A dangling LC must not share the rising bend of a patch routed
+    // into the neighbouring port. Stagger the two RJ45 boots vertically
+    // after they have cleared the stacked jacks for the same reason.
+    if (type === 'lc' && n === 2) near.position.x -= 12 * move;
+    if (type === 'lan') near.position.x += (n === 1 ? 9 : -13) * move;
     // Clear the vertical cable guides before lowering the plugs.
     if (type === 'ac') near.position.x += (n <= 2 ? 1 : -1) * Ze(a, .62, .88) * 18;
     far.position.set(...(remote.get(remoteSlot) || ports[item.id]));
@@ -367,14 +372,20 @@ function fitLooms(phase, mounted) {
         if (gpuShift) active.push({ plug, delta: new I(gpuShift, 0, 0) });
         continue;
       }
-      const at = mounted(id), destination = bySocket.get(at);
+      // A single unplugged ribbon end stays beside the live lane.
+      // Return to the drawing's route only as the whole loom leaves.
+      const mate = peerSlots.has(slot) && sockets.find(end => end.id !== id);
+      const seat = mounted(id);
+      const at = mate && seat === 'bench' ? peerSlots.get(mounted(mate.id)) : seat;
+      const destination = bySocket.get(at);
       if (!destination) continue;
       const cooler = wire === 'wire-37' || wire === 'wire-38';
       if (at === slot && !cooler) continue;
       const start = socket.owner.localToWorld(socket.centre.clone());
       if (cooler) start.add(host.position);
       const delta = destination.owner.localToWorld(destination.centre.clone()).sub(start);
-      delta.multiplyScalar(1 - Ze(phase(id), .32, .97));
+      const released = mate ? Math.min(phase(id), phase(mate.id)) : phase(id);
+      delta.multiplyScalar(1 - Ze(released, .32, .97));
       if (delta.lengthSq() > .0001) active.push({ plug, delta });
     }
     if (!active.length) continue;

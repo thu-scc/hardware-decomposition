@@ -196,6 +196,15 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
     }finally{chain.delete(path)}
   }
 
+  // An explicitly rerouted cable can have a seated plug that makes
+  // its new branch unreachable. Release only ends that this plan must
+  // move anyway, before fitting a sibling. Keep 'mounted' ends intact.
+  const rerouted=new Map<string,string[]>()
+  for(const {key,to} of goals){
+    const owner=b.parts.get(key)?.owner
+    if(!owner||start[key]==='bench'||start[key]===to||!b.slots.has(to))continue
+    rerouted.set(owner,[...rerouted.get(owner)??[],key])
+  }
   // Repair only unsatisfied goals. If a later stroke invalidated an earlier
   // goal we verify it again; no successful prefix escapes on a conflict.
   for(let pass=0;pass<10;pass++){
@@ -227,6 +236,12 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
     const prev=s
     for(const g of goals){
       failure=''
+      const owner=b.parts.get(g.key)?.owner
+      if(owner&&rerouted.has(owner)&&!satisfied(b,s,g)){
+        for(const key of rerouted.get(owner)!)if(s[key]===start[key]&&!achieve({key,to:'bench'}))
+          return {ok:false,reason:failure||'无法断开 '+b.name(key)}
+        rerouted.delete(owner)
+      }
       if(!achieve(g))return {ok:false,reason:failure||'无法满足 '+b.name(g.key)+' 的操作条件'}
     }
     if(prev===s)break

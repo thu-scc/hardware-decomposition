@@ -83,6 +83,16 @@ function fans(b: Blueprint, raid: boolean) {
   })
   b.rule('fan-header', c => {
     boardAccess(c)
+    // Refitting the frame fills every blind socket. Reserve a reachable
+    // one for this lead before that step can allocate it to another wire.
+    const socket = c.key.split('/')[0] + '/pull'
+    if (!c.out && c.s[socket] === 'bench') {
+      const preferred = b.slots.get(c.to)?.preferredPeer
+      const slots = b.parts.get(socket)!.slots.filter(to => !frameLeadIssue(to, c.to))
+      const choices = slots.sort((a,z) => Number(z === preferred) - Number(a === preferred))
+        .map(to => ({key:socket, to}))
+      c.issues.push({level:'physical', choices, reason:'先将这根线的盲插座固定到可达的风扇架孔位'})
+    }
     c.present(fanFrame, '先把风扇架托回主板上方')
     const i = indexOfSlot(activeSlot(c))
     const bay = accessBay(i), fan = c.at(fanBay(bay))
@@ -94,7 +104,6 @@ function fans(b: Blueprint, raid: boolean) {
       c.issues.push({level:'physical', choices:fixed ? [remove,lift] : [lift,remove],
         reason:'取出后排 ' + bay + ' 号位的风扇，或微抬风扇架以露出 FAN' + i})
     }
-    if (!c.out) c.present(c.key.split('/')[0] + '/pull', '先将这根线的盲插座固定到风扇架')
   })
   b.rule('fan-socket', c => {
     const seat = indexOfSlot(activeSlot(c))

@@ -112,6 +112,51 @@ for (const raid of [false,true]) {
     b.snapshot(p.result)
   })
 
+  test(name + ' · 整装与线缆装配不抢占已配对的半列，任一步接管都能继续', () => {
+    const detach = ['wire-21','wire-28'].flatMap(id => b.cables.get(id)!.ends.map(key => ({key,to:'bench'})))
+    let start = auto(initial,detach,'remove')
+    start = move(start,'wire-28/pull','gpu-1/power')
+    start = move(start,'wire-21/liftB','main-1/gpu2')
+    reject(start,'wire-28/lift','main-1/gpu1',/同一列/)
+    for (const group of ['wire','all']) {
+      const p = plan(b,start,targets(b,start,'assemble',group),'assemble')
+      if (!p.ok) assert.fail(p.reason)
+      assert.ok(p.removals.some(x => x.includes('28 号线')))
+      let current = start
+      for (const {action} of p.steps) {
+        current = move(current,action.key,action.to)
+        assert.equal(current['wire-21/liftB'],'main-1/gpu2')
+        if (action.key.startsWith('wire-2')) {
+          const resumed = auto(current,targets(b,current,'assemble',group),'assemble')
+          assert.equal(resumed['wire-21/lift'],'main-1/gpu1')
+        }
+      }
+      assert.deepEqual(current,p.result)
+      assert.equal(current['wire-21/pull'],'gpu-1/power')
+      assert.equal(current['wire-28/lift'],'main-1/gpu15')
+    }
+  })
+
+  test(name + ' · S12 和 S10 换卡后，从半接分支补齐可达供电，不把卡挪回别处', () => {
+    let s = auto(initial,targets(b,initial,'remove','gpu'),'remove')
+    for (const id of ['wire-21','wire-28']) {
+      s = move(move(s,id+'/lift'),id+'/liftB')
+    }
+    s = move(s,'wire-26/lift')
+    s = move(s,'gpu-2','daughter-1/slot12')
+    s = auto(s,[{key:'wire-21/pull',to:'gpu-2/power'}],'assemble')
+    s = move(s,'wire-28/liftB','main-1/gpu16')
+    s = move(s,'gpu-4','daughter-1/slot10')
+    for (const group of ['wire','all']) {
+      const r = auto(s,targets(b,s,'assemble',group),'assemble')
+      assert.equal(r['gpu-2'],s['gpu-2'])
+      assert.equal(r['gpu-4'],s['gpu-4'])
+      assert.equal(r['wire-28/pull'],'gpu-2/power')
+      assert.equal(r['wire-26/pull'],'gpu-4/power')
+      assert.equal(r.system,group==='all'?'closed':'open')
+    }
+  })
+
   test(name + ' · H100 换槽跟随现位置，离机不提供插接，自动计划可先补卡', () => {
     const swapped = b.snapshot({...loose,'gpu-1':loose['gpu-8'],'gpu-8':loose['gpu-1']})
     reject(swapped,'wire-21/pull','gpu-1/power',/300 mm/)

@@ -30,13 +30,14 @@ export function createCallout(canvas: HTMLCanvasElement) {
   const choices = document.getElementById('work-choices')!
   const warning = document.getElementById('work-warning')!
   const hintsLayer = document.getElementById('hints')!
+  const notice = document.getElementById('notice')!
   const focus = document.querySelector<HTMLButtonElement>('#focus')!
   const dock = document.querySelector<HTMLElement>('.dock')!
   const heading = document.querySelector<HTMLElement>('.model-title')!
   let selected = '', lastMenu = '', previousSide = ''
-  let lastPoint: Point | null = null
+  let lastPoint: Point | null = null, keepClear: Point[] = []
   let left = 0, top = 0, width = 0, height = 0, w = 0, h = 0
-  let low = 0, high = 0
+  let low = 0, high = 0, titleRight = 0
   let hintItems: Hint[] = []
   const hintButtons = new Map<string, HTMLButtonElement>()
 
@@ -50,7 +51,11 @@ export function createCallout(canvas: HTMLCanvasElement) {
       if (!hide) {
         const transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)'
         if (button.style.transform !== transform) button.style.transform = transform
-        button.classList.toggle('flip', x > w * .63)
+        // The dot stays clickable. Open its text away from an adjacent
+        // action menu, including the one-shot recovery after a mistake.
+        const beside = selected && y >= top - 18 && y <= top + height + 18
+        const flip = beside && x < left ? x >= 193 : beside && x > left + width ? x > w - 193 : x > w * .63
+        button.classList.toggle('flip', flip)
       }
     }
   }
@@ -92,13 +97,18 @@ export function createCallout(canvas: HTMLCanvasElement) {
     const upper = Math.max(lower, high - height)
     let score = Infinity, bestSide = ''
     function candidate(px: number, py: number, side: string) {
-      const a = clamp(px, pad, w - width - pad), b = clamp(py, lower, upper)
+      const a = clamp(px, pad, w - width - pad)
+      const b = clamp(py, a >= titleRight ? pad : lower, upper)
       const dx = Math.max(a - x, 0, x - (a + width)), dy = Math.max(b - y, 0, y - (b + height))
       const proximity = Math.hypot(dx, dy)
+      let clearance = 47
+      for (const p of keepClear) clearance = Math.min(clearance, Math.hypot(
+        Math.max(a - p.x, 0, p.x - a - width), Math.max(b - p.y, 0, p.y - b - height)))
       // Hysteresis avoids side-to-side oscillation during an orbit. Prefer
       // short leaders without ever obscuring the picked point when space allows.
       const cost = Math.abs(a - px) + .5 * Math.abs(b - py) +
         (side === previousSide ? -32 : 0) + (side === 'top' || side === 'bottom' ? 16 : 0) +
+        Math.max(0, 47 - clearance) * 12 +
         (proximity < 16 ? 3000 + (16 - proximity) * 4 : 0)
       if (cost < score) {
         score = cost
@@ -113,6 +123,15 @@ export function createCallout(canvas: HTMLCanvasElement) {
       candidate(x - width - gap, y - offset, 'left')
       candidate(x - width / 2, y - height - gap, 'top')
       candidate(x - width / 2, y + gap, 'bottom')
+      if (keepClear.length) {
+        // A wide row of ports may span both side candidates. Slide the
+        // callout above or below it without moving the user's viewpoint.
+        candidate(x - width - gap, y - height - gap, 'top-left')
+        candidate(x + gap, y - height - gap, 'top-right')
+        candidate(x - width - gap, y + gap, 'bottom-left')
+        candidate(x + gap, y + gap, 'bottom-right')
+        if (titleRight + width + pad <= w) candidate(w - width - pad, pad, 'beside-title')
+      }
     } else {
       // A directory selection can be behind the camera. Keep its commands
       // and focus button available, without inventing an on-screen target.
@@ -139,8 +158,11 @@ export function createCallout(canvas: HTMLCanvasElement) {
   function measure() {
     w = canvas.clientWidth
     h = canvas.clientHeight
+    titleRight = heading.offsetLeft + heading.offsetWidth + 10
     low = heading.offsetTop + heading.offsetHeight + 12
-    high = dock.offsetTop - 12
+    // A recovery notice can occupy two lines above the dock, especially
+    // in a short window. Keep every action above its visible top edge.
+    high = Math.min(dock.offsetTop, notice.offsetHeight ? notice.offsetTop : h) - 12
     if (!selected) return placeHints()
     box.style.maxHeight = Math.max(Math.min(170, h - 20), high - low) + 'px'
     width = box.offsetWidth
@@ -149,7 +171,7 @@ export function createCallout(canvas: HTMLCanvasElement) {
   }
 
   const observer = new ResizeObserver(measure)
-  for (const node of [canvas, box, heading, dock]) observer.observe(node)
+  for (const node of [canvas, box, heading, dock, notice]) observer.observe(node)
   measure()
 
   function menu(item: Menu | null) {
@@ -162,6 +184,7 @@ export function createCallout(canvas: HTMLCanvasElement) {
     focus.disabled = !item
     if (changed) {
       lastPoint = null
+      keepClear = []
       previousSide = ''
     }
     if (!item) {
@@ -181,8 +204,10 @@ export function createCallout(canvas: HTMLCanvasElement) {
     measure()
   }
 
-  function anchor(point: Point | null) {
-    if (!selected || (lastPoint?.x === point?.x && lastPoint?.y === point?.y)) return
+  function anchor(point: Point | null, extra: Point[] = []) {
+    if (!selected || (lastPoint?.x === point?.x && lastPoint?.y === point?.y &&
+        keepClear.length === extra.length && keepClear.every((p,i) => p.x === extra[i].x && p.y === extra[i].y))) return
+    keepClear = extra
     lastPoint = point && {x: point.x, y: point.y}
     position(lastPoint)
   }

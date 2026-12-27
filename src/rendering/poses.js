@@ -564,7 +564,9 @@ function solveSockets() {
   opening('nic-1/osfp', parts.get('nic-1'), cxPort, [19, 28, 4]);
   opening('riser-1/lan1', parts.get('riser-1'), ptgLan[0], [11, 13, 3]);
   opening('riser-1/lan2', parts.get('riser-1'), ptgLan[1], [11, 13, 3]);
-  opening('main-1/bt1', parts.get(mainId), bt1Datum, [20, 4, 20]);
+  // BT1's fixed rim and spring are up to 5.71 mm above the PCB. The
+  // empty seat starts at board level, not three millimetres below it.
+  opening('main-1/bt1', parts.get(mainId), [bt1Datum[0], bt1Datum[1] + 3, bt1Datum[2]], [20, 6, 20]);
   for (const [key, slot] of terminalSlots) {
     const socket = fixedSockets.get(key);
     if (lab?.visible && slot === 'gpu-1/power') continue;

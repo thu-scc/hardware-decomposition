@@ -1,6 +1,6 @@
 # RackLab · 超算硬件实训
 
-**RackLab v11.2.1** 模拟 Supermicro AS-4125GS-TNRT 的拆装。机柜和工作台在同一个三维场景，初始服务器完整上架。可选主板直连（4 NVMe、2 SATA）或带阵列卡（2 NVMe、22 SATA）两种教学配置。
+**RackLab v11.2.2** 模拟 Supermicro AS-4125GS-TNRT 的拆装。机柜和工作台在同一个三维场景，初始服务器完整上架。可选主板直连（4 NVMe、2 SATA）或带阵列卡（2 NVMe、22 SATA）两种教学配置。
 
 [开发与验收约定](docs/v11.md) · [硬件依据与 10.74 文档](docs/v10.md) · [线上稳定版](https://thu-scc.github.io/hardware-decomposition/)
 

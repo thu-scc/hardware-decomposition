@@ -48,13 +48,21 @@ export function hasFreeSupplyRoute(b:Blueprint,s:World,key:string,to:string){
 
 // Evaluate a complete snapshot or one proposed connection. Reading just the
 // three ends and the connected card keeps planner dependencies local.
-export function gpuPowerProblem(b: Blueprint, s: World, cable: string, change?: Action) {
+export function gpuPowerProblem(b: Blueprint, s: World, cable: string, change?: Context) {
   const [power,a,z] = b.cables.get(cable)!.ends.map(key => change?.key === key ? change.to : s[key])
   const feed = a === 'bench' ? z : a
   // The two opposed 8-pin sockets share the model's 13 mm fork. Either
   // branch may be connected first and the whole loom can change columns.
   if (z !== 'bench' && column(z) !== column(feed))
     return problem('Y 线的两支 8 针插头需接到主板同一列的两个供电座')
+  if (feed !== 'bench' && (a === 'bench' || z === 'bench')) {
+    // A half-seated Y reserves its mate's hole. Apply this to individual
+    // strokes and snapshots too, including a stop in the middle of a batch.
+    const other = socket(column(feed), indexOfSlot(feed) % 2)
+    const end = change ? change.at(other) : b.occupancy(s).get(other)
+    if (end && b.parts.get(end)?.owner !== cable)
+      return problem('同一列的两个供电座须留给同一根 Y 线')
+  }
   if (power === 'bench') return
   const card = b.slots.get(power)!.owner!
   const distance = (seat: string) => feed === 'bench' ? 0 : routeMm[column(feed)][gpuPositions.indexOf(indexOfSlot(seat))]
@@ -205,13 +213,10 @@ export function connectGpuLead(b: Blueprint, s: World, id: string): Action[] {
   return goals
 }
 
-export function prepareGpuFeeds(c: Context, cards: Cards) {
-  const b = c.b
-  const state = layout(b, cards, slot => c.at(slot))
+function assignments(b: Blueprint, state: Layout) {
   const {loads, connected} = state
-  const plugs = new Map<string, string>()
   const left = matchFeeds(state, 0), right = matchFeeds(state, 4)
-  if (!left || !right) return plugs
+  if (!left || !right) return []
   const match = [...left.banks, ...right.banks]
   const leads = match.map((bank, i) => {
     const lead = loads[i].lead
@@ -220,17 +225,45 @@ export function prepareGpuFeeds(c: Context, cards: Cards) {
   const loose = Array.from(b.cables.values()).filter(wire =>
     b.parts.get(wire.ends[0])?.kind === 'gpu-power' &&
     !connected.has(wire.id) && !leads.includes(wire.id))
+  return loads.flatMap((load, i) => {
+    const id = leads[i] ?? loose.shift()?.id
+    return id ? [{load, bank:match[i], id}] : []
+  })
+}
+
+// Resolve an entire bank before asking the planner to fit its first plug.
+// Occupied slots and partially seated forks are anchors. Empty slots take
+// the remaining cards, never a card's remembered or factory slot.
+export function gpuAssembly(b: Blueprint, s: World) {
+  const occupied = b.occupancy(s), targets = new Map<string,string>()
+  const cards = [...b.parts.values()].filter(p => p.kind === 'gpu')
+  if (cards.length !== gpuPositions.length) return targets
+  const loose = cards.filter(p => s[p.id] === 'bench')
+  const seats = gpuPositions.map(n => {
+    const slot = 'daughter-1/slot' + n, current = occupied.get(slot)
+    const card = current && b.parts.get(current)?.kind === 'gpu' ? current : loose.shift()!.id
+    targets.set(card, slot)
+    return card
+  })
+  for (const {load,bank,id} of assignments(b, layout(b, seats, slot => occupied.get(slot)))) {
+    for (const {key,to} of forkGoals(b,s,id,bank)) targets.set(key,to)
+    targets.set(b.cables.get(id)!.ends[0], load.card + '/power')
+  }
+  return targets
+}
+
+export function prepareGpuFeeds(c: Context, cards: Cards) {
+  const b = c.b
+  const pairs = assignments(b, layout(b, cards, slot => c.at(slot)))
+  const plugs = new Map<string, string>()
   // Disconnect incompatible card ends in the same preparation pass.
   // Once the covered sockets are accessible, fill every required column
   // before restoring any card. Never steal an already allocated lead.
-  for (const [i, {lead}] of loads.entries()) {
-    if (lead && lead !== leads[i]) c.prepare(b.cables.get(lead)!.ends[0], 'bench',
+  for (const {load:{lead},id} of pairs) {
+    if (lead && lead !== id) c.prepare(b.cables.get(lead)!.ends[0], 'bench',
       '先断开需要改接的 GPU 端，给其余显卡留出可达的供电线', 'safety')
   }
-  for (const [n, load] of loads.entries()) {
-    const bank = match[n]
-    const id = leads[n] ?? loose.shift()?.id
-    if (!id) continue
+  for (const {load,bank,id} of pairs) {
     for (const {key, to} of forkGoals(b, c.s, id, bank))
       c.prepare(key, to, '开机前接好 S' + gpuPositions[load.i] + ' 的两路主板供电', 'safety')
     plugs.set(load.card, b.cables.get(id)!.ends[0])

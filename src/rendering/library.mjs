@@ -74,7 +74,7 @@ export function visualLibrary(read) {
   return [
     'window.RackLabVisual = (() => { "use strict";',
     'const { ' + bindings + ' } = RackLabVendor;',
-    'return function createWorld(canvas, items, withRaid, select, hover) {',
+    'return function createWorld(canvas, items, withRaid, select, hover, peerSlots = new Map()) {',
     src('rendering/primitives'),
     geometry
       // During a handoff both the lead ends and the service loop travel.

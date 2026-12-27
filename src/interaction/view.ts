@@ -315,6 +315,7 @@ export function createView(callback: Command) {
     const node = el('notice')
     node.dataset.kind = kind
     node.hidden = !message
+    if (!message) return
     node.innerHTML = icon(kind === 'error' ? 'warning' : kind === 'suggestion' ? 'tip' : 'info')
     node.append(document.createTextNode(message))
     if (!persistent) {
@@ -365,8 +366,8 @@ export function createView(callback: Command) {
     }
   }
   let activeMark: AbortController | undefined
-  function anchor(point: Point | null) {
-    callout.anchor(point)
+  function anchor(point: Point | null, keepClear: Point[] = []) {
+    callout.anchor(point, keepClear)
     if (activeMark) placeRisk(point)
   }
   function hover(name: string | null, x = 0, y = 0) {

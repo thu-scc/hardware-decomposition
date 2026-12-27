@@ -278,8 +278,11 @@ for (const key of jumperIds) {
   bindings.set(key, node);
   for (const piece of node.children) if (piece.name.startsWith('PTG/')) bind(key, piece);
 }
-const standby = targets.get('wire-43/b');
-bind('wire-43/pull', standby.g);
+// The common lift transform is not the motherboard plug. A click on
+// the jacket should still select the cable between the two housings.
+identifiers.set(joints.get('wire-43/lift').g, 'wire-43');
+bind('wire-43/lift', targets.get('wire-43/a').g);
+bind('wire-43/pull', targets.get('wire-43/b').g);
 // Actuators with no separate housing use the solid that moves with them.
 for (const item of items) if (item.kind === 'lever' &&
   (!bindings.has(item.id) || !bindings.get(item.id).children.length)) {

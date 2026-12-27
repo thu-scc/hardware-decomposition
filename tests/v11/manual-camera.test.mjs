@@ -95,11 +95,14 @@ test('自由探索中带电拔卡、装卡都会在接触点提示并退回原�
   await power()
   await choose('gpu-1')
   const loose=await state()
+  await page.setViewportSize({width:1024,height:604})
   await insert()
   await arc.waitFor({state:'visible'})
   assert.equal(await page.locator('#confirm[open]').count(),0)
   await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('操作已回退'))
   assert.deepEqual(await state(),loose)
+  await page.waitForFunction(()=>document.getElementById('work-action').getBoundingClientRect().bottom <=
+    document.getElementById('notice').getBoundingClientRect().top)
   await action('recover')
   await page.locator('#confirm[open]').waitFor({state:'visible'})
   await button('#cancel')
@@ -396,6 +399,8 @@ test('OCP 带纤到桌上可实点接头和笼中模块，跨位置选 LC 不把
   await page.waitForFunction(()=>pose['ocp-1']==='bench')
   for(const id of ['lc-2/near','sfp-2','sfp-1','lc-1/near'])await locate(id)
   await action('direct|lc-1/near=bench')
+  await page.keyboard.press('Escape')
+  await hit('sfp-1/lc')
   await locate('sfp-1')
   await button('[data-command=preset][data-id=rack]')
   for(const n of [1,2]){
@@ -659,9 +664,159 @@ test('RAID 配置的 43 号线在插入和松开后可分别聚焦，选位提�
   await focusAndHit(id)
   await action('direct|'+id+'=bench')
   await page.waitForFunction(k=>pose[k]==='bench',id)
+  await page.keyboard.press('Escape')
+  await hit(id)
+  await page.keyboard.press('Escape')
+  await hit(slot)
   await focusAndHit(id)
   await action('place|self')
   await page.locator('#placements [data-id="'+slot+'"]').waitFor({state:'visible'})
   await page.keyboard.press('Escape')
   await focusAndHit(id)
+})
+
+test('工作台网卡自动合环装入模块后，可直接点击相邻的空口',async t=>{
+  const {page,button,choose,action,place,hit,state}=await open(t)
+  await page.setViewportSize({width:1280,height:800})
+  await button('[data-command=preset][data-id=full]')
+  await choose('ocp-1')
+  await page.keyboard.press('Escape')
+  await page.mouse.move(320,375)
+  await page.mouse.down()
+  await page.mouse.move(863,195,{steps:8})
+  await page.mouse.up()
+  await hit('ocp-1/port2')
+  await page.keyboard.press('f')
+  await page.keyboard.press('Escape')
+  await hit('ocp-1/port2')
+  const before=await state()
+  await action('place|self')
+  await button('[data-command=storage][data-id=raid]')
+  assert.deepEqual(await state(),before)
+  await place('sfp-1')
+  await page.waitForFunction(()=>pose['sfp-1']==='ocp-1/port2')
+  assert.equal((await state())['sfp-1/bail'],'closed')
+  await hit('ocp-1/port1')
+})
+
+test('工作台与机内同时有空托架，安装标记留在实际前脸，确认前可取消',async t=>{
+  const {page,button,choose,action,place,state}=await open(t)
+  await page.setViewportSize({width:1024,height:640})
+  await button('[data-command=preset][data-id=full]')
+  for(const n of [3,24]){
+    await choose('drive-'+n)
+    await action('place|self')
+    await place('cage-1/bay'+n)
+    await page.waitForFunction(i=>pose['drive-'+i]==='cage-1/bay'+i,n)
+  }
+  const before=await state()
+  await choose('ssd-24')
+  await action('place|self')
+  await page.keyboard.press('f')
+  for(const n of [3,24]){
+    const inside=await page.evaluate(key=>{
+      const p=stage.targetPoint(key),c=document.querySelector('#scene').getBoundingClientRect()
+      const list=document.querySelector('.cart-options').getBoundingClientRect()
+      const mark=document.querySelector('.mount-point[data-id="'+key+'"]').getBoundingClientRect()
+      return p.x+c.left>list.right+12 &&
+        Math.hypot(p.x+c.left-mark.x-mark.width/2,p.y+c.top-mark.y-mark.height/2)<2
+    },'drive-'+n+'/disk')
+    assert.ok(inside)
+  }
+  await place('drive-3/disk')
+  await page.locator('#confirm[open]').waitFor()
+  await button('#cancel')
+  assert.deepEqual(await state(),before)
+})
+
+test('风扇架带着风扇移到桌上，主板端在风扇下仍可从侧面选中',async t=>{
+  const {page,button,choose,action,hit}=await open(t,'direct')
+  await button('[data-command=preset][data-id=open]')
+  await choose('fanframe-1')
+  await action('auto|fanframe-1=bench')
+  await page.waitForFunction(()=>pose['fanframe-1']==='bench')
+  for(const n of [29,32,33,36]){
+    const id='wire-'+n+'/lift'
+    await choose(id)
+    await page.keyboard.press('f')
+    await page.keyboard.press('Escape')
+    await hit(id)
+  }
+})
+
+test('主板电池取出后，可直接点固定唇内的空座装回',async t=>{
+  const {page,button,choose,action,hit}=await open(t,'direct')
+  await page.setViewportSize({width:1024,height:720})
+  await button('[data-command=preset][data-id=gpu]')
+  await choose('battery-1')
+  await action('auto|battery-1=bench')
+  await page.waitForFunction(()=>pose['battery-1']==='bench')
+  await page.keyboard.press('Escape')
+  await hit('main-1/bt1')
+  await page.keyboard.press('f')
+  await page.keyboard.press('Escape')
+  await hit('main-1/bt1')
+  await action('direct|battery-1=main-1/bt1')
+  await page.waitForFunction(()=>pose['battery-1']==='main-1/bt1')
+  await page.keyboard.press('Escape')
+  await hit('battery-1')
+})
+
+test('PCIe 跨槽换线后，单拔任一端都留在现用插座旁，可从空座点回松端',async t=>{
+  const {page,button,choose,action,place,state,hit}=await open(t)
+  await page.setViewportSize({width:1024,height:640})
+  await button('[data-command=preset][data-id=gpu]')
+  const before=await state()
+  const keys=['wire-1/pull','wire-18/pull','wire-1/lift','wire-18/lift']
+  const waitFor=(id,at)=>page.waitForFunction(([k,v])=>pose[k]===v,[id,at])
+  const esc=()=>page.keyboard.press('Escape')
+  for(const id of keys){
+    await choose(id)
+    const direct=await page.locator('#work-choices [data-action="direct|'+id+'=bench"]').count()
+    await action((direct?'direct':'auto')+'|'+id+'=bench')
+    await waitFor(id,'bench')
+  }
+  for(const i of [2,3,0,1]){
+    const id=keys[i],slot=before[keys[i^1]]
+    await choose(id)
+    await action('place|self')
+    await place(slot)
+    await waitFor(id,slot)
+  }
+  const swapped=await state()
+  for(const id of ['wire-1/pull','wire-1/lift']){
+    const slot=swapped[id]
+    await choose(id)
+    await page.keyboard.press('f')
+    await action('direct|'+id+'=bench')
+    await waitFor(id,'bench')
+    await esc()
+    await hit(id)
+    await esc()
+    await hit(slot)
+    await page.keyboard.press('f')
+    await esc()
+    await hit(id)
+    await action('place|self')
+    await place(slot)
+    await waitFor(id,slot)
+  }
+  assert.deepEqual(await state(),swapped)
+})
+
+test('点击黄色保护建议后，快速移到安装文字不会再点中建议',async t=>{
+  const {page,button,choose}=await open(t,'direct')
+  await page.setViewportSize({width:1024,height:720})
+  await button('[data-command=preset][data-id=gpu]')
+  await choose('gpu-8')
+  await page.keyboard.press('Escape')
+  await button('.hint[data-id="gpu-8"]')
+  const label=page.locator('#work-choices [data-action="place|self"] span')
+  const point=await label.evaluate(el=>{
+    const rect=el.getBoundingClientRect(),x=rect.x+5,y=rect.y+rect.height/2
+    return {x,y,hit:document.elementFromPoint(x,y)?.closest('button')?.dataset.action}
+  })
+  assert.equal(point.hit,'place|self')
+  await page.mouse.click(point.x,point.y)
+  await page.locator('#placements [data-id="daughter-1/slot1"]').waitFor()
 })

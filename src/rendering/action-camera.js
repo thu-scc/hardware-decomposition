@@ -305,9 +305,11 @@ function actionAngles(entries, group, view, destination, subject) {
   // The aisle behind a loose server is clear. On the slides that same
   // sightline runs through the next server, even with the lid removed.
   const onRails = chassis.position.x < 300;
-  // On the ESD mat the card, its optics and the attached LC plugs are
-  // handled from above. The rear-aisle approach only fits a seated card.
-  if (view === 'table' && /^(lc-\d+\/near|sfp-\d+(\/bail)?|ocp-1\/bolt)$/.test(subject)) return [0, 72];
+  // Look into the two cages on the mat. From overhead the next empty
+  // port is hidden by the PCB and the LC aperture by the bail.
+  if (view === 'table' && /^lc-\d+\/near$/.test(subject)) return benchFibreAngle(subject, destination);
+  if (view === 'table' && /^sfp-\d+(\/bail)?$/.test(subject)) return [180, 12];
+  if (view === 'table' && subject === 'ocp-1/bolt') return [0, 72];
   if (!multiple && subject.endsWith('/near')) {
     if (subject.startsWith('ac-')) {
       const sign = entries[0].point.x < chassis.position.x ? 1 : -1;
@@ -373,7 +375,7 @@ function actionAngles(entries, group, view, destination, subject) {
   if (work === 'panel-jp1') return [-155, 77];
   if (work === 'panel-root') return [-115, 85];
   if (work === 'stby-board') return [0, 33];
-  if (work === 'stby-root') return [90, 26];
+  if (work === 'stby-root') return standbyAngles;
   if (work === 'aiom-ra') return [-30, 52];
   if (work === 'pcie-bottom') {
     // Through the service gap above the rear wall, clear of the mat.
@@ -640,6 +642,14 @@ function actionBlockers(entries, eye, right, up, blockers, solids = actionFrame.
       continue;
     }
     const blocked = probe(centre, box);
+    // The STBY boot slides straight up between two folded ribbons.
+    // Check the full stroke so the freed plug and socket both stay visible.
+    if (definitions.get(entries[0].part)?.kind === 'stby-root') {
+      for (const sign of [-1, 1]) {
+        const offset = new I(0, sign * standbyStroke, 0);
+        probe(centre.clone().add(offset), box.clone().translate(offset));
+      }
+    }
     // A plug can be visible while the lip directly below it is hidden
     // by the next folded ribbon. Test the exposed cheek and its socket
     // as well as the top of the release stroke, using the actual seat.

@@ -1,4 +1,5 @@
 import type {World, Blueprint, Part} from '../core/blueprint.js'
+import {gpuAssembly} from '../hardware/gpu-power.js'
 import type {Goal,Intent} from '../core/planner.js'
 
 export const groupNames:Record<string,string>={
@@ -113,12 +114,19 @@ export function targets(b:Blueprint,s:World,intent:Intent,group='all'):Goal[]{
     add('chassis','bench')
     for(const i of [1,2])if(s['outer-'+i]!=='bench')add('outer-'+i+'/middle','closed')
   }
+  const routing=put&&(all||group==='wire')?gpuAssembly(b,s):undefined
+  // All eight 16-pin ends require their cards. Keep the same slot
+  // assignment for a wiring-only batch and for the complete server.
+  if(group==='wire'&&routing)for(const key of routing.keys()){
+    const part=b.parts.get(key)!
+    if(part.kind==='gpu')list.push(part)
+  }
   const scores=new Map(list.map(p=>[p.id,priority(b,s,p,put)]))
   if(!put)list.sort((a,z)=>scores.get(z.id)!-scores.get(a.id)!)
   for(const p of list){
     if(p.id==='chassis')continue
     if(put&&p.kind==='blank')continue
-    add(p.id,!put||p.accessory?'bench':'mounted')
+    add(p.id,!put||p.accessory?'bench':routing?.get(p.id)??'mounted')
     if(!put&&all){
       if(p.kind==='daughter'&&b.levers.has('wire-45/park')){
         add('wire-45/park','closed')
@@ -139,6 +147,11 @@ export function targets(b:Blueprint,s:World,intent:Intent,group='all'):Goal[]{
   }
   const unique=[...new Map(goals.map(g=>[g.key,g])).values()]
   if(!put)return unique
-  const score=(g:Goal)=>scores.get(g.key)??rank(g.to==='filled'?'blank':mechanism(g.key))
+  // An LC cable may still be plugged into a loose optic or a whole
+  // detached card. Seat the server before reattaching that assembly,
+  // otherwise the rail guard has to disconnect the live patch again.
+  const tetheredOptic=all&&[1,2].some(i=>s['lc-'+i+'/near']!=='bench'&&s['lc-'+i+'/far']!=='bench')
+  const score=(g:Goal)=>g.key==='chassis'&&tetheredOptic ? rank('ocp')-.5 :
+    scores.get(g.key)??rank(g.to==='filled'?'blank':mechanism(g.key))
   return unique.sort((a,z)=>score(a)-score(z))
 }

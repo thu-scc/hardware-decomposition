@@ -34,6 +34,20 @@ function fixture(raid: boolean) {
 
 for (const raid of [false,true]) {
   const name = raid ? '阵列卡' : '直连'
+  test(name+' · 两座拆下后从主板端发起装配，先给选定的线保留可达盲插座',()=>{
+    const f=fixture(raid),{b,auto}=f
+    auto('wire-29/pull')
+    auto('wire-36/pull')
+    const keys=auto('wire-29/lift','main-1/fan8')
+    assert.ok(keys.indexOf('wire-29/pull')<keys.indexOf('fanframe-1'))
+    assert.equal(f.world['wire-29/pull'],'fanframe-1/socket5')
+    assert.equal(f.world['wire-36/pull'],'fanframe-1/socket4')
+    const r=plan(b,f.world,targets(b,f.world,'assemble'),'assemble')
+    if(!r.ok)assert.fail(r.reason)
+    assert.equal(r.result['wire-29/lift'],'main-1/fan8')
+    assert.equal(r.result['wire-36/lift'],'main-1/fan1')
+  })
+
   test(name+' · 为远侧短线留出可达针座，保留已换插的 FAN7',()=>{
     const f=fixture(raid),{b,auto,move}=f
     auto('fanframe-1/guide','open')

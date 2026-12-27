@@ -277,6 +277,26 @@ for(const raid of [false,true]){
       assert.equal(s['wire-'+(38+i)+'/pull'],'backplane-1/power'+i)
     }
   })
+  test(name+' · 上架时保留已在桌上随卡或随光模块的交叉跳纤',()=>{
+    let s=get(get(initial,'lc-1/near'),'lc-2/near')
+    s=move(move(s,'lc-1/near','sfp-2/lc'),'lc-2/near','sfp-1/lc')
+    for(const card of [true,false]){
+      let off=get(s,'ocp-1')
+      if(!card){
+        for(const i of [1,2]){
+          const fibre='lc-'+(3-i)+'/near'
+          off=get(get(off,fibre),'sfp-'+i)
+          off=get(off,fibre,'sfp-'+i+'/lc')
+        }
+      }
+      off=get(off,'chassis')
+      const p=plan(b,off,targets(b,off,'assemble'),'assemble')
+      assert.ok(p.ok,!p.ok?p.reason:'')
+      assert.deepEqual(p.removals,[])
+      assert.ok(!p.steps.some(({action})=>action.key.startsWith('lc-')))
+      for(const i of [1,2])assert.equal(p.result['lc-'+i+'/near'],s['lc-'+i+'/near'])
+    }
+  })
   test(name+' · 换插和半接的外线按现状保留机柜端，单独收线仍可拆两端',()=>{
     const start=b.snapshot({...initial,
       'ac-1/far':initial['ac-3/far'],'ac-3/far':initial['ac-1/far'],

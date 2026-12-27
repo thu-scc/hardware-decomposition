@@ -2511,9 +2511,10 @@ function standbyBundle(owner,h){
   standbyTail(frame,rocker);
  }
  for(const [part,key] of [[a,'/a'],[b,'/b']]){
-  part.updateMatrix();
-  const latch=new I(part===a?-3.85:3.85,5.13,5.7).applyMatrix4(part.matrix);
-  target(part.parent,h.id+key,latch.x,latch.y,latch.z);
+  // The lift pivot also carries the label and both wire runs. Keep
+  // each connector as a rigid pick target when batching the harness.
+  part.userData.joint=true;
+  target(part,h.id+key,part===a?-3.85:3.85,5.13,5.7);
  }
  const holder=Xe(g),paper=0xf7f4e8;
  holder.userData.joint=true;

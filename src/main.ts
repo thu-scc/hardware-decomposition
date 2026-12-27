@@ -82,7 +82,7 @@ function startPlacement(items:Choice[]){
   const patch=picking.mode==='part'&&ids.every(id=>/^(ac|lan|lc|dac)-\d+\/(near|far)$/.test(id))
   // Never project the inlet of a PSU or transceiver resting on the
   // bench onto another unit in the rack, even if both accept this lead.
-  const inlets=picking.mode==='slot'&&ids.every(id=>/^(sfp-\d+\/lc|psu-\d+\/ac)$/.test(id))
+  const inlets=picking.mode==='slot'&&ids.every(id=>/^(sfp-\d+\/lc|psu-\d+\/ac|drive-\d+\/disk)$/.test(id))
   const parked=patch?ids.filter(id=>m.b.cables.get(m.b.parts.get(id)!.owner!)!.ends.every(k=>session.world[k]==='bench')):
     inlets?ids.filter(id=>session.world[m.b.slots.get(id)!.owner!]==='bench'):[]
   const other=new Set(parked.length<ids.length?parked:[])
@@ -211,7 +211,21 @@ function refreshAnchors(){
   cabinetLabels(session.running||illustration||placing||selected?[]:stage.cabinetLabels())
   if(session.running||illustration)return
   if(placing){ui.project(id=>stage.targetPoint(id));return}
-  if(selected)ui.anchor(stage.anchor(selected))
+  if(selected){
+    // The handle is at one end of the carrier. Keep the actual disk and
+    // the neighbouring optical port accessible beside the action list.
+    const nearby:string[]=[]
+    if(/^drive-\d+$/.test(selected)&&session.world[selected]==='bench')nearby.push(selected+'/disk')
+    if(selected==='ocp-1'||(/^sfp-\d+$/.test(selected)&&session.world[selected]!=='bench')){
+      nearby.push('ocp-1/bolt','ocp-1/port1','ocp-1/port2')
+      if(selected!=='ocp-1')nearby.push(selected+'/bail',selected+'/lc')
+    }
+    const clear=nearby.flatMap(slot=>{
+      const p=stage.targetPoint(m.b.occupancy(session.world).get(slot)??slot)
+      return p?[p]:[]
+    })
+    ui.anchor(stage.anchor(selected),clear)
+  }
   if(!hints.length)return
   const points:Hint[]=[]
   for(const item of hints){
@@ -389,6 +403,7 @@ function dag(){
   ui.graph(steps.map((s,i)=>({id:String(i+1),label:s.label,needs:s.needs.map(k=>String(k+1))})))
 }
 async function dispatch(cmd:string,id=''){
+  if(cmd==='storage'&&raid===(id==='raid'))return
   if(cmd==='speed'){speed=Number(id);player.speed=speed;ui.header(raid?'raid':'direct',workspace?'train':'explore',speed);return}
   if(cmd==='camera'){stage.view(id);return}
   if(cmd==='frame-targets'){if(placing)stage.aimTargets(placing.framed,placing.socket);return}
@@ -418,6 +433,7 @@ async function dispatch(cmd:string,id=''){
   }
   responding=true
   try{
+    if(['mode','task','reset','preset'].includes(cmd))ui.notice('')
     if(placing&&cmd!=='place'&&cmd!=='cancel-place')stopPlacement()
     switch(cmd){
       case 'cancel-place':if(placing)cancelPlacement();break
@@ -439,7 +455,6 @@ async function dispatch(cmd:string,id=''){
       case 'dismiss':select(null);break
       case 'part':select(id);stage.focus(id);break
       case 'storage':{
-        if(raid===(id==='raid'))break
         const url=new URL(location.href)
         url.searchParams.set('storage',id)
         location.assign(url)
@@ -470,10 +485,12 @@ async function dispatch(cmd:string,id=''){
       case 'install':case 'remove':{
         if(workspace)break
         const mode=cmd==='remove'?'remove':'assemble'
-        const completed=await perform(targets(m.b,session.world,mode,id),mode,true)
-        if(completed&&mode==='remove'&&id==='all'&&!afterStroke){
+        const before=session.world
+        const completed=await perform(targets(m.b,before,mode,id),mode,true)
+        if(completed&&before!==session.world&&id==='all'&&!afterStroke){
           select(null)
-          stage.view('table')
+          if(mode==='remove')stage.view('table')
+          else if(matchMedia('(prefers-reduced-motion: reduce)').matches)stage.view('iso')
         }
         break
       }

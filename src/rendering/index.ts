@@ -1,3 +1,4 @@
+import { pcieRoutes } from '../hardware/internal-wiring.js'
 import type { World } from '../core/blueprint.js'
 
 export type { World }
@@ -36,7 +37,7 @@ type Select = (id: string | null) => void
 type Hover = (id: string | null, x: number, y: number) => void
 declare global {
   interface Window {
-    RackLabVisual: (canvas: HTMLCanvasElement, items: VisualItem[], raid: boolean, select: Select, hover?: Hover) => Stage
+    RackLabVisual: (canvas: HTMLCanvasElement, items: VisualItem[], raid: boolean, select: Select, hover: Hover | undefined, peers: ReadonlyMap<string,string>) => Stage
   }
 }
 
@@ -77,5 +78,5 @@ function drawing(item: VisualItem) {
 }
 
 export function createStage(canvas: HTMLCanvasElement, items: VisualItem[], raid: boolean, select: Select, hover?: Hover): Stage {
-  return window.RackLabVisual(canvas, items.map(item => ({ ...item, mesh: drawing(item) })), raid, select, hover)
+  return window.RackLabVisual(canvas, items.map(item => ({ ...item, mesh: drawing(item) })), raid, select, hover, pcieRoutes(raid))
 }
