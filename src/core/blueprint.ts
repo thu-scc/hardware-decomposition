@@ -9,7 +9,7 @@ export type Part = PartOptions & {id:string;name:string;kind:string;owner?:strin
 // pairing. It never changes which connections the user can make.
 type SlotOptions = {requiresMountedOwner?:boolean;preferredPeer?:string}
 export type Slot = SlotOptions & {id:string;name:string;accepts:string[];owner?:string}
-export type Lever = {id:string;owner:string;open:string;closed:string;release:boolean}
+export type Lever = {id:string;owner:string;open:string;closed:string;release:boolean;face?:'front'|'rear'}
 export type Cable = {id:string;name:string;ends:string[];group:string}
 export type Problem = {reason:string;level:Level; choices:Action[]}
 export type Rule = (c:Context)=>void
@@ -41,8 +41,8 @@ export class Blueprint {
   slot(id:string,name:string,accepts:string|string[],owner?:string,options:SlotOptions={}){
     register(this.slots,id,{...options,id,name,accepts:typeof accepts==='string'?[accepts]:accepts,owner})
   }
-  toggle(key:string,owner:string,open:string,closed:string,{initial='closed',release=true}:{initial?:'open'|'closed';release?:boolean}={}){
-    register(this.levers,key,{id:key,owner,open,closed,release})
+  toggle(key:string,owner:string,open:string,closed:string,{initial='closed',release=true,face}:{initial?:'open'|'closed';release?:boolean;face?:Lever['face']}={}){
+    register(this.levers,key,{id:key,owner,open,closed,release,face})
     this.setup[key]=initial
   }
   cable(id:string,name:string,ends:string[],group='wire'){
@@ -115,6 +115,9 @@ export class Blueprint {
 // cannot write to s. Even planner probes go through the same rule evaluation.
 export class Context {
   readonly issues:Problem[]=[]
+  // Required occupants for this operation. Repairs may temporarily
+  // move them, but must not make a prerequisite vacuously true.
+  readonly retain:Action[]=[]
   readonly changes:Record<string,string>=Object.create(null)
   readonly reads=new Set<string>()
   readonly from:string

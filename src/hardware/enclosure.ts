@@ -35,6 +35,7 @@ export function enclosure(b:Blueprint){
     c.isolate()
   })
   b.toggle('system','chassis','关闭系统','启动系统', {release:false})
+  b.labels.set('system','前面板电源键')
   b.guard('system',c=>{
     if(!c.out){
       c.present('main-1','主板未安装','safety')
@@ -43,6 +44,9 @@ export function enclosure(b:Blueprint){
         c.fill('main-1/sink'+n,'安装散热器后再开机','safety')
         c.fill('main-1/fan'+(8+n),'开机前恢复散热器风扇供电','safety')
       }
+      // Keep every internal prerequisite ahead of closing the lid
+      // and reconnecting AC. A later repair would undo both operations.
+      b.require('gpu-ready',c)
       c.present('cover-1','开机前先装好上盖','procedure')
       for(const i of numbers(4)){
         c.fill('psu-'+i+'/ac','先接上电源模块的交流输入')

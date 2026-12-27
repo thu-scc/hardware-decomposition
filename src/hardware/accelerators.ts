@@ -1,5 +1,5 @@
 import type {Blueprint,Context} from '../core/blueprint.js'
-import {gpuPositions as positions,gpuPowerProblem,feedObstructions} from './gpu-power.js'
+import {gpuPositions as positions,gpuPowerProblem,feedObstructions,prepareGpuFeeds} from './gpu-power.js'
 import {numbers,clearGpuSlots,boardFixed,secureHoles,daughter,indexOfSlot,activeSlot} from './server-parts.js'
 
 const seat=(i:number)=>daughter+'/slot'+i
@@ -66,6 +66,29 @@ export function accelerators(b:Blueprint,raid:boolean){
     if(c.out)c.empty(plateHole(i,side),'先卸下挡板固定螺钉')
     else if(side==='B'&&c.at(seat(i))?.startsWith('gpu-'))c.empty(seat(i),'双宽卡占用相邻后窗')
   })
+  // Only fitted cards need power. Follow the actual slot and harness
+  // after cross-installation, including both forks of its supply lead.
+  b.policy('gpu-ready',c=>{
+    const cards=positions.map(i=>{
+      const key=c.at(seat(i))
+      return key&&b.parts.get(key)?.kind==='gpu'?key:undefined
+    })
+    if(!cards.some(Boolean))return
+    const plugs=prepareGpuFeeds(c,cards)
+    for(const [n,card] of cards.entries()){
+      if(!card)continue
+      const i=positions[n]
+      c.retain.push({key:card,to:seat(i)})
+      for(const side of ['A','B'])c.fill(plateHole(i,side),'开机前固定 S'+i+' 的两颗后窗螺钉','procedure')
+      const expected=plugs.get(card),reason='开机前接好 S'+i+' 的 GPU 供电线'
+      if(expected)c.need(expected,card+'/power',reason,'safety')
+      else c.fill(card+'/power',reason,'safety')
+      const plug=c.at(card+'/power'),lead=plug&&b.parts.get(plug)?.owner
+      if(lead)for(const end of b.cables.get(lead)!.ends)c.present(end,'开机前接好 S'+i+' 的两路主板供电','safety')
+    }
+    c.present('brace-1','开机前复位 GPU 固定横梁','procedure')
+    secureHoles(c,'brace-1',4)
+  })
   b.rule('gpu',c=>{
     rail(c)
     const i=indexOfSlot(activeSlot(c))
@@ -97,7 +120,11 @@ export function accelerators(b:Blueprint,raid:boolean){
     const card=c.at(seat(i))
     if(!c.out){
       if(card&&b.parts.get(card)?.kind==='gpu'){
-        for(const k of links(i))c.fill(k,'先装好配对的三片 NVLink 桥，再固定卡','procedure')
+        // A lone card cannot take a bridge. Tightening its screws must
+        // not silently install a second card from the workbench.
+        const mate=c.at(seat(positions[positions.indexOf(i)^1]))
+        if(mate&&b.parts.get(mate)?.kind==='gpu')
+          for(const k of links(i))c.fill(k,'先装好配对的三片 NVLink 桥，再固定卡','procedure')
       }else c.fill(seat(i)+(slot.endsWith('B')?'B':''),'先对齐后窗挡板')
     }
   })

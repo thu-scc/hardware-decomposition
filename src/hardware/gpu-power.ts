@@ -1,4 +1,4 @@
-import type { Action, Blueprint, Problem, World } from '../core/blueprint.js'
+import type { Action, Blueprint, Context, Problem, World } from '../core/blueprint.js'
 import { indexOfSlot } from './server-parts.js'
 
 export const gpuPositions = [1,2,3,4,9,10,11,12]
@@ -68,4 +68,73 @@ export function gpuPowerProblem(b: Blueprint, s: World, cable: string, change?: 
   const mm = distance(seat)
   if (mm > lengthMm)
     return problem(b.name(feed) + ' 绕线至 S' + indexOfSlot(seat) + ' 约需 ' + mm + ' mm，超过 Y 线的 ' + lengthMm + ' mm 长度，请换用更近的供电座')
+}
+
+// Match only occupied slots to reachable supply columns before
+// fastening either card. An unattached Y has no intrinsic column. Picking
+// the first loose cable can strand S12, which cannot reach column 5.
+export function prepareGpuFeeds(c: Context, cards: (string | undefined)[]) {
+  const b = c.b
+  const loads = cards.flatMap((card, i) => {
+    if (!card) return []
+    const plug = c.at(card + '/power')
+    return [{i, lead: plug ? b.parts.get(plug)!.owner : undefined}]
+  })
+  const socket = (i: number, side: number) => 'main-1/gpu' + (2*i + side + 1)
+  const banks = routeMm.map((_, i) => {
+    const ends = [0, 1].map(side => c.at(socket(i, side)))
+    const owners = new Set(ends.flatMap(end => end ? [b.parts.get(end)!.owner!] : []))
+    return {i, ends, lead: owners.values().next().value, split: owners.size > 1}
+  })
+  const connected = new Set(banks.map(bank => bank.lead).filter(Boolean))
+  const assigned = new Set(loads.map(load => load.lead).filter(Boolean))
+  const routes = loads.map(load => banks.filter(bank =>
+    !bank.split && routeMm[bank.i][load.i] <= lengthMm &&
+    (!bank.lead || !assigned.has(bank.lead) || bank.lead === load.lead) &&
+    (!load.lead || !connected.has(load.lead) || bank.lead === load.lead)
+  ).sort((a, z) => {
+    const cost = (bank: typeof a) => {
+      const missing = bank.ends.filter(end => !end).length
+      const blocked = missing && aboveColumn[bank.i].some(n => cards[gpuPositions.indexOf(n)])
+      // Keep a loose lead on its card unless that would strand a
+      // second card in the same bank. Any swap still needs approval.
+      const swap = load.lead && bank.lead && bank.lead !== load.lead
+      return (swap ? 2000 : 0) + (blocked ? 1000 : 0) + 100 * missing + routeMm[bank.i][load.i]
+    }
+    return cost(a) - cost(z)
+  }))
+  // The two four-column banks are independent by cable length.
+  const match: typeof banks = [], used = new Set<number>()
+  function assign(n: number): boolean {
+    if (n === loads.length) return true
+    for (const bank of routes[n]) {
+      if (used.has(bank.i)) continue
+      used.add(bank.i)
+      match[n] = bank
+      if (assign(n + 1)) return true
+      used.delete(bank.i)
+    }
+    return false
+  }
+  const plugs = new Map<string, string>()
+  if (!assign(0)) return plugs
+  const loose = Array.from(b.cables.values()).filter(wire =>
+    b.parts.get(wire.ends[0])?.kind === 'gpu-power' &&
+    !assigned.has(wire.id) && wire.ends.every(key => c.s[key] === 'bench'))
+  for (const [n, load] of loads.entries()) {
+    const bank = match[n]
+    if (load.lead && bank.lead && bank.lead !== load.lead)
+      c.need(b.cables.get(load.lead)!.ends[0], 'bench', '先断开没有可达供电座的 GPU 端', 'safety')
+    const id = bank.lead ?? load.lead ?? loose.shift()?.id
+    if (!id) continue
+    const [plug, ...forks] = b.cables.get(id)!.ends
+    const free = forks.filter(key => c.s[key] === 'bench')
+    for (const [side, end] of bank.ends.entries()) {
+      if (!end) c.need(free.shift()!, socket(bank.i, side),
+        '开机前接好 S' + gpuPositions[load.i] + ' 的两路主板供电', 'safety')
+    }
+    const card = cards[load.i]
+    if (card) plugs.set(card, plug)
+  }
+  return plugs
 }

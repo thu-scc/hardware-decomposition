@@ -5,6 +5,9 @@ import {plan,type Goal,type Intent,type Step,type Plan} from './planner.js'
 
 export type Result={status:'complete'|'cancelled'|'stale'|'interrupted'}|{status:'blocked';reason:string;problem?:Problem}
 export type Animation=(from:World,to:World,step:Step,index:number,total:number,group:readonly Step[])=>Promise<void>
+// The preview is render-only. It never enters the planner, occupancy
+// cache for the live snapshot, or the committed state of this session.
+export type Attempt=(from:World,preview:World,action:Action,problem:Problem)=>Promise<void>
 export type Confirm=(removals:readonly string[])=>Promise<boolean>
 
 // The live snapshot can only be replaced by a validated load or one committed
@@ -23,8 +26,8 @@ export class Session {
     if(this.#running)throw Error('当前动作尚未完成')
     this.#world=this.model.snapshot(snapshot)
   }
-  async direct(action:Action,animate?:Animation):Promise<Result>{
-    return this.run([[{action,label:'',needs:[]}]],animate)
+  async direct(action:Action,animate?:Animation,attempt?:Attempt):Promise<Result>{
+    return this.run([[{action,label:'',needs:[]}]],animate,attempt)
   }
   async auto(goals:readonly Goal[],intent:Intent,confirm:Confirm,animate?:Animation,prepared?:(steps:Step[])=>void):Promise<Result>{
     if(this.#running)return {status:'blocked',reason:'请先完成当前动作'}
@@ -49,7 +52,7 @@ export class Session {
     }
     return Object.keys(current).every(key=>current[key]===p.result[key])?groups:serial()
   }
-  private async run(groups:Step[][],animate?:Animation):Promise<Result>{
+  private async run(groups:Step[][],animate?:Animation,attempt?:Attempt):Promise<Result>{
     if(this.#running)return {status:'blocked',reason:'请先完成当前动作'}
     this.#running=true
     this.#takeover=false
@@ -59,7 +62,10 @@ export class Session {
         for(const step of group){
           const result=execute(this.model,next,step.action)
           if(!result.ok){
-            const problem=result.check.issues.find(issue=>issue.level==='physical')??result.check.issues[0]
+            const {issues,changes}=result.check
+            const problem=issues.find(p=>p.level==='physical')??issues.find(p=>p.level==='safety')??issues[0]
+            if(attempt&&problem.level!=='physical')
+              await attempt(this.#world,Object.freeze({...this.#world,...changes}),step.action,problem)
             return {status:'blocked',reason:problem.reason,problem}
           }
           next=result.world

@@ -342,7 +342,7 @@ export function createView(callback: Command) {
     marker.classList.toggle('below', point.y < 65)
   }
 
-  async function risk(level: 'physical' | 'procedure' | 'safety', message: string, point: Point | null, electrical = false) {
+  async function risk(level: 'physical' | 'procedure' | 'safety', message: string, point: Point | null, electrical = false, signal?: AbortSignal) {
     const title = electrical ? '电气风险示意' : level === 'physical' ? '操作受阻' :
       level === 'procedure' ? '操作不合规' : '安全风险示意'
     notice(title + ' · ' + message, 'error', true)
@@ -354,6 +354,7 @@ export function createView(callback: Command) {
     const current = new AbortController()
     activeMark?.abort()
     activeMark = current
+    signal?.addEventListener('abort', () => current.abort(), {once:true})
     await new Promise<void>(resolve => {
       const timer = window.setTimeout(resolve, reduced ? 400 : 820)
       current.signal.addEventListener('abort', () => { clearTimeout(timer); resolve() }, {once: true})

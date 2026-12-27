@@ -2,6 +2,16 @@ import type {Blueprint} from './blueprint.js'
 import type {Step} from './planner.js'
 import {removalGroups} from './removal-groups.js'
 
+// Interchangeable screws face the camera according to the occupied hole.
+// Keep the first demonstration per type, then work on one face at a time.
+function screwFace({from,action:{to}}:Step){
+  const hole=(to==='bench'?from:to)?.match(/^(brace|fanframe|cage|bpframe)-1\/hole(\d+)$/)
+  if(!hole)return
+  const n=Number(hole[2])
+  if(hole[1]==='bpframe')return n===1?'left':n===2?'right':'bottom'
+  return n<=2?'left':'right'
+}
+
 export function waves(b:Blueprint,steps:readonly Step[]):Step[][]{
   const key=(step:Step)=>{
     const {key,to}=step.action
@@ -36,7 +46,16 @@ export function waves(b:Blueprint,steps:readonly Step[]):Step[][]{
       }
       shown.add(type)
     }
-    result.push(batch.map(i=>steps[i]))
+    // Only separate opposite faces of a batch. Interchangeable fasteners
+    // take their facing from the current hole, captive ones from the lever.
+    const faces=new Map<string,Step[]>()
+    for(const i of batch){
+      const step=steps[i]
+      const face=b.levers.get(step.action.key)?.face??screwFace(step)??'common'
+      if(!faces.has(face))faces.set(face,[])
+      faces.get(face)!.push(step)
+    }
+    result.push(...faces.values())
     for(const i of batch)done.add(i)
   }
   return result

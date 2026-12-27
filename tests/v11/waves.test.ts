@@ -40,6 +40,33 @@ function strip(raid:boolean,swaps:string[][]=[]){
 
 for(const raid of [false,true]){
   const name=raid?'阵列卡':'主板直连'
+  test(name+' · 横梁、风扇架、盘笼和背板支架按实际孔面拆装，换过螺钉仍能同面并行',()=>{
+    const {b,initial}=machine(raid),state={...initial}
+    const mounts=['brace-1','fanframe-1','cage-1','bpframe-1']
+    for(const id of mounts){
+      const a=id+'/bolt2',z=id+'/bolt3'
+      state[a]=initial[z]
+      state[z]=initial[a]
+    }
+    const start=b.snapshot(state)
+    const off=plan(b,start,targets(b,start,'remove'),'remove')
+    assert.ok(off.ok)
+    const goals=targets(b,off.result,'assemble').map(g=>
+      mounts.some(id=>g.key.startsWith(id+'/bolt'))?{key:g.key,to:start[g.key]}:g)
+    const on=plan(b,off.result,goals,'assemble')
+    assert.ok(on.ok)
+    for(const p of [off,on]){
+      const rows=waves(b,p.steps)
+      for(const id of mounts){
+        const bolts=rows.filter(row=>row.some(s=>s.action.key.startsWith(id+'/bolt')))
+        const holes=bolts.map(row=>row.map(s=>s.action.to==='bench'?s.from:s.action.to))
+        const expected=[[1],[2],id==='bpframe-1'?[3,4,5,6]:[3,4]]
+        assert.deepEqual(holes[0],[id+'/hole1'])
+        assert.deepEqual(holes.sort(),expected.map(row=>row.map(i=>id+'/hole'+i)))
+      }
+    }
+  })
+
   test(name+' · 全拆先示范一组，再按阶段合做余件，整批前置都已完成',()=>{
     const {groups,kinds,keys,series}=strip(raid)
     const signal=series(kinds('pcie-top','pcie-root'),[2,2,14,14])
@@ -75,7 +102,8 @@ for(const raid of [false,true]){
     series(s=>keys(/^drive-\d+\/(left|right)$/)(s)||kinds('nvme')(s),raid?[2,1,2,1]:[2,1,6,3])
     if(!raid)series(kinds('filler'),[1,17])
     series(kinds('fan'),[1,7])
-    series(s=>keys(/\/lock\/b$/)(s)||kinds('fan-socket')(s),[1,1,7,7])
+    const blind=series(s=>keys(/\/lock\/b$/)(s)||kinds('fan-socket')(s),[1,1,4,3,7])
+    for(const row of blind.slice(2,4))assert.equal(new Set(row.map(s=>Number(s.action.key.split('/')[0].slice(5))%2)).size,1)
     series(keys(/^main-1\/bolt/),[1,9])
     const coolers=series(s=>keys(/^(sink|cpu)-/)(s)||kinds('cooler-pwm')(s),Array(24).fill(1))
     assert.equal(groups.indexOf(coolers[0]),groups.indexOf(memory[3])+1)

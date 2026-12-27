@@ -1,7 +1,7 @@
 import type {Point} from './callout.js'
 import {icon} from './icons.js'
 
-type Target={id:string;label:string;automatic:boolean}
+type Target={id:string;label:string;automatic:boolean;cart?:boolean}
 type Picker={title:string;subject:string;targets:Target[]}
 
 export function createPlacement(canvas:HTMLCanvasElement){
@@ -18,10 +18,17 @@ export function createPlacement(canvas:HTMLCanvasElement){
     document.getElementById('placement-title')!.textContent=picker.title
     document.getElementById('placement-detail')!.textContent=picker.subject+' · '+picker.targets.length+' 个可选'
     layer.setAttribute('aria-label',picker.title)
-    for(const {id,label,automatic} of picker.targets){
+    const cart=document.createElement('div')
+    cart.className='cart-options'
+    for(const {id,label,automatic,cart:offsite} of picker.targets){
       const node=document.createElement('button')
       node.dataset.command='place'
       node.dataset.id=id
+      if(offsite){
+        node.textContent='理线车 · '+label
+        cart.append(node)
+        continue
+      }
       node.hidden=true
       node.className='mount-point'
       node.innerHTML='<i></i>'+icon('plus')
@@ -36,6 +43,10 @@ export function createPlacement(canvas:HTMLCanvasElement){
       node.append(caption)
       markers.set(id,node)
       layer.append(node)
+    }
+    if(cart.childElementCount){
+      layer.append(cart)
+      cart.style.top=guide.offsetTop+guide.offsetHeight+8+'px'
     }
   }
   // Keep all targets individually clickable even when two mounting holes

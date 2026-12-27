@@ -88,6 +88,9 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
       // Among equivalent free sockets, prefer access without a removal.
       // An impossible placement is still rejected by the normal rules.
       if(owner&&b.slots.has(a.to)&&!occupied.has(a.to)){
+        // Prefer a harness whose other plugs are already seated.
+        const ends=b.cables.get(owner)!.ends
+        if(ends.length>2)cost+=ends.filter(id=>id!==a.key&&s[id]==='bench').length
         for(const issue of inspect(b,s,a).issues){
           if(!issue.choices.length)cost+=100
           else if(issue.choices.every(x=>x.to==='bench'))cost+=4
@@ -152,9 +155,18 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
       if(a.to==='mounted')return mount(a.key)
       if(a.to==='filled')return choose((b.candidates.get(a.key)??[]).map(key=>({key,to:a.key})),'缺少与 '+b.name(a.key)+' 兼容的部件')
       const seen=new Set<string>()
+      // These bindings exist only while resolving a single action.
+      // Include newly required occupants (e.g. a bridge's second card).
+      const retain=new Map<string,Action>(),observed=new Set<string>()
       while(budget-->0){
+        const displaced=Array.from(retain.values()).find(g=>!satisfied(b,s,g))
+        if(displaced){
+          if(!achieve(displaced))return false
+          continue
+        }
         if(satisfied(b,s,a))return true
         const result=execute(b,s,a)
+        for(const g of result.check.retain)retain.set(g.key,g)
         if(result.ok){
           const writes=Object.keys(result.check.changes)
           if(b.parts.has(a.key))for(const slot of [s[a.key],a.to])if(slot!=='bench')writes.push('@'+slot)
@@ -166,9 +178,10 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
         const conflict=problems.find(p=>!p.choices.length)
         if(conflict){failure=b.name(a.key)+' · '+conflict.reason;return false}
         const next:Problem=problems[0]
-        // Compare only the facts consulted by this rule, including socket
-        // occupancy. A transient support may need two different clearances.
-        const signature=[...result.check.reads].map(k=>k+'='+(k[0]==='@'?b.occupancy(s).get(k.slice(1)):s[k])).join('|')
+        // Keep earlier reads too. After a temporary removal, the guard
+        // may no longer read the harness it just finished connecting.
+        for(const k of result.check.reads)observed.add(k)
+        const signature=[...observed].map(k=>k+'='+(k[0]==='@'?b.occupancy(s).get(k.slice(1)):s[k])).join('|')
         if(seen.has(signature)){failure=b.name(a.key)+' · '+next.reason;return false}
         seen.add(signature)
         if(!choose(next.choices,next.reason))return false

@@ -61,7 +61,7 @@ function fans(b: Blueprint, raid: boolean) {
     b.part(id + '/pull', (28 + i) + ' 号风扇线盲插座', 'fan-socket', fanSocket(seat), {group:'wire'})
     b.cable(id, (28 + i) + ' 号风扇延长线', [id + '/lift', id + '/pull'])
     checkFanReach(b, id + '/lift', id + '/pull', frameLeadIssue)
-    b.toggle(clamp(seat), fanFrame, '松开风扇座 ' + seat + ' 压片', '固定风扇座 ' + seat + ' 压片')
+    b.toggle(clamp(seat), fanFrame, '松开风扇座 ' + seat + ' 压片', '固定风扇座 ' + seat + ' 压片', {face:seat <= 4 ? 'front' : 'rear'})
     b.guard(clamp(seat), c => {
       c.need(fanFrame, 'bench', '先把风扇架放稳在工作台上')
       c.empty(fanBay(seat), '先取出这只盲插座上方的风扇')

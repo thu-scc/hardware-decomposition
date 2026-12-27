@@ -27,6 +27,12 @@ function toDesk(node, at, q, t, rise = 0) {
     node.quaternion.slerp(rotation, t);
   }
 }
+// One datum for the open slot and for the electrical contact under a
+// seated card. A live safety preview must not reopen an occupied slot.
+function edgeContact({ kind, n }) {
+  const x = kind === 'gpu' ? Ia[n - 1] + 13.5 : slotsX[kind === 'nic' ? 5 : 7];
+  return new I(x, 59, -277);
+}
 function opening(id, frame, point, size, tolerance = .25, collection = openings) {
   if (!allSlots.has(id) || occupied.has(id)) return;
   const centre = point.isVector3 ? point : new I(...point);
@@ -528,8 +534,7 @@ function solveSockets() {
       opening(id, main, [base.x, mainY + 10, base.z], [64, 5, 74], .25, deferred ? placementSeats : openings);
     }
     if (kind === 'gpu' || kind === 'nic' || kind === 'raid') {
-      const x = kind === 'gpu' ? Ia[n - 1] + 13.5 : slotsX[kind === 'nic' ? 5 : 7];
-      opening(id, parts.get('daughter-1'), [x, 59, -277], [9, 6, 90], 1);
+      opening(id, parts.get('daughter-1'), edgeContact(p), [9, 6, 90], 1);
     }
     if (kind === 'ocp') opening(id, shell, [base.x, base.y, -367], [88, 16, 3]);
     if (kind === 'bridge') {
@@ -540,7 +545,10 @@ function solveSockets() {
       const card = cards.find(key => key?.startsWith('gpu-'));
       const seat = base.clone();
       if (card) seat.y += parts.get(card).position.y - geom.get(card).base.y;
-      opening(id, chassis, seat, [46, 12, 42], 1);
+      // The bridge spans a pair. Until both cards are present there is
+      // no physical bridge socket floating above an empty PCIe slot.
+      const assembled = cards.every(key => key?.startsWith('gpu-'));
+      opening(id, chassis, seat, [46, 12, 42], 1, assembled ? openings : placementSeats);
     }
   }
   for (const [id, p] of geom) {

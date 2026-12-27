@@ -19,11 +19,13 @@ export interface Stage {
   render(world: World): void
   transition(before: World, after: World, key: string, progress: number): void
   anchor(id: string): { x: number; y: number } | null
-  aimTargets(ids: readonly string[]): void
+  saveView(): (instant?: boolean) => number
+  aimTargets(ids: readonly string[], socket?: string): void
+  contactAnchor(slot: string): { x: number; y: number } | null
   targetPoint(id: string): { x: number; y: number } | null
   focus(id: string): void
   guideOutOfView?(id: string, destination: string): boolean
-  frameAction(ids: readonly string[], options?: { instant?: boolean; destination?: string; moving?: readonly string[]; after?: World }): number
+  frameAction(ids: readonly string[], options?: { instant?: boolean; contact?: boolean; destination?: string; moving?: readonly string[]; after?: World }): number
   suspendAction(): () => number
   endAction(keepView?: boolean): void
   highlight(id: string | null): void

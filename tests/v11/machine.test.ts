@@ -24,6 +24,79 @@ for(const raid of [false,true]){
     assert.ok(p.ok,!p.ok?p.reason:'')
     return p.result
   }
+  test(name+' · 换槽后开机须保留原卡与当前槽，先完成双分支供电和固定再一次合盖',()=>{
+    const p=plan(b,initial,[{key:'chassis',to:'bench'},...targets(b,initial,'remove','gpu')],'remove')
+    assert.ok(p.ok)
+    const start={key:'system',to:'closed'}
+    for(const slot of [2,12]){
+      const loose=get(p.result,'wire-21/lift')
+      const seat='daughter-1/slot'+slot
+      const s=move(loose,'gpu-1',seat)
+      const reasons=inspect(b,s,start).issues.map(i=>i.reason)
+      assert.ok(reasons.some(r=>r.includes('后窗')))
+      assert.ok(reasons.some(r=>r.includes('供电线')))
+      const power=plan(b,s,[start],'assemble')
+      assert.ok(power.ok,!power.ok?power.reason:'')
+      assert.equal(power.result['gpu-1'],seat)
+      for(let n=2;n<=8;n++)assert.equal(power.result['gpu-'+n],'bench')
+      const taken=b.occupancy(power.result)
+      const plug=taken.get('gpu-1/power')!
+      const wire=b.parts.get(plug)!.owner!
+      for(const end of b.cables.get(wire)!.ends)assert.notEqual(power.result[end],'bench')
+      assert.equal(power.result.system,'closed')
+      assert.equal(power.steps.filter(x=>x.action.key==='cover-1').length,1)
+      assert.ok(!power.steps.some(x=>x.action.key==='gpu-1'),'有已接好双分支的兼容线时不应挪卡')
+    }
+    const split=get(get(p.result,'wire-25/lift'),'wire-25/liftB')
+    const pair=move(move(split,'gpu-1','daughter-1/slot9'),'gpu-2','daughter-1/slot11')
+    const running=get(pair,'system','closed')
+    for(const key of ['gpu-1','gpu-2'])assert.equal(running[key],pair[key])
+    for(const n of [1,2])assert.ok(b.occupancy(running).has('gpu-'+n+'/power'))
+    assert.equal(running['wire-25/lift'],'bench')
+    assert.equal(running['wire-25/liftB'],'bench')
+    const four=move(move(pair,'gpu-3','daughter-1/slot10'),'gpu-4','daughter-1/slot12')
+    const fullBank=get(four,'system','closed')
+    for(const n of [1,2,3,4])assert.equal(fullBank['gpu-'+n],four['gpu-'+n])
+    assert.ok(b.occupancy(fullBank).has('main-1/gpu9'))
+    assert.ok(b.occupancy(fullBank).has('main-1/gpu10'))
+
+    // Now even the best lead needs access under the card. Clearing
+    // the slot temporarily must not make the request forget that card.
+    let bare=p.result
+    for(let i=21;i<=28;i++)bare=get(bare,'wire-'+i+'/lift')
+    const seat='daughter-1/slot2'
+    const s=move(move(bare,'gpu-1',seat),'gpu-2','daughter-1/slot3')
+    const repaired=plan(b,s,[start],'assemble')
+    assert.ok(repaired.ok,!repaired.ok?repaired.reason:'')
+    assert.equal(repaired.result['gpu-1'],seat)
+    assert.equal(repaired.result.system,'closed')
+    for(const n of [1,2]){
+      assert.ok(b.occupancy(repaired.result).has('gpu-'+n+'/power'))
+      for(const side of ['A','B'])assert.ok(b.occupancy(repaired.result).has('chassis/rear'+(n+1)+side))
+    }
+  })
+  test(name+' · 自动开机不接空槽的 Y 线，两根线争用空列时可改接已供电的线束',()=>{
+    function disconnect(s:World,n:number){
+      const goals=b.cables.get('wire-'+n)!.ends.map(key=>({key,to:'bench'}))
+      const p=plan(b,s,goals,'remove')
+      assert.ok(p.ok)
+      return p.result
+    }
+    const empty=disconnect(initial,22)
+    const running=get(empty,'system','closed')
+    for(const end of b.cables.get('wire-22')!.ends)assert.equal(running[end],'bench')
+    assert.equal(running['gpu-2'],'bench')
+    let s=disconnect(disconnect(initial,21),25)
+    s=move(s,'wire-23/pull','bench')
+    s=move(s,'wire-21/pull','gpu-1/power')
+    s=move(s,'wire-25/pull','gpu-3/power')
+    const p=plan(b,s,[{key:'system',to:'closed'}],'assemble')
+    assert.ok(p.ok,!p.ok?p.reason:'')
+    assert.ok(p.removals.length>0)
+    assert.equal(p.result['wire-23/pull'],'gpu-3/power')
+    assert.equal(p.result['wire-25/pull'],'bench')
+    for(let i=1;i<=8;i++)assert.equal(p.result['gpu-'+i],s['gpu-'+i])
+  })
   test(name+' · 拆解与装配由同一执行器回放，任何步骤可接管，无无意义的二次拆除',()=>{
     let s=initial
     for(const intent of ['remove','assemble'] as const){
@@ -181,6 +254,45 @@ for(const raid of [false,true]){
       const back=get(s,tray,'cage-1/bay'+n)
       assert.equal(back[ssd],'bench')
       assert.equal(back[tray],'cage-1/bay'+n)
+    }
+  })
+  test(name+' · 带电插拔仅预览一次，物理阻挡不预演，自动路径先断电',async()=>{
+    const slot='daughter-1/slot1',gpu='gpu-1'
+    const install={key:gpu,to:slot},remove={key:gpu,to:'bench'}
+    const bare=get(initial,gpu)
+    const x=new Session(b,initial)
+    const blocked=await x.direct(remove,undefined,async()=>assert.fail('不能穿过机盖和锁紧件'))
+    assert.ok(blocked.status==='blocked'&&blocked.problem?.level==='physical')
+    for(const [source,action] of [[bare,install],[move(bare,gpu,slot),remove]] as const){
+      x.load(move(source,'ac-1/near','psu-1/ac'))
+      const live=x.world
+      assert.equal(supply(b,live).mode,'standby')
+      const menu=choices(b,live,gpu)
+      assert.equal(menu.filter(c=>!c.auto&&!c.blocked&&c.goals[0]?.to===action.to).length,1)
+      let calls=0
+      const result=await x.direct(action,async()=>assert.fail('不得提交带电动作'),async(before,preview,attempt,problem)=>{
+        calls++
+        assert.equal(problem.level,'safety')
+        assert.equal(before,live)
+        assert.equal(x.world,live)
+        assert.equal(x.running,true)
+        assert.equal(preview[gpu],attempt.to)
+        assert.ok(Object.isFrozen(preview))
+        assert.equal((await x.direct(action)).status,'blocked')
+      })
+      assert.equal(result.status,'blocked')
+      assert.equal(calls,1)
+      assert.equal(x.world,live)
+      assert.equal(x.running,false)
+      await assert.rejects(x.direct(action,undefined,async()=>{throw Error('预览中断')}),/预览中断/)
+      assert.equal(x.world,live)
+      assert.equal(x.running,false)
+      const auto=await x.auto([action],action===install?'assemble':'remove',async()=>true,async(s,_,step)=>{
+        if(step.action.key===gpu)assert.equal(supply(b,s).mode,'isolated')
+      })
+      assert.equal(auto.status,'complete')
+      assert.equal(x.world[gpu],action.to)
+      assert.equal(supply(b,x.world).mode,'isolated')
     }
   })
   test(name+' · Q46 整机装配对现有锁紧件逐一确认，取消不动任何接头',async()=>{

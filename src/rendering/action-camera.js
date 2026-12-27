@@ -8,7 +8,9 @@ const sp5Frame = /^cpu-(\d+)\/(?:force|rail)$/;
 // Keep a manual composition when it already includes the work. Do not
 // leave the user looking at the empty mat while the server rolls away.
 function guideOutOfView(id, to) {
-  if (!/^(chassis($|\/(support|release)$)|(outer|inner)-\d+)/.test(id)) return false;
+  const mounting = allSlots.has(to);
+  const external = mounting && (patchJacks.has(to) || remote.has(to));
+  const rail = /^(chassis($|\/(support|release)$)|(outer|inner)-\d+)/.test(id);
   const bounds = canvas.getBoundingClientRect(), workspace = canvas.closest('.workspace');
   const top = (workspace?.querySelector('.model-title')?.getBoundingClientRect().bottom ?? bounds.top) - bounds.top;
   const bottom = (workspace?.querySelector('.dock')?.getBoundingClientRect().top ?? bounds.bottom) - bounds.top;
@@ -16,6 +18,15 @@ function guideOutOfView(id, to) {
     const p = v && projectPoint(v.clone());
     return !p || p.x < 52 || p.x > width - 52 || p.y < top + 18 || p.y > bottom - 32;
   };
+  if (!rail && !mounting) {
+    // A menu can operate the opposite latch on a DIMM, or the other
+    // end of a harness. The selected part can be metres from the stroke.
+    const body = targetBox(id);
+    return !!body && clipped(body.getCenter(new I()));
+  }
+  // An empty slot is only a few mm across. For upright cards include
+  // the whole seated drawing and its vertical approach, as in playback.
+  if (mounting && /^(gpu|nic|raid|dimm|blank)-\d+$/.test(id)) return true;
   const side = camera.position.x < chassis.position.x ? -1 : 1;
   if (id === 'chassis') {
     if (to === 'bench' || chassis.position.x > 300) return true;
@@ -30,7 +41,17 @@ function guideOutOfView(id, to) {
   if (id === 'chassis/support') return clipped(new I(0, -320, 2181)) || clipped(new I(0, 0, 1061));
   // A latch close-up can exclude the next screw or even the centre of
   // the loose rail. Check the mounted end of the stroke in both directions.
-  const mounting = allSlots.has(to);
+  if (mounting && !/^(inner|outer)-/.test(id)) {
+    const p = placementSeat(to)?.box.getCenter(new I());
+    if (!p || clipped(p)) return true;
+    if (!external) return false;
+    // Reverse selection can leave the eye at a rack of hanging cords,
+    // several metres from the server on its bench.
+    const delta = camera.position.clone().sub(p);
+    const span = delta.length() * 2 * Math.tan(on(camera.fov) / 2);
+    const front = ibFront.test(to);
+    return !!flight || span < 135 || span > 940 || delta.normalize().z * (front ? 1 : -1) < .68;
+  }
   if (/^(inner|outer)-\d+$/.test(id)) {
     const rail = !mounting && targetBox(id);
     return !rail || clipped(rail.min) || clipped(rail.max);
@@ -42,7 +63,7 @@ function guideOutOfView(id, to) {
   if (id.endsWith('/middle')) return clipped(grip.clone().add(new I(0, 0, to === 'open' ? 370 : -370)));
   return span > 620 || (id === 'chassis/release' && Math.abs(camera.position.x - chassis.position.x) < 232);
 }
-function frameAction(ids, { instant = false, destination, moving = ids, after } = {}) {
+function frameAction(ids, { instant = false, contact = false, destination, moving = ids, after } = {}) {
   if (spread) { spread = false; refresh(); }
   playbackShot = closeup = null;
   aimed.clear();
@@ -79,7 +100,10 @@ function frameAction(ids, { instant = false, destination, moving = ids, after } 
   const server = inChassis(local);
   const view = server ? 'iso' : centre.x > 338 ? 'table' : 'rack';
   const first = entries[0].id;
-  const [yaw, tilt] = actionAngles(entries, group, view, destination, moving[0]).map(on);
+  // During a live-contact illustration the vertical travel is only a
+  // few millimetres. Look along the cards instead of down their edges.
+  const [yaw, tilt] = (contact && chassis.position.x < 300 && /^gpu-\d+$/.test(moving[0]) ?
+    [local.x > 0 ? -7 : 7, 47] : actionAngles(entries, group, view, destination, moving[0])).map(on);
   const boxes = entries.map(entry => actionBounds(entry, server));
   // Unlike storage on the main bench, the flip and placement on the
   // H100 pad are the lesson. Keep both contact surfaces in the same shot.
@@ -142,6 +166,7 @@ function frameAction(ids, { instant = false, destination, moving = ids, after } 
   for (const id of owners) if (/^(wire|inlet|jumper)-/.test(id)) protect(parts.get(id));
   const routing = /^(wire-\d+\/park|inlet-1\/route)$/.test(first);
   playbackShot = actionFrame = { entries, boxes, yaw, tilt, view, solids, moving, blockers: new Set(), routing, server,
+    previousPart: actionFrame?.moving[0],
     follow: destination === 'bench' && !!(drawOut[geom.get(first)?.kind] || liftOut[geom.get(first)?.kind] ||
       /^(blank|sfp)-\d+$/.test(first)), offset: new I() };
   setView(view);
@@ -188,6 +213,9 @@ function endAction(keepView = false) {
   updateCutaway(0);
 }
 
+function pwmAngles(point) {
+  return point.x > chassis.position.x ? [-75, 52] : [60, 70];
+}
 function coolerHeader(id) {
   return definitions.get(id)?.kind === 'cooler-pwm' || /^main-1\/fan(9|10)$/.test(id);
 }
@@ -205,66 +233,114 @@ function actionAngles(entries, group, view, destination, subject) {
   if (id === 'chassis/support') return [-55, 16];
   if (id === 'chassis/release') return [-78, 13];
   if (id === 'system') return [9, 8];
+  // The aisle behind a loose server is clear. On the slides that same
+  // sightline runs through the next server, even with the lid removed.
+  const onRails = chassis.position.x < 300;
+  if (!multiple && subject.endsWith('/near')) {
+    if (subject.startsWith('ac-')) {
+      const sign = entries[0].point.x < chassis.position.x ? 1 : -1;
+      const extended = onRails && chassis.position.z >= 740;
+      return [180 - sign * (extended ? 50 : 41), extended ? 15 : 24];
+    }
+    if (subject.startsWith('dac-')) return [165, 1];
+    if (subject.startsWith('lc-')) return [210, 16];
+    if (subject === 'lan-2/near') return [210, 8];
+    return [160, 1];
+  }
   if (/^h100\/(back|spring|pcb|cooler)$/.test(subject)) return [0, 70];
   if (subject === 'h100/bracket') return [66, 25];
   if (/^sink-\d+\/tim$/.test(id)) return [0, 73];
   if (ibFront.test(id)) return ibAngles;
   if (patchJacks.has(id) || /^(ac|lc|lan|dac)-|^(pdu|switch)\//.test(id)) return [multiple ? 180 : 193, multiple ? 7 : 12];
-  if (/^wire-\d+\/lock\/b$/.test(id) || kind === 'fan-socket' || /^fanframe-1\/socket/.test(id))
-    return multiple ? [-5, -78] : [axis?.z < 0 ? -142 : -38, -26];
+  if (/^wire-\d+\/lock\/b$/.test(id)) return axis?.z < 0 ? [150, 7] : [29, 6];
+  if (work === 'fan-socket') return multiple ? [90, 86] : [0, 82];
   if (axis) {
     // Keep the head and its threaded travel visible together. Opposed
     // sidewalls and parallel rows of carriers need a common view.
     if (/^drive-/.test(id)) return [30, 70];
     if (entries.some(other => other.axis && axis.dot(other.axis) < .9)) return [0, 59];
     if (Math.abs(axis.x) > .9) return [Math.sign(axis.x) * 66, 25];
-    if (id.startsWith('jumper-')) return [115, 35];
+    if (id.startsWith('jumper-')) return [116, 43];
     if (Math.abs(axis.z) > .9) return [axis.z > 0 ? 27 : 153, 18];
-    if (/^(gpu|nic|raid|blank)-/.test(id) || /^(rear|nic|raid)-screw$/.test(work)) return [163, 50];
-    if (id.startsWith('sink-')) return [0, 79];
+    if (/^(gpu|nic|raid|blank)-/.test(id) || /^(rear|nic|raid)-screw$/.test(work)) return onRails ? [15, 53] : [163, 50];
+    if (id.startsWith('sink-')) {
+      // Look along the same side as this socket's PWM lead. At this
+      // steep pitch even a small orbit can hide the inner screws.
+      const right = entries[0].point.x > chassis.position.x;
+      return [right ? -55 : 45, 88];
+    }
     if (id.startsWith('cpu-')) return [0, 73];
-    if (/^(main|daughter|bpframe)-/.test(id)) return [0, 70];
+    if (id.startsWith('bpframe-')) return [165, 52];
+    if (/^(main|daughter)-/.test(id)) return [0, 70];
     return [10, 57];
   }
-  if (/^jumper-\d+\/flange$/.test(id)) return [140, 44];
+  if (/^jumper-\d+\/flange$/.test(id)) return [100, 53];
   if (/^drive-\d+\/(left|right)$/.test(id)) return [-71, 36];
   if (/^outer-/.test(id)) {
     const side = id.startsWith('outer-1') ? -1 : 1;
     if (/^outer-\d+$/.test(id)) return [-35, 16];
     if (id.endsWith('/lock')) return [-side * 80, 11];
     if (id.endsWith('/middle')) return [-side * 40, 18];
-    if (id.endsWith('/rear')) return [-side * 147, 6];
-    if (id.endsWith('/reach')) return [side * 66, 7];
-    return [-side * 26, 6];
+    if (id.endsWith('/rear')) return [-side * 135, 5];
+    if (id.endsWith('/reach')) return [-side * 137, 8];
+    return [-side * 200, 8];
   }
   if (/^inner-/.test(id)) return [id.startsWith('inner-1') ? -77 : 77, 19];
   // Keep the bench oriented through all the neighbouring strokes.
   // In particular don't orbit to the opposite end between the rear
   // screws, three bridges and card, or each time a PWM lead is touched.
-  if (coolerHeader(id)) return [18, 59];
-  if (work === 'bridge' || work === 'gpu' || work === 'nic' || work === 'raid') return [161, 53];
-  if (work === 'blank') return [161, 44];
-  if (work === 'bp-root') return [93, 36];
-  if (work === 'bp-power') return [85, 56];
-  if (/^bp-(mcio|sas|sata)$/.test(work)) return [162, 38];
-  if (work === 'pcie-root' || work === 'pcie-top') return [16, 56];
+  if (work === 'cooler-pwm') return pwmAngles(entries[0].point);
+  if (work === 'fan') return [14, 80];
+  if (work === 'fan-header') return multiple ? [-150, 69] : [165, 53];
+  if (work === 'bridge') return onRails ? [15, 53] : [161, 53];
+  if (work === 'gpu' || work === 'nic' || work === 'raid') return onRails ? [1, 70] : [161, 53];
+  if (work === 'blank') return onRails ? [15, 53] : [161, 44];
+  if (work === 'ocp') return [180, 2];
+  if (work === 'bp-root') return [-115, 55];
+  if (work === 'bp-power') return [-115, 72];
+  if (work === 'panel-jp1') return [-155, 77];
+  if (work === 'panel-root') return [-115, 85];
+  if (work === 'stby-board') return [0, 33];
+  if (work === 'aiom-ra') return [-30, 52];
+  if (work === 'pcie-bottom') {
+    // Through the service gap above the rear wall, clear of the mat.
+    const p = entries[0].point.clone().sub(chassis.position);
+    if (!onRails && p.x < 0 && p.z > -270) return [196, -7];
+    return [180, onRails ? -10 : -4];
+  }
+  if (work === 'gpu-feed') {
+    if (entries.length > 2) return [0, 85];
+    return [entries[0].point.x < chassis.position.x ? -90 : 90, 68];
+  }
+  if (subject === 'battery-1') return [-35, 68];
+  if (subject === 'inlet-1/plug') return [18, 39];
+  if (subject === 'inlet-1/route') return [37, 39];
+  if (/^drive-\d+(?:\/handle)?$/.test(subject)) return multiple ? [0, 16] : [32, 14];
+  if (/^bp-(mcio|sas|sata)$/.test(work)) return [162, onRails ? 52 : 38];
+  if (work === 'pcie-root') {
+    if (entries.length > 2) return [0, 68];
+    const x = group.getCenter(new I()).x - chassis.position.x;
+    return Math.abs(x) > 115 ? [Math.sign(x) * 15, 62] : [0, 59];
+  }
+  if (work === 'pcie-top') {
+    if (entries.length !== 2 || onRails) return [0, 59];
+    // The two boots line up along Z. Look across the pair, from the
+    // centre aisle at the side wall and from the outside at inner slots.
+    const x = group.getCenter(new I()).x - chassis.position.x;
+    return Math.abs(x) > 140 ? [-Math.sign(x) * 70, 32] : [Math.sign(x) * 38, 30];
+  }
   if (/^raid-head/.test(work)) return [-111, 48];
   if (/^sfp-\d+\/bail$/.test(subject)) return [175, 14];
   if (allSlots.has(id)) return placementAngles(entries.map(e => e.id), group, view === 'table');
   if (view === 'table') return [5, 72];
-  if (id === 'inlet-1/route') return [-70, 66];
   if (/^wire-\d+\/park$/.test(id)) return [-65, 49];
-  if (/^drive-\d+(?:\/handle)?$/.test(id)) return [2, 11];
-  if (id === 'bpframe-1') return [170, 32];
+  if (id === 'bpframe-1') return [180, 58];
   if (id === 'cage-1') return [15, 28];
   if (/^(psu|ocp|sfp)-\d+$/.test(id)) return [multiple ? 175 : 158, 15];
   if (/^(drive|trim|intake|cage)-/.test(id)) return [multiple ? 0 : 9, 19];
   if (/^(sfp|psu|ocp|jumper|blank)-/.test(id)) return [multiple ? 180 : 194, 14];
   if (kind === 'bottom-root' || kind === 'aiom-root' || kind === 'direct-nvme') return [175, 73];
-  if (kind === 'pcie-bottom') return [-69, -19];
-  if (kind === 'aiom-ra') return [32, 49];
   if (kind === 'gpu-power') return multiple ? [0, 62] : [-42, 38];
-  if (isBoardFeed(id)) return [180, 53];
   if (/^rear-(com|vga)/.test(kind)) return [-65, 35];
   if (/^(wire|inlet)-/.test(id)) return [9, 67];
   if (/^dimm-/.test(id)) return [0, 83];
@@ -349,8 +425,17 @@ function fitAction(instant) {
   // visible even for a 4 mm head. Use a consistent scale across a row.
   const first = entries[0].part;
   const precision = entries[0].axis || definitions.get(first)?.kind === 'pcie-bottom' || /\/(bail|left|right)$|^h100\//.test(first);
+  const work = definitions.get(first)?.kind;
   const field = /^(chassis\/release|outer-\d+\/(lock|rear|front)|inner-\d+\/slide)$/.test(first) ? 135 :
-    first === 'system' ? 177 : precision ? 184 : actionFrame.server ? 234 : 214;
+    first === 'system' ? 105 :
+    /^(drive-\d+(\/handle)?|ac-\d+\/near)$/.test(first) ? 135 :
+    work === 'cooler-pwm' ? 110 : work === 'fan-header' ? 123 :
+    (work === 'fan-socket' || first.endsWith('/lock/b')) && entries.length === 1 ? 86 :
+    work === 'gpu-feed' && entries.length <= 2 ? 86 :
+    /^(bp-root|bp-power|panel-jp1|panel-root)$/.test(work) ? 130 :
+    work === 'pcie-top' && entries.length === 2 ? 84 :
+    work === 'pcie-root' && entries.length === 2 ? 110 :
+    precision ? 184 : actionFrame.server ? 234 : 214;
   const context = field / Math.min(2 * horizontal, upper + lower);
   let distance = Math.max(fit * (first === 'chassis' ? 1 : 1.12), context);
   const delta = camera.position.clone().sub(orbit.target), d = delta.length();
@@ -380,6 +465,14 @@ function fitAction(instant) {
     mid.copy(orbit.target);
     distance = d;
     held = true;
+  }
+  // Look down the gap beside the fin stack. A narrow shift exposes
+  // the centre pair without lining the driver handle up with its tip.
+  if (/^sink-\d+\/bolt\d+$/.test(first)) {
+    const hub = targetBox(first.split('/')[0]).getCenter(new I()), head = entries[0].point;
+    mid.x = fs(hub.x, head.x, /bolt[12]$/.test(first) ? .67 : 0);
+    mid.z = fs(hub.z, head.z, .15);
+    held = held && mid.distanceToSquared(orbit.target) < .01;
   }
   blockers.clear();
   actionBlockers(entries, mid.clone().addScaledVector(forward, distance), right, up, blockers);
@@ -436,15 +529,24 @@ function actionBlockers(entries, eye, right, up, blockers) {
   const standOff = sp5Frame.test(first) ? 14 : 1.2;
   const sight = new jf(), hits = [];
   sight.ray.origin.copy(eye);
-  const probe = point => {
-    sight.far = eye.distanceTo(point) - standOff;
+  const surface = new I();
+  const probe = (point, box) => {
     sight.ray.direction.copy(point).sub(eye).normalize();
+    // Stop at the near surface. The socket or panel behind a visible
+    // latch isn't between the viewer and the latch.
+    const near = box && sight.ray.intersectBox(box, surface);
+    sight.far = eye.distanceTo(near || point) - standOff;
+    let obscured = false;
     for (const { mesh, b } of pickList) {
       if (blockers.has(mesh) || protectedMeshes.has(mesh) || !sight.ray.intersectsBox(b)) continue;
       hits.length = 0;
       intersectMesh(sight, mesh, hits);
-      if (hits.length) blockers.add(mesh);
+      if (hits.length) {
+        blockers.add(mesh);
+        obscured = true;
+      }
     }
+    return obscured;
   };
   for (const { box, point: centre } of entries) {
     const size = box.getSize(new I()), span = Math.max(size.x, size.y, size.z);
@@ -456,11 +558,13 @@ function actionBlockers(entries, eye, right, up, blockers) {
       if (surface) probe(surface);
       continue;
     }
-    probe(centre);
-    if (coolerHeader(first) || isBoardFeed(first) || /^wire-/.test(entries[0].part))
-      probe(centre.clone().add(new I(0, 11, 0)));
-    if (entries.length > 8) continue;
+    const blocked = probe(centre, box);
+    const plug = coolerHeader(first) || isBoardFeed(first) || /^wire-\d+\/(lift|pull)/.test(entries[0].part);
+    if (plug) probe(centre.clone().add(new I(0, 11, 0)));
+    // A peripheral ray can miss the part altogether and make an entire
+    // neighbouring casting translucent. Don't widen an already clear shot.
+    if (!blocked || entries.length > 8) continue;
     const reach = Math.min(6, span * .24);
-    for (const direction of [right, up]) for (const sign of [-1, 1]) probe(centre.clone().addScaledVector(direction, sign * reach));
+    for (const direction of [right, up]) for (const sign of [-1, 1]) probe(centre.clone().addScaledVector(direction, sign * reach), box);
   }
 }

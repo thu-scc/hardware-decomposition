@@ -2,7 +2,8 @@ import {machine} from './machines/as4125.js'
 import {targets,groupNames} from './machines/goals.js'
 import {choices,describePart,type Choice} from './machines/menu.js'
 import {menuCommands,selection,type MenuCommand,type Selection} from './machines/placement.js'
-import {Session,type Result} from './core/session.js'
+import {execute} from './core/action.js'
+import {Session,type Result,type Attempt} from './core/session.js'
 import {plan,type Intent,type Goal,type Step} from './core/planner.js'
 import {type World} from './core/blueprint.js'
 import {createRackLabels} from './interaction/rack-labels.js'
@@ -24,9 +25,10 @@ let lesson:Lesson|undefined
 let stage:Stage,player:Player
 let selected:string|null=null
 let demo=false,responding=false,speed=1
+let illustration:AbortController|undefined
 let afterStroke:{cmd:string;id:string}|undefined
 let available:MenuCommand[]=[]
-let placing:Selection|undefined
+let placing:(Selection & {restore:()=>number; socket?:string; framed:string[]})|undefined
 let activePlan:Step[]|undefined
 let recommended:Step[]=[]
 let hints:{id:string;label:string}[]=[]
@@ -70,32 +72,40 @@ function stopPlacement(){
 }
 function startPlacement(items:Choice[]){
   const picking=selection(items)
-  placing=picking
   ui.menu(null);ui.hints([]);ui.hover(null)
   stage.highlight(picking.mode==='slot'?picking.subject:selected)
   const ids=[...picking.targets.keys()]
   const multiplePorts=picking.mode==='part'&&items.some(item=>item.goals[0].to!==picking.subject)
+  const socket=picking.mode==='part'&&!multiplePorts?picking.subject:undefined
+  // Loose ends may be split between a rack and a cart several metres
+  // away. Keep the rack legible and name the off-camera coils separately.
+  const patch=picking.mode==='part'&&ids.every(id=>/^(ac|lan|lc|dac)-\d+\/(near|far)$/.test(id))
+  const parked=patch?ids.filter(id=>m.b.cables.get(m.b.parts.get(id)!.owner!)!.ends.every(k=>session.world[k]==='bench')):[]
+  const other=new Set(parked.length<ids.length?parked:[])
+  const framed=ids.filter(id=>!other.has(id))
+  placing={...picking,restore:placing?.restore??stage.saveView(),socket,framed}
   ui.placement({
-    title:picking.mode==='slot'?'选择安装位置':'选择要安装的部件',
+    title:picking.mode==='slot'?'选择安装位置':patch?'选择要接入的线缆':'选择要安装的部件',
     subject:m.b.name(multiplePorts&&selected?selected:picking.subject),
     targets:ids.map(id=>{
       const slot=m.b.slots.get(id)
       const card=slot?.accepts.includes('gpu-power')&&slot.owner
       const label=card?m.b.name(id)+' · '+m.b.name(session.world[card]):m.b.name(id)
-      return {id,label,automatic:picking.targets.get(id)!.every(c=>c.auto)}
+      return {id,label,cart:other.has(id),automatic:picking.targets.get(id)!.every(c=>c.auto)}
     })
   })
-  stage.aimTargets(ids)
+  stage.aimTargets(framed,placing.socket)
   ui.canvas.focus({preventScroll:true})
   refreshAnchors()
 }
 function cancelPlacement(){
+  const restore=placing?.restore
   stopPlacement()
   select(selected)
-  if(selected)stage.focus(selected)
+  restore?.()
   refreshAnchors()
 }
-function select(id:string|null){
+function select(id:string|null,retry?:Choice){
   stopPlacement()
   const {b}=m,s=session.world
   selected=id
@@ -104,13 +114,15 @@ function select(id:string|null){
   available=[]
   if(!id){ui.menu(null);ui.hardware(null);return}
   const detail=describePart(b,s,id)
-  if(id==='chassis'){
+  if(id==='system')detail.description='关闭系统后仍可能有待机供电。维护机内硬件前，先关机并断开全部交流输入。'
+  if(id==='chassis'||id==='system'){
     const power=supply(b,s)
-    detail.status=labels[power.mode]+' · '+power.feeds+' 路供电 · '+b.name(s.chassis)
+    detail.status=labels[power.mode]+' · '+power.feeds+' 路供电'+(id==='chassis'?' · '+b.name(s.chassis):'')
   }
   ui.hardware({...detail,thumbnail:thumbnail(id)})
   const raw=choices(b,s,id,!!lesson&&!demo)
   available=menuCommands(b,s,id,raw)
+  if(retry)available.unshift({id:retry.id,label:retry.label,auto:true,run:retry})
   if(lesson&&!demo&&recommended.length){
     const next=recommended[0]
     if(next.action.key===id||raw.some(x=>x.goals[0].key===next.action.key&&x.goals[0].to===next.action.to)){
@@ -136,10 +148,17 @@ function select(id:string|null){
   const noTarget=kind==='gpu-power'?'没有可达的空闲 16 针接口。请先检查机内的 H100 和主板供电座。':
     kind==='gpu-feed'?'没有可用的配对供电座。请检查主板及同列的两个 8 针座。':'当前没有可用的操作。'
   const note=raw.find(c=>c.blocked)?.blocked??noTarget
-  ui.menu({...detail,id,actions:available.map(({id,label,auto})=>({id,label,auto})),note:available.length?undefined:note})
+  const actions=available.map(({id,label,auto})=>({id,label,auto}))
+  // The cover, bracket or screws may make a real attempt impossible.
+  // Offer the contact illustration separately from the safe removal plan.
+  if(!lesson&&kind==='gpu'&&s[id]!=='bench'&&supply(b,s).feeds&&
+     raw.some(c=>c.id==='direct|'+id+'=bench'&&c.blocked)){
+    actions.push({id:'live-contact',label:'模拟带电拔卡',auto:false})
+  }
+  ui.menu({...detail,id,actions,note:actions.length?undefined:note})
   ui.anchor(stage.anchor(id))
 }
-function refresh(id:string|null=selected){
+function refresh(id:string|null=selected,clearOffscreen=false,retry?:Choice){
   const s=session.world
   stage.render(s)
   ui.header(raid?'raid':'direct',workspace?'train':'explore',speed)
@@ -168,11 +187,19 @@ function refresh(id:string|null=selected){
     hints.push({id:slot.id,label:'建议补装后窗挡板'})
   }
   ui.hints([])
-  select(id)
+  // A reduced-motion commit can be the first frame at the new pose.
+  // Test the new anchor only after rendering that state.
+  if(clearOffscreen&&id){
+    const p=stage.anchor(id)
+    if(!p||p.x<0||p.y<0||p.x>ui.canvas.clientWidth||p.y>ui.canvas.clientHeight)id=null
+  }
+  select(id,retry)
 }
+let contactProjection:(()=>ReturnType<Stage['anchor']>)|undefined
 function refreshAnchors(){
-  cabinetLabels(session.running||placing||selected?[]:stage.cabinetLabels())
-  if(session.running)return
+  if(contactProjection)ui.anchor(contactProjection())
+  cabinetLabels(session.running||illustration||placing||selected?[]:stage.cabinetLabels())
+  if(session.running||illustration)return
   if(placing){ui.project(id=>stage.targetPoint(id));return}
   if(selected)ui.anchor(stage.anchor(selected))
   if(!hints.length)return
@@ -184,6 +211,63 @@ function refreshAnchors(){
   ui.hints(points)
 }
 
+async function contactWarning(id:string,key:string,slot:string,level:'procedure'|'safety'|'physical',message:string,live:boolean){
+  contactProjection=()=>stage.contactAnchor(slot)??stage.targetPoint(id)??stage.anchor(key)
+  try{await ui.risk(level,message,contactProjection(),live,illustration?.signal)}
+  finally{contactProjection=undefined}
+}
+
+// Illustrate the hazardous instant on an unobstructed drawing. Replay a
+// verified plan into local values to find the exact card and its real slot.
+// No preparation or electrical change is ever sent to the live session.
+async function illustrateContact(key:string){
+  const {b}=m,source=session.world
+  if(lesson||b.parts.get(key)?.kind!=='gpu'||source[key]==='bench'||!supply(b,source).feeds)return
+  const preparation=plan(b,source,[{key,to:'bench'}],'remove')
+  if(!preparation.ok){ui.notice(preparation.reason,'error');return}
+  let from=source
+  for(const {action} of preparation.steps){
+    const next=execute(b,from,action)
+    if(!next.ok)return
+    if(action.key!==key){from=next.world;continue}
+    const restore=stage.saveView()
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+    const fade=async(show:boolean)=>{
+      if(!reduced)await ui.canvas.animate([{opacity:show?0:1},{opacity:show?1:0}],{duration:180,easing:'ease-in-out'}).finished
+      ui.canvas.style.opacity=show?'':'0'
+    }
+    const message='H100 不支持带电插拔，可能损坏插槽或显卡。请关机并断开全部交流输入。'
+    const {signal}=illustration=new AbortController()
+    ui.menu(null);ui.hover(null);ui.hints([])
+    try{
+      ui.notice('带电拔卡模拟 · 示意图已移开上盖和固定件。按 Esc 退出。')
+      await fade(false)
+      if(signal.aborted)return
+      stage.render(from)
+      const reveal=async()=>{
+        await fade(true)
+        if(signal.aborted)return
+        await new Promise<void>(resolve=>{
+          const timer=setTimeout(resolve,reduced?350:580)
+          signal.addEventListener('abort',()=>{clearTimeout(timer);resolve()},{once:true})
+        })
+      }
+      await player.attempt(b,from,next.world,action,
+        id=>contactWarning(id,key,from[key],'safety',message,true),{reveal,signal})
+      await fade(false)
+    }finally{
+      try{
+        refresh(key)
+        restore(true)
+        await fade(true)
+      }finally{illustration=undefined}
+      if(signal.aborted)ui.notice('已退出模拟，装配状态未改变。')
+      else ui.notice('模拟结束，装配状态未改变。'+message,'error',true)
+    }
+    break
+  }
+}
+
 async function perform(goals:Goal[],intent:Intent,automatic:boolean){
   const extra=!!lesson&&!automatic&&!recommended.some(step=>goals.some(g=>g.key===step.action.key&&g.to===step.action.to))
   const source=session.world
@@ -193,14 +277,40 @@ async function perform(goals:Goal[],intent:Intent,automatic:boolean){
     ui.menu(null);ui.hints([]);ui.hover(null)
     return animate(...params)
   }
+  let illustrated=false,retry:Choice|undefined
+  const attempt:Attempt=async(from,preview,action,problem)=>{
+    illustrated=true
+    ui.menu(null);ui.hints([]);ui.hover(null)
+    const supplyState=supply(m.b,from)
+    const live=problem.level==='safety'&&supplyState.feeds>0&&action.key!=='system'
+    const kind=m.b.parts.get(action.key)?.kind
+    const accelerator=kind==='gpu'||kind==='gpu-power'||kind==='gpu-feed'
+    const cause=live&&accelerator?
+      (supplyState.mode==='standby'?'关机后仍有待机供电。':'系统仍在运行。')+
+      '带电插拔'+(kind==='gpu'?'显卡':' GPU 供电线')+'可能损坏接口，请关机并断开全部交流输入。':
+      problem.reason
+    const slot=m.b.slots.has(action.to)?action.to:from[action.key]
+    await player.attempt(m.b,from,preview,action,
+      id=>contactWarning(id,action.key,slot,problem.level,cause,live))
+    ui.notice('操作已回退 · '+cause,'error',true)
+  }
   let result:Result
   try{
     result=automatic?await session.auto(goals,intent,ui.confirm,move,steps=>{
       activePlan=steps
       if(!steps.length)ui.notice('已经满足这一目标')
-    }):await session.direct(goals[0],move)
+    }):await session.direct(goals[0],move,attempt)
     if(result.status==='cancelled'||result.status==='stale'){demo=false;return false}
     if(result.status==='blocked'){
+      if(illustrated){
+        // Once the user has tried this particular slot, offer one safe
+        // recovery right there. It belongs only to this transient menu.
+        const {key,to}=goals[0]
+        if(!lesson&&m.b.slots.has(to)&&!m.b.parts.get(key)?.transit&&plan(m.b,source,goals,intent).ok){
+          retry={id:'recover',label:'按规范自动完成 · '+m.b.name(to),auto:true,intent,goals}
+        }
+        return false
+      }
       const level=result.problem?.level??'physical'
       const anchor=stage.anchor(goals[0].key)??(original?stage.anchor(original):null)
       void ui.risk(level,result.reason,anchor,level==='safety'&&supply(m.b,source).feeds>0)
@@ -213,12 +323,10 @@ async function perform(goals:Goal[],intent:Intent,automatic:boolean){
     activePlan=undefined
     player.clear()
     const far=original&&source[original]!==session.world[original]&&session.world[original]==='bench'
-    const point=far?stage.anchor(original!):null
-    const outside=!point||point.x<0||point.y<0||point.x>ui.canvas.clientWidth||point.y>ui.canvas.clientHeight
-    // A filled rail aperture no longer exists as a pickable hole.
-    // Keep the actual runner selected for the next slide/hook operation.
-    const seated=original&&/^(rail|rack)\//.test(original)?m.b.occupancy(session.world).get(original):null
-    refresh(far&&outside?null:seated??original)
+    // A filled aperture is no longer pickable. Bind the callout and F
+    // to the plug or part now occupying it, even after a cross-patch.
+    const seated=original&&m.b.slots.has(original)?m.b.occupancy(session.world).get(original):null
+    refresh(retry?goals[0].to:seated??original,!!far,retry)
   }
 }
 function startTask(id:string){
@@ -270,9 +378,9 @@ function dag(){
 async function dispatch(cmd:string,id=''){
   if(cmd==='speed'){speed=Number(id);player.speed=speed;ui.header(raid?'raid':'direct',workspace?'train':'explore',speed);return}
   if(cmd==='camera'){stage.view(id);return}
-  if(cmd==='frame-targets'){if(placing)stage.aimTargets([...placing.targets.keys()]);return}
+  if(cmd==='frame-targets'){if(placing)stage.aimTargets(placing.framed,placing.socket);return}
   if(cmd==='focus'){
-    if(placing)stage.aimTargets([...placing.targets.keys()])
+    if(placing)stage.aimTargets(placing.framed,placing.socket)
     else if(selected)stage.focus(selected)
     return
   }
@@ -284,13 +392,15 @@ async function dispatch(cmd:string,id=''){
     return
   }
   if(responding||session.running){
-    if(session.running&&['reset','mode','storage','task','preset','part'].includes(cmd)){
+    if((session.running||illustration)&&['reset','mode','storage','task','preset','part'].includes(cmd)){
       afterStroke={cmd,id}
+      if(illustration){illustration.abort();return}
       demo=false
       session.takeover()
       player.takeover()
       ui.notice('当前动作完成后切换')
-    }else ui.notice('请先完成当前动作，或选择停止并接管。')
+    }else if(illustration)ui.notice('按 Esc 退出风险模拟。')
+    else ui.notice(session.running?'请先完成当前动作，或选择停止并接管。':'请先完成当前动作。')
     return
   }
   responding=true
@@ -303,8 +413,17 @@ async function dispatch(cmd:string,id=''){
         if(!options)break
         if(options.length>1){startPlacement(options);break}
         const [choice]=options
+        const restore=placing?.restore,reverse=!!placing?.socket
         stopPlacement()
-        await perform(choice.goals,choice.intent,choice.auto)
+        // Pick a remote part, then show it entering the port the user
+        // started from. Do not run the insertion over the camera flight.
+        if(restore&&reverse&&!choice.auto){
+          const travel=restore()
+          if(travel)await new Promise<void>(resolve=>setTimeout(()=>requestAnimationFrame(()=>resolve()),travel))
+        }
+        const start=session.world
+        const completed=await perform(choice.goals,choice.intent,choice.auto)
+        if(!completed&&choice.auto&&start===session.world)restore?.()
         break
       }
       case 'dismiss':select(null);break
@@ -327,10 +446,15 @@ async function dispatch(cmd:string,id=''){
       case 'reset':if(lesson)startTask(lesson.task.id);else preset('rack');break
       case 'preset':if(!workspace)preset(id);break
       case 'action':{
+        if(id==='live-contact'&&selected){await illustrateContact(selected);break}
         const entry=available.find(x=>x.id===id)
         if(!entry)break
         if('pick' in entry)startPlacement(entry.pick)
-        else await perform(entry.run.goals,entry.run.intent,entry.run.auto)
+        else{
+          const before=session.world
+          const done=await perform(entry.run.goals,entry.run.intent,entry.run.auto)
+          if(!done&&entry.id==='recover'&&session.world===before)select(selected,entry.run)
+        }
         break
       }
       case 'install':case 'remove':{
@@ -361,6 +485,7 @@ async function dispatch(cmd:string,id=''){
 }
 
 document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&illustration){illustration.abort();return}
   if(document.querySelector('dialog[open]')||responding)return
   if(event.key==='Escape'){
     if(placing)cancelPlacement()
@@ -368,7 +493,7 @@ document.addEventListener('keydown',event=>{
   }
   if(placing&&event.code==='KeyF'&&!event.repeat){
     event.stopPropagation()
-    stage.aimTargets([...placing.targets.keys()])
+    stage.aimTargets(placing.framed,placing.socket)
   }
 })
 ui.canvas.addEventListener('racklab-view',refreshAnchors)

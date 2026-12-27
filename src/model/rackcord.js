@@ -511,6 +511,19 @@ function cableHarness(frame,host,ports){
      // Short return bends keep the training leads within their own 4U
      // cable manager. Pay out the outer curve as either end is withdrawn.
      const h=outer?35:6,back=(outer?-671:-704)-22*pull-24*end;
+     // With the server on the bench, let the jacket drop onto the
+     // mat and turn clear of the adjacent inlets before rising to the
+     // PDU. Fade out the extra run as the loose plug returns to its rack.
+     const bench=Ze(x,340,1190);
+     if(bench){
+      const lane=z-94-15*n,low=y-17,edge=Math.min(x-70,1300-18*n);
+      const bend=(ax,ay,az,bx,by,bz)=>[fs(ax,bx,bench),fs(ay,by,bench),fs(az,bz,bench)];
+      run([[x,y,z],[x,y,z-19],bend(x,y,z-67,x,low,lane+30),bend(x,h,back+30,x,low,lane),
+       bend(x,h,back,x-50,low,lane),bend(x,h,back,edge,low,lane),bend(x,h,back,edge-105,low,lane-64),
+       bend(x,h,back,edge-212,h,back+45),bend(x,h,back,edge-320,h,back),
+       [u-side*62,h,back],[u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
+      return;
+     }
      run([[x,y,z],[x,y,z-19],[x,y,z-67],[x,h,back+30],[x,h,back],
        [u-side*62,h,back],[u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
      return;

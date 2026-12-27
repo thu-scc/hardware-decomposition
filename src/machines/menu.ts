@@ -31,8 +31,14 @@ export function choices(b:Blueprint,s:World,id:string,practice=false):Choice[]{
     const outward=a.key==='chassis'?slideDirection(s.chassis,a.to)>0:
       a.to==='bench'||a.to==='open'||b.parts.get(a.key)?.releaseFrom===s[a.key]
     const mode=outward?'remove':'assemble'
-    push([a],name,false,mode,issues[0]?.reason)
-    if(!practice&&auto&&issues.length&&issues.every(p=>p.choices.length))
+    // A real obstruction prevents motion. An unsafe but reachable
+    // operation can be tried by hand and rolled back by the session.
+    const barrier=issues.find(p=>p.level==='physical')
+    push([a],name,false,mode,barrier?.reason)
+    // One marker per slot, even when the planner can also isolate power.
+    // A direct attempt at an exposed socket must not reopen the picker.
+    const insert=b.slots.has(a.to)&&!b.parts.get(a.key)?.transit
+    if(!practice&&auto&&issues.length&&(!insert||barrier)&&issues.every(p=>p.choices.length))
       push([a],'自动完成 · '+name,true,mode)
   }
   function fitting(socket:string,filter?:(id:string)=>boolean){
