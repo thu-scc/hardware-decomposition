@@ -368,6 +368,10 @@ function patchAngles(id, onCart) {
   if (/^(lc-\d+\/near|sfp-\d+\/lc)$/.test(id)) return [185, 12];
   if (/^(?:ac-\d+\/near|psu-\d+\/ac)$/.test(id)) {
     const pulled = chassis.position.x < 300 && chassis.position.z > 0;
+    // Sight past the next AC jacket to the hanging plug below the
+    // outside inlet, including a PSU moved to the leftmost bay.
+    if (!pulled && chassis.position.x < 300 && /^psu-/.test(id) &&
+        previous[1][id.split('/')[0]] === 'chassis/psu1') return [185, 7];
     return pulled ? [180, 6] : [186, 5];
   }
   if (remote.has(id) || id.endsWith('/far')) return [189, 10];
