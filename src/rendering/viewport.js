@@ -2,7 +2,9 @@
 // while the operator is moving. The application owns the assembly clock.
 const normalFov = 32;
 const camera = new mn(normalFov, 1, 1, 20000);
-const renderer = new Ug({ canvas, antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
+// A single shot can include a plug a few mm away and printed labels
+// several metres behind it. Preserve depth resolution across that range.
+const renderer = new Ug({ canvas, antialias: true, alpha: true, stencil: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
 renderer.setClearColor(0, 0);
 renderer.toneMapping = Ic;
 renderer.toneMappingExposure = .99;
@@ -191,10 +193,11 @@ function rackPassage(from, to, start, end) {
     };
   }
   const side = Math.sign(Math.abs(inner.x) > 125 ? inner.x : (a ? end : start).c.x) || 1;
+  // Clear the parked DAC branch before crossing the side runner.
   return (eye, t) => {
     const u = a ? t : 1 - t;
     eye.x = fs(fs(inner.x, side * 490, Ze(u, .06, .43)), outerEye.x, Ze(u, .5, 1));
-    eye.y = fs(fs(inner.y, 145, Ze(u, 0, .13)), outerEye.y, Ze(u, .37, 1));
+    eye.y = fs(fs(inner.y, 164, Ze(u, 0, .13)), outerEye.y, Ze(u, .37, 1));
     eye.z = fs(inner.z, outerEye.z, Ze(u, .24, .93));
   };
 }

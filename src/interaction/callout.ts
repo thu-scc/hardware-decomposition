@@ -2,7 +2,7 @@ import { icon, type Icon } from './icons.js'
 
 export type Point = {x: number, y: number}
 export type Hint = Point & {id: string, label: string}
-export type Action = {id: string, label: string, auto?: boolean}
+export type Action = {id: string, label: string, auto?: boolean, direction: 'assemble' | 'remove' | 'control' | 'risk'}
 export type Menu = {id: string, name: string, actions: Action[], note?: string}
 
 function actionRow(action: Action) {
@@ -10,9 +10,10 @@ function actionRow(action: Action) {
   row.dataset.command = 'action'
   row.dataset.id = action.id
   row.dataset.action = action.id
-  const direction: Icon = /^(拆|取|拔|松|抬|卸|移|拉|断|抽|旋出|解)/.test(action.label) ? 'remove' :
-    /^(安装|插|放|接|装|推|锁|合|拧|扣|复|压)/.test(action.label) ? 'install' : 'tools'
-  row.innerHTML = icon(action.auto ? 'play' : direction)
+  row.dataset.direction = action.direction
+  const symbol: Icon = action.direction === 'assemble' ? 'install' : action.direction === 'remove' ? 'remove' :
+    action.direction === 'risk' ? 'warning' : 'tools'
+  row.innerHTML = icon(action.auto ? 'play' : symbol)
   const content = document.createElement('span')
   content.textContent = action.label
   if (action.auto) row.classList.add('auto')

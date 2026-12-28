@@ -91,6 +91,54 @@ async function instrumentAssembly(t){
   return page
 }
 
+test('近处设旋转中心后，远处的面板、U.2 和 SATA 标签不与金属底面交替闪烁',async t=>{
+  const page=await instrumentAssembly(t)
+  const preset=id=>page.locator('[data-command=preset][data-id='+id+']').click()
+  await preset('rack')
+  await page.waitForFunction(()=>window.room&&window.orbit)
+  await page.evaluate(async()=>{
+    const renderer=await new Promise(resolve=>{
+      room.onAfterRender=r=>{delete room.onAfterRender;resolve(r)}
+      stageUnderTest.view('front',true)
+    })
+    const gl=renderer.getContext(),{I,ln}=RackLabVendor
+    window.checkPrint=(id,d,yaw,tilt)=>{
+      let node
+      room.traverse(n=>{if(n.userData.partId===id||n.userData.control===id)node=n})
+      const target=new ln().setFromObject(node).getCenter(new I()),camera=orbit.object.clone()
+      camera.position.setFromSphericalCoords(d,Math.PI/2-tilt,yaw).add(target)
+      camera.lookAt(target)
+      // Same projection on the workpiece. Change only the near clipping
+      // plane, as happens when orbiting a much closer surface.
+      function pixels(near){
+        camera.near=near
+        camera.updateProjectionMatrix()
+        renderer.render(room,camera)
+        const data=new Uint8Array(160*160*4)
+        gl.readPixels((gl.drawingBufferWidth-160)>>1,(gl.drawingBufferHeight-160)>>1,
+          160,160,gl.RGBA,gl.UNSIGNED_BYTE,data)
+        return data
+      }
+      const close=pixels(.12),reference=pixels(d*.1)
+      let changed=0,visible=0
+      for(let i=0;i<close.length;i+=4){
+        if(reference[i+3])visible++
+        if(Math.max(...[0,1,2].map(c=>Math.abs(close[i+c]-reference[i+c])))>25)changed++
+      }
+      return {changed,visible}
+    }
+  })
+  const check=async (...params)=>{
+    const {changed,visible}=await page.evaluate(args=>checkPrint(...args),params)
+    assert.ok(visible>20000,params[0]+' 应在取样区内')
+    assert.ok(changed<visible*.01,params[0]+' 深度变化影响 '+changed+'/'+visible+' 像素')
+  }
+  await check('trim-1',195,-.17,.06)
+  await preset('full')
+  await page.waitForFunction(()=>pose['ssd-21']==='bench')
+  for(const n of [1,21])await check('drive-'+n+'/ssd',390,-.54,1.23)
+})
+
 test('固定节点各有三组线，整根 DAC 收到工作台时支架留在原位，手动拉出可退出分解',async t=>{
   const page=await instrumentAssembly(t)
   await page.locator('#explode').click()
@@ -316,7 +364,7 @@ test('左右立柱方孔和机身挂钩分别命中，放入导轨后继续操�
   }
 })
 
-test('跨 PDU 换线后四根 AC 护套仍各走一层，松开的双芯 LC 避开相邻支路',async t=>{
+test('PDU、LC 和网线换口时，移动中的护套避开相邻支路',async t=>{
   const page=await instrumentAssembly(t)
   await page.locator('[data-command=preset][data-id=rack]').click()
   await page.waitForFunction(()=>window.room&&window.pose?.['ac-4/far']==='pdu/ac4')
@@ -324,9 +372,9 @@ test('跨 PDU 换线后四根 AC 护套仍各走一层，松开的双芯 LC 避�
     const source=pose,paths=new Map(),bad=[]
     room.traverse(node=>{
       const data=node.userData
-      if(data.mm&&/^patch\/(ac|lc)/.test(data.control))paths.set(data.control,data)
+      if(data.mm&&/^patch\/(ac|lc|lan)/.test(data.control))paths.set(data.control,data)
     })
-    if(paths.size!==8)throw Error('Missing cable routes: '+paths.size)
+    if(paths.size!==10)throw Error('Missing cable routes: '+paths.size)
     // Measure the rendered centre lines, including the return bends.
     function check(kind,i,j,min){
       const group=n=>Array.from(paths).filter(([id])=>id.startsWith('patch/'+kind+n+'/'))
@@ -341,17 +389,25 @@ test('跨 PDU 换线后四根 AC 护套仍各走一层，松开的双芯 LC 避�
         for(let n=1;n<=4;n++)for(let m=n+1;m<=4;m++)check('ac',n,m,9.5)
       }
     }
-    // Complete a cross-patch with the other lead already in the adjacent
-    // cage. The return bend comes closest early in the second stroke.
-    for(const [a,b] of [['lc-1/near','lc-2/near'],['lc-2/near','lc-1/near']]){
-      const before={...source,[a]:source[b],[b]:'bench'}
-      const after={...before,[b]:source[a]}
-      stageUnderTest.render(before)
-      for(const progress of [.1,.12,.13,.14,.15,.16,.18,.25,.5,.75,1]){
-        stageUnderTest.transition(before,after,b,progress)
-        check('lc',1,2,2)
+    // Check both legs of a swap. The first AC boot passes the parked
+    // bend around 37%, the second sweeps past the first run around 7%.
+    for(const [kind,diameter,num] of [['lc',2,2],['lan',5.58,2],['ac',9.5,4]]){
+      for(const end of kind==='ac'?['far']:['near','far']){
+        for(let i=1;i<=num;i++)for(let j=1;j<=num;j++){
+          if(i===j)continue
+          const a=kind+'-'+i+'/'+end,b=kind+'-'+j+'/'+end
+          const free={...source,[a]:'bench',[b]:'bench'}
+          const first={...free,[a]:source[b]},both={...first,[b]:source[a]}
+          for(const [before,after,key] of [[free,first,a],[first,both,b]]){
+            stageUnderTest.render(before)
+            for(const progress of [.05,.07,.1,.12,.13,.14,.15,.16,.18,.21,.25,.3,.36,.37,.4,.5,.75,1]){
+              stageUnderTest.transition(before,after,key,progress)
+              check(kind,i,j,diameter)
+            }
+            stageUnderTest.endAction()
+          }
+        }
       }
-      stageUnderTest.endAction()
     }
     for(const to of ['switch/lc-1','switch/lc-2']){
       stageUnderTest.render({...source,'lc-1/far':to,'lc-2/far':'bench'})

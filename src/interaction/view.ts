@@ -309,17 +309,18 @@ export function createView(callback: Command) {
     pressed(el('practice'), !state.demo)
   }
 
-  function notice(message: string, kind: 'error' | 'suggestion' | 'info' = 'info', persistent = false) {
+  function notice(message: string, kind: 'error' | 'suggestion' | 'info' | 'complete' = 'info', persistent = false) {
     window.clearTimeout(noticeTimer)
     clearExplanation?.abort()
     const node = el('notice')
     node.dataset.kind = kind
     node.hidden = !message
     if (!message) return
-    node.innerHTML = icon(kind === 'error' ? 'warning' : kind === 'suggestion' ? 'tip' : 'info')
+    node.innerHTML = icon(kind === 'error' ? 'warning' : kind === 'suggestion' ? 'tip' : kind === 'complete' ? 'check' : 'info')
     node.append(document.createTextNode(message))
     if (!persistent) {
-      noticeTimer = window.setTimeout(() => { node.hidden = true }, Math.min(10500, 2800 + message.length * 100))
+      const duration = kind === 'complete' ? Math.min(3700, 1700 + message.length * 45) : Math.min(10500, 2800 + message.length * 100)
+      noticeTimer = window.setTimeout(() => { node.hidden = true }, duration)
       return
     }
     const controller = clearExplanation = new AbortController()

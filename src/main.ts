@@ -1,13 +1,13 @@
 import {machine} from './machines/as4125.js'
 import {targets,groupNames} from './machines/goals.js'
-import {choices,describePart,type Choice} from './machines/menu.js'
+import {actionIntent,choices,completedAction,describePart,type Choice} from './machines/menu.js'
 import {menuCommands,selection,type MenuCommand,type Selection} from './machines/placement.js'
 import {execute} from './core/action.js'
 import {Session,type Result,type Attempt} from './core/session.js'
 import {plan,type Intent,type Goal,type Step} from './core/planner.js'
 import {type World} from './core/blueprint.js'
 import {createRackLabels} from './interaction/rack-labels.js'
-import {createView,type Hint} from './interaction/view.js'
+import {createView,type Action,type Hint} from './interaction/view.js'
 import {createStage,type Stage,type VisualItem} from './rendering/index.js'
 import {Player} from './animation/player.js'
 import {advance,lessonGoals,tasks,type Lesson} from './lessons/tasks.js'
@@ -161,12 +161,21 @@ function select(id:string|null,retry?:Choice){
   const noTarget=kind==='gpu-power'?'没有可达的空闲 16 针接口。请先检查机内的 H100 和主板供电座。':
     kind==='gpu-feed'?'没有可用的配对供电座。请检查主板及同列的两个 8 针座。':'当前没有可用的操作。'
   const note=raw.find(c=>c.blocked)?.blocked??noTarget
-  const actions=available.map(({id,label,auto})=>({id,label,auto}))
+  const actions:Action[]=available.map(entry=>{
+    const {id,label,auto}=entry
+    const choice='run' in entry?entry.run:entry.pick[0]
+    const goal=choice.goals[0]
+    // During reassembly a lesson can still ask to undo a fastener.
+    // Colour that stroke independently of the planner's overall intent.
+    const direction=goal.key==='system'||goal.key==='chassis/support'?'control':
+      id==='sample'||id==='repeat'?actionIntent(b,s,goal):choice.intent
+    return {id,label,auto,direction}
+  })
   // The cover, bracket or screws may make a real attempt impossible.
   // Offer the contact illustration separately from the safe removal plan.
   if(!lesson&&kind==='gpu'&&s[id]!=='bench'&&supply(b,s).feeds&&
      raw.some(c=>c.id==='direct|'+id+'=bench'&&c.blocked)){
-    actions.push({id:'live-contact',label:'模拟带电拔卡',auto:false})
+    actions.push({id:'live-contact',label:'模拟带电拔卡',auto:false,direction:'risk'})
   }
   ui.menu({...detail,id,actions,note:actions.length?undefined:note})
   ui.anchor(stage.anchor(id))
@@ -298,7 +307,7 @@ async function illustrateContact(key:string){
   }
 }
 
-async function perform(goals:Goal[],intent:Intent,automatic:boolean){
+async function perform(goals:Goal[],intent:Intent,automatic:boolean,scope?:string){
   const extra=!!lesson&&!automatic&&!recommended.some(step=>goals.some(g=>g.key===step.action.key&&g.to===step.action.to))
   const source=session.world
   const original=selected
@@ -351,6 +360,11 @@ async function perform(goals:Goal[],intent:Intent,automatic:boolean){
     }
     if(result.status==='interrupted')demo=false
     if(result.status==='complete'&&extra)ui.notice('这一步可以执行，但当前任务不需要。验收时请恢复完整装配。','suggestion')
+    else if(result.status==='complete'&&source!==session.world&&!afterStroke&&!demo&&scope!=='all'){
+      const message=scope?groupNames[scope]+(intent==='remove'?'已拆卸':'已装配'):
+        completedAction(m.b,source,session.world,goals,original)
+      ui.notice(message,'complete')
+    }
     return result.status==='complete'
   }finally{
     activePlan=undefined
@@ -439,7 +453,7 @@ async function dispatch(cmd:string,id=''){
   }
   responding=true
   try{
-    if(['mode','task','reset','preset'].includes(cmd))ui.notice('')
+    if(['action','place','remove','install','demo','mode','task','reset','preset'].includes(cmd))ui.notice('')
     if(placing&&cmd!=='place'&&cmd!=='cancel-place')stopPlacement()
     switch(cmd){
       case 'cancel-place':if(placing)cancelPlacement();break
@@ -492,7 +506,7 @@ async function dispatch(cmd:string,id=''){
         if(workspace)break
         const mode=cmd==='remove'?'remove':'assemble'
         const before=session.world
-        const completed=await perform(targets(m.b,before,mode,id),mode,true)
+        const completed=await perform(targets(m.b,before,mode,id),mode,true,id)
         if(completed&&before!==session.world&&id==='all'&&!afterStroke){
           select(null)
           if(mode==='remove')stage.view('table')

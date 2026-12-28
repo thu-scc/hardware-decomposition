@@ -33,12 +33,12 @@ for (const [i, p] of patch.items.entries()) {
   const { type, id, n } = p.item;
   const port = type === 'ac' ? 'pdu/ac' + n : 'switch/' + p.b.split('/')[0];
   remote.set(port, ports[id]);
-  // Give each loose supply plug a place beside the strip and each
-  // patch lead a place below its port. A fixed axial offset would
-  // leave the plug directly in front of the socket after a swap.
+  // Stagger the two loose ends above and below each switch. Keep
+  // the upper LC below the U42 feed and the RJ45 clear of both jacks.
   p.farRest = new I(...ports[id]);
   if (type === 'ac') p.farRest.x += Math.sign(p.farRest.x) * 44;
-  if (type === 'lc' || type === 'lan') p.farRest.y -= 32;
+  if (type === 'lc') p.farRest.y += n === 1 ? 18 : -32;
+  if (type === 'lan') p.farRest.y += n === 2 ? 28 : -32;
   p.local = p.origin.clone().sub(geom.get(p.item.owner).base);
   p.rot = p.near.quaternion.clone();
   const jack = type === 'lc' ? 'sfp-' + n + '/lc' : p.item.owner + '/' +
@@ -120,8 +120,18 @@ function routePatchCords(phase, mounted) {
       // other PDU, pass behind the cable managers, not through them.
       const rest = Ze(b, .56, 1);
       const crossed = type === 'ac' && far.position.x * p.farRest.x < 0;
-      far.position.lerp(p.farRest, rest);
-      if (crossed) far.position.z -= 225 * Math.sin(Math.PI * rest);
+      const travel = 1 - rest, row = far.position.y;
+      const deep = n % 2 === 0;
+      far.position.lerp(p.farRest, crossed ? 1 - Ze(travel, .1, .75) : rest);
+      if (crossed) {
+        // Follow the cord's own shelf across the rack. Change height
+        // at the posts, where the boot can clear the other three bends.
+        const lift = Ze(travel, 0, .2), sweep = Ze(travel, .3, .5);
+        far.position.y = fs(fs(p.farRest.y, supplyLanes[n-1], lift), row, Ze(travel, .6, .8));
+        far.position.z -= (deep ? 100 * lift + 125 * sweep : 120 * sweep) * (1 - Ze(travel, .8, 1));
+      } else if (type === 'ac' && deep && row !== p.farRest.y) {
+        far.position.z -= 120 * Math.sin(Math.PI * rest);
+      }
     }
     far.position.z += end * patchTravel.get(p.b);
     p.release(p.nearTabs, a, p.j.target);

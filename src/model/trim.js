@@ -121,15 +121,19 @@ function trimBoardDetail(ear,lamps){
 // Print only the outward triangles. The back and the cut edges stay bare
 // metal when the detached panel is turned over on the workbench.
 function trimLegend(face,material){
- const {position,normal,uv}=face.geometry.attributes,front=new Ye(),indices=[];
+ const {position,normal,uv}=face.geometry.attributes,front=new Ye(),indices=[],bare=[];
  for(let i=0;i<position.count;i++){
-  if(normal.getZ(i)<.999)continue;
+  if(normal.getZ(i)<.999){bare.push(i);continue}
   uv.setXY(i,position.getX(i)/18+.5,(position.getY(i)-2)/56);
   indices.push(i);
  }
  front.setAttribute('position',position);front.setAttribute('normal',normal);
  front.setAttribute('uv',uv);front.setIndex(indices);
- sl(face.parent,front,material,0,0,face.position.z+.015);
+ // The legend replaces the front of the extrusion. A second surface
+ // over the same triangles shimmers as the camera moves past the rack.
+ face.geometry.clearGroups();
+ face.geometry.setIndex(bare);
+ sl(face.parent,front,material,0,0,face.position.z);
 }
 
 function trimSurface(key,hit,action,point,mark,flags,ray){

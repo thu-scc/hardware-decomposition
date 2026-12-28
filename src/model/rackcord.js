@@ -528,7 +528,12 @@ function cableHarness(frame,host,ports){
      // Each cord has a separate lane in the rear manager. Complete the
      // vertical fan-out before turning across the other three leads.
      // Keep the final bend behind the boot even during a cross-rack swap.
-     const h=supplyLanes[n-1],back=Math.min(-684-17*(n-1),w-42);
+     const h=supplyLanes[n-1];
+     // A run to the opposite PDU turns behind the four local runs.
+     // Blend through the centre so the jacket never jumps between lanes.
+     const crossRack=Ze(n<=2?u:-u,-40,40);
+     const rackDepth=fs(-684-17*(n-1),n%2?-820:-840,crossRack);
+     const back=Math.min(rackDepth,w-42);
      // With the server on the bench, let the jacket drop onto the
      // mat and turn clear of the adjacent inlets before rising to the
      // PDU. Fade out the extra run as the loose plug returns to its rack.

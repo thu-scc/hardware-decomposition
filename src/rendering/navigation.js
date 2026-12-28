@@ -12,10 +12,11 @@ function moveEye(now, dt) {
   // Only depth is sampled. Sliding past the edge of a connector must not
   // turn the camera, accelerate abruptly or drag the user sideways.
   const forward = camera.getWorldDirection(new I());
-  const right = new I().crossVectors(forward, camera.up).normalize();
-  const movement = new I().addScaledVector(right, +keys.has('KeyD') - +keys.has('KeyA'))
-    .addScaledVector(camera.up, +keys.has('KeyE') - +keys.has('KeyQ'))
-    .addScaledVector(forward, +keys.has('KeyW') - +keys.has('KeyS'));
+  // camera.up is the orbit's world pole. The screen's vertical axis
+  // tilts with the lens, even when looking straight down at the bench.
+  const movement = new I(+keys.has('KeyD') - +keys.has('KeyA'),
+    +keys.has('KeyE') - +keys.has('KeyQ'),
+    +keys.has('KeyS') - +keys.has('KeyW')).applyQuaternion(camera.quaternion);
   if (!movement.lengthSq()) return;
   if (!pointer && now >= sampleAt) {
     centrePivot();

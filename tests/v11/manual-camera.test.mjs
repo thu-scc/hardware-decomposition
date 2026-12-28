@@ -55,6 +55,24 @@ async function open(t, storage='raid'){
   return {page,choose,action,place,button,state,view,camera,hit}
 }
 
+test('斜视和俯视时，WASD 和 EQ 沿镜头的三条正交轴移动',async t=>{
+  const {page,view,camera}=await open(t)
+  for(const mode of ['table','top']){
+    await view(mode)
+    for(const [key,axis] of Object.entries({w:[0,0,-1],s:[0,0,1],a:[-1,0,0],d:[1,0,0],e:[0,1,0],q:[0,-1,0]})){
+      const start=(await camera()).slice(0,3)
+      const expected=await page.evaluate(v=>new RackLabVendor.I(...v).applyQuaternion(orbit.object.quaternion).toArray(),axis)
+      await page.keyboard.down(key)
+      await page.waitForFunction(p=>orbit.object.position.distanceTo(new RackLabVendor.I(...p))>.01,start)
+      await page.keyboard.up(key)
+      const end=await camera()
+      const delta=start.map((v,i)=>end[i]-v)
+      const cosine=delta.reduce((sum,v,i)=>sum+v*expected[i],0)/Math.hypot(...delta)
+      assert.ok(cosine>.99999,mode+' '+key+' 与相机轴不一致 '+cosine)
+    }
+  }
+})
+
 test('自由探索中带电拔卡、装卡都会在接触点提示并退回原位，自动流程仍会隔离供电',async t=>{
   const {page,choose,action,place,state,button}=await open(t)
   const power=async()=>{

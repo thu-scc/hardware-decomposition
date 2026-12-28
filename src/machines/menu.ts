@@ -6,6 +6,37 @@ import type {Intent,Goal} from '../core/planner.js'
 
 export type Choice={id:string;label:string;goals:Goal[];auto:boolean;intent:Intent;blocked?:string}
 
+export function actionIntent(b:Blueprint,s:World,{key,to}:Action):Intent{
+  const outward=key==='chassis'?slideDirection(s.chassis,to)>0:
+    to==='bench'||to==='open'||b.parts.get(key)?.releaseFrom===s[key]
+  return outward?'remove':'assemble'
+}
+
+export function completedAction(b:Blueprint,before:World,after:World,goals:Goal[],subject:string|null){
+  const {key}=goals[0],to=after[key]
+  if(goals.length>1){
+    if(subject&&b.parts.get(subject)?.kind==='gpu'&&
+      goals.every(g=>b.parts.get(g.key)?.kind==='cap'||b.slots.get(g.key)?.accepts.includes('cap'))){
+      const count=(s:World)=>[1,2,3].filter(n=>b.occupancy(s).has(subject+'/cap'+n)).length
+      const delta=count(after)-count(before)
+      return b.name(subject)+(delta>0?' 已装上 ':' 已取下 ')+Math.abs(delta)+' 个 NVLink 保护盖'
+    }
+    const owner=b.parts.get(key)?.owner
+    if(owner&&b.cables.has(owner)&&goals.every(g=>b.parts.get(g.key)?.owner===owner)){
+      return b.name(owner)+(to==='bench'?'已断开':'已接好')
+    }
+    const changed=goals.filter(g=>before[g.key]!==after[g.key])
+    if(changed.length&&changed.every(g=>after[g.key]==='bench'))return '本组已拆下 '+changed.length+' 件'
+    if(changed.length&&changed.every(g=>before[g.key]==='bench'))return '本组已装入 '+changed.length+' 件'
+    return '本组已完成 '+goals.length+' 项操作'
+  }
+  if(key==='chassis')return '服务器已移至'+b.name(to)
+  if(b.levers.has(key))return '已完成 · '+describe(b,before,{key,to})
+  const plug=b.parts.get(key)?.owner
+  if(to==='bench')return (plug?'已拔下':'已拆下')+b.name(key)+' · '+b.name(before[key])
+  return b.name(key)+(plug?' 已接入 ':' 已装入 ')+b.name(to)
+}
+
 export function describePart(b:Blueprint,s:World,id:string){
   const p=b.parts.get(id),cable=b.cables.get(id),lever=b.levers.get(id),slot=b.slots.get(id)
   const loom=cable??(p?.owner?b.cables.get(p.owner):undefined)
@@ -29,9 +60,7 @@ export function choices(b:Blueprint,s:World,id:string,practice=false):Choice[]{
   function offer(a:Action,auto=true,label?:string){
     const issues=inspect(b,s,a).issues
     const name=label??describe(b,s,a)
-    const outward=a.key==='chassis'?slideDirection(s.chassis,a.to)>0:
-      a.to==='bench'||a.to==='open'||b.parts.get(a.key)?.releaseFrom===s[a.key]
-    const mode=outward?'remove':'assemble'
+    const mode=actionIntent(b,s,a)
     // A real obstruction prevents motion. An unsafe but reachable
     // operation can be tried by hand and rolled back by the session.
     const barrier=issues.find(p=>p.level==='physical')
