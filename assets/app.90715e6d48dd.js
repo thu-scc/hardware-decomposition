@@ -12335,12 +12335,10 @@ function fitBT1(main,coin){
 const jumperIds=['jumper-1','jumper-2'];
 const jumperPort=id=>id==='jumper-1'?'COM':'VGA';
 
-const ptgLan=[[50.45,34.42,-362.41],[35.96,34.42,-362.41]],ptgBanks=[];
+const ptgLan=[[50.45,34.42,-362.41],[35.96,34.42,-362.41],[31.58,15.58,-362.41]],ptgBanks=[];
 function ptgPorts(cage){
  // Recess all five mouths behind the fixed rear shield. They leave with the
  // board. The COM and VGA D-sub shells stay bolted to the chassis.
- const bmc=Xe(cage,0,0,-362.41+.55*(17.06/20.4));
- bmc.scale.z=17.06/20.4;Ua(bmc,31.58,15.58,-1,true);
  const usb=Xe(cage,0,0,-362.41+.58*(13.79/17.16));
  usb.scale.z=13.79/17.16;
  for(const x of [43.76,52.33])ioUSB(usb,x);
@@ -12402,7 +12400,7 @@ function riserHardware(frame,parts){
  });
  ptgAssembly(g);ptgLeads(jumpers,g);
  for(const [j,[x,y,z]] of ptgLan.entries()){
-  ptgLanLead(frame,j,ptgBanks[j]);target(g,'riser-1/jack'+(j+1),x,y,z+.01);
+  ptgLanLead(frame,j);target(g,'riser-1/jack'+(j+1),x,y,z+.01);
  }
  target(g,'riser-1/grip',54.82,41.84,-223.55);
  target(g,'riser-1/edge',56.301,20.32,-148.53);
@@ -12501,7 +12499,7 @@ function ptgRJLatch(travel){
  const angle=Math.atan2(y,-z)-Math.asin((.53+7.57*m)/(Math.hypot(z,y)*Math.hypot(1,m)))+Math.atan(m);
  return Math.max(0,(.188-Math.max(sliding,angle))/.13);
 }
-function ptgLanLead(frame,j,bank){
+function ptgLanLead(frame,j){
  const [x,y,z]=ptgLan[j],id='riser-1/',line=j+1,side=j?-1:1;
  let held=0;
  const p=joint(frame,id+'plug'+line,x,y,z,(g,t)=>{
@@ -12509,7 +12507,6 @@ function ptgLanLead(frame,j,bank){
   g.position.z+=dz;
   restCord(g,drift,j?30:56,-5.68,-413);
   const leaving=joints.get(id+'plug'+line).target===1;
-  bank.rotation.x=-ptgRJDeflection(-dz);
   held=leaving?1-Ze(-dz,12,17.5):ptgRJLatch(-dz);
   if(t===0)held=0;
   joints.get(id+'tab'+line)?.apply();
@@ -12525,7 +12522,7 @@ function ptgLanLead(frame,j,bank){
  },[0,2.94,-16.52]);
  joints.get(id+'plug'+line).duration=.86;
  p.rotation.z=-side*Math.PI/2;
- const boot=kt(j?0x188b90:0x246eb6,.045,.49),jacket=kt(j?0x1c8d93:0x266db1,.035,.43);
+ const boot=kt(j===2?0xe88020:j?0x188b90:0x246eb6,.045,.49),jacket=kt(j===2?0xf08a28:j?0x1c8d93:0x266db1,.035,.43);
  const rim=kt(0xbdd6dc,.065,.24),edge=kt(0xe0eef0,.065,.24);
  const clear=new Ri({color:0xcde9f4,metalness:.035,roughness:.17,transparent:true,opacity:.285,depthWrite:false});
  // Polycarbonate body, crimp bridge and the contact comb on the underside.
@@ -12576,7 +12573,7 @@ function ptgLanLead(frame,j,bank){
  }
  for(let k=0;k<3;k++)C(hood,boot,0,4.26-k*.056,-6.96-k*.84,5.59,.29,.38,.13);
  C(p,boot,0,-.7,-13.08,11.92,8.02,10.6,.64);
- Nn(p,'LAN'+line,'#fff',0,3.345,-15.18,7.64,3.58,'top').rotation.z=Math.PI;
+ Nn(p,j===2?'IPMI':'LAN'+line,'#fff',0,3.345,-15.18,7.64,3.58,'top').rotation.z=Math.PI;
  // Four relieved collars and alternating webs over a continuous inner sleeve.
  yt(p,boot,0,-.7,-23.05,3.14,10.4,'z',24);
  for(let k=0;k<4;k++){
@@ -15072,7 +15069,9 @@ function switchStack(parent,dense=false){
       const y=s*7.8,n=2*j+(s>0?1:2);
       if(lan){
        const fitted=dense&&j>=2&&j<=9;
-       jack(x,y,s,s===1&&j<2||fitted);
+       const management=s===1&&j>=12&&j<=20;
+       jack(x,y,s,s===1&&j<2||fitted||management);
+       if(management)locate(j===12?'ipmi1':'ipmiPort'+n,x,y,front);
        if(fitted)locate('lanPort'+n,x,y,front);
        if(s===1&&j<2)locate(j?'lan2':'lan1',x,y,front);
       }else{
@@ -15089,9 +15088,9 @@ function switchStack(parent,dense=false){
     for(let j=0;j<4;j++){
      const x=(1.5-j)*19.56;
      for(const s of xe){
-      const uplink=dense&&s===1&&j===(lan?0:3);
+      const uplink=dense&&s===1;
       bay(x,7.8*s,qsfp,s,uplink);
-      if(uplink)locate(kind+'Uplink',x,7.8*s,front);
+      if(uplink)locate(kind+'Uplink'+(49+j*2),x,7.8*s,front);
       arrow(x+s*4.33,lan?16.15:0,49+j*2+(s<0?1:0),s);
       for(let k=0;k<4;k++){
        const a=x+(k-1.5)*3.27,b=lan?-16.55:s*15.96;
@@ -15113,7 +15112,7 @@ function switchStack(parent,dense=false){
       if(i===0&&s===1)locate('ib',x,10,front);
       if(dense&&s===1){
        if(i>=1&&i<=4)locate('ibPort'+(2*i+1),x,10,front);
-       if(i===12)locate('ibUplink',x,10,front);
+       if(i>=12)locate('ibUplink'+(2*i+1),x,10,front);
       }
       text(x+4.97*s,.05,2*i+(s>0?1:2),2.96,pale);
       text(x+1.41*s,.05,s>0?'▲':'▼',2.39,pale);
@@ -15426,13 +15425,13 @@ function computeEnclosure(){
 }
 
 // Every cable below starts and ends at a measured plug face. Only the
-// five facility connections continue past the top of the open frame.
+// facility bundles continue past the top of the open frame.
 function populateRack(frame,ports,patch){
  const nodes=Xe(frame),wiring=Xe(frame),uplinks=Xe(frame),labels=[];
  nodes.name='Fixed compute nodes';wiring.name='Rack patching';uplinks.name='Facility links';
  const bodies=computeEnclosure(),pitch=4*Mh,stud=kt(0x89959e,.53,.43),
   black=kt(0x1c242e,.07,.56),jacket=0x2a313b,blue=0x2676c7,aqua=0x1ebbb4,
-  ib=0x505b42,green=0xa0be39,feedColor=d=>d<0?0x2468aa:0xcf721e;
+  ib=0x505b42,green=0xa0be39,orange=0xf08a28,feedColor=d=>d<0?0x2468aa:0xcf721e;
  const rows=[36,32,28,24,16,12,8,4];
  const sockets=new Map(patch.items.map(p=>[p.item.id,p.origin.toArray()]));
  // Rounded corners, straight lead-ins and one ring per long straight.
@@ -15459,7 +15458,7 @@ function populateRack(frame,ports,patch){
    C(bodies,black,x,y,z+.1,12.3,7,1.2);
   }else if(type==='ib')C(bodies,stud,x,y,z+1.71,15.7,26,4.5);
   const plug=type==='ac'?[22,25,49,feedColor(n<=2?-1:1),4.75]:
-   type==='ib'?[11.5,22,38,green,3.8]:type==='lc'?[12.2,7.1,29,aqua,2.18]:[9.4,11.8,28,blue,2.79];
+   type==='ib'?[11.5,22,38,green,3.8]:type==='lc'?[12.2,7.1,29,aqua,2.18]:[9.4,11.8,28,id==='ipmi1'?orange:blue,2.79];
   ends.set(id,boot(bodies,point,...plug));
  }
  Fo(bodies);
@@ -15513,6 +15512,13 @@ function populateRack(frame,ports,patch){
   for(const d of xe)yt(comb,stud,d*232.55,h,355,4,3,'z',10);
  }
  Fo(comb);
+ // Lower-node bundles turn around both outer PSU bays at U20, then
+ // return to the regular spacing before entering the next cable comb.
+ const bypass=(i,lane,z)=>{
+  if(i<4)return [];
+  const x=Math.sign(lane)*(218+6.5*(i%4));
+  return [[lane,-40,z],[x,-9,z],[x,57,z],[lane,98,z]];
+ };
  for(const [i,u] of rows.entries()){
   const dy=(u-20)*Mh,g=bodies.clone();
   const title='U'+String(u).padStart(2,'0')+'–'+String(u+3).padStart(2,'0');
@@ -15523,7 +15529,7 @@ function populateRack(frame,ports,patch){
    group.userData.u=u;group.name=title+' / '+name;
    return group;
   }
-  const power=branch('AC'),data=branch('LAN + LC'),fabric=branch('IB');
+  const power=branch('AC'),data=branch('LAN + LC'),fabric=branch('IB'),management=branch('IPMI');
   fabric.userData.overhead=true;
   const tip=id=>{
    const [x,y,z]=ends.get(id);
@@ -15550,10 +15556,21 @@ function populateRack(frame,ports,patch){
    const [x,y,z]=tip(kind+n),[a,b,c]=boot(data,point,11.7,fiber?7.1:9.5,29,col,r);
    if(fiber)C(data,stud,a,b,point[2]+7,13.3,8.5,14);
    const lane=d*(204+i%4*8.5),back=-488-10*(2-n)-20*Math.floor(i/4);
-   const h=dy+62+(n-1)*15,t=(fiber?865:830)+(i%4)*13;
+   const h=dy+62+(n-1)*15,t=fiber?923+(i%4)*6.5:830+(i%4)*13;
    cord(data,[[x,y,z],[x,y,z-15],[x,h,back],[x+d*40,h,back],[lane-d*42,h,back],
-    [lane,h,back],[lane,h+20,back],[lane,t-18,back],[lane,t,back],
+    [lane,h,back],[lane,h+20,back],...bypass(i,lane,back),[lane,t-18,back],[lane,t,back],
     [a,t,back],[a,b,back],[a,b,c-11],[a,b,c]],r,col);
+  }
+  // The orange BMC runs occupy two layers between storage and IB.
+  // Keep the U20 service lead on its own lane, inside both layers.
+  {
+   const port=27+2*i,lane=-203-9*(i%4),back=i<4?-540:-553;
+   const [x,y,z]=tip('ipmi1'),[a,b,c]=boot(management,ports['ipmiPort'+port],11.7,9.5,29,orange,2.79);
+   const h=dy+85,t=834+(i%4)*12;
+   cord(management,[[x,y,z],[x,y,z-37],[x,h,back],[x-36,h,back],[lane+35,h,back],
+    [lane,h,back],[lane,h+14,back],...bypass(i,lane,back),[lane,t-16,back],[lane,t,back],[a,t,back],
+    [a,b-7,back],[a,b-6,c-27],[a,b,c-13],[a,b,c]],2.79,orange);
+   management.userData.port=port;
   }
   // Two CX-7s terminate on each twin-port OSFP. The two legs share
   // one housing and run through the overhead guides in adjacent lanes.
@@ -15568,11 +15585,11 @@ function populateRack(frame,ports,patch){
   const back=-585-13*Math.floor(i/4),roof=i<4?1096:1118;
   const lane=[-202,-221,-230,-239][i%4],top=-215-8.5*(i%4);
   cord(fabric,[[x,y,z],[x,y,z-34],[x,y,back],[x-40,y,back],[lane+36,y,back],
-   [lane,y,back],[lane,y+32,back],[lane,854,back],[top,919,back],
+   [lane,y,back],[lane,y+32,back],...bypass(i,lane,back),[lane,854,back],[top,919,back],
    [top,roof-54,back],[top,roof,back],[top,roof,-520],
    [a,roof,-330],[a,roof,-176],[a,roof,412],[a,roof,545],
    [a,(roof+b)/2,572],[a,b,545],[a,b,462],[a,b,c]],3.8,ib);
-  for(const group of [power,data,fabric])Fo(group);
+  for(const group of [power,data,management,fabric])Fo(group);
  }
  // Wraparound tags identify the facility side even with callouts off.
  function tag(id,title,detail,color,point,vertical=false){
@@ -15594,18 +15611,27 @@ function populateRack(frame,ports,patch){
   cord(uplinks,[[a,1019,z],[a,1084,z],[a,1145,z],[x,1145,z],[d*509,1145,z]],8.46,jacket);
   tag('power-'+feed.toLowerCase(),'PDU '+feed+' 供电',feed+' 路进线 → 机柜配电',d<0?'#2667a2':'#b5611b',[x,1145,z]);
  }
+ labels.push({id:'ipmi',title:'IPMI 管理网',detail:'U40 · 25–41 奇数口 · 9 个节点',color:'#d97716',point:[-212,560,-540]});
  for(const [id,title,detail,color,tone] of [
-  ['lan','业务网络','U40 · 49 口 → 以太网汇聚交换机','#2368bc',blue],
-  ['lc','存储网络','U41 · 55 口 → 存储网络汇聚交换机','#128985',aqua],
-  ['ib','节点互联','U42 · 25 号笼 → IB 核心交换机','#71851b',green],
+  ['lan','业务网络 · 4 路聚合','U40 · 49/51/53/55 · LACP','#2368bc',blue],
+  ['lc','存储网络 · 4 路聚合','U41 · 49/51/53/55 · LACP','#128985',aqua],
+  ['ib','节点互联 · 4 路并行','U42 · 25/27/29/31 → IB 核心','#71851b',green],
  ]){
-  const front=id==='ib',d=front?1:-1,[x,y,z]=ports[id+'Uplink'];
-  const a=front?110:id==='lan'?115:-115,b=front?1190:1180,c=front?480:-565;
-  C(uplinks,stud,x,y,z+d*13,front?22.2:18,front?13:9,27);
-  C(uplinks,black,x,y,z+d*29,front?21:16,front?12:8.7,7);
-  yt(uplinks,tone,x,y,z+d*38,5,12,'z',12);
-  cord(uplinks,[[x,y,z+d*44],[x,y,z+d*64],[x,y,c],[a,y+30,c],
-   [a,y+76,c],[a,b,c],[a,1298,c]],4.4,tone);
+  const front=id==='ib',d=front?1:-1;
+  const a=front?135:id==='lan'?108:-108,b=front?1190:1180,c=front?496:id==='lan'?-668:-609;
+  const group=Xe(uplinks);
+  group.name='U'+(front?42:id==='lan'?40:41)+(front?' / IB':' / LACP');
+  for(let i=0;i<4;i++){
+   const port=(front?25:49)+2*i,[x,y,z]=ports[id+'Uplink'+port];
+   const u=a+(i-1.5)*12*d;
+   C(group,stud,x,y,z+d*13,front?22.2:18,front?13:9,27);
+   C(group,black,x,y,z+d*29,front?21:16,front?12:8.7,7);
+   yt(group,tone,x,y,z+d*38,5,12,'z',12);
+   // Fan out over the rise so all four runs preserve their port order.
+   cord(group,[[x,y,z+d*44],[x,y,z+d*67],[x,y,c],[x,y+54,c],
+    [u,b-85,c],[u,b-40,c],[u,1298,c]],4.4,tone);
+  }
+  Fo(group);
   tag(id,title,detail,color,[a,b,c],true);
  }
  Fo(uplinks);
@@ -15775,6 +15801,7 @@ const rackLinks=[
  ...[1,2,3,4].map(n=>({id:'ac'+n,type:'ac',owner:'psu-'+n,name:'AC '+n,port:'PSU '+n,far:'PDU '+(n<3?'A':'B')+' · '+([1,4].includes(n)?12:13),nearKey:'ac/'+n,colour:0x26282e,r:4.75})),
  ...[1,2].map(n=>({id:'lan'+n,type:'lan',owner:'riser-1',name:'LAN '+n,port:'万兆电口 '+n,far:'U40 · '+(2*n-1)+' 口',nearKey:'riser-1/plug'+n,colour:n===1?0x286fbd:0x148695,r:2.79})),
  ...[1,2].map(n=>({id:'lc'+n,type:'lc',owner:'ocp-1',name:'LC '+n,port:'SFP28 · P'+n,far:'U41 · '+(43+2*n)+' 口',nearKey:'ocp-1/plug'+n,colour:n===1?0x23beba:0x47ccc8,r:1})),
+ {id:'ipmi1',type:'lan',owner:'riser-1',name:'IPMI 管理网线',port:'IPMI',far:'U40 · 25 口',nearKey:'riser-1/plug3',colour:0xf08a28,r:2.79},
  {id:'ib',type:'ib',owner:'nic-1',name:'IB DAC',port:'CX-7 · OSFP',far:'U42 前侧 · 1 号笼',nearKey:'nic-1/plug',colour:0x25272e,r:4.45}
 ];
 for(const item of rackLinks){
@@ -15786,7 +15813,7 @@ const rackLinkById=id=>rackLinks.find(x=>x.id===id);
 function patchTube(root,colour,r,key,preformed=false,dense=false){
  // Keep the free vertical run at its cut length when a connector is
  // released. Both ends and the straight lead-ins stay on their own axis.
- const nominal={'patch/lan1/near':1342,'patch/lan2/near':1388,
+ const nominal={'patch/lan1/near':1342,'patch/lan2/near':1388,'patch/ipmi1/near':1570,
    'patch/lc1/near':1470,'patch/lc1/far':1470.5,'patch/lc2/near':1416,'patch/lc2/far':1417}[key];
  function dress(path){
   if(!nominal)return path;
@@ -15800,7 +15827,7 @@ function patchTube(root,colour,r,key,preformed=false,dense=false){
   }
   // The enclosed raceway has a fixed depth. A freed copper patch
   // can bow farther than the fibres sharing the IB side of the frame.
-  let lo=0,hi=dense?(r===1?14:42):146;
+  let lo=0,hi=dense?(key==='patch/ipmi1/near'?6:r===1?14:42):146;
   for(let i=0;i<13;i++){
    const a=(lo+hi)*.5;let length=0;
    for(let j=1;j<samples.length;j++){
@@ -16064,7 +16091,7 @@ function cableHarness(frame,host,ports){
     }
   };
 
-  function route(pull,move,end){
+  function route(pull,move,end,crossover){
    const tip=(p,x,y,z)=>new I(x,y,z).applyQuaternion(p.quaternion).add(p.position).toArray();
    if(type==='ac'){
     const [x,y,z]=tip(near,0,0,-48),[u,v,w]=tip(far,0,0,-51),side=Math.sign(u),outer=n===1||n===4;
@@ -16077,13 +16104,15 @@ function cableHarness(frame,host,ports){
      // Blend through the centre so the jacket never jumps between lanes.
      const crossRack=Ze(n<=2?u:-u,-40,40);
      const rackDepth=fs(-684-17*(n-1),n%2?-820:-840,crossRack);
-     const back=Math.min(rackDepth,w-42);
+     // When a module leaves with its lead attached, pay out the last
+     // turn behind the moving strain relief, never back through the plug.
+     const back=Math.min(rackDepth,w-42,z-129);
      // With the server on the bench, let the jacket drop onto the
      // mat and turn clear of the adjacent inlets before rising to the
      // PDU. Fade out the extra run as the loose plug returns to its rack.
      const bench=Ze(x,340,1190);
      if(bench){
-      const lane=z-94-15*n,low=y-17,edge=Math.min(x-70,1300-18*n);
+      const lane=Math.min(z,92)-94-15*n,low=y-17,edge=Math.min(x-70,1300-18*n);
       const bend=(ax,ay,az,bx,by,bz)=>[fs(ax,bx,bench),fs(ay,by,bench),fs(az,bz,bench)];
       run([[x,y,z],[x,y,z-19],bend(x,y,z-67,x,low,lane+30),bend(x,h,back+30,x,low,lane),
        bend(x,h,back,x-50,low,lane),bend(x,h,back,edge,low,lane),bend(x,h,back,edge-105,low,lane-64),
@@ -16092,7 +16121,7 @@ function cableHarness(frame,host,ports){
       return;
      }
      const bend=(u-x)*.3;
-     run([[x,y,z],[x,y,z-19],[x,h,z-62],[x,h,-581],[x,h,back+25],[x,h,back],
+     run([[x,y,z],[x,y,z-19],[x,h,z-62],[x,h,Math.min(-581,z-86)],[x,h,back+25],[x,h,back],
        [x+Kg(bend,-36,36),h,back],[u-Kg(bend,-42,42),h,back],
        [u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
      return;
@@ -16109,21 +16138,28 @@ function cableHarness(frame,host,ports){
      (i?second:run)(points);
     }
    }else{
-    const fibre=type==='lc',sign=fibre?-1:1;
+    const fibre=type==='lc',management=id==='ipmi1',sign=fibre||management?-1:1;
     for(const d of fibre?[-1,1]:[0]){
      const [x,y,z]=tip(near,d*3.125,fibre?-.51:-.7,fibre?-28.6:-27.4);
      const [u,v,w]=tip(far,-d*3.125,fibre?-.51:-.7,fibre?-28.6:-27.4);
-     const lane=sign*(fibre?231+(n===2?12:0):218+(n===2?10:0)),rear=fibre?-661+n*17:-596-n*18;
+     const lane=management?-179:sign*(fibre?231+(n===2?12:0):218+(n===2?10:0)),rear=management?-569:fibre?-661+n*17:-596-n*18;
      const bottom=Math.min(rear-3*pull-2*move-(fibre?172*Ze(x,255,331):0),fibre?z-97:Infinity);
      // The LC lanes are 17 mm apart. Withdrawing one plug must not
      // shift its pair of fibres into the neighbouring vertical run.
      const top=rear-(fibre?(dense?6:25):n===1?8:32)*end;
-     const runHeight=(fibre?57:58)+(n-1)*15;
+     const runHeight=management?78:(fibre?57:58)+(n-1)*15;
      const offset=d*1.32,farX=u+d*3.125,nearX=x-d*3.125;
-     (d===1?second:run)([[x,y,z],[x,y,z-12],[x,y,z-27],[nearX+offset,y,z-61],
-       [nearX+offset,runHeight+offset,bottom+55],[nearX+20*sign,runHeight+offset,bottom],[lane-sign*57,runHeight+offset,bottom+offset],
+     const shoulder=nearX+offset-(management?10:0);
+     // A management lead patched across U40 to a business port passes
+     // underneath the LAN bundle. Clear the loose boot at the end jack.
+     const acrossBank=management?Ze(u,-30,70):0,lastJack=management?Ze(u,191,196):0;
+     (d===1?second:run)([[x,y,z],[x,y,z-12],[x,y+16*crossover,z-27],
+       [fs(shoulder,5,crossover),y+18*crossover,z-61+22*crossover],
+       [fs(shoulder,8,crossover),runHeight+offset,bottom+55],
+       [nearX+20*sign-35*crossover,runHeight+offset,bottom],[lane-sign*57,runHeight+offset,bottom+offset],
        [lane+offset,runHeight+4,bottom+offset],[lane+offset,runHeight+104,bottom+offset],[lane+offset,476,rear],[lane+offset,721,top],
-       [lane+offset,v-86,top],[farX+offset,v-16,top],[farX+offset,v+offset*1.94,w-106],
+       [lane+offset,v-86-125*acrossBank,top],[farX+offset+70*lastJack,v-16-125*acrossBank,top+20*acrossBank],
+       [farX+offset+26*lastJack,v+offset*1.94,w-106],
        [farX-offset,v+offset*1.82,w-59],[u,v,w-25],[u,v,w-10],[u,v,w]]);
     }
    }
@@ -16861,13 +16897,14 @@ for (const [i, p] of patch.items.entries()) {
   // the upper LC below the U42 feed and the RJ45 clear of both jacks.
   p.farRest = new I(...ports[id]);
   if (type === 'ac') p.farRest.x += Math.sign(p.farRest.x) * 44;
-  if (type === 'lc') p.farRest.y += n === 1 ? 18 : -32;
+  if (type === 'lc') p.farRest.y += n === 1 ? 18 : -16;
   if (type === 'lan') p.farRest.y += n === 2 ? 28 : -32;
   p.local = p.origin.clone().sub(geom.get(p.item.owner).base);
   p.rot = p.near.quaternion.clone();
   const jack = type === 'lc' ? 'sfp-' + n + '/lc' : p.item.owner + '/' +
-    (type === 'lan' ? 'lan' + n : type === 'ib' ? 'osfp' : 'ac');
+    (id === 'ipmi1' ? 'ipmi' : type === 'lan' ? 'lan' + n : type === 'ib' ? 'osfp' : 'ac');
   patchJacks.set(jack, p);
+  if (type === 'lan') p.bank = ptgBanks[id === 'ipmi1' ? 2 : n - 1];
   // The housing extends well behind the small aperture. Keep its bounds
   // relative to the mating face, independent of where a loose lead rests.
   p.plugBox = bounds(p.near).translate(p.near.getWorldPosition(new I()).negate());
@@ -16893,6 +16930,9 @@ for (const d of xe) C(cart, 0x334751, d * 270, 4, 0, 14, 11, 1660, 2);
 Fo(cart);
 function routePatchCords(phase, mounted) {
   for (const [slot, position] of remote) opening(slot, root, position, [21, 15, 4], 1.4);
+  // Contact springs belong to the jack, even when management and data
+  // leads have traded places. Release them over the actual plug stroke.
+  for (const bank of ptgBanks) bank.rotation.x = -ptgRJDeflection(45);
   for (const p of patch.items) {
     const { item, near, far, original, origin } = p;
     const { type, n } = item, a = phase(p.a), b = phase(p.b);
@@ -16902,6 +16942,8 @@ function routePatchCords(phase, mounted) {
     const free = Math.min(a, b), across = Ze(free, .58, 1);
     const pull = Ze(a, type === 'ac' ? 0 : .13, free ? .58 : .73), move = Ze(a, .63, 1);
     const end = Ze(b, type === 'ac' ? 0 : .13, free ? .58 : .75);
+    if (type === 'lan' && patchJacks.has(socket))
+      patchJacks.get(socket).bank.rotation.x = -ptgRJDeflection(-pull * patchTravel.get(p.a));
     original.visible = false;
     near.quaternion.copy(p.rot);
     // A released plug rests on the rack, independent of subsequent motion
@@ -16914,7 +16956,7 @@ function routePatchCords(phase, mounted) {
         optical.g.localToWorld(near.position.set(0, 0, sfpFace));
       } else {
         const host = geom.get(owner) || geom.get(item.owner);
-        // The two RJ45 sockets are keyed in opposite directions.
+        // The RJ45 latch orientation follows the socket, including the lower BMC port.
         const jack = patchJacks.get(socket) || p;
         host.node.localToWorld(near.position.copy(jack.local));
         if (jack !== p) near.quaternion.copy(jack.rot).slerp(p.rot, move);
@@ -16927,9 +16969,17 @@ function routePatchCords(phase, mounted) {
     near.position.z += pull * patchTravel.get(p.a);
     // Park each pair on opposite sides of the jacks. The upper fibre
     // stays above the lower bend even when the two LC plugs swap ports.
-    near.position.y += ({ ib: 55, ac: -78, lc: n === 1 ? -29 : 29, lan: n === 1 ? -31 : 41 })[type] * move;
+    near.position.y += ({ ib: 55, ac: -78, lc: n === 1 ? -29 : 29, lan: item.id === 'ipmi1' ? -43 : n === 1 ? -31 : 41 })[type] * move;
     if (type === 'lc' && n === 2) near.position.x -= 12 * move;
-    if (type === 'lan') near.position.x += (n === 1 ? 9 : -13) * move;
+    // Cross-patching the orange lead to an upper LAN jack takes it over
+    // the adjacent latch before it drops into its own parking lane.
+    const upper = item.id === 'ipmi1' && socket.startsWith('riser-1/lan');
+    const crossover = upper ? Ze(near.position.x - 12 * move, 32.4, 35.8) * (1 - Ze(move, .32, .8)) : 0;
+    if (upper) {
+      near.position.x -= 22 * Ze(move, 0, .5) * (1 - Ze(move, .85, 1));
+      near.position.y += 30 * Ze(move, 0, .2) * (1 - Ze(move, .71, 1));
+    }
+    if (type === 'lan') near.position.x += (item.id === 'ipmi1' ? -12 : n === 1 ? 9 : -7) * move;
     // Clear the vertical cable guides before lowering the plugs.
     if (type === 'ac') {
       near.position.x += (n <= 2 ? 1 : -1) * Ze(a, .62, .88) * 18;
@@ -16947,6 +16997,13 @@ function routePatchCords(phase, mounted) {
       const travel = 1 - rest, row = far.position.y;
       const deep = n % 2 === 0;
       far.position.lerp(p.farRest, crossed ? 1 - Ze(travel, .1, .75) : rest);
+      if (item.id === 'ipmi1') {
+        // When crossing the two port banks, pass below the row of
+        // connected plugs. Adjacent jacks require no extra travel.
+        const sweep = Ze(Math.abs(far.position.x - p.farRest.x), 45, 95) * Math.sin(Math.PI * rest);
+        far.position.y -= 45 * sweep;
+        far.position.z -= 10 * sweep;
+      }
       if (crossed) {
         // Follow the cord's own shelf across the rack. Change height
         // at the posts, where the boot can clear the other three bends.
@@ -16968,12 +17025,12 @@ function routePatchCords(phase, mounted) {
     }
     // Solve the rack route before moving the plugs. The same transform
     // then carries the two ferrules and every point of the jacket.
-    const pose = [...near.position.toArray(), ...far.position.toArray(), pull, move, end, across, p.spare?.position.z];
+    const pose = [...near.position.toArray(), ...far.position.toArray(), pull, move, end, across, crossover, p.spare?.position.z];
     if (!p.pose || pose.some((v, i) => v !== p.pose[i])) {
       p.pose = pose;
       p.across = across;
       p.rise = 340 * Math.sin(across * Math.PI);
-      p.route(pull, move, end);
+      p.route(pull, move, end, crossover);
     }
     if (across) {
       near.quaternion.slerp(p.rot, across);
@@ -16998,7 +17055,7 @@ function coil(p, leg) {
   const turns = ib ? 5 : ac ? (n === 1 || n === 4 ? .5 : 1.5) : 2.5;
   // Mean winding radii in mm, allowing for the two straight boots and
   // the extra length of the overhead DAC and the longer LC / LAN runs.
-  const radius = ib ? 80.5 + leg : ac ? [86, 53, 56, 92.5][n - 1] : lc ? (n === 1 ? 81 : 78) : (n === 1 ? 73 : 76);
+  const radius = ib ? 80.5 + leg : ac ? [86, 53, 56, 92.5][n - 1] : lc ? (n === 1 ? 81 : 78) : p.item.id === 'ipmi1' ? 88 : (n === 1 ? 73 : 76);
   for (let j = 0; j <= turns * 16; j++) {
     const theta = j * Math.PI / 8, t = j / (turns * 16);
     const r = radius + (ib ? 45 : 19) * (t - .5);
@@ -17578,7 +17635,9 @@ function place(before, after, action, progress) {
     j.target = +out(after[id]);
     j.apply();
   }
-  const running = phase('system') < .43 && patch.items.some(p => p.item.type === 'ac' && phase(p.a) < .5 && phase(p.b) < .5);
+  // In a live PSU trial the inlet still has AC after the internal pins clear.
+  const running = phase('system') < .43 && patch.items.some(p => p.item.type === 'ac' &&
+    phase(p.a) < .5 && phase(p.b) < .5 && phase(mounted(p.a).split('/')[0]) < .15);
   indicator.color.setHex(running ? 0x43ffc0 : 0x252e35);
   const pressPower = around(phase('system'), 0, .31, .62, 1);
   plunger.position.z = -.83 * pressPower;
@@ -17953,6 +18012,7 @@ function solveSockets() {
   opening('nic-1/osfp', parts.get('nic-1'), cxPort, [19, 28, 4]);
   opening('riser-1/lan1', parts.get('riser-1'), ptgLan[0], [11, 13, 3]);
   opening('riser-1/lan2', parts.get('riser-1'), ptgLan[1], [11, 13, 3]);
+  opening('riser-1/ipmi', parts.get('riser-1'), ptgLan[2], [11, 13, 3]);
   // BT1's fixed rim and spring are up to 5.71 mm above the PCB. The
   // empty seat starts at board level, not three millimetres below it.
   opening('main-1/bt1', parts.get(mainId), [bt1Datum[0], bt1Datum[1] + 3, bt1Datum[2]], [20, 6, 20]);
@@ -18090,16 +18150,20 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
     for (const [i, id] of ids.entries()) {
       const part = moving[i] || id;
       const body = mounting ? targetBox(part)?.clone() : null;
-      const box = body || apertures[i] || targetBox(id)?.clone();
+      // Invalid attempts can target e.g. a PCIe slot on a detached board.
+      // A normal seated pose would send the part to the empty chassis.
+      const aperture = apertures[i];
+      const atSeat = contact && mounting && aperture && (!body || !body.clone().expandByScalar(45).intersectsBox(aperture));
+      const box = atSeat ? aperture : body || aperture || targetBox(id)?.clone();
       if (!box || box.isEmpty()) continue;
-      const node = bindings.get(mounting ? part : id);
+      const node = bindings.get(mounting && !atSeat ? part : id);
       const seat = recesses.get(node || joints.get(holes.get(id))?.g);
       seat?.node.updateWorldMatrix(true, false);
       const axis = seat?.axis.clone().transformDirection(seat.node.matrixWorld);
       const point = seat && node ? node.localToWorld(seat.axis.clone().multiplyScalar(seat.depth)) : box.getCenter(new I());
-      if (hasGrip(part)) inspectTip(part, point);
-      if (isBoardFeed(part)) connectorTip(part, point);
-      entries.push({ id, part, box, axis, node, point, seated: !!body });
+      if (!atSeat && hasGrip(part)) inspectTip(part, point);
+      if (!atSeat && isBoardFeed(part)) connectorTip(part, point);
+      entries.push({ id, part, box, axis, node, point, atSeat, seated: !!body && !atSeat });
       group.union(box);
     }
   } finally {
@@ -18121,15 +18185,19 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
   const server = inChassis(local);
   const view = server ? 'iso' : centre.x > 338 ? 'table' : 'rack';
   const first = entries[0].id;
+  const trialPlug = contact && definitions.get(first)?.kind === 'psu' && occupied.get(first + '/ac');
+  const extended = chassis.position.x < 300 && chassis.position.z >= 740;
   // A short live-contact stroke barely raises the card. Sight down its
   // own PCB, clear of the next cooler and the neighbouring NVLink pair.
-  const [yaw, tilt] = (contact && /^gpu-\d+$/.test(moving[0]) ?
+  const [yaw, tilt] = (trialPlug ? [180 + Math.sign(local.x) * (extended ? 50 : 35), extended ? 15 : 37] :
+    contact && /^gpu-\d+$/.test(moving[0]) ?
     [chassis.position.x < 300 ? -10 : 190, 68] :
     contact && definitions.get(moving[0])?.kind === 'bp-root' ? [90, 26] :
     contact && moving[0] === 'inlet-1/plug' ? [0, 20] :
     contact && coolerHeader(moving[0]) ? (local.x < 0 ? [150, 55] : [-150, 55]) :
     actionAngles(entries, group, view, destination, moving[0])).map(on);
   const boxes = entries.map(entry => actionBounds(entry, server));
+  if (trialPlug) boxes.push(targetBox(trialPlug).clone().translate(new I(0, 0, -drawOut.psu)));
   for (const entry of entries) if (entry.rest) boxes.push(entry.rest);
   // When working on a power harness, preserve the sight line to its
   // neighbouring disconnected leg, including a non-default pairing.
@@ -18150,7 +18218,7 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
   // Keep the fixed post and the moving catch in the same shot. The
   // opposite end of a telescoping rail is nearly a metre away.
   const rail = /^outer-([12])(?:\/(front|lock|middle|rear|reach))?$/.exec(moving[0]);
-  if (rail) {
+  if (rail && !(contact && rail[2] && prior[1]['outer-' + rail[1]] === 'bench')) {
     const d = rail[1] === '1' ? -1 : 1, pts = outer.points(d);
     const at = ([x, y, z], size) => new ln().setFromCenterAndSize(new I(x, y, z), new I(...size));
     const post = rail[2] === 'rear' || rail[2] === 'reach' ? pts.rearPost : pts.frontPost;
@@ -18185,8 +18253,10 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
   // Aim at the jack when inserting, but keep the actual moving lead
   // opaque. A swapped plug need not have the same number as its jack.
   const owners = new Set(moving.map(id => definitions.get(id)?.owner).filter(Boolean));
+  if (trialPlug) owners.add(definitions.get(trialPlug)?.owner);
   const solids = new Set(routes.filter(mesh => owners.has(identifiers.get(mesh))));
   const protect = node => node?.traverse(m => { if (m.isMesh) solids.add(m); });
+  if (trialPlug) protect(bindings.get(trialPlug));
   if (rail && !['middle', 'lock'].includes(rail[2])) {
     const end = ['rear', 'reach'].includes(rail[2]) ? -1 : 1;
     protect(columns.get((rail[1] === '1' ? -1 : 1) + '/' + end));
@@ -18294,7 +18364,7 @@ function actionAngles(entries, group, view, destination, subject) {
   if (subject === 'h100/bracket') return [66, 25];
   if (/^sink-\d+\/tim$/.test(id)) return [0, 73];
   if (ibFront.test(id)) return ibAngles;
-  if (patchJacks.has(id) || /^(ac|lc|lan|dac)-|^(pdu|switch)\//.test(id)) return [multiple ? 180 : 193, multiple ? 7 : 12];
+  if (patchJacks.has(id) || /^(ac|lc|lan|ipmi|dac)-|^(pdu|switch)\//.test(id)) return [multiple ? 180 : 193, multiple ? 7 : 12];
   if (/^wire-\d+\/lock\/b$/.test(id)) return axis?.z < 0 ? [150, 7] : [29, 6];
   if (work === 'fan-socket') return multiple ? [90, 86] : [0, 82];
   if (axis) {
@@ -18720,14 +18790,19 @@ function contactPoint(id, side) {
   // Use the actual toe, hook or grip. The centre of an adjustable slide
   // can be hundreds of millimetres from the hand that operates it.
   if (side) {
-    const innerRail = inner.points(side);
-    return chassis.localToWorld(new I(...(id === 'chassis' ? innerRail.rear : innerRail.release)));
+    const innerRail = inner.points(side), { base, rail } = inner.nodes[side];
+    // The release paddle stays with the inner rail on the bench. Its
+    // drawing coordinates already include the base height and slide.
+    const grip = new I(...(id === 'chassis' ? innerRail.rear : innerRail.release));
+    return rail.parent.localToWorld(grip.sub(base.position));
   }
   if (id === 'chassis/support') return liftCart.deck.localToWorld(new I(0, -15, 321));
   const rail = /^outer-([12])(?:\/(front|lock|rear|middle|reach))?$/.exec(id);
   if (rail) {
     const d = rail[1] === '1' ? -1 : 1, points = outer.points(d);
     const at = { lock: points.lock, rear: points.rearHooks[1], middle: points.mouth, reach: points.reach };
+    if (rail[2] && previous[1]['outer-' + rail[1]] === 'bench')
+      return targetBox(id)?.getCenter(new I()) ?? null;
     return outer.nodes[d].base.parent.localToWorld(new I(...(at[rail[2]] || points.frontHooks[1])));
   }
   const node = bindings.get(id), seat = recesses.get(node);
@@ -18811,7 +18886,7 @@ function projectGuide() {
   for (const m of marks) {
     const { id, home, release, delta } = m;
     const seat = recesses.get(bindings.get(id));
-    const point = contactPoint(id, m.side) || home;
+    const point = actionFrame?.entries.some(e => e.part === id && e.atSeat) ? home : contactPoint(id, m.side) || home;
     // In profile the far paddle would appear to be a second control on
     // the near wall. Show both when looking between the two runners.
     if (m.side && m.side * (camera.position.x - chassis.position.x) < -Math.abs(point.x - chassis.position.x)) continue;
@@ -19236,12 +19311,12 @@ function inChassis(local) {
 const ibFront = /^(dac-1\/far|switch\/dac-)/;
 // Look past the released OSFP boot at the switch opening.
 const ibAngles = [-44, -13];
-// A patch cord can be moved to either RJ45 jack. Only a loose end on
+// A patch cord can be moved to any RJ45 jack. Only a loose end on
 // the loom uses its own numbered parking position.
 function secondLan(id, destination) {
-  if (!/^lan-\d+\/near$/.test(id)) return false;
+  if (!/^(lan|ipmi)-\d+\/near$/.test(id)) return false;
   const slot = destination && destination !== 'bench' ? destination : previous[1][id];
-  return slot === 'bench' ? id === 'lan-2/near' : slot === 'riser-1/lan2';
+  return slot === 'bench' ? id !== 'lan-1/near' : slot !== 'riser-1/lan1';
 }
 function benchFibreAngle(id, destination) {
   const slot = destination && destination !== 'bench' ? destination : previous[1][id];
@@ -19259,11 +19334,11 @@ function patchAngles(id, onCart) {
   if (onCart && patchJacks.has(id)) return [180, 7];
   if (ibFront.test(id)) return ibAngles;
   if (/^lc-\d+\/far$/.test(id) || id.startsWith('switch/lc-')) return [176, 8];
-  if (/^(lan-\d+\/near|riser-1\/lan\d+)$/.test(id)) return [195, 16];
+  if (/^((lan|ipmi)-\d+\/near|riser-1\/(lan\d+|ipmi))$/.test(id)) return [195, 16];
   // Sight between the parked RJ45 lead and the crossed LC pair. Use
   // the occupied cage, not the cable's number, to choose the approach.
   if (/^(lc-\d+\/near|sfp-\d+\/lc)$/.test(id))
-    return id.startsWith('sfp-') || previous[1][id] === 'sfp-1/lc' ? [173, 16] : [170, 16];
+    return id.startsWith('sfp-') || previous[1][id] === 'sfp-1/lc' ? [173, 16] : [170, 11];
   if (/^(?:ac-\d+\/near|psu-\d+\/ac)$/.test(id)) {
     const pulled = chassis.position.x < 300 && chassis.position.z > 0;
     // Each loose plug rests at a different level. Look between the
@@ -19289,7 +19364,7 @@ function focus(id) {
   const c = box.getCenter(new I()), local = c.clone().sub(chassis.position);
   const onTable = c.x > 325, inServer = inChassis(local);
   const external = patchTravel.has(id) || patchJacks.has(id) || remote.has(id);
-  const outerFace = /^(ocp|sfp|lan|lc|dac|ac|psu|riser|nic)-|\/aiom|\/port\d|\/lc$/.test(id);
+  const outerFace = /^(ocp|sfp|lan|ipmi|lc|dac|ac|psu|riser|nic)-|\/aiom|\/port\d|\/lc$/.test(id);
   const front = /^(drive|intake|trim)-|\/bay\d/.test(id);
   // The deck carries the chassis. Its top is completely covered at
   // the service stop, whereas the front lip is visible from below.
@@ -19710,6 +19785,8 @@ function placementSeat(id, choosing = aimed.has(id)) {
   return openings.get(id) || placementSeats.get(id);
 }
 function contactAnchor(slot, key) {
+  const localTrial = actionFrame?.entries.find(entry => entry.part === key && entry.atSeat);
+  if (localTrial) return projectPoint(localTrial.point.clone());
   // The boot moves away from the live contacts. The inlet belongs to
   // the actual PSU (or PDU outlet), even when the leads were swapped.
   if (remote.has(slot)) return projectPoint(new I(...remote.get(slot)));
@@ -19760,7 +19837,7 @@ function placementAngles(ids, box, loose) {
   if (all(/^rack\//)) return [-18, 19];
   if (all(ibFront)) return ibAngles;
   if (all(/^chassis\/trim|^trim-\d+\/hole|^cage-1\/(bay|intake)/)) return [0, 8];
-  if (all(/^(switch|pdu)\/|^chassis\/(psu|com|vga)|^jumper-\d+\/hole|\/aiom$|\/(ac|lc|osfp|lan\d|port\d)$/)) return [180, 9];
+  if (all(/^(switch|pdu)\/|^chassis\/(psu|com|vga)|^jumper-\d+\/hole|\/aiom$|\/(ac|lc|osfp|ipmi|lan\d|port\d)$/)) return [180, 9];
   if (all(/^daughter-1\/slot/) && (highlightId?.startsWith('blank-') ||
       ids.every(id => !slotFrames.has(id)))) return [180, 12];
   if (all(bottomSocket)) {
@@ -20039,6 +20116,7 @@ function closestSurface(ray, hidden) {
 function pick(x, y) {
   const closest = firstSurface(x, y);
   let distance = closest?.distance ?? Infinity, chosen = closest && hitId(closest);
+  const solid = chosen;
   // In placement mode the requested aperture wins over overlapping guides
   // and pins. Ordinary exploration still uses the closest solid as before.
   let target, nearest = Infinity;
@@ -20069,6 +20147,7 @@ function pick(x, y) {
   for (const [id, opening] of openings) {
     // A vacant bay is a virtual drop area. It must not swallow the
     // real plugs, keepers or smaller headers visible through the cutout.
+    if (id.startsWith('chassis/psu') && solid && solid !== 'chassis' && solid !== 'rack') continue;
     if (id.startsWith('fanframe-1/fan') && /^(wire-|main-1\/fan|fanframe-1\/socket)/.test(chosen)) continue;
     // The rear aperture is an empty plane, not a solid wall. A real
     // connector visible through it must remain clickable from the aisle.
@@ -20407,6 +20486,9 @@ return {
   transition(a, b, id, t) {
     if (id === 'chassis') foldForSlide(b);
     beginGuide(a, b, id, t);
+    // A detached host has no valid installation path through the chassis.
+    // Show the approach cue on its actual seat without moving a phantom part.
+    if (actionFrame?.entries.some(e => e.atSeat && e.part === id)) { repaint(); return; }
     place(a, b, id, t);
     protectManual(a, b);
     trackStroke(t);
@@ -20730,7 +20812,7 @@ return {
       main + "/jslot1",
       main,
       "riser",
-      "AOM-PTG-I2T\uFF0C\u542B\u53CC\u4E07\u5146\u7F51\u53E3\u3002COM \u548C VGA \u540E\u7A97\u63D2\u5EA7\u968F\u77ED\u7EBF\u7559\u5728\u673A\u7BB1\u4E0A\u3002"
+      "AOM-PTG-I2T\uFF0C\u4E0A\u6392\u4E3A\u4E24\u4E2A\u4E07\u5146\u4E1A\u52A1\u53E3\uFF0C\u4E0B\u6392\u4E3A\u72EC\u7ACB\u7684\u5343\u5146 IPMI \u7BA1\u7406\u53E3\u3002COM \u548C VGA \u540E\u7A97\u63D2\u5EA7\u968F\u77ED\u7EBF\u7559\u5728\u673A\u7BB1\u4E0A\u3002"
     );
     const plate = riser + "/bracket";
     mounted(b, plate, "I/O \u8F6C\u63A5\u677F\u652F\u67B6", "network", riser + "/mount", riser, "riser-bracket");
@@ -20775,6 +20857,7 @@ return {
       boardAccess(c);
       c.need(daughter, "bench", "\u5148\u79FB\u5F00\u4E0A\u65B9\u7684 PCIe \u6269\u5C55\u5B50\u677F");
       for (const n of [1, 2]) c.empty(riser + "/lan" + n, "\u5148\u62D4\u4E0B LAN" + n + " \u7F51\u7EBF");
+      c.empty(riser + "/ipmi", "\u5148\u62D4\u4E0B IPMI \u7BA1\u7406\u53E3\u7684\u7F51\u7EBF");
       for (const name of rearLeads) c.empty(riser + "/" + name + "-header", "\u5148\u65AD\u5F00 " + name.toUpperCase() + " \u677F\u7AEF\u77ED\u7EBF");
       for (const end of ["lift", "pull"]) c.need("wire-19/" + end, "bench", "\u79FB\u5F00\u6A2A\u8DE8 JSLOT1 \u7684 19 \u53F7 AIOM \u6392\u7EBF");
       if (!c.out) {
@@ -21729,6 +21812,17 @@ return {
     const feeds2 = liveInputs(s, (slot) => connected.get(slot)).length;
     return { feeds: feeds2, mode: !feeds2 ? "isolated" : s.system === "closed" ? "running" : "standby" };
   };
+  function psuTrial(b, s, key) {
+    const plug = b.occupancy(s).get(key + "/ac");
+    if (!plug) return;
+    const { feeds: feeds2, mode } = supply(b, s);
+    const powered = s[plug.split("/")[0] + "/far"] !== "bench";
+    const last = powered && feeds2 === 1;
+    const shutdown = last && mode === "running";
+    const title = !powered ? "\u7EBF\u7F06\u53D7\u62C9\u98CE\u9669" : shutdown ? "\u6A21\u62DF\u7A81\u7136\u6389\u7535" : last ? "\u5F85\u673A\u4F9B\u7535\u4E2D\u65AD" : feeds2 + " \u8DEF\u4F9B\u7535 \u2192 " + (feeds2 - 1) + " \u8DEF";
+    const effect = !powered ? "\u8FD9\u6839\u7EBF\u7684 PDU \u7AEF\u5DF2\u65AD\u5F00\uFF0C\u62BD\u51FA\u65F6\u4ECD\u53EF\u80FD\u62C9\u626F\u7EBF\u7F06\u3002" : (shutdown ? "\u6700\u540E\u4E00\u8DEF\u88AB\u5207\u65AD\uFF0C\u7CFB\u7EDF\u7A81\u7136\u6389\u7535\uFF0C\u672A\u4FDD\u5B58\u7684\u6570\u636E\u53EF\u80FD\u4E22\u5931\u3002" : last ? "\u6700\u540E\u4E00\u8DEF\u88AB\u5207\u65AD\uFF0CBMC \u4E5F\u4F1A\u5931\u53BB\u5F85\u673A\u4F9B\u7535\u3002" : mode === "running" ? "\u5269\u4F59 " + (feeds2 - 1) + " \u8DEF\u63A5\u624B\u8D1F\u8F7D\uFF0C\u5BB9\u91CF\u4E0D\u8DB3\u65F6\u7CFB\u7EDF\u53EF\u80FD\u6389\u7535\u3002" : "\u5176\u4F59\u8F93\u5165\u7EE7\u7EED\u63D0\u4F9B\u5F85\u673A\u7535\u6E90\u3002") + "\u62BD\u51FA\u7684\u6A21\u5757\u4ECD\u63A5\u901A\u5E02\u7535\u3002";
+    return { title, effect: effect + "\u8BF7\u5148\u62D4\u4E0B\u672C\u6A21\u5757\u7684\u4EA4\u6D41\u7EBF\u3002", powered, shutdown };
+  }
   function enclosure(b) {
     const extend = (c) => {
       if (c.s.chassis !== "bench" && c.s.chassis !== "rack/extended") c.need("chassis", "rack/extended", "\u5148\u6CBF\u5BFC\u8F68\u62C9\u51FA\u673A\u7BB1\uFF0C\u7B49\u5F85\u4E2D\u8F68\u9501\u5B9A");
@@ -21787,7 +21881,7 @@ return {
     for (const i of numbers(4)) {
       const id = "psu-" + i, wire2 = "ac-" + i;
       b.slot("chassis/psu" + i, "\u7535\u6E90\u4ED3 " + i, "psu", "chassis");
-      b.part(id, "\u7535\u6E90\u6A21\u5757 " + i, "psu", "chassis/psu" + i, { group: "power", description: "\u62BD\u51FA\u65F6\u6309\u4F4F\u91CA\u653E\u820C\u3002\u63A8\u5165\u65F6\u9501\u820C\u4F1A\u81EA\u52A8\u6263\u5408\u3002" });
+      b.part(id, "\u7535\u6E90\u6A21\u5757 " + i, "psu", "chassis/psu" + i, { group: "power", description: "\u786E\u8BA4\u5176\u4F59\u6A21\u5757\u80FD\u627F\u62C5\u8D1F\u8F7D\uFF0C\u5426\u5219\u5148\u5173\u673A\u3002\u62D4\u4E0B\u672C\u6A21\u5757\u7684\u4EA4\u6D41\u7EBF\uFF0C\u518D\u6309\u4F4F\u91CA\u653E\u820C\u62BD\u51FA\u3002\u63A8\u5165\u65F6\u9501\u820C\u81EA\u52A8\u6263\u5408\uFF0C\u9501\u5B9A\u540E\u518D\u63A5\u7EBF\u3002" });
       b.slot(id + "/ac", "PSU " + i + " \u8F93\u5165", "ac-near", id);
       b.slot("pdu/ac" + i, "PDU " + pduOutlets[i - 1], "ac-far");
       b.part(wire2 + "/near", "AC " + i + " \u673A\u4FA7", "ac-near", id + "/ac", { group: "power" });
@@ -21795,8 +21889,12 @@ return {
       b.cable(wire2, "\u4EA4\u6D41\u7535\u6E90\u7EBF " + i, [wire2 + "/near", wire2 + "/far"], "power");
     }
     b.rule("psu", (c) => {
-      if (c.out) c.empty(c.key + "/ac", "\u5148\u62D4\u4E0B\u672C\u6A21\u5757\u7684\u4EA4\u6D41\u8F93\u5165");
-      else c.present("main-1", "\u5148\u88C5\u56DE\u4E3B\u677F");
+      if (!c.out) {
+        c.present("main-1", "\u5148\u88C5\u56DE\u4E3B\u677F");
+        return;
+      }
+      const plug = c.at(c.key + "/ac");
+      if (plug) c.need(plug, "bench", "\u5148\u62D4\u4E0B\u672C\u6A21\u5757\u7684\u4EA4\u6D41\u8F93\u5165", c.s[plug.split("/")[0] + "/far"] === "bench" ? "procedure" : "safety");
     });
     const disconnect = (c, peer) => {
       if (c.s.system === "open" || c.s[peer] === "bench") return;
@@ -22257,24 +22355,40 @@ return {
     for (const [type, host, panel, ports] of [
       ["lc", "sfp", "\u5149\u4EA4\u6362\u673A U41", [45, 47]],
       ["lan", "riser", "\u4EE5\u592A\u7F51\u4EA4\u6362\u673A U40", [1, 3]],
+      ["ipmi", "riser", "\u4EE5\u592A\u7F51\u4EA4\u6362\u673A U40", [25]],
       ["dac", "nic", "IB \u4EA4\u6362\u673A U42 \u524D\u4FA7", [1]]
     ]) {
       for (let i = 1; i <= ports.length; i++) {
         const id = type + "-" + i, owner = host + "-" + (type === "lc" ? i : 1);
-        const name = type === "lc" ? "LC \u5149\u7EA4 " + i : type === "lan" ? "\u4EE5\u592A\u7F51\u7EBF " + i : "IB DAC";
-        const near = owner + "/" + (type === "lc" ? "lc" : type === "lan" ? "lan" + i : "osfp");
+        const name = type === "lc" ? "LC \u5149\u7EA4 " + i : type === "lan" ? "\u4EE5\u592A\u7F51\u7EBF " + i : type === "ipmi" ? "IPMI \u7BA1\u7406\u7F51\u7EBF" : "IB DAC";
+        const port2 = type === "lc" ? "lc" : type === "lan" ? "lan" + i : type === "ipmi" ? "ipmi" : "osfp";
+        const near = owner + "/" + port2, group2 = type === "ipmi" ? "management" : "network";
         const far = "switch/" + id;
-        b.slot(near, b.name(owner) + " \xB7 " + (type === "lc" ? "LC" : type === "lan" ? "LAN" + i : "OSFP"), type + "-near", owner);
-        b.slot(far, panel + " \xB7 " + ports[i - 1] + " \u53E3", type + "-far");
-        b.part(id + "/near", name + " \u8BBE\u5907\u7AEF", type + "-near", near, { group: "network" });
-        b.part(id + "/far", name + " \u4EA4\u6362\u673A\u7AEF", type + "-far", far, { group: "network" });
-        b.cable(id, name, [id + "/near", id + "/far"], "network");
+        const accepts = (end) => type === "lan" || type === "ipmi" ? ["lan-" + end, "ipmi-" + end] : type + "-" + end;
+        const copper = type === "lan" || type === "ipmi";
+        b.slot(
+          near,
+          b.name(owner) + " \xB7 " + port2.toUpperCase(),
+          accepts("near"),
+          owner,
+          copper ? { preferredPeer: far, preferredKind: type + "-near" } : void 0
+        );
+        b.slot(
+          far,
+          panel + " \xB7 " + ports[i - 1] + " \u53E3",
+          accepts("far"),
+          void 0,
+          copper ? { preferredPeer: near, preferredKind: type + "-far" } : void 0
+        );
+        b.part(id + "/near", name + " \u8BBE\u5907\u7AEF", type + "-near", near, { group: group2 });
+        b.part(id + "/far", name + " \u4EA4\u6362\u673A\u7AEF", type + "-far", far, { group: group2 });
+        b.cable(id, name, [id + "/near", id + "/far"], group2);
       }
     }
     b.rule("lc-near", (c) => {
       if (!c.out) c.need(c.to.split("/")[0] + "/bail", "closed", "\u5148\u6536\u62E2\u5149\u6A21\u5757\u62C9\u73AF");
     });
-    for (const type of ["lan-near", "dac-near"]) b.rule(type, (c) => {
+    for (const type of ["lan-near", "ipmi-near", "dac-near"]) b.rule(type, (c) => {
       if (!c.out) c.present(c.to.split("/")[0], "\u7EBF\u7F06\u5230\u4E0D\u4E86\u672A\u5C31\u4F4D\u7684\u7F51\u5361");
     });
   }
@@ -22313,7 +22427,7 @@ return {
           else if (owner.startsWith("drive-")) requireFact(at(owner + "/disk"), "\u7A7A\u6258\u67B6\u4E0D\u80FD\u7559\u6709\u76D8\u4F53\u56FA\u5B9A\u87BA\u9489 \xB7 " + slot);
           else requireFact(present(owner), "\u87BA\u9489\u7F3A\u5C11\u56FA\u5B9A\u5BF9\u8C61 \xB7 " + slot);
         }
-        if (type.startsWith("raid-head") || ["gpu-power", "dac-near", "lan-near", "ac-near", "rear-com", "rear-vga"].includes(type)) {
+        if (type.startsWith("raid-head") || ["gpu-power", "dac-near", "lan-near", "ipmi-near", "ac-near", "rear-com", "rear-vga"].includes(type)) {
           requireFact(present(owner), "\u63D2\u5934\u6240\u5728\u677F\u5361\u6216\u6A21\u5757\u5DF2\u79BB\u673A \xB7 " + slot);
         }
         if (routes.has(slot) && slot.startsWith(main + "/")) {
@@ -22554,6 +22668,7 @@ return {
     boards: "\u4E3B\u677F\u4E0E\u5B50\u677F",
     wire: "\u7EBF\u7F06",
     network: "\u7F51\u7EDC\u4E0E I/O",
+    management: "IPMI \u7BA1\u7406\u7F51\u7EBF",
     processor: "CPU \u4E0E\u538B\u6846",
     memory: "DDR5 \u5185\u5B58",
     cooling: "\u6563\u70ED\u4E0E\u98CE\u6247",
@@ -22856,27 +22971,28 @@ return {
     const p = b.parts.get(id), cable = b.cables.get(id), lever = b.levers.get(id), slot = b.slots.get(id);
     const loom2 = cable ?? (p?.owner ? b.cables.get(p.owner) : void 0);
     const attached = loom2?.ends.some((key) => s[key] !== "bench");
-    const location2 = (key) => s[key] === "bench" && attached ? "\u672A\u8FDE\u63A5" : b.name(s[key]);
-    const status = cable ? attached ? cable.ends.map(location2).join(" \xB7 ") : b.name("bench") : lever ? s[id] === "open" ? "\u5DF2\u6253\u5F00" : "\u5DF2\u95ED\u5408" : slot ? b.name(b.occupancy(s).get(id) ?? "\u7A7A\u95F2") : location2(id);
+    const storage2 = loom2?.ends.some((key) => key.endsWith("/far")) ? "\u7406\u7EBF\u8F66" : b.name("bench");
+    const location2 = (key) => s[key] === "bench" ? attached ? "\u672A\u8FDE\u63A5" : storage2 : b.name(s[key]);
+    const status = cable ? attached ? cable.ends.map(location2).join(" \xB7 ") : storage2 : lever ? s[id] === "open" ? "\u5DF2\u6253\u5F00" : "\u5DF2\u95ED\u5408" : slot ? b.name(b.occupancy(s).get(id) ?? "\u7A7A\u95F2") : location2(id);
     return { name: b.name(id), status, description: p?.description ?? (slot ? "\u9009\u62E9\u517C\u5BB9\u7684\u96F6\u4EF6\u3002" : cable ? "\u5404\u7AEF\u53EF\u72EC\u7ACB\u63D2\u62D4\u3002\u6700\u540E\u4E00\u7AEF\u65AD\u5F00\u540E\u6574\u7406\u6574\u6839\u7EBF\u3002" : lever ? "\u7A33\u5B9A\u7684\u5F00\u5408\u72B6\u6001\u4F1A\u5728\u5207\u6362\u90E8\u4EF6\u540E\u4FDD\u7559\u3002" : "\u5728\u6A21\u578B\u65C1\u9009\u62E9\u64CD\u4F5C\uFF0C\u6216\u7528 F \u805A\u7126\u89C2\u5BDF\u3002") };
   }
   function choices(b, s, id, practice = false) {
     const results = /* @__PURE__ */ new Map(), occupancy = b.occupancy(s);
     id = railOwner(b, id);
     const entity = b.parts.get(id), cable = b.cables.get(id), position = s[id];
-    function push(goals, label, auto, intent, blocked) {
+    function push(goals, label, auto, intent) {
       const code = (auto ? "auto" : "direct") + "|" + goals.map((a) => a.key + "=" + a.to).join("|");
-      if (!results.has(code)) results.set(code, { id: code, label, goals, auto, intent, blocked });
+      if (!results.has(code)) results.set(code, { id: code, label, goals, auto, intent });
     }
-    function offer(a, auto = true, label) {
+    function offer(a, auto = true, manual = true) {
       const issues = inspect(b, s, a).issues;
-      const name = label ?? describe(b, s, a);
+      const name = describe(b, s, a);
       const mode = actionIntent(b, s, a);
-      const barrier = issues.find((p) => p.level === "physical");
-      push([a], name, false, mode, barrier?.reason);
+      const trial = a.to === "bench" && b.parts.get(a.key)?.kind === "psu" ? psuTrial(b, s, a.key) : void 0;
+      if (manual) push([a], trial ? trial.powered ? "\u6A21\u62DF\u5E26\u7535\u62D4\u51FA\u6574\u53EA\u7535\u6E90\uFF08\u4E0D\u62D4\u7EBF\uFF09" : "\u6A21\u62DF\u5E26\u7EBF\u62D4\u51FA\u6574\u53EA\u7535\u6E90" : name, false, mode);
       const insert2 = b.slots.has(a.to) && !b.parts.get(a.key)?.transit;
-      if (!practice && auto && issues.length && (!insert2 || barrier) && issues.every((p) => p.choices.length))
-        push([a], "\u81EA\u52A8\u5B8C\u6210 \xB7 " + name, true, mode);
+      if (!practice && auto && issues.length && !insert2 && issues.every((p) => p.choices.length))
+        push([a], trial ? trial.shutdown ? "\u81EA\u52A8\u5173\u673A\u3001\u62D4\u7EBF\u5E76\u62C6\u4E0B\u7535\u6E90" : "\u81EA\u52A8\u62D4\u7EBF\u5E76\u62C6\u4E0B\u7535\u6E90" : "\u81EA\u52A8\u5B8C\u6210 \xB7 " + name, true, mode);
     }
     function fitting(socket2, filter) {
       for (const act of actions(b, s, socket2)) if (!filter || filter(act.key)) offer(act, false);
@@ -22889,7 +23005,7 @@ return {
       mechanisms(id);
       for (const action of actions(b, s, id)) {
         const adjacent = Math.abs(slideDirection(s.chassis, action.to)) === 1;
-        if (adjacent || ["bench", "rack/seated", "rack/extended"].includes(action.to)) offer(action);
+        if (adjacent || ["bench", "rack/seated", "rack/extended"].includes(action.to)) offer(action, true, adjacent);
       }
     } else {
       for (const a of actions(b, s, id)) offer(a);
@@ -22984,7 +23100,6 @@ return {
     id = railOwner(b, id);
     const cable = b.cables.get(id);
     for (const c of raw) {
-      if (c.blocked) continue;
       const { key, to } = c.goals[0], p = b.parts.get(key);
       if (c.goals.length !== 1 || !p || p.transit || !b.slots.has(to)) {
         menu.push({ id: c.id, label: c.label, auto: c.auto, run: c });
@@ -23277,9 +23392,14 @@ return {
       function weight(a) {
         let cost = 0;
         const peer = b.peers.get(a.to), owner = b.parts.get(a.key)?.owner;
-        const nearby = b.slots.get(a.to)?.preferredPeer;
+        const slot = b.slots.get(a.to), nearby = slot?.preferredPeer;
         if (nearby && owner && !occupied.has(a.to)) {
           if (b.cables.get(owner)?.ends.some((end) => end !== a.key && s[end] === nearby)) cost -= 2;
+          else if (slot.preferredKind) {
+            if (slot.preferredKind === b.parts.get(a.key)?.kind) cost--;
+            const plug = occupied.get(nearby), loom2 = plug && b.parts.get(plug)?.owner;
+            if (loom2 && b.cables.get(loom2)?.ends.some((end) => s[end] === "bench")) cost += 2;
+          }
           if (!leavesRoom(b, s, a)) cost += 7;
         }
         if (peer && owner) {
@@ -23504,9 +23624,9 @@ return {
             const result = execute(this.model, next, step.action);
             if (!result.ok) {
               const { issues, changes } = result.check;
-              const problem2 = issues.find((p) => p.level === "physical") ?? issues.find((p) => p.level === "safety") ?? issues[0];
-              if (attempt && problem2.level !== "physical")
-                await attempt(this.#world, Object.freeze({ ...this.#world, ...changes }), step.action, problem2);
+              const problem2 = issues.find((p) => p.level === "safety") ?? issues[0];
+              if (attempt && actions(this.model, this.#world, step.action.key).some((a) => a.to === step.action.to))
+                await attempt(this.#world, Object.freeze({ ...this.#world, ...changes }), step.action, problem2, issues);
               return { status: "blocked", reason: problem2.reason, problem: problem2 };
             }
             next = result.world;
@@ -23658,12 +23778,12 @@ return {
       layer.setAttribute("aria-label", picker.title);
       const cart = document.createElement("div");
       cart.className = "cart-options";
-      for (const { id, label, automatic, offsite } of picker.targets) {
+      for (const { id, label, offsite } of picker.targets) {
         const node = document.createElement("button");
         node.dataset.command = "place";
         node.dataset.id = id;
         if (offsite) {
-          node.textContent = offsite + " \xB7 " + label + (automatic ? " \xB7 \u81EA\u52A8\u5B8C\u6210\u524D\u7F6E\u64CD\u4F5C" : "");
+          node.textContent = offsite + " \xB7 " + label;
           cart.append(node);
           continue;
         }
@@ -23672,12 +23792,7 @@ return {
         node.innerHTML = "<i></i>" + icon("plus");
         const caption = document.createElement("span");
         caption.textContent = label;
-        if (automatic) {
-          const note = document.createElement("small");
-          note.textContent = "\u81EA\u52A8\u5B8C\u6210\u524D\u7F6E\u64CD\u4F5C";
-          caption.append(note);
-        }
-        node.setAttribute("aria-label", label + (automatic ? "\uFF0C\u81EA\u52A8\u5B8C\u6210\u524D\u7F6E\u64CD\u4F5C" : ""));
+        node.setAttribute("aria-label", label);
         node.append(caption);
         markers.set(id, node);
         layer.append(node);
@@ -24367,8 +24482,8 @@ return {
       marker.classList.toggle("below", point.y < 65);
       marker.classList.toggle("low", point.y > h * 0.48);
     }
-    async function risk(level, message, point, electrical = false, signal) {
-      const title = electrical ? "\u7535\u6C14\u98CE\u9669\u793A\u610F" : level === "physical" ? "\u64CD\u4F5C\u53D7\u963B" : level === "procedure" ? "\u64CD\u4F5C\u4E0D\u5408\u89C4" : "\u5B89\u5168\u98CE\u9669\u793A\u610F";
+    async function risk(level, message, point, electrical = false, signal, outcome) {
+      const title = outcome ?? (electrical ? "\u7535\u6C14\u98CE\u9669\u793A\u610F" : level === "physical" ? "\u64CD\u4F5C\u987A\u5E8F\u6709\u8BEF" : level === "procedure" ? "\u64CD\u4F5C\u4E0D\u5408\u89C4" : "\u5B89\u5168\u98CE\u9669\u793A\u610F");
       notice(title + " \xB7 " + message, "error", true);
       marker.querySelector("span").textContent = title;
       marker.classList.toggle("electrical", electrical);
@@ -24380,7 +24495,7 @@ return {
       activeMark = current;
       signal?.addEventListener("abort", () => current.abort(), { once: true });
       await new Promise((resolve) => {
-        const timer = window.setTimeout(resolve, reduced ? 400 : 820);
+        const timer = window.setTimeout(resolve, outcome ? 2100 : reduced ? 400 : 820);
         current.signal.addEventListener("abort", () => {
           clearTimeout(timer);
           resolve();
@@ -24424,7 +24539,7 @@ return {
     if (disk) return "drive-" + disk[2] + "/" + disk[1];
     const sfp = /^sfp-(\d+)(\/bail)?$/.exec(id);
     if (sfp) return "ocp-1/" + (sfp[2] ? "bail" : "optic") + sfp[1];
-    const link2 = /^(ac|lan|lc|dac)-(\d+)\/(near|far)$/.exec(id);
+    const link2 = /^(ac|lan|ipmi|lc|dac)-(\d+)\/(near|far)$/.exec(id);
     if (link2) return "patch/" + (link2[1] === "dac" ? "ib" : link2[1] + link2[2]) + "/" + link2[3];
     const screw = /^(.+?)\/bolt(\d+)$/.exec(id);
     if (screw) {
@@ -24457,7 +24572,8 @@ return {
     if (to !== "bench" && to !== "open") return n === 1 ? label : label + " \u7B49 " + n + " \u4EF6";
     if (kind === "ac-near") return n > 1 ? "\u4ECE\u7535\u6E90\u6A21\u5757\u62D4\u4E0B " + n + " \u6839\u4EA4\u6D41\u7535\u6E90\u7EBF" : "\u4ECE " + b.name(from[key]) + "\u53E3\u62D4\u4E0B\u4EA4\u6D41\u7535\u6E90\u7EBF";
     if (n === 1 && kind === "lc-near") return "\u4ECE " + b.name(from[key].split("/")[0]) + " \u62D4\u4E0B LC \u5149\u7EA4";
-    if (n === 1 && kind === "lan-near") return "\u4ECE\u673A\u5C3E LAN" + from[key].slice(-1) + " \u62D4\u4E0B\u4EE5\u592A\u7F51\u7EBF";
+    if (n === 1 && (kind === "lan-near" || kind === "ipmi-near"))
+      return "\u4ECE\u673A\u5C3E " + from[key].split("/")[1].toUpperCase() + " \u62D4\u4E0B" + (kind === "ipmi-near" ? "\u7BA1\u7406\u7F51\u7EBF" : "\u4EE5\u592A\u7F51\u7EBF");
     if (kind === "dac-near") return "\u4ECE ConnectX-7 \u7F51\u5361\u62D4\u4E0B IB DAC";
     if (kind === "pcie-top" || kind === "pcie-root") {
       const side = kind === "pcie-top" ? "\u5B50\u677F" : "\u4E3B\u677F";
@@ -24561,18 +24677,19 @@ return {
     // Run the real mechanical path only as far as contact. Keep the same
     // interpolation on the way back so the plug or card returns to its seat
     // (or its pad), including when the user has exchanged identical parts.
-    async attempt(b, from, preview, { key, to }, contact, example) {
+    async attempt(b, from, preview, { key, to }, contact, signal) {
       const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
       const inserting = b.slots.has(to) && !b.parts.get(key)?.transit;
       const target = inserting ? to : key;
-      const travel = this.stage.frameAction([target], { destination: to, moving: [key], after: preview, contact: true, instant: reduced || !!example });
+      const travel = this.stage.frameAction([target], { destination: to, moving: [key], after: preview, contact: true, instant: reduced });
       const part = b.parts.get(key);
       const card = part && ["gpu", "nic", "raid"].includes(part.kind);
-      const limit = card ? inserting ? 0.87 : 0.13 : part?.owner ? inserting ? 0.87 : 0.28 : inserting ? 0.95 : 0.22;
+      const psu = part?.kind === "psu" && !inserting;
+      const limit = psu ? 0.5 : card ? inserting ? 0.87 : 0.13 : part?.owner ? inserting ? 0.87 : 0.28 : inserting ? 0.95 : 0.22;
       const move = (start, end, ms) => new Promise((resolve) => {
         let elapsed = 0, last = performance.now();
         const frame = (now) => {
-          if (example?.signal.aborted) {
+          if (signal?.aborted) {
             resolve();
             return;
           }
@@ -24586,12 +24703,18 @@ return {
         requestAnimationFrame(frame);
       });
       try {
-        if (travel) await new Promise((resolve) => setTimeout(resolve, travel));
-        await example?.reveal();
-        if (example?.signal.aborted) return;
-        const duration = inserting ? 860 : 390;
+        if (travel) await new Promise((resolve) => {
+          const timer = setTimeout(resolve, travel);
+          signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            resolve();
+          }, { once: true });
+        });
+        if (signal?.aborted) return;
+        const duration = psu ? 1360 : inserting ? 860 : 390;
         if (!reduced) await move(0, limit, duration);
-        if (!example?.signal.aborted) await contact(reduced ? target : key);
+        else if (psu) this.stage.transition(from, preview, key, limit);
+        if (!signal?.aborted) await contact(reduced ? target : key);
         if (!reduced) await move(limit, 0, duration);
       } finally {
         this.stage.render(from);
@@ -24788,7 +24911,7 @@ return {
     const ids = [...picking.targets.keys()];
     const multiplePorts = picking.mode === "part" && items.some((item) => item.goals[0].to !== picking.subject);
     const socket2 = picking.mode === "part" && !multiplePorts ? picking.subject : void 0;
-    const patch = picking.mode === "part" && ids.every((id) => /^(ac|lan|lc|dac)-\d+\/(near|far)$/.test(id));
+    const patch = picking.mode === "part" && ids.every((id) => /^(ac|lan|ipmi|lc|dac)-\d+\/(near|far)$/.test(id));
     const inlets = picking.mode === "slot" && ids.every((id) => /^(sfp-\d+\/lc|psu-\d+\/ac|drive-\d+\/disk)$/.test(id));
     const parked = patch ? ids.filter((id) => m.b.cables.get(m.b.parts.get(id).owner).ends.every((k) => session.world[k] === "bench")) : inlets ? ids.filter((id) => session.world[m.b.slots.get(id).owner] === "bench") : [];
     const other = new Set(parked.length < ids.length ? parked : []);
@@ -24802,7 +24925,7 @@ return {
         const card = slot?.accepts.includes("gpu-power") && slot.owner;
         const label = card ? m.b.name(id) + " \xB7 " + m.b.name(session.world[card]) : m.b.name(id);
         const offsite = other.has(id) ? inlets ? "\u5DE5\u4F5C\u53F0" : "\u7406\u7EBF\u8F66" : void 0;
-        return { id, label, offsite, automatic: picking.targets.get(id).every((c) => c.auto) };
+        return { id, label, offsite };
       })
     });
     stage.aimTargets(framed, placing.socket);
@@ -24865,18 +24988,14 @@ return {
     }
     const kind = b.parts.get(id)?.kind;
     const noTarget = kind === "gpu-power" ? "\u6CA1\u6709\u53EF\u8FBE\u7684\u7A7A\u95F2 16 \u9488\u63A5\u53E3\u3002\u8BF7\u5148\u68C0\u67E5\u673A\u5185\u7684 H100 \u548C\u4E3B\u677F\u4F9B\u7535\u5EA7\u3002" : kind === "gpu-feed" ? "\u6CA1\u6709\u53EF\u7528\u7684\u914D\u5BF9\u4F9B\u7535\u5EA7\u3002\u8BF7\u68C0\u67E5\u4E3B\u677F\u53CA\u540C\u5217\u7684\u4E24\u4E2A 8 \u9488\u5EA7\u3002" : "\u5F53\u524D\u6CA1\u6709\u53EF\u7528\u7684\u64CD\u4F5C\u3002";
-    const note = raw.find((c) => c.blocked)?.blocked ?? noTarget;
     const actions2 = available.map((entry) => {
       const { id: id2, label, auto } = entry;
       const choice = "run" in entry ? entry.run : entry.pick[0];
       const goal = choice.goals[0];
-      const direction = goal.key === "system" || goal.key === "chassis/support" ? "control" : id2 === "sample" || id2 === "repeat" ? actionIntent(b, s, goal) : choice.intent;
+      const direction = !auto && kind === "psu" && goal.key === selected && goal.to === "bench" && psuTrial(b, s, goal.key) ? "risk" : goal.key === "system" || goal.key === "chassis/support" ? "control" : id2 === "sample" || id2 === "repeat" ? actionIntent(b, s, goal) : choice.intent;
       return { id: id2, label, auto, direction };
     });
-    if (!lesson && kind === "gpu" && s[id] !== "bench" && supply(b, s).feeds && raw.some((c) => c.id === "direct|" + id + "=bench" && c.blocked)) {
-      actions2.push({ id: "live-contact", label: "\u6A21\u62DF\u5E26\u7535\u62D4\u5361", auto: false, direction: "risk" });
-    }
-    ui.menu({ ...detail, id, actions: actions2, note: actions2.length ? void 0 : note });
+    ui.menu({ ...detail, id, actions: actions2, note: actions2.length ? void 0 : noTarget });
     ui.anchor(stage.anchor(id));
   }
   function refresh(id = selected, clearOffscreen = false, retry) {
@@ -24953,78 +25072,12 @@ return {
     }
     ui.hints(points);
   }
-  async function contactWarning(id, key, slot, level, message, live) {
+  async function contactWarning(id, key, slot, level, message, live, title) {
     contactProjection = () => stage.contactAnchor(slot, key) ?? stage.targetPoint(id) ?? stage.anchor(key);
     try {
-      await ui.risk(level, message, contactProjection(), live, illustration?.signal);
+      await ui.risk(level, message, contactProjection(), live, illustration?.signal, title);
     } finally {
       contactProjection = void 0;
-    }
-  }
-  async function illustrateContact(key) {
-    const { b } = m, source = session.world;
-    if (lesson || b.parts.get(key)?.kind !== "gpu" || source[key] === "bench" || !supply(b, source).feeds) return;
-    const preparation = plan(b, source, [{ key, to: "bench" }], "remove");
-    if (!preparation.ok) {
-      ui.notice(preparation.reason, "error");
-      return;
-    }
-    let from = source;
-    for (const { action } of preparation.steps) {
-      const next = execute(b, from, action);
-      if (!next.ok) return;
-      if (action.key !== key) {
-        from = next.world;
-        continue;
-      }
-      const restore = stage.saveView();
-      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const fade = async (show) => {
-        if (!reduced) await ui.canvas.animate([{ opacity: show ? 0 : 1 }, { opacity: show ? 1 : 0 }], { duration: 180, easing: "ease-in-out" }).finished;
-        ui.canvas.style.opacity = show ? "" : "0";
-      };
-      const message = "H100 \u4E0D\u652F\u6301\u5E26\u7535\u63D2\u62D4\uFF0C\u53EF\u80FD\u635F\u574F\u63D2\u69FD\u6216\u663E\u5361\u3002\u8BF7\u5173\u673A\u5E76\u65AD\u5F00\u5168\u90E8\u4EA4\u6D41\u8F93\u5165\u3002";
-      const { signal } = illustration = new AbortController();
-      ui.menu(null);
-      ui.hover(null);
-      ui.hints([]);
-      try {
-        ui.notice("\u5E26\u7535\u62D4\u5361\u6A21\u62DF \xB7 \u793A\u610F\u56FE\u5DF2\u79FB\u5F00\u4E0A\u76D6\u548C\u56FA\u5B9A\u4EF6\u3002\u6309 Esc \u9000\u51FA\u3002");
-        await fade(false);
-        if (signal.aborted) return;
-        stage.render(from);
-        const reveal = async () => {
-          await fade(true);
-          if (signal.aborted) return;
-          await new Promise((resolve) => {
-            const timer = setTimeout(resolve, reduced ? 350 : 580);
-            signal.addEventListener("abort", () => {
-              clearTimeout(timer);
-              resolve();
-            }, { once: true });
-          });
-        };
-        await player.attempt(
-          b,
-          from,
-          next.world,
-          action,
-          (id) => contactWarning(id, key, from[key], "safety", message, true),
-          { reveal, signal }
-        );
-        await fade(false);
-      } finally {
-        try {
-          refresh(key);
-          restore(true);
-          await fade(true);
-        } finally {
-          illustration = void 0;
-        }
-        if (signal.aborted) ui.notice("\u5DF2\u9000\u51FA\u6A21\u62DF\uFF0C\u88C5\u914D\u72B6\u6001\u672A\u6539\u53D8\u3002");
-        else ui.notice("\u6A21\u62DF\u7ED3\u675F\uFF0C\u88C5\u914D\u72B6\u6001\u672A\u6539\u53D8\u3002" + message, "error", true);
-      }
-      break;
     }
   }
   async function perform(goals, intent, automatic, scope) {
@@ -25039,8 +25092,8 @@ return {
       if (automatic && original) showHardware(original, params[0]);
       return animate(...params);
     };
-    let illustrated = false, retry;
-    const attempt = async (from, preview, action, problem2) => {
+    let illustrated = false, cancelled = false, retry;
+    const attempt = async (from, preview, action, problem2, issues) => {
       illustrated = true;
       ui.menu(null);
       ui.hints([]);
@@ -25048,16 +25101,44 @@ return {
       const supplyState = supply(m.b, from);
       const live = problem2.level === "safety" && supplyState.feeds > 0 && action.key !== "system";
       const kind = m.b.parts.get(action.key)?.kind;
+      const trial = kind === "psu" && action.to === "bench" ? psuTrial(m.b, from, action.key) : void 0;
       const accelerator = kind === "gpu" || kind === "gpu-power" || kind === "gpu-feed";
-      const cause = live && accelerator ? (supplyState.mode === "standby" ? "\u5173\u673A\u540E\u4ECD\u6709\u5F85\u673A\u4F9B\u7535\u3002" : "\u7CFB\u7EDF\u4ECD\u5728\u8FD0\u884C\u3002") + "\u5E26\u7535\u63D2\u62D4" + (kind === "gpu" ? "\u663E\u5361" : " GPU \u4F9B\u7535\u7EBF") + "\u53EF\u80FD\u635F\u574F\u63A5\u53E3\uFF0C\u8BF7\u5173\u673A\u5E76\u65AD\u5F00\u5168\u90E8\u4EA4\u6D41\u8F93\u5165\u3002" : problem2.reason;
-      const slot = m.b.slots.has(action.to) ? action.to : from[action.key];
-      await player.attempt(
-        m.b,
-        from,
-        preview,
-        action,
-        (id) => contactWarning(id, action.key, slot, problem2.level, cause, live)
-      );
+      const electrical = live && !trial && (accelerator || kind === "dimm" || kind === "ac-near" || kind === "ac-far");
+      const obstruction = issues.find((p) => p.level === "physical");
+      let cause = problem2.reason;
+      if (trial) cause = trial.effect;
+      else if (live && (accelerator || kind === "dimm")) {
+        const part = kind === "dimm" ? "\u5185\u5B58" : kind === "gpu" ? "\u663E\u5361" : " GPU \u4F9B\u7535\u7EBF";
+        cause = (supplyState.mode === "standby" ? "\u5173\u673A\u540E\u4ECD\u6709\u5F85\u673A\u4F9B\u7535\u3002" : "\u7CFB\u7EDF\u4ECD\u5728\u8FD0\u884C\u3002") + "\u5E26\u7535\u63D2\u62D4" + part + "\u53EF\u80FD\u635F\u574F\u63A5\u53E3\uFF0C\u8BF7\u5173\u673A\u5E76\u65AD\u5F00\u5168\u90E8\u4EA4\u6D41\u8F93\u5165\u3002";
+      } else if (live && obstruction) cause = "\u8BF7\u5148\u5173\u673A\u5E76\u65AD\u5F00\u5168\u90E8\u4EA4\u6D41\u8F93\u5165\u3002";
+      const locks = issues.some((p) => p.choices.some((a) => /^dimm-\d+\/(front|rear)$/.test(a.key)));
+      if (kind === "dimm" && locks) {
+        const steps = [from["cover-1"] !== "bench" ? "\u53D6\u4E0B\u4E0A\u76D6" : "", "\u6253\u5F00\u8BE5\u69FD\u4E24\u7AEF\u5361\u6263"].filter(Boolean);
+        cause = (live ? cause : "") + "\u8BF7\u5148" + steps.join("\uFF0C\u518D") + "\u3002";
+      } else if (obstruction && !trial) {
+        cause = (live ? cause : "") + obstruction.reason;
+      }
+      const slot = trial ? action.key + "/ac" : m.b.slots.has(action.to) ? action.to : from[action.key];
+      const { signal } = illustration = new AbortController();
+      const restore = obstruction ? stage.saveView() : void 0;
+      try {
+        await player.attempt(
+          m.b,
+          from,
+          preview,
+          action,
+          (id) => contactWarning(id, action.key, slot, problem2.level, cause, electrical, trial?.title),
+          signal
+        );
+      } finally {
+        illustration = void 0;
+        if (restore) await restore(signal.aborted || matchMedia("(prefers-reduced-motion: reduce)").matches);
+      }
+      if (signal.aborted) {
+        cancelled = true;
+        ui.notice("\u5DF2\u9000\u51FA\u6A21\u62DF\uFF0C\u88C5\u914D\u72B6\u6001\u672A\u6539\u53D8\u3002");
+        return;
+      }
       ui.notice("\u64CD\u4F5C\u5DF2\u56DE\u9000 \xB7 " + cause, "error", true);
     };
     let result;
@@ -25073,7 +25154,7 @@ return {
       if (result.status === "blocked") {
         if (illustrated) {
           const { key, to } = goals[0];
-          if (!lesson && m.b.slots.has(to) && !m.b.parts.get(key)?.transit && plan(m.b, source, goals, intent).ok) {
+          if (!cancelled && !lesson && m.b.slots.has(to) && !m.b.parts.get(key)?.transit && plan(m.b, source, goals, intent).ok) {
             retry = { id: "recover", label: "\u6309\u89C4\u8303\u81EA\u52A8\u5B8C\u6210 \xB7 " + m.b.name(to), auto: true, intent, goals };
           }
           return false;
@@ -25273,10 +25354,6 @@ return {
           if (!workspace) preset(id);
           break;
         case "action": {
-          if (id === "live-contact" && selected) {
-            await illustrateContact(selected);
-            break;
-          }
           const entry = available.find((x) => x.id === id);
           if (!entry) break;
           if ("pick" in entry) startPlacement(entry.pick);
