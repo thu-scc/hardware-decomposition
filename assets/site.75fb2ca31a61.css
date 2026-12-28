@@ -225,6 +225,14 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); height
 }
 #notice[data-kind="error"] { pointer-events: auto; color: var(--error); background: var(--negative); border: 1px solid currentColor; }
 #notice[data-kind="suggestion"] { color: var(--warn); background: var(--warning); border: 1px solid #e5b556; }
+#notice[data-kind="complete"] {
+  color: var(--ink); background: var(--surface); border: 1px solid var(--border);
+  padding: 8px 13px; border-radius: 12px; font-weight: 550;
+}
+#notice[data-kind="complete"] .icon {
+  background: var(--success); color: var(--ok); border-radius: 50%;
+  width: 21px; height: 21px; padding: 2px; stroke-width: 2.6;
+}
 #hints, #work-line { pointer-events: none; }
 #hints { isolation: isolate; }
 .hint {
@@ -260,6 +268,11 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); height
 }
 #work-choices button + button { margin-top: 2px; }
 #work-choices button { background: var(--active); }
+#work-choices [data-direction="assemble"], #batch-install { color: var(--ok); background: var(--success); }
+#batch-install { border-color: color-mix(in srgb, var(--ok) 33%, transparent); }
+#batch-install:hover:enabled { border-color: var(--ok); }
+#work-choices [data-direction="control"] { color: var(--soft); background: var(--tint); }
+#work-choices [data-direction="risk"] { color: var(--warn); background: var(--warning); }
 #work-choices button .icon { width: 16px; height: 16px; }
 #work-choices button:hover:enabled { box-shadow: inset 0 0 0 1px currentColor; }
 
@@ -550,7 +563,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #placement-guide div { min-width: 0; }
 #placement-guide strong { font-size: 14px; font-weight: 700; }
 #placement-detail { display: block; color: var(--soft); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-#placements { position: absolute; inset: 0; pointer-events: none; }
+#placements {
+  position: absolute; inset: 0; pointer-events: none;
+  --accent: var(--ok); --active: var(--success); --bright: #0c8068;
+}
 .cart-options {
   position: absolute; left: clamp(20px, 3cqw, 44px); display: grid; gap: 5px; pointer-events: auto;
   max-height: max(48px, calc(100% - 205px)); overflow-y: auto; overscroll-behavior: contain;
@@ -563,10 +579,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mount-point {
   pointer-events: auto; position: absolute; left: -12px; top: -12px; width: 24px; height: 24px;
   border-radius: 50%; color: white; background: var(--bright); border: 2px solid white;
-  box-shadow: 0 0 0 3px #186dfc38, 0 2px 6px #102e6266;
+  box-shadow: 0 0 0 3px #0c806838, 0 2px 6px #102e6266;
 }
 .mount-point .icon { height: 15px; width: 15px; stroke-width: 2.4; }
-.mount-point i { position: absolute; top: 9px; left: 10px; height: 2px; pointer-events: none; transform-origin: left center; background: #448afa; z-index: -1; }
+.mount-point i { position: absolute; top: 9px; left: 10px; height: 2px; pointer-events: none; transform-origin: left center; background: #19a98d; z-index: -1; }
 .mount-point i::after { content: ''; position: absolute; top: -2px; right: -3px; width: 6px; height: 6px; background: var(--bright); border-radius: 50%; outline: 1px solid white; }
 .mount-point span {
   pointer-events: none; position: absolute; left: 50%; bottom: 30px; transform: translateX(calc(-50% + var(--shift)));
@@ -576,7 +592,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mount-point small { display: block; margin-top: 2px; color: var(--accent); font-size: 11px; }
 .mount-point.below span { bottom: auto; top: 30px; }
 .mount-point:not(:only-child,:hover,:focus-visible) span { visibility: hidden; }
-.mount-point:is(:hover,:focus-visible):enabled { z-index: 2; color: #164aaa; background: white; border-color: #2871ff; }
+.mount-point:is(:hover,:focus-visible):enabled { z-index: 2; color: #086650; background: white; border-color: var(--bright); }
 @container workbench (width < 735px) {
   #placement-guide { max-width: calc(100% - 24px); top: 14px; left: 12px; gap: 7px; padding: 7px; }
 }

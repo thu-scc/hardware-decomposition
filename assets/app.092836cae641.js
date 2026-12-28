@@ -13589,15 +13589,19 @@ function trimBoardDetail(ear,lamps){
 // Print only the outward triangles. The back and the cut edges stay bare
 // metal when the detached panel is turned over on the workbench.
 function trimLegend(face,material){
- const {position,normal,uv}=face.geometry.attributes,front=new Ye(),indices=[];
+ const {position,normal,uv}=face.geometry.attributes,front=new Ye(),indices=[],bare=[];
  for(let i=0;i<position.count;i++){
-  if(normal.getZ(i)<.999)continue;
+  if(normal.getZ(i)<.999){bare.push(i);continue}
   uv.setXY(i,position.getX(i)/18+.5,(position.getY(i)-2)/56);
   indices.push(i);
  }
  front.setAttribute('position',position);front.setAttribute('normal',normal);
  front.setAttribute('uv',uv);front.setIndex(indices);
- sl(face.parent,front,material,0,0,face.position.z+.015);
+ // The legend replaces the front of the extrusion. A second surface
+ // over the same triangles shimmers as the camera moves past the rack.
+ face.geometry.clearGroups();
+ face.geometry.setIndex(bare);
+ sl(face.parent,front,material,0,0,face.position.z);
 }
 
 
@@ -16068,7 +16072,12 @@ function cableHarness(frame,host,ports){
      // Each cord has a separate lane in the rear manager. Complete the
      // vertical fan-out before turning across the other three leads.
      // Keep the final bend behind the boot even during a cross-rack swap.
-     const h=supplyLanes[n-1],back=Math.min(-684-17*(n-1),w-42);
+     const h=supplyLanes[n-1];
+     // A run to the opposite PDU turns behind the four local runs.
+     // Blend through the centre so the jacket never jumps between lanes.
+     const crossRack=Ze(n<=2?u:-u,-40,40);
+     const rackDepth=fs(-684-17*(n-1),n%2?-820:-840,crossRack);
+     const back=Math.min(rackDepth,w-42);
      // With the server on the bench, let the jacket drop onto the
      // mat and turn clear of the adjacent inlets before rising to the
      // PDU. Fade out the extra run as the loose plug returns to its rack.
@@ -16848,12 +16857,12 @@ for (const [i, p] of patch.items.entries()) {
   const { type, id, n } = p.item;
   const port = type === 'ac' ? 'pdu/ac' + n : 'switch/' + p.b.split('/')[0];
   remote.set(port, ports[id]);
-  // Give each loose supply plug a place beside the strip and each
-  // patch lead a place below its port. A fixed axial offset would
-  // leave the plug directly in front of the socket after a swap.
+  // Stagger the two loose ends above and below each switch. Keep
+  // the upper LC below the U42 feed and the RJ45 clear of both jacks.
   p.farRest = new I(...ports[id]);
   if (type === 'ac') p.farRest.x += Math.sign(p.farRest.x) * 44;
-  if (type === 'lc' || type === 'lan') p.farRest.y -= 32;
+  if (type === 'lc') p.farRest.y += n === 1 ? 18 : -32;
+  if (type === 'lan') p.farRest.y += n === 2 ? 28 : -32;
   p.local = p.origin.clone().sub(geom.get(p.item.owner).base);
   p.rot = p.near.quaternion.clone();
   const jack = type === 'lc' ? 'sfp-' + n + '/lc' : p.item.owner + '/' +
@@ -16935,8 +16944,18 @@ function routePatchCords(phase, mounted) {
       // other PDU, pass behind the cable managers, not through them.
       const rest = Ze(b, .56, 1);
       const crossed = type === 'ac' && far.position.x * p.farRest.x < 0;
-      far.position.lerp(p.farRest, rest);
-      if (crossed) far.position.z -= 225 * Math.sin(Math.PI * rest);
+      const travel = 1 - rest, row = far.position.y;
+      const deep = n % 2 === 0;
+      far.position.lerp(p.farRest, crossed ? 1 - Ze(travel, .1, .75) : rest);
+      if (crossed) {
+        // Follow the cord's own shelf across the rack. Change height
+        // at the posts, where the boot can clear the other three bends.
+        const lift = Ze(travel, 0, .2), sweep = Ze(travel, .3, .5);
+        far.position.y = fs(fs(p.farRest.y, supplyLanes[n-1], lift), row, Ze(travel, .6, .8));
+        far.position.z -= (deep ? 100 * lift + 125 * sweep : 120 * sweep) * (1 - Ze(travel, .8, 1));
+      } else if (type === 'ac' && deep && row !== p.farRest.y) {
+        far.position.z -= 120 * Math.sin(Math.PI * rest);
+      }
     }
     far.position.z += end * patchTravel.get(p.b);
     p.release(p.nearTabs, a, p.j.target);
@@ -18647,10 +18666,11 @@ function moveEye(now, dt) {
   // Only depth is sampled. Sliding past the edge of a connector must not
   // turn the camera, accelerate abruptly or drag the user sideways.
   const forward = camera.getWorldDirection(new I());
-  const right = new I().crossVectors(forward, camera.up).normalize();
-  const movement = new I().addScaledVector(right, +keys.has('KeyD') - +keys.has('KeyA'))
-    .addScaledVector(camera.up, +keys.has('KeyE') - +keys.has('KeyQ'))
-    .addScaledVector(forward, +keys.has('KeyW') - +keys.has('KeyS'));
+  // camera.up is the orbit's world pole. The screen's vertical axis
+  // tilts with the lens, even when looking straight down at the bench.
+  const movement = new I(+keys.has('KeyD') - +keys.has('KeyA'),
+    +keys.has('KeyE') - +keys.has('KeyQ'),
+    +keys.has('KeyS') - +keys.has('KeyW')).applyQuaternion(camera.quaternion);
   if (!movement.lengthSq()) return;
   if (!pointer && now >= sampleAt) {
     centrePivot();
@@ -18854,7 +18874,9 @@ function projectGuide() {
 // while the operator is moving. The application owns the assembly clock.
 const normalFov = 32;
 const camera = new mn(normalFov, 1, 1, 20000);
-const renderer = new Ug({ canvas, antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
+// A single shot can include a plug a few mm away and printed labels
+// several metres behind it. Preserve depth resolution across that range.
+const renderer = new Ug({ canvas, antialias: true, alpha: true, stencil: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
 renderer.setClearColor(0, 0);
 renderer.toneMapping = Ic;
 renderer.toneMappingExposure = .99;
@@ -19043,10 +19065,11 @@ function rackPassage(from, to, start, end) {
     };
   }
   const side = Math.sign(Math.abs(inner.x) > 125 ? inner.x : (a ? end : start).c.x) || 1;
+  // Clear the parked DAC branch before crossing the side runner.
   return (eye, t) => {
     const u = a ? t : 1 - t;
     eye.x = fs(fs(inner.x, side * 490, Ze(u, .06, .43)), outerEye.x, Ze(u, .5, 1));
-    eye.y = fs(fs(inner.y, 145, Ze(u, 0, .13)), outerEye.y, Ze(u, .37, 1));
+    eye.y = fs(fs(inner.y, 164, Ze(u, 0, .13)), outerEye.y, Ze(u, .37, 1));
     eye.z = fs(inner.z, outerEye.z, Ze(u, .24, .93));
   };
 }
@@ -22802,6 +22825,33 @@ return {
   }
 
   // src/machines/menu.ts
+  function actionIntent(b, s, { key, to }) {
+    const outward = key === "chassis" ? slideDirection(s.chassis, to) > 0 : to === "bench" || to === "open" || b.parts.get(key)?.releaseFrom === s[key];
+    return outward ? "remove" : "assemble";
+  }
+  function completedAction(b, before, after, goals, subject) {
+    const { key } = goals[0], to = after[key];
+    if (goals.length > 1) {
+      if (subject && b.parts.get(subject)?.kind === "gpu" && goals.every((g) => b.parts.get(g.key)?.kind === "cap" || b.slots.get(g.key)?.accepts.includes("cap"))) {
+        const count = (s) => [1, 2, 3].filter((n) => b.occupancy(s).has(subject + "/cap" + n)).length;
+        const delta = count(after) - count(before);
+        return b.name(subject) + (delta > 0 ? " \u5DF2\u88C5\u4E0A " : " \u5DF2\u53D6\u4E0B ") + Math.abs(delta) + " \u4E2A NVLink \u4FDD\u62A4\u76D6";
+      }
+      const owner = b.parts.get(key)?.owner;
+      if (owner && b.cables.has(owner) && goals.every((g) => b.parts.get(g.key)?.owner === owner)) {
+        return b.name(owner) + (to === "bench" ? "\u5DF2\u65AD\u5F00" : "\u5DF2\u63A5\u597D");
+      }
+      const changed = goals.filter((g) => before[g.key] !== after[g.key]);
+      if (changed.length && changed.every((g) => after[g.key] === "bench")) return "\u672C\u7EC4\u5DF2\u62C6\u4E0B " + changed.length + " \u4EF6";
+      if (changed.length && changed.every((g) => before[g.key] === "bench")) return "\u672C\u7EC4\u5DF2\u88C5\u5165 " + changed.length + " \u4EF6";
+      return "\u672C\u7EC4\u5DF2\u5B8C\u6210 " + goals.length + " \u9879\u64CD\u4F5C";
+    }
+    if (key === "chassis") return "\u670D\u52A1\u5668\u5DF2\u79FB\u81F3" + b.name(to);
+    if (b.levers.has(key)) return "\u5DF2\u5B8C\u6210 \xB7 " + describe(b, before, { key, to });
+    const plug = b.parts.get(key)?.owner;
+    if (to === "bench") return (plug ? "\u5DF2\u62D4\u4E0B" : "\u5DF2\u62C6\u4E0B") + b.name(key) + " \xB7 " + b.name(before[key]);
+    return b.name(key) + (plug ? " \u5DF2\u63A5\u5165 " : " \u5DF2\u88C5\u5165 ") + b.name(to);
+  }
   function describePart(b, s, id) {
     const p = b.parts.get(id), cable = b.cables.get(id), lever = b.levers.get(id), slot = b.slots.get(id);
     const loom2 = cable ?? (p?.owner ? b.cables.get(p.owner) : void 0);
@@ -22821,8 +22871,7 @@ return {
     function offer(a, auto = true, label) {
       const issues = inspect(b, s, a).issues;
       const name = label ?? describe(b, s, a);
-      const outward = a.key === "chassis" ? slideDirection(s.chassis, a.to) > 0 : a.to === "bench" || a.to === "open" || b.parts.get(a.key)?.releaseFrom === s[a.key];
-      const mode = outward ? "remove" : "assemble";
+      const mode = actionIntent(b, s, a);
       const barrier = issues.find((p) => p.level === "physical");
       push([a], name, false, mode, barrier?.reason);
       const insert2 = b.slots.has(a.to) && !b.parts.get(a.key)?.transit;
@@ -23693,8 +23742,9 @@ return {
     row.dataset.command = "action";
     row.dataset.id = action.id;
     row.dataset.action = action.id;
-    const direction = /^(拆|取|拔|松|抬|卸|移|拉|断|抽|旋出|解)/.test(action.label) ? "remove" : /^(安装|插|放|接|装|推|锁|合|拧|扣|复|压)/.test(action.label) ? "install" : "tools";
-    row.innerHTML = icon(action.auto ? "play" : direction);
+    row.dataset.direction = action.direction;
+    const symbol = action.direction === "assemble" ? "install" : action.direction === "remove" ? "remove" : action.direction === "risk" ? "warning" : "tools";
+    row.innerHTML = icon(action.auto ? "play" : symbol);
     const content = document.createElement("span");
     content.textContent = action.label;
     if (action.auto) row.classList.add("auto");
@@ -24287,12 +24337,13 @@ return {
       node.dataset.kind = kind;
       node.hidden = !message;
       if (!message) return;
-      node.innerHTML = icon(kind === "error" ? "warning" : kind === "suggestion" ? "tip" : "info");
+      node.innerHTML = icon(kind === "error" ? "warning" : kind === "suggestion" ? "tip" : kind === "complete" ? "check" : "info");
       node.append(document.createTextNode(message));
       if (!persistent) {
+        const duration = kind === "complete" ? Math.min(3700, 1700 + message.length * 45) : Math.min(10500, 2800 + message.length * 100);
         noticeTimer = window.setTimeout(() => {
           node.hidden = true;
-        }, Math.min(10500, 2800 + message.length * 100));
+        }, duration);
         return;
       }
       const controller = clearExplanation = new AbortController();
@@ -24815,9 +24866,15 @@ return {
     const kind = b.parts.get(id)?.kind;
     const noTarget = kind === "gpu-power" ? "\u6CA1\u6709\u53EF\u8FBE\u7684\u7A7A\u95F2 16 \u9488\u63A5\u53E3\u3002\u8BF7\u5148\u68C0\u67E5\u673A\u5185\u7684 H100 \u548C\u4E3B\u677F\u4F9B\u7535\u5EA7\u3002" : kind === "gpu-feed" ? "\u6CA1\u6709\u53EF\u7528\u7684\u914D\u5BF9\u4F9B\u7535\u5EA7\u3002\u8BF7\u68C0\u67E5\u4E3B\u677F\u53CA\u540C\u5217\u7684\u4E24\u4E2A 8 \u9488\u5EA7\u3002" : "\u5F53\u524D\u6CA1\u6709\u53EF\u7528\u7684\u64CD\u4F5C\u3002";
     const note = raw.find((c) => c.blocked)?.blocked ?? noTarget;
-    const actions2 = available.map(({ id: id2, label, auto }) => ({ id: id2, label, auto }));
+    const actions2 = available.map((entry) => {
+      const { id: id2, label, auto } = entry;
+      const choice = "run" in entry ? entry.run : entry.pick[0];
+      const goal = choice.goals[0];
+      const direction = goal.key === "system" || goal.key === "chassis/support" ? "control" : id2 === "sample" || id2 === "repeat" ? actionIntent(b, s, goal) : choice.intent;
+      return { id: id2, label, auto, direction };
+    });
     if (!lesson && kind === "gpu" && s[id] !== "bench" && supply(b, s).feeds && raw.some((c) => c.id === "direct|" + id + "=bench" && c.blocked)) {
-      actions2.push({ id: "live-contact", label: "\u6A21\u62DF\u5E26\u7535\u62D4\u5361", auto: false });
+      actions2.push({ id: "live-contact", label: "\u6A21\u62DF\u5E26\u7535\u62D4\u5361", auto: false, direction: "risk" });
     }
     ui.menu({ ...detail, id, actions: actions2, note: actions2.length ? void 0 : note });
     ui.anchor(stage.anchor(id));
@@ -24970,7 +25027,7 @@ return {
       break;
     }
   }
-  async function perform(goals, intent, automatic) {
+  async function perform(goals, intent, automatic, scope) {
     const extra = !!lesson && !automatic && !recommended.some((step) => goals.some((g) => g.key === step.action.key && g.to === step.action.to));
     const source = session.world;
     const original = selected;
@@ -25028,6 +25085,10 @@ return {
       }
       if (result.status === "interrupted") demo = false;
       if (result.status === "complete" && extra) ui.notice("\u8FD9\u4E00\u6B65\u53EF\u4EE5\u6267\u884C\uFF0C\u4F46\u5F53\u524D\u4EFB\u52A1\u4E0D\u9700\u8981\u3002\u9A8C\u6536\u65F6\u8BF7\u6062\u590D\u5B8C\u6574\u88C5\u914D\u3002", "suggestion");
+      else if (result.status === "complete" && source !== session.world && !afterStroke && !demo && scope !== "all") {
+        const message = scope ? groupNames[scope] + (intent === "remove" ? "\u5DF2\u62C6\u5378" : "\u5DF2\u88C5\u914D") : completedAction(m.b, source, session.world, goals, original);
+        ui.notice(message, "complete");
+      }
       return result.status === "complete";
     } finally {
       activePlan = void 0;
@@ -25151,7 +25212,7 @@ return {
     }
     responding = true;
     try {
-      if (["mode", "task", "reset", "preset"].includes(cmd)) ui.notice("");
+      if (["action", "place", "remove", "install", "demo", "mode", "task", "reset", "preset"].includes(cmd)) ui.notice("");
       if (placing && cmd !== "place" && cmd !== "cancel-place") stopPlacement();
       switch (cmd) {
         case "cancel-place":
@@ -25231,7 +25292,7 @@ return {
           if (workspace) break;
           const mode = cmd === "remove" ? "remove" : "assemble";
           const before = session.world;
-          const completed = await perform(targets(m.b, before, mode, id), mode, true);
+          const completed = await perform(targets(m.b, before, mode, id), mode, true, id);
           if (completed && before !== session.world && id === "all" && !afterStroke) {
             select(null);
             if (mode === "remove") stage.view("table");
