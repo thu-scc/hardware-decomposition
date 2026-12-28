@@ -12,7 +12,8 @@ export function shotTitle(b:Blueprint,from:World,group:readonly Step[]){
   if(to!=='bench'&&to!=='open')return n===1?label:label+' 等 '+n+' 件'
   if(kind==='ac-near')return n>1?'从电源模块拔下 '+n+' 根交流电源线':'从 '+b.name(from[key])+'口拔下交流电源线'
   if(n===1&&kind==='lc-near')return '从 '+b.name(from[key].split('/')[0])+' 拔下 LC 光纤'
-  if(n===1&&kind==='lan-near')return '从机尾 LAN'+from[key].slice(-1)+' 拔下以太网线'
+  if(n===1&&(kind==='lan-near'||kind==='ipmi-near'))
+    return '从机尾 '+from[key].split('/')[1].toUpperCase()+' 拔下'+(kind==='ipmi-near'?'管理网线':'以太网线')
   if(kind==='dac-near')return '从 ConnectX-7 网卡拔下 IB DAC'
   if(kind==='pcie-top'||kind==='pcie-root'){
     const side=kind==='pcie-top'?'子板':'主板'

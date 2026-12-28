@@ -10,14 +10,19 @@ function contactPoint(id, side) {
   // Use the actual toe, hook or grip. The centre of an adjustable slide
   // can be hundreds of millimetres from the hand that operates it.
   if (side) {
-    const innerRail = inner.points(side);
-    return chassis.localToWorld(new I(...(id === 'chassis' ? innerRail.rear : innerRail.release)));
+    const innerRail = inner.points(side), { base, rail } = inner.nodes[side];
+    // The release paddle stays with the inner rail on the bench. Its
+    // drawing coordinates already include the base height and slide.
+    const grip = new I(...(id === 'chassis' ? innerRail.rear : innerRail.release));
+    return rail.parent.localToWorld(grip.sub(base.position));
   }
   if (id === 'chassis/support') return liftCart.deck.localToWorld(new I(0, -15, 321));
   const rail = /^outer-([12])(?:\/(front|lock|rear|middle|reach))?$/.exec(id);
   if (rail) {
     const d = rail[1] === '1' ? -1 : 1, points = outer.points(d);
     const at = { lock: points.lock, rear: points.rearHooks[1], middle: points.mouth, reach: points.reach };
+    if (rail[2] && previous[1]['outer-' + rail[1]] === 'bench')
+      return targetBox(id)?.getCenter(new I()) ?? null;
     return outer.nodes[d].base.parent.localToWorld(new I(...(at[rail[2]] || points.frontHooks[1])));
   }
   const node = bindings.get(id), seat = recesses.get(node);
@@ -101,7 +106,7 @@ function projectGuide() {
   for (const m of marks) {
     const { id, home, release, delta } = m;
     const seat = recesses.get(bindings.get(id));
-    const point = contactPoint(id, m.side) || home;
+    const point = actionFrame?.entries.some(e => e.part === id && e.atSeat) ? home : contactPoint(id, m.side) || home;
     // In profile the far paddle would appear to be a second control on
     // the near wall. Show both when looking between the two runners.
     if (m.side && m.side * (camera.position.x - chassis.position.x) < -Math.abs(point.x - chassis.position.x)) continue;

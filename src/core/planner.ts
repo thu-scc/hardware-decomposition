@@ -74,9 +74,16 @@ export function plan(b:Blueprint,start:World,goals:readonly Goal[],intent:Intent
     function weight(a:Action){
       let cost=0
       const peer=b.peers.get(a.to),owner=b.parts.get(a.key)?.owner
-      const nearby=b.slots.get(a.to)?.preferredPeer
+      const slot=b.slots.get(a.to),nearby=slot?.preferredPeer
       if(nearby&&owner&&!occupied.has(a.to)){
         if(b.cables.get(owner)?.ends.some(end=>end!==a.key&&s[end]===nearby))cost-=2
+        // A half-patched cord takes precedence over jacket colour. Reserve
+        // its opposite port while placing other, fully loose cords.
+        else if(slot.preferredKind){
+          if(slot.preferredKind===b.parts.get(a.key)?.kind)cost--
+          const plug=occupied.get(nearby),loom=plug&&b.parts.get(plug)?.owner
+          if(loom&&b.cables.get(loom)?.ends.some(end=>s[end]==='bench'))cost+=2
+        }
         if(!leavesRoom(b,s,a))cost+=7
       }
       if(peer&&owner){

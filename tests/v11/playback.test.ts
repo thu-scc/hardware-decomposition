@@ -54,7 +54,7 @@ for(const raid of [false,true]){
     const offRack=shots.findIndex(x=>x.includes('chassis'))
     assert.deepEqual(shots.slice(0,offRack),[
       ['system'],['ac-1/near'],['ac-2/near','ac-3/near','ac-4/near'],
-      ['lc-1/near'],['lc-2/near'],['lan-1/near'],['lan-2/near'],['dac-1/near']
+      ['lc-1/near'],['lc-2/near'],['lan-1/near'],['lan-2/near'],['ipmi-1/near'],['dac-1/near']
     ])
     assert.ok(!shots.flat().some(id=>id.endsWith('/far')))
     assert.match(titles[1],/PSU 1/)

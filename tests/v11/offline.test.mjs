@@ -119,10 +119,10 @@ test('机架视角标清五条对外连接与唯一实训机位，下架保留�
         labels:layer.innerText
       }
     })
-    assert.deepEqual(result.ids,['bay','ib','lan','lc','power-a','power-b'])
+    assert.deepEqual(result.ids,['bay','ib','ipmi','lan','lc','power-a','power-b'])
     assert.equal(result.bad,0,'标注不得相互覆盖、越界或挡住视图控件')
     assert.equal(result.interactive,false)
-    for(const label of [title,'PDU A 供电','PDU B 供电','节点互联','业务网络','存储网络'])
+    for(const label of [title,'PDU A 供电','PDU B 供电','节点互联','业务网络','存储网络','IPMI 管理网','4 路聚合','4 路并行'])
       assert.ok(result.labels.includes(label),label)
   }
   await read('其余 8 台为固定节点')
@@ -165,7 +165,7 @@ for(const cfg of ['direct','raid']){
     await part('sfp-1')
     assert.match(await status(),/P1/)
     assert.doesNotMatch(await commands(),/先拔光纤/)
-    assert.equal(await page.locator('#work-choices [data-action="direct|sfp-1=bench"]').count(),0)
+    assert.equal(await page.locator('#work-choices [data-action="direct|sfp-1=bench"]').count(),1)
     assert.equal(await page.locator('#work-choices [data-action="auto|sfp-1=bench"]').count(),1)
     assert.equal(await page.locator('#work-choices [data-action="direct|lc-1/near=bench"]').count(),1)
   })
@@ -197,7 +197,7 @@ for(const cfg of ['direct','raid']){
       for(const [id,remote] of [
         ['ac-1','PDU A · 12'],['ac-2','PDU A · 13'],['ac-3','PDU B · 13'],['ac-4','PDU B · 12'],
         ['lc-1','光交换机 U41 · 45 口'],['lc-2','光交换机 U41 · 47 口'],
-        ['lan-1','以太网交换机 U40 · 1 口'],['lan-2','以太网交换机 U40 · 3 口'],['dac-1','IB 交换机 U42 前侧 · 1 口']
+        ['lan-1','以太网交换机 U40 · 1 口'],['lan-2','以太网交换机 U40 · 3 口'],['ipmi-1','以太网交换机 U40 · 25 口'],['dac-1','IB 交换机 U42 前侧 · 1 口']
       ]){
         await part(id)
         assert.equal(await status(),'未连接 · '+remote,id)
@@ -436,9 +436,11 @@ test('从桌上 OCP 先选模块再选端口，关键前置拆件在选位后才
   await act('place|self')
   assert.equal(await page.locator('#confirm').isVisible(),false)
   await choose('daughter-1/link1')
+  await act('recover')
   await page.locator('#confirm[open]').waitFor()
   assert.equal(await page.locator('#removals li').count(),2)
   await click('#cancel')
+  await part('bridge-1')
   assert.equal(await status(),'工作台')
   await part('gpu-1')
   assert.equal(await status(),'工作台')
@@ -575,16 +577,16 @@ test('下架训练逐段操作，入轨位仍有承托，不能把行程合并�
   await click('[data-command=task][data-id=rails]')
   await part('chassis')
   await act('direct|system=open')
-  for(const id of ['ac-1/near','lc-1/near','lan-1/near','dac-1/near']){
+  for(const id of ['ac-1/near','lc-1/near','lan-1/near','ipmi-1/near','dac-1/near']){
     await part(id)
-    await act(id==='dac-1/near'?'sample':'repeat')
+    await act(['ipmi-1/near','dac-1/near'].includes(id)?'sample':'repeat')
   }
   await part('chassis')
   const count=id=>page.locator('#work-choices [data-action="'+id+'"]').count()
   assert.equal(await count('repeat'),0)
   await act('direct|chassis=rack/middle')
   await act('direct|chassis=rack/extended')
-  assert.equal(await count('direct|chassis=rack/entry'),0)
+  assert.equal(await count('direct|chassis=rack/entry'),1)
   await act('direct|chassis/support=open')
   await act('direct|chassis/release=open')
   assert.equal(await count('repeat'),0)

@@ -48,7 +48,7 @@ export function invariants(b: Blueprint): void {
         else if (owner.startsWith('drive-')) requireFact(at(owner + '/disk'), '空托架不能留有盘体固定螺钉 · ' + slot)
         else requireFact(present(owner), '螺钉缺少固定对象 · ' + slot)
       }
-      if (type.startsWith('raid-head') || ['gpu-power','dac-near','lan-near','ac-near','rear-com','rear-vga'].includes(type)) {
+      if (type.startsWith('raid-head') || ['gpu-power','dac-near','lan-near','ipmi-near','ac-near','rear-com','rear-vga'].includes(type)) {
         requireFact(present(owner), '插头所在板卡或模块已离机 · ' + slot)
       }
       if (routes.has(slot) && slot.startsWith(main + '/')) {

@@ -33,21 +33,23 @@ export class Player{
   // interpolation on the way back so the plug or card returns to its seat
   // (or its pad), including when the user has exchanged identical parts.
   async attempt(b:Blueprint,from:World,preview:World,{key,to}:Action,contact:(id:string)=>Promise<void>,
-      example?:{reveal:()=>Promise<void>;signal:AbortSignal}){
+      signal?:AbortSignal){
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
     const inserting=b.slots.has(to)&&!b.parts.get(key)?.transit
     const target=inserting?to:key
-    const travel=this.stage.frameAction([target],{destination:to,moving:[key],after:preview,contact:true,instant:reduced||!!example})
+    const travel=this.stage.frameAction([target],{destination:to,moving:[key],after:preview,contact:true,instant:reduced})
     const part=b.parts.get(key)
     // PCIe lift starts at .09. At .13 the contacts have travelled
     // about 3 mm of the 114 mm vertical stroke, in either direction.
     const card=part&&['gpu','nic','raid'].includes(part.kind)
-    const limit=card?(inserting ? .87 : .13):
+    // The PSU clears the cage at .5. Stop before the transfer to the bench.
+    const psu=part?.kind==='psu'&&!inserting
+    const limit=psu ? .5 : card?(inserting ? .87 : .13):
       part?.owner?(inserting ? .87 : .28):(inserting ? .95 : .22)
     const move=(start:number,end:number,ms:number)=>new Promise<void>(resolve=>{
       let elapsed=0,last=performance.now()
       const frame=(now:number)=>{
-        if(example?.signal.aborted){resolve();return}
+        if(signal?.aborted){resolve();return}
         elapsed+=Math.min(55,Math.max(0,now-last))*this.speed
         last=now
         const t=Math.min(1,elapsed/ms)
@@ -58,12 +60,15 @@ export class Player{
       requestAnimationFrame(frame)
     })
     try{
-      if(travel)await new Promise(resolve=>setTimeout(resolve,travel))
-      await example?.reveal()
-      if(example?.signal.aborted)return
-      const duration=inserting?860:390
+      if(travel)await new Promise<void>(resolve=>{
+        const timer=setTimeout(resolve,travel)
+        signal?.addEventListener('abort',()=>{clearTimeout(timer);resolve()},{once:true})
+      })
+      if(signal?.aborted)return
+      const duration=psu?1360:inserting?860:390
       if(!reduced)await move(0,limit,duration)
-      if(!example?.signal.aborted)await contact(reduced?target:key)
+      else if(psu)this.stage.transition(from,preview,key,limit)
+      if(!signal?.aborted)await contact(reduced?target:key)
       if(!reduced)await move(limit,0,duration)
     }finally{
       this.stage.render(from)

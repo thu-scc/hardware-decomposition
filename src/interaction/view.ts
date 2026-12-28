@@ -350,9 +350,9 @@ export function createView(callback: Command) {
     marker.classList.toggle('low', point.y > h * .48)
   }
 
-  async function risk(level: 'physical' | 'procedure' | 'safety', message: string, point: Point | null, electrical = false, signal?: AbortSignal) {
-    const title = electrical ? '电气风险示意' : level === 'physical' ? '操作受阻' :
-      level === 'procedure' ? '操作不合规' : '安全风险示意'
+  async function risk(level: 'physical' | 'procedure' | 'safety', message: string, point: Point | null, electrical = false, signal?: AbortSignal, outcome?: string) {
+    const title = outcome ?? (electrical ? '电气风险示意' : level === 'physical' ? '操作顺序有误' :
+      level === 'procedure' ? '操作不合规' : '安全风险示意')
     notice(title + ' · ' + message, 'error', true)
     marker.querySelector('span')!.textContent = title
     marker.classList.toggle('electrical', electrical)
@@ -364,7 +364,7 @@ export function createView(callback: Command) {
     activeMark = current
     signal?.addEventListener('abort', () => current.abort(), {once:true})
     await new Promise<void>(resolve => {
-      const timer = window.setTimeout(resolve, reduced ? 400 : 820)
+      const timer = window.setTimeout(resolve, outcome ? 2100 : reduced ? 400 : 820)
       current.signal.addEventListener('abort', () => { clearTimeout(timer); resolve() }, {once: true})
     })
     if (activeMark === current) {

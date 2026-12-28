@@ -37,13 +37,14 @@ for (const [i, p] of patch.items.entries()) {
   // the upper LC below the U42 feed and the RJ45 clear of both jacks.
   p.farRest = new I(...ports[id]);
   if (type === 'ac') p.farRest.x += Math.sign(p.farRest.x) * 44;
-  if (type === 'lc') p.farRest.y += n === 1 ? 18 : -32;
+  if (type === 'lc') p.farRest.y += n === 1 ? 18 : -16;
   if (type === 'lan') p.farRest.y += n === 2 ? 28 : -32;
   p.local = p.origin.clone().sub(geom.get(p.item.owner).base);
   p.rot = p.near.quaternion.clone();
   const jack = type === 'lc' ? 'sfp-' + n + '/lc' : p.item.owner + '/' +
-    (type === 'lan' ? 'lan' + n : type === 'ib' ? 'osfp' : 'ac');
+    (id === 'ipmi1' ? 'ipmi' : type === 'lan' ? 'lan' + n : type === 'ib' ? 'osfp' : 'ac');
   patchJacks.set(jack, p);
+  if (type === 'lan') p.bank = ptgBanks[id === 'ipmi1' ? 2 : n - 1];
   // The housing extends well behind the small aperture. Keep its bounds
   // relative to the mating face, independent of where a loose lead rests.
   p.plugBox = bounds(p.near).translate(p.near.getWorldPosition(new I()).negate());
@@ -69,6 +70,9 @@ for (const d of xe) C(cart, 0x334751, d * 270, 4, 0, 14, 11, 1660, 2);
 Fo(cart);
 function routePatchCords(phase, mounted) {
   for (const [slot, position] of remote) opening(slot, root, position, [21, 15, 4], 1.4);
+  // Contact springs belong to the jack, even when management and data
+  // leads have traded places. Release them over the actual plug stroke.
+  for (const bank of ptgBanks) bank.rotation.x = -ptgRJDeflection(45);
   for (const p of patch.items) {
     const { item, near, far, original, origin } = p;
     const { type, n } = item, a = phase(p.a), b = phase(p.b);
@@ -78,6 +82,8 @@ function routePatchCords(phase, mounted) {
     const free = Math.min(a, b), across = Ze(free, .58, 1);
     const pull = Ze(a, type === 'ac' ? 0 : .13, free ? .58 : .73), move = Ze(a, .63, 1);
     const end = Ze(b, type === 'ac' ? 0 : .13, free ? .58 : .75);
+    if (type === 'lan' && patchJacks.has(socket))
+      patchJacks.get(socket).bank.rotation.x = -ptgRJDeflection(-pull * patchTravel.get(p.a));
     original.visible = false;
     near.quaternion.copy(p.rot);
     // A released plug rests on the rack, independent of subsequent motion
@@ -90,7 +96,7 @@ function routePatchCords(phase, mounted) {
         optical.g.localToWorld(near.position.set(0, 0, sfpFace));
       } else {
         const host = geom.get(owner) || geom.get(item.owner);
-        // The two RJ45 sockets are keyed in opposite directions.
+        // The RJ45 latch orientation follows the socket, including the lower BMC port.
         const jack = patchJacks.get(socket) || p;
         host.node.localToWorld(near.position.copy(jack.local));
         if (jack !== p) near.quaternion.copy(jack.rot).slerp(p.rot, move);
@@ -103,9 +109,17 @@ function routePatchCords(phase, mounted) {
     near.position.z += pull * patchTravel.get(p.a);
     // Park each pair on opposite sides of the jacks. The upper fibre
     // stays above the lower bend even when the two LC plugs swap ports.
-    near.position.y += ({ ib: 55, ac: -78, lc: n === 1 ? -29 : 29, lan: n === 1 ? -31 : 41 })[type] * move;
+    near.position.y += ({ ib: 55, ac: -78, lc: n === 1 ? -29 : 29, lan: item.id === 'ipmi1' ? -43 : n === 1 ? -31 : 41 })[type] * move;
     if (type === 'lc' && n === 2) near.position.x -= 12 * move;
-    if (type === 'lan') near.position.x += (n === 1 ? 9 : -13) * move;
+    // Cross-patching the orange lead to an upper LAN jack takes it over
+    // the adjacent latch before it drops into its own parking lane.
+    const upper = item.id === 'ipmi1' && socket.startsWith('riser-1/lan');
+    const crossover = upper ? Ze(near.position.x - 12 * move, 32.4, 35.8) * (1 - Ze(move, .32, .8)) : 0;
+    if (upper) {
+      near.position.x -= 22 * Ze(move, 0, .5) * (1 - Ze(move, .85, 1));
+      near.position.y += 30 * Ze(move, 0, .2) * (1 - Ze(move, .71, 1));
+    }
+    if (type === 'lan') near.position.x += (item.id === 'ipmi1' ? -12 : n === 1 ? 9 : -7) * move;
     // Clear the vertical cable guides before lowering the plugs.
     if (type === 'ac') {
       near.position.x += (n <= 2 ? 1 : -1) * Ze(a, .62, .88) * 18;
@@ -123,6 +137,13 @@ function routePatchCords(phase, mounted) {
       const travel = 1 - rest, row = far.position.y;
       const deep = n % 2 === 0;
       far.position.lerp(p.farRest, crossed ? 1 - Ze(travel, .1, .75) : rest);
+      if (item.id === 'ipmi1') {
+        // When crossing the two port banks, pass below the row of
+        // connected plugs. Adjacent jacks require no extra travel.
+        const sweep = Ze(Math.abs(far.position.x - p.farRest.x), 45, 95) * Math.sin(Math.PI * rest);
+        far.position.y -= 45 * sweep;
+        far.position.z -= 10 * sweep;
+      }
       if (crossed) {
         // Follow the cord's own shelf across the rack. Change height
         // at the posts, where the boot can clear the other three bends.
@@ -144,12 +165,12 @@ function routePatchCords(phase, mounted) {
     }
     // Solve the rack route before moving the plugs. The same transform
     // then carries the two ferrules and every point of the jacket.
-    const pose = [...near.position.toArray(), ...far.position.toArray(), pull, move, end, across, p.spare?.position.z];
+    const pose = [...near.position.toArray(), ...far.position.toArray(), pull, move, end, across, crossover, p.spare?.position.z];
     if (!p.pose || pose.some((v, i) => v !== p.pose[i])) {
       p.pose = pose;
       p.across = across;
       p.rise = 340 * Math.sin(across * Math.PI);
-      p.route(pull, move, end);
+      p.route(pull, move, end, crossover);
     }
     if (across) {
       near.quaternion.slerp(p.rot, across);
@@ -174,7 +195,7 @@ function coil(p, leg) {
   const turns = ib ? 5 : ac ? (n === 1 || n === 4 ? .5 : 1.5) : 2.5;
   // Mean winding radii in mm, allowing for the two straight boots and
   // the extra length of the overhead DAC and the longer LC / LAN runs.
-  const radius = ib ? 80.5 + leg : ac ? [86, 53, 56, 92.5][n - 1] : lc ? (n === 1 ? 81 : 78) : (n === 1 ? 73 : 76);
+  const radius = ib ? 80.5 + leg : ac ? [86, 53, 56, 92.5][n - 1] : lc ? (n === 1 ? 81 : 78) : p.item.id === 'ipmi1' ? 88 : (n === 1 ? 73 : 76);
   for (let j = 0; j <= turns * 16; j++) {
     const theta = j * Math.PI / 8, t = j / (turns * 16);
     const r = radius + (ib ? 45 : 19) * (t - .5);

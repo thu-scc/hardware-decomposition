@@ -191,7 +191,9 @@ function place(before, after, action, progress) {
     j.target = +out(after[id]);
     j.apply();
   }
-  const running = phase('system') < .43 && patch.items.some(p => p.item.type === 'ac' && phase(p.a) < .5 && phase(p.b) < .5);
+  // In a live PSU trial the inlet still has AC after the internal pins clear.
+  const running = phase('system') < .43 && patch.items.some(p => p.item.type === 'ac' &&
+    phase(p.a) < .5 && phase(p.b) < .5 && phase(mounted(p.a).split('/')[0]) < .15);
   indicator.color.setHex(running ? 0x43ffc0 : 0x252e35);
   const pressPower = around(phase('system'), 0, .31, .62, 1);
   plunger.position.z = -.83 * pressPower;
@@ -566,6 +568,7 @@ function solveSockets() {
   opening('nic-1/osfp', parts.get('nic-1'), cxPort, [19, 28, 4]);
   opening('riser-1/lan1', parts.get('riser-1'), ptgLan[0], [11, 13, 3]);
   opening('riser-1/lan2', parts.get('riser-1'), ptgLan[1], [11, 13, 3]);
+  opening('riser-1/ipmi', parts.get('riser-1'), ptgLan[2], [11, 13, 3]);
   // BT1's fixed rim and spring are up to 5.71 mm above the PCB. The
   // empty seat starts at board level, not three millimetres below it.
   opening('main-1/bt1', parts.get(mainId), [bt1Datum[0], bt1Datum[1] + 3, bt1Datum[2]], [20, 6, 20]);

@@ -8,7 +8,7 @@ import {machine} from '../../src/machines/as4125.js'
 import {choices} from '../../src/machines/menu.js'
 import {targets,groupNames} from '../../src/machines/goals.js'
 import {tasks,lessonGoals,advance,type Lesson} from '../../src/lessons/tasks.js'
-import {supply} from '../../src/hardware/enclosure.js'
+import {psuTrial,supply} from '../../src/hardware/enclosure.js'
 import type {World,Action} from '../../src/core/blueprint.js'
 
 for(const raid of [false,true]){
@@ -263,7 +263,7 @@ for(const raid of [false,true]){
       assert.ok(goals.every(g=>satisfied(b,s,g)))
       if(intent==='remove'){
         const retained=[...b.parts.keys()].filter(key=>key.endsWith('/far'))
-        assert.equal(retained.length,9)
+        assert.equal(retained.length,10)
         assert.deepEqual([...b.occupancy(s)].sort(),retained.map(key=>[initial[key],key]).sort())
         assert.equal(supply(b,s).mode,'isolated')
       }
@@ -313,13 +313,77 @@ for(const raid of [false,true]){
     const back=plan(b,p.result,targets(b,p.result,'assemble'),'assemble')
     assert.ok(back.ok)
     assert.deepEqual(back.steps.map(s=>s.action.key).filter(k=>k.endsWith('/far')).sort(),['ac-2/far','lc-1/far'])
-    for(const id of ['ac-1','lan-1','lc-1','dac-1']){
+    for(const id of ['ac-1','lan-1','ipmi-1','lc-1','dac-1']){
       const option=choices(b,initial,id).find(x=>x.label==='自动拆下整根线')
       assert.ok(option)
       const full=plan(b,initial,option.goals,'remove')
       assert.ok(full.ok)
       assert.equal(full.result[id+'/near'],'bench')
       assert.equal(full.result[id+'/far'],'bench')
+    }
+  })
+  test(name+' · 机柜管理网独立成组，自动选口尊重已接的一端，同类空口再按用途选择',()=>{
+    const ipmi='ipmi-1/near',lan='lan-1/near',mgmt='ipmi-1/far',biz='lan-1/far'
+    const detached=[ipmi,lan,mgmt,biz].reduce((s,k)=>move(s,k,'bench'),initial)
+    const attach=(s:World,group:string)=>{
+      const p=plan(b,s,targets(b,s,'assemble',group),'assemble')
+      assert.ok(p.ok,!p.ok?p.reason:'')
+      return p.result
+    }
+    const restored=attach(detached,'management')
+    assert.equal(restored[ipmi],'riser-1/ipmi')
+    assert.equal(restored[mgmt],'switch/ipmi-1')
+    assert.equal(restored[lan],'bench')
+    assert.equal(restored[biz],'bench')
+    const changed=move(detached,mgmt,initial[biz])
+    const patched=attach(attach(changed,'network'),'management')
+    assert.equal(patched[mgmt],initial[biz])
+    for(const key of ['lan-1','lan-2','ipmi-1'])
+      assert.equal(b.slots.get(patched[key+'/near'])!.preferredPeer,patched[key+'/far'])
+    assert.equal(get(initial,'riser-1')[ipmi],'bench')
+  })
+  test(name+' · 直接带线拔整只电源只预演，自动拆卸先断该机侧插头，最后一路先关机',async()=>{
+    const key='psu-4',goal={key,to:'bench'}
+    const swapped=move(move(move(initial,'ac-1/near','bench'),'ac-4/near','bench'),'ac-1/near','psu-4/ac')
+    const four=move(swapped,'ac-4/near','psu-1/ac')
+    const last=['ac-4/near','ac-3/near','ac-2/near'].reduce((s,k)=>move(s,k,'bench'),four)
+    const unplugged=move(four,'ac-1/far','bench')
+    for(const [s,label] of [[four,'4 路供电 → 3 路'],[last,'模拟突然掉电'],
+      [move(last,'system','open'),'待机供电中断'],[unplugged,'线缆受拉风险']] as const){
+      const session=new Session(b,s),original=session.world
+      assert.equal(psuTrial(b,s,key)?.title,label)
+      let seen=0
+      assert.equal((await session.direct(goal,undefined,async(from,preview,action,issue)=>{
+        seen++
+        assert.equal(from,original)
+        assert.deepEqual(action,goal)
+        assert.equal(preview[key],'bench')
+        assert.equal(preview['ac-1/near'],'psu-4/ac')
+        assert.equal(issue.level,s===unplugged?'procedure':'safety')
+      })).status,'blocked')
+      assert.equal(seen,1)
+      assert.equal(session.world,original)
+      const safe=plan(b,s,[goal],'remove')
+      assert.ok(safe.ok)
+      assert.deepEqual(safe.steps.map(x=>x.action.key),[...s===last?['system']:[],'ac-1/near',key])
+      assert.equal(safe.result['ac-1/far'],s['ac-1/far'])
+    }
+  })
+  test(name+' · 从电源仓试拔内存时只回退当前这一步，未断电和未松扣都参与判断',async()=>{
+    for(const s of [get(initial,'psu-1'),get(initial,'cover-1')]){
+      const session=new Session(b,s),before=session.world
+      let seen=0
+      const result=await session.direct({key:'dimm-18',to:'bench'},undefined,async(from,preview,_,issue,all)=>{
+        seen++
+        assert.equal(issue.level,supply(b,from).feeds?'safety':'physical')
+        assert.ok(all.some(p=>p.choices.some(x=>x.key==='dimm-18/front')))
+        assert.equal(preview['dimm-18'],'bench')
+        assert.equal(preview['cover-1'],s['cover-1'])
+        assert.equal(preview['psu-1'],s['psu-1'])
+      })
+      assert.equal(result.status,'blocked')
+      assert.equal(seen,1)
+      assert.equal(session.world,before)
     }
   })
   test(name+' · 断开任一端都保护最后一路供电，已断电的线不重复拆',()=>{
@@ -416,19 +480,30 @@ for(const raid of [false,true]){
       assert.equal(back[tray],'cage-1/bay'+n)
     }
   })
-  test(name+' · 带电插拔仅预览一次，物理阻挡不预演，自动路径先断电',async()=>{
+  test(name+' · 带电插拔仅预览一次，有阻挡仍可试拔，自动路径先断电',async()=>{
     const slot='daughter-1/slot1',gpu='gpu-1'
     const install={key:gpu,to:slot},remove={key:gpu,to:'bench'}
     const bare=get(initial,gpu)
     const x=new Session(b,initial)
-    const blocked=await x.direct(remove,undefined,async()=>assert.fail('不能穿过机盖和锁紧件'))
-    assert.ok(blocked.status==='blocked'&&blocked.problem?.level==='physical')
+    const original=x.world
+    let seen=0
+    const blocked=await x.direct(remove,undefined,async(before,preview,a,problem,issues)=>{
+      assert.equal(before,original)
+      assert.equal(preview[a.key],'bench')
+      assert.equal(preview['cover-1'],'chassis/cover')
+      assert.ok(issues.some(p=>p.level==='physical'))
+      assert.equal(problem.level,'safety')
+      seen++
+    })
+    assert.equal(seen,1)
+    assert.equal(x.world,original)
+    assert.equal(blocked.status,'blocked')
     for(const [source,action] of [[bare,install],[move(bare,gpu,slot),remove]] as const){
       x.load(move(source,'ac-1/near','psu-1/ac'))
       const live=x.world
       assert.equal(supply(b,live).mode,'standby')
       const menu=choices(b,live,gpu)
-      assert.equal(menu.filter(c=>!c.auto&&!c.blocked&&c.goals[0]?.to===action.to).length,1)
+      assert.equal(menu.filter(c=>!c.auto&&c.goals[0]?.to===action.to).length,1)
       let calls=0
       const result=await x.direct(action,async()=>assert.fail('不得提交带电动作'),async(before,preview,attempt,problem)=>{
         calls++

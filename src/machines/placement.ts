@@ -26,14 +26,13 @@ const insertNames:Record<string,string>={
   'lc-near':'接入光纤','ac-near':'接入电源线','dac-near':'接入 DAC'
 }
 
-// Keep executable commands and the automatic alternative separate from
-// blocked attempts. Only a physical move into a slot opens the scene picker.
+// Only a move into an empty socket opens the picker. A missing prerequisite
+// is explained after a manual attempt, never as a second marker on that socket.
 export function menuCommands(b:Blueprint,s:World,id:string,raw:Choice[]):MenuCommand[]{
   const menu:MenuCommand[]=[],groups=new Map<string,Choice[]>()
   id=railOwner(b,id)
   const cable=b.cables.get(id)
   for(const c of raw){
-    if(c.blocked)continue
     const {key,to}=c.goals[0],p=b.parts.get(key)
     if(c.goals.length!==1||!p||p.transit||!b.slots.has(to)){
       menu.push({id:c.id,label:c.label,auto:c.auto,run:c})

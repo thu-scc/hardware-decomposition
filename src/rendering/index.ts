@@ -56,7 +56,7 @@ function drawing(item: VisualItem) {
   if (disk) return 'drive-' + disk[2] + '/' + disk[1]
   const sfp = /^sfp-(\d+)(\/bail)?$/.exec(id)
   if (sfp) return 'ocp-1/' + (sfp[2] ? 'bail' : 'optic') + sfp[1]
-  const link = /^(ac|lan|lc|dac)-(\d+)\/(near|far)$/.exec(id)
+  const link = /^(ac|lan|ipmi|lc|dac)-(\d+)\/(near|far)$/.exec(id)
   if (link) return 'patch/' + (link[1] === 'dac' ? 'ib' : link[1] + link[2]) + '/' + link[3]
   const screw = /^(.+?)\/bolt(\d+)$/.exec(id)
   if (screw) {

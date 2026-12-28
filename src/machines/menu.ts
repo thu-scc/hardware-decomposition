@@ -1,10 +1,11 @@
 import type {Blueprint,Action,World} from '../core/blueprint.js'
 import {describe,inspect,actions} from '../core/action.js'
 import {connectGpuLead} from '../hardware/gpu-power.js'
+import {psuTrial} from '../hardware/enclosure.js'
 import {slideDirection,railOwner} from '../hardware/rails.js'
 import type {Intent,Goal} from '../core/planner.js'
 
-export type Choice={id:string;label:string;goals:Goal[];auto:boolean;intent:Intent;blocked?:string}
+export type Choice={id:string;label:string;goals:Goal[];auto:boolean;intent:Intent}
 
 export function actionIntent(b:Blueprint,s:World,{key,to}:Action):Intent{
   const outward=key==='chassis'?slideDirection(s.chassis,to)>0:
@@ -41,8 +42,9 @@ export function describePart(b:Blueprint,s:World,id:string){
   const p=b.parts.get(id),cable=b.cables.get(id),lever=b.levers.get(id),slot=b.slots.get(id)
   const loom=cable??(p?.owner?b.cables.get(p.owner):undefined)
   const attached=loom?.ends.some(key=>s[key]!=='bench')
-  const location=(key:string)=>s[key]==='bench'&&attached?'未连接':b.name(s[key])
-  const status=cable?attached?cable.ends.map(location).join(' · '):b.name('bench'):
+  const storage=loom?.ends.some(key=>key.endsWith('/far'))?'理线车':b.name('bench')
+  const location=(key:string)=>s[key]==='bench'?attached?'未连接':storage:b.name(s[key])
+  const status=cable?attached?cable.ends.map(location).join(' · '):storage:
     lever?s[id]==='open'?'已打开':'已闭合':slot?b.name(b.occupancy(s).get(id)??'空闲'):location(id)
   return {name:b.name(id),status,description:p?.description??(slot?'选择兼容的零件。':cable?'各端可独立插拔。最后一端断开后整理整根线。':lever?'稳定的开合状态会在切换部件后保留。':'在模型旁选择操作，或用 F 聚焦观察。')}
 }
@@ -53,23 +55,22 @@ export function choices(b:Blueprint,s:World,id:string,practice=false):Choice[]{
   // steps, including moving the server while holding both releases.
   id=railOwner(b,id)
   const entity=b.parts.get(id),cable=b.cables.get(id),position=s[id]
-  function push(goals:Goal[],label:string,auto:boolean,intent:Intent,blocked?:string){
+  function push(goals:Goal[],label:string,auto:boolean,intent:Intent){
     const code=(auto?'auto':'direct')+'|'+goals.map(a=>a.key+'='+a.to).join('|')
-    if(!results.has(code))results.set(code,{id:code,label,goals,auto,intent,blocked})
+    if(!results.has(code))results.set(code,{id:code,label,goals,auto,intent})
   }
-  function offer(a:Action,auto=true,label?:string){
+  function offer(a:Action,auto=true,manual=true){
     const issues=inspect(b,s,a).issues
-    const name=label??describe(b,s,a)
+    const name=describe(b,s,a)
     const mode=actionIntent(b,s,a)
-    // A real obstruction prevents motion. An unsafe but reachable
-    // operation can be tried by hand and rolled back by the session.
-    const barrier=issues.find(p=>p.level==='physical')
-    push([a],name,false,mode,barrier?.reason)
+    // Prerequisites govern completion, not whether a person can try this stroke.
+    const trial=a.to==='bench'&&b.parts.get(a.key)?.kind==='psu'?psuTrial(b,s,a.key):undefined
+    if(manual)push([a],trial?(trial.powered?'模拟带电拔出整只电源（不拔线）':'模拟带线拔出整只电源'):name,false,mode)
     // One marker per slot, even when the planner can also isolate power.
     // A direct attempt at an exposed socket must not reopen the picker.
     const insert=b.slots.has(a.to)&&!b.parts.get(a.key)?.transit
-    if(!practice&&auto&&issues.length&&(!insert||barrier)&&issues.every(p=>p.choices.length))
-      push([a],'自动完成 · '+name,true,mode)
+    if(!practice&&auto&&issues.length&&!insert&&issues.every(p=>p.choices.length))
+      push([a],trial?(trial.shutdown?'自动关机、拔线并拆下电源':'自动拔线并拆下电源'):'自动完成 · '+name,true,mode)
   }
   function fitting(socket:string,filter?:(id:string)=>boolean){
     for(const act of actions(b,s,socket))if(!filter||filter(act.key))offer(act,false)
@@ -82,7 +83,7 @@ export function choices(b:Blueprint,s:World,id:string,practice=false):Choice[]{
     mechanisms(id)
     for(const action of actions(b,s,id)){
       const adjacent=Math.abs(slideDirection(s.chassis,action.to))===1
-      if(adjacent||['bench','rack/seated','rack/extended'].includes(action.to))offer(action)
+      if(adjacent||['bench','rack/seated','rack/extended'].includes(action.to))offer(action,true,adjacent)
     }
   }else{
     for(const a of actions(b,s,id))offer(a)

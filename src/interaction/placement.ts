@@ -1,7 +1,7 @@
 import type {Point} from './callout.js'
 import {icon} from './icons.js'
 
-type Target={id:string;label:string;automatic:boolean;offsite?:string}
+type Target={id:string;label:string;offsite?:string}
 type Picker={title:string;subject:string;targets:Target[]}
 
 export function createPlacement(canvas:HTMLCanvasElement){
@@ -20,12 +20,12 @@ export function createPlacement(canvas:HTMLCanvasElement){
     layer.setAttribute('aria-label',picker.title)
     const cart=document.createElement('div')
     cart.className='cart-options'
-    for(const {id,label,automatic,offsite} of picker.targets){
+    for(const {id,label,offsite} of picker.targets){
       const node=document.createElement('button')
       node.dataset.command='place'
       node.dataset.id=id
       if(offsite){
-        node.textContent=offsite+' · '+label+(automatic?' · 自动完成前置操作':'')
+        node.textContent=offsite+' · '+label
         cart.append(node)
         continue
       }
@@ -34,12 +34,7 @@ export function createPlacement(canvas:HTMLCanvasElement){
       node.innerHTML='<i></i>'+icon('plus')
       const caption=document.createElement('span')
       caption.textContent=label
-      if(automatic){
-        const note=document.createElement('small')
-        note.textContent='自动完成前置操作'
-        caption.append(note)
-      }
-      node.setAttribute('aria-label',label+(automatic?'，自动完成前置操作':''))
+      node.setAttribute('aria-label',label)
       node.append(caption)
       markers.set(id,node)
       layer.append(node)

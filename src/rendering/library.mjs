@@ -52,7 +52,7 @@ export function visualLibrary(read) {
     model('driver', 'function driverMesh', 'function driverPassTime'),
     model('rackcord', null, 'function rackItem'),
     model('rackcord', 'function patchTube', '  const pose=(s,ext,moving)=>'),
-    '  function route(pull,move,end){',
+    '  function route(pull,move,end,crossover){',
     model('rackcord', '   const tip=(p,x,y,z)=>', '  items.push({original:nose,pose'),
     '  items.push({original:nose,j,item,near,far,nearTabs,farTabs,release,run,second,spare,ends,origin,route});',
     ' } return { rack, items, power }; }',

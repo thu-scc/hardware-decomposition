@@ -145,13 +145,13 @@ function computeEnclosure(){
 }
 
 // Every cable below starts and ends at a measured plug face. Only the
-// five facility connections continue past the top of the open frame.
+// facility bundles continue past the top of the open frame.
 function populateRack(frame,ports,patch){
  const nodes=Xe(frame),wiring=Xe(frame),uplinks=Xe(frame),labels=[];
  nodes.name='Fixed compute nodes';wiring.name='Rack patching';uplinks.name='Facility links';
  const bodies=computeEnclosure(),pitch=4*Mh,stud=kt(0x89959e,.53,.43),
   black=kt(0x1c242e,.07,.56),jacket=0x2a313b,blue=0x2676c7,aqua=0x1ebbb4,
-  ib=0x505b42,green=0xa0be39,feedColor=d=>d<0?0x2468aa:0xcf721e;
+  ib=0x505b42,green=0xa0be39,orange=0xf08a28,feedColor=d=>d<0?0x2468aa:0xcf721e;
  const rows=[36,32,28,24,16,12,8,4];
  const sockets=new Map(patch.items.map(p=>[p.item.id,p.origin.toArray()]));
  // Rounded corners, straight lead-ins and one ring per long straight.
@@ -178,7 +178,7 @@ function populateRack(frame,ports,patch){
    C(bodies,black,x,y,z+.1,12.3,7,1.2);
   }else if(type==='ib')C(bodies,stud,x,y,z+1.71,15.7,26,4.5);
   const plug=type==='ac'?[22,25,49,feedColor(n<=2?-1:1),4.75]:
-   type==='ib'?[11.5,22,38,green,3.8]:type==='lc'?[12.2,7.1,29,aqua,2.18]:[9.4,11.8,28,blue,2.79];
+   type==='ib'?[11.5,22,38,green,3.8]:type==='lc'?[12.2,7.1,29,aqua,2.18]:[9.4,11.8,28,id==='ipmi1'?orange:blue,2.79];
   ends.set(id,boot(bodies,point,...plug));
  }
  Fo(bodies);
@@ -232,6 +232,13 @@ function populateRack(frame,ports,patch){
   for(const d of xe)yt(comb,stud,d*232.55,h,355,4,3,'z',10);
  }
  Fo(comb);
+ // Lower-node bundles turn around both outer PSU bays at U20, then
+ // return to the regular spacing before entering the next cable comb.
+ const bypass=(i,lane,z)=>{
+  if(i<4)return [];
+  const x=Math.sign(lane)*(218+6.5*(i%4));
+  return [[lane,-40,z],[x,-9,z],[x,57,z],[lane,98,z]];
+ };
  for(const [i,u] of rows.entries()){
   const dy=(u-20)*Mh,g=bodies.clone();
   const title='U'+String(u).padStart(2,'0')+'–'+String(u+3).padStart(2,'0');
@@ -242,7 +249,7 @@ function populateRack(frame,ports,patch){
    group.userData.u=u;group.name=title+' / '+name;
    return group;
   }
-  const power=branch('AC'),data=branch('LAN + LC'),fabric=branch('IB');
+  const power=branch('AC'),data=branch('LAN + LC'),fabric=branch('IB'),management=branch('IPMI');
   fabric.userData.overhead=true;
   const tip=id=>{
    const [x,y,z]=ends.get(id);
@@ -269,10 +276,21 @@ function populateRack(frame,ports,patch){
    const [x,y,z]=tip(kind+n),[a,b,c]=boot(data,point,11.7,fiber?7.1:9.5,29,col,r);
    if(fiber)C(data,stud,a,b,point[2]+7,13.3,8.5,14);
    const lane=d*(204+i%4*8.5),back=-488-10*(2-n)-20*Math.floor(i/4);
-   const h=dy+62+(n-1)*15,t=(fiber?865:830)+(i%4)*13;
+   const h=dy+62+(n-1)*15,t=fiber?923+(i%4)*6.5:830+(i%4)*13;
    cord(data,[[x,y,z],[x,y,z-15],[x,h,back],[x+d*40,h,back],[lane-d*42,h,back],
-    [lane,h,back],[lane,h+20,back],[lane,t-18,back],[lane,t,back],
+    [lane,h,back],[lane,h+20,back],...bypass(i,lane,back),[lane,t-18,back],[lane,t,back],
     [a,t,back],[a,b,back],[a,b,c-11],[a,b,c]],r,col);
+  }
+  // The orange BMC runs occupy two layers between storage and IB.
+  // Keep the U20 service lead on its own lane, inside both layers.
+  {
+   const port=27+2*i,lane=-203-9*(i%4),back=i<4?-540:-553;
+   const [x,y,z]=tip('ipmi1'),[a,b,c]=boot(management,ports['ipmiPort'+port],11.7,9.5,29,orange,2.79);
+   const h=dy+85,t=834+(i%4)*12;
+   cord(management,[[x,y,z],[x,y,z-37],[x,h,back],[x-36,h,back],[lane+35,h,back],
+    [lane,h,back],[lane,h+14,back],...bypass(i,lane,back),[lane,t-16,back],[lane,t,back],[a,t,back],
+    [a,b-7,back],[a,b-6,c-27],[a,b,c-13],[a,b,c]],2.79,orange);
+   management.userData.port=port;
   }
   // Two CX-7s terminate on each twin-port OSFP. The two legs share
   // one housing and run through the overhead guides in adjacent lanes.
@@ -287,11 +305,11 @@ function populateRack(frame,ports,patch){
   const back=-585-13*Math.floor(i/4),roof=i<4?1096:1118;
   const lane=[-202,-221,-230,-239][i%4],top=-215-8.5*(i%4);
   cord(fabric,[[x,y,z],[x,y,z-34],[x,y,back],[x-40,y,back],[lane+36,y,back],
-   [lane,y,back],[lane,y+32,back],[lane,854,back],[top,919,back],
+   [lane,y,back],[lane,y+32,back],...bypass(i,lane,back),[lane,854,back],[top,919,back],
    [top,roof-54,back],[top,roof,back],[top,roof,-520],
    [a,roof,-330],[a,roof,-176],[a,roof,412],[a,roof,545],
    [a,(roof+b)/2,572],[a,b,545],[a,b,462],[a,b,c]],3.8,ib);
-  for(const group of [power,data,fabric])Fo(group);
+  for(const group of [power,data,management,fabric])Fo(group);
  }
  // Wraparound tags identify the facility side even with callouts off.
  function tag(id,title,detail,color,point,vertical=false){
@@ -313,18 +331,27 @@ function populateRack(frame,ports,patch){
   cord(uplinks,[[a,1019,z],[a,1084,z],[a,1145,z],[x,1145,z],[d*509,1145,z]],8.46,jacket);
   tag('power-'+feed.toLowerCase(),'PDU '+feed+' 供电',feed+' 路进线 → 机柜配电',d<0?'#2667a2':'#b5611b',[x,1145,z]);
  }
+ labels.push({id:'ipmi',title:'IPMI 管理网',detail:'U40 · 25–41 奇数口 · 9 个节点',color:'#d97716',point:[-212,560,-540]});
  for(const [id,title,detail,color,tone] of [
-  ['lan','业务网络','U40 · 49 口 → 以太网汇聚交换机','#2368bc',blue],
-  ['lc','存储网络','U41 · 55 口 → 存储网络汇聚交换机','#128985',aqua],
-  ['ib','节点互联','U42 · 25 号笼 → IB 核心交换机','#71851b',green],
+  ['lan','业务网络 · 4 路聚合','U40 · 49/51/53/55 · LACP','#2368bc',blue],
+  ['lc','存储网络 · 4 路聚合','U41 · 49/51/53/55 · LACP','#128985',aqua],
+  ['ib','节点互联 · 4 路并行','U42 · 25/27/29/31 → IB 核心','#71851b',green],
  ]){
-  const front=id==='ib',d=front?1:-1,[x,y,z]=ports[id+'Uplink'];
-  const a=front?110:id==='lan'?115:-115,b=front?1190:1180,c=front?480:-565;
-  C(uplinks,stud,x,y,z+d*13,front?22.2:18,front?13:9,27);
-  C(uplinks,black,x,y,z+d*29,front?21:16,front?12:8.7,7);
-  yt(uplinks,tone,x,y,z+d*38,5,12,'z',12);
-  cord(uplinks,[[x,y,z+d*44],[x,y,z+d*64],[x,y,c],[a,y+30,c],
-   [a,y+76,c],[a,b,c],[a,1298,c]],4.4,tone);
+  const front=id==='ib',d=front?1:-1;
+  const a=front?135:id==='lan'?108:-108,b=front?1190:1180,c=front?496:id==='lan'?-668:-609;
+  const group=Xe(uplinks);
+  group.name='U'+(front?42:id==='lan'?40:41)+(front?' / IB':' / LACP');
+  for(let i=0;i<4;i++){
+   const port=(front?25:49)+2*i,[x,y,z]=ports[id+'Uplink'+port];
+   const u=a+(i-1.5)*12*d;
+   C(group,stud,x,y,z+d*13,front?22.2:18,front?13:9,27);
+   C(group,black,x,y,z+d*29,front?21:16,front?12:8.7,7);
+   yt(group,tone,x,y,z+d*38,5,12,'z',12);
+   // Fan out over the rise so all four runs preserve their port order.
+   cord(group,[[x,y,z+d*44],[x,y,z+d*67],[x,y,c],[x,y+54,c],
+    [u,b-85,c],[u,b-40,c],[u,1298,c]],4.4,tone);
+  }
+  Fo(group);
   tag(id,title,detail,color,[a,b,c],true);
  }
  Fo(uplinks);

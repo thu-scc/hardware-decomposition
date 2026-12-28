@@ -3,7 +3,7 @@ import {gpuAssembly} from '../hardware/gpu-power.js'
 import type {Goal,Intent} from '../core/planner.js'
 
 export const groupNames:Record<string,string>={
-  gpu:'GPU 与 NVLink',boards:'主板与子板',wire:'线缆',network:'网络与 I/O',processor:'CPU 与压框',
+  gpu:'GPU 与 NVLink',boards:'主板与子板',wire:'线缆',network:'网络与 I/O',management:'IPMI 管理网线',processor:'CPU 与压框',
   memory:'DDR5 内存',cooling:'散热与风扇',storage:'盘架与存储',body:'机箱组件',power:'电源',rails:'导轨',fasteners:'紧固件'
 }
 

@@ -44,7 +44,7 @@ function cards(b: Blueprint, raid: boolean) {
 
 function rearIO(b: Blueprint) {
   mounted(b, riser, '后置 I/O 转接板', 'network', main + '/jslot1', main, 'riser',
-    'AOM-PTG-I2T，含双万兆网口。COM 和 VGA 后窗插座随短线留在机箱上。')
+    'AOM-PTG-I2T，上排为两个万兆业务口，下排为独立的千兆 IPMI 管理口。COM 和 VGA 后窗插座随短线留在机箱上。')
   const plate = riser + '/bracket'
   mounted(b, plate, 'I/O 转接板支架', 'network', riser + '/mount', riser, 'riser-bracket')
   screws(b, riser, '转接板支架', 3, c => {
@@ -88,6 +88,7 @@ function rearIO(b: Blueprint) {
     boardAccess(c)
     c.need(daughter, 'bench', '先移开上方的 PCIe 扩展子板')
     for (const n of [1,2]) c.empty(riser + '/lan' + n, '先拔下 LAN' + n + ' 网线')
+    c.empty(riser + '/ipmi', '先拔下 IPMI 管理口的网线')
     for (const name of rearLeads) c.empty(riser + '/' + name + '-header', '先断开 ' + name.toUpperCase() + ' 板端短线')
     for (const end of ['lift','pull']) c.need('wire-19/' + end, 'bench', '移开横跨 JSLOT1 的 19 号 AIOM 排线')
     if (!c.out) {

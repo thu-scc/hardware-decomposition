@@ -139,7 +139,7 @@ test('近处设旋转中心后，远处的面板、U.2 和 SATA 标签不与金�
   for(const n of [1,21])await check('drive-'+n+'/ssd',390,-.54,1.23)
 })
 
-test('固定节点各有三组线，整根 DAC 收到工作台时支架留在原位，手动拉出可退出分解',async t=>{
+test('固定节点各有四组线，整根 DAC 收到工作台时支架留在原位，手动拉出可退出分解',async t=>{
   const page=await instrumentAssembly(t)
   await page.locator('#explode').click()
   await page.waitForFunction(()=>window.room&&window.orbit)
@@ -169,11 +169,13 @@ test('固定节点各有三组线，整根 DAC 收到工作台时支架留在原
     return {
       u:nodes.map(n=>n.userData.u).sort((a,b)=>a-b),
       branches:nodes.map(n=>wiring.filter(w=>w.userData.u===n.userData.u&&w.children.length).length),
+      management:wiring.filter(w=>w.name.endsWith('/ IPMI')).map(w=>w.userData.port).sort((a,b)=>a-b),
       drift,travel,slide
     }
   })
   assert.deepEqual(rack.u,[4,8,12,16,24,28,32,36])
-  assert.deepEqual(rack.branches,Array(8).fill(3))
+  assert.deepEqual(rack.branches,Array(8).fill(4))
+  assert.deepEqual(rack.management,[27,29,31,33,35,37,39,41])
   assert.equal(rack.drift,0)
   assert.ok(rack.travel>2000)
   assert.deepEqual(rack.slide.map(z=>Math.round(z-rack.slide[0])),[0,370,740])
@@ -372,12 +374,13 @@ test('PDU、LC 和网线换口时，移动中的护套避开相邻支路',async 
     const source=pose,paths=new Map(),bad=[]
     room.traverse(node=>{
       const data=node.userData
-      if(data.mm&&/^patch\/(ac|lc|lan)/.test(data.control))paths.set(data.control,data)
+      if(data.mm&&/^patch\/(ac|lc|lan|ipmi)/.test(data.control))paths.set(data.control,data)
     })
-    if(paths.size!==10)throw Error('Missing cable routes: '+paths.size)
+    if(paths.size!==11)throw Error('Missing cable routes: '+paths.size)
     // Measure the rendered centre lines, including the return bends.
+    const lead=(kind,n)=>kind==='lan'&&n===3?'ipmi-1':kind+'-'+n
     function check(kind,i,j,min){
-      const group=n=>Array.from(paths).filter(([id])=>id.startsWith('patch/'+kind+n+'/'))
+      const group=n=>Array.from(paths).filter(([id])=>id.startsWith('patch/'+lead(kind,n).replace('-','')+'/'))
       for(const [a,A] of group(i))for(const [b,B] of group(j)){
         if(A.route.some(p=>B.route.some(q=>p.distanceToSquared(q)<min*min-.01)))bad.push([a,b])
       }
@@ -391,18 +394,20 @@ test('PDU、LC 和网线换口时，移动中的护套避开相邻支路',async 
     }
     // Check both legs of a swap. The first AC boot passes the parked
     // bend around 37%, the second sweeps past the first run around 7%.
-    for(const [kind,diameter,num] of [['lc',2,2],['lan',5.58,2],['ac',9.5,4]]){
+    for(const [kind,diameter,num] of [['lc',2,2],['lan',5.58,3],['ac',9.5,4]]){
       for(const end of kind==='ac'?['far']:['near','far']){
         for(let i=1;i<=num;i++)for(let j=1;j<=num;j++){
           if(i===j)continue
-          const a=kind+'-'+i+'/'+end,b=kind+'-'+j+'/'+end
+          const a=lead(kind,i)+'/'+end,b=lead(kind,j)+'/'+end
           const free={...source,[a]:'bench',[b]:'bench'}
           const first={...free,[a]:source[b]},both={...first,[b]:source[a]}
           for(const [before,after,key] of [[free,first,a],[first,both,b]]){
             stageUnderTest.render(before)
             for(const progress of [.05,.07,.1,.12,.13,.14,.15,.16,.18,.21,.25,.3,.36,.37,.4,.5,.75,1]){
               stageUnderTest.transition(before,after,key,progress)
-              check(kind,i,j,diameter)
+              if(kind==='lan'){
+                for(const [u,v] of [[1,2],[1,3],[2,3]])check(kind,u,v,diameter)
+              }else check(kind,i,j,diameter)
             }
             stageUnderTest.endAction()
           }

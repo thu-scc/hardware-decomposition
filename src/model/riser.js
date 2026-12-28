@@ -35,12 +35,10 @@ function jumperRelease(id,w,t){
  w.z+=(video?23:37)*Ze(t,0,.16);
  if(video)w.x-=3.3*Ze(t,.08,.16);
 }
-const ptgLan=[[50.45,34.42,-362.41],[35.96,34.42,-362.41]],ptgBanks=[];
+const ptgLan=[[50.45,34.42,-362.41],[35.96,34.42,-362.41],[31.58,15.58,-362.41]],ptgBanks=[];
 function ptgPorts(cage){
  // Recess all five mouths behind the fixed rear shield. They leave with the
  // board. The COM and VGA D-sub shells stay bolted to the chassis.
- const bmc=Xe(cage,0,0,-362.41+.55*(17.06/20.4));
- bmc.scale.z=17.06/20.4;Ua(bmc,31.58,15.58,-1,true);
  const usb=Xe(cage,0,0,-362.41+.58*(13.79/17.16));
  usb.scale.z=13.79/17.16;
  for(const x of [43.76,52.33])ioUSB(usb,x);
@@ -102,7 +100,7 @@ function riserHardware(frame,parts){
  });
  ptgAssembly(g);ptgLeads(jumpers,g);
  for(const [j,[x,y,z]] of ptgLan.entries()){
-  ptgLanLead(frame,j,ptgBanks[j]);target(g,'riser-1/jack'+(j+1),x,y,z+.01);
+  ptgLanLead(frame,j);target(g,'riser-1/jack'+(j+1),x,y,z+.01);
  }
  target(g,'riser-1/grip',54.82,41.84,-223.55);
  target(g,'riser-1/edge',56.301,20.32,-148.53);
@@ -193,7 +191,7 @@ function ptgCamera(key,c,b){
 {
  const id='riser-1',k=id+'/';
  const unplug=i=>[
-  act('按下 LAN'+i+' 网线弹片','核对'+(i===1?'蓝色 LAN1':'青色 LAN2')+' 线标。找到机尾上排的万兆电口，向插头内侧压住弹片。下排 IPMI 管理口和 USB 口在本例留空，实机若已连接需先拔除。',k+'tab'+i,{[k+'tab'+i]:1}),
+  act('按下 LAN'+i+' 网线弹片','核对'+(i===1?'蓝色 LAN1':'青色 LAN2')+' 线标。找到机尾上排的万兆电口，向插头内侧压住弹片。下排为 IPMI 管理口和 USB 口。',k+'tab'+i,{[k+'tab'+i]:1}),
   act('拔出 LAN'+i+' 双绞线','保持弹片压下，握住水晶头护套，沿端口轴线向机尾直拔。等插头完全退出，再松开弹片，把网线移开。',k+'plug'+i,{[k+'plug'+i]:1,[k+'tab'+i]:0})
  ];
  const plug=i=>act('接回 LAN'+i+' 双绞线','将'+(i===1?'蓝色':'青色')+'水晶头对准上排 LAN'+i+'。两只插头的弹片都朝外，平推到弹片回弹，再轻拉护套确认锁止。',k+'jack'+i,{[k+'plug'+i]:0});
@@ -315,7 +313,7 @@ function ptgRJLatch(travel){
  const angle=Math.atan2(y,-z)-Math.asin((.53+7.57*m)/(Math.hypot(z,y)*Math.hypot(1,m)))+Math.atan(m);
  return Math.max(0,(.188-Math.max(sliding,angle))/.13);
 }
-function ptgLanLead(frame,j,bank){
+function ptgLanLead(frame,j){
  const [x,y,z]=ptgLan[j],id='riser-1/',line=j+1,side=j?-1:1;
  let held=0;
  const p=joint(frame,id+'plug'+line,x,y,z,(g,t)=>{
@@ -323,7 +321,6 @@ function ptgLanLead(frame,j,bank){
   g.position.z+=dz;
   restCord(g,drift,j?30:56,-5.68,-413);
   const leaving=joints.get(id+'plug'+line).target===1;
-  bank.rotation.x=-ptgRJDeflection(-dz);
   held=leaving?1-Ze(-dz,12,17.5):ptgRJLatch(-dz);
   if(t===0)held=0;
   joints.get(id+'tab'+line)?.apply();
@@ -339,7 +336,7 @@ function ptgLanLead(frame,j,bank){
  },[0,2.94,-16.52]);
  joints.get(id+'plug'+line).duration=.86;
  p.rotation.z=-side*Math.PI/2;
- const boot=kt(j?0x188b90:0x246eb6,.045,.49),jacket=kt(j?0x1c8d93:0x266db1,.035,.43);
+ const boot=kt(j===2?0xe88020:j?0x188b90:0x246eb6,.045,.49),jacket=kt(j===2?0xf08a28:j?0x1c8d93:0x266db1,.035,.43);
  const rim=kt(0xbdd6dc,.065,.24),edge=kt(0xe0eef0,.065,.24);
  const clear=new Ri({color:0xcde9f4,metalness:.035,roughness:.17,transparent:true,opacity:.285,depthWrite:false});
  // Polycarbonate body, crimp bridge and the contact comb on the underside.
@@ -390,7 +387,7 @@ function ptgLanLead(frame,j,bank){
  }
  for(let k=0;k<3;k++)C(hood,boot,0,4.26-k*.056,-6.96-k*.84,5.59,.29,.38,.13);
  C(p,boot,0,-.7,-13.08,11.92,8.02,10.6,.64);
- Nn(p,'LAN'+line,'#fff',0,3.345,-15.18,7.64,3.58,'top').rotation.z=Math.PI;
+ Nn(p,j===2?'IPMI':'LAN'+line,'#fff',0,3.345,-15.18,7.64,3.58,'top').rotation.z=Math.PI;
  // Four relieved collars and alternating webs over a continuous inner sleeve.
  yt(p,boot,0,-.7,-23.05,3.14,10.4,'z',24);
  for(let k=0;k<4;k++){

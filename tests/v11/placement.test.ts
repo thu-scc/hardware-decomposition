@@ -73,15 +73,17 @@ for(const raid of [false,true]){
     assert.deepEqual([...picker(s,'wire-22/lift').targets.keys()],['main-1/gpu3'])
     assert.deepEqual(menu(s,'main-1/gpu3').map(c=>c.id),['direct|wire-22/lift=main-1/gpu3'])
   })
-  test(label+' · 自由探索和训练的实物菜单都不显示受阻按钮，安装候选不重复',()=>{
+  test(label+' · 自由探索和训练的实物菜单保留手动尝试，安装候选不重复',()=>{
     for(const s of [initial,loose])for(const practice of [true,false]){
       for(const id of [...b.parts.keys(),...b.cables.keys(),...b.levers.keys(),...b.slots.keys()]){
         const buttons=menu(s,id,practice)
         assert.equal(new Set(buttons.map(x=>x.id)).size,buttons.length,id)
+        const part=b.parts.get(id)
+        if(part&&!part.fixed&&!part.transit&&s[id]!=='bench')
+          assert.ok(buttons.some(c=>c.id==='direct|'+id+'=bench'),id)
         const destinations=new Set<string>()
         for(const button of buttons){
           for(const choice of 'pick' in button?button.pick:[button.run]){
-            assert.ok(!choice.blocked,choice.id)
             if(practice)assert.ok(!choice.auto)
             const goal=choice.goals[0]
             if(choice.goals.length!==1||!b.slots.has(goal.to)||b.parts.get(goal.key)?.transit)continue

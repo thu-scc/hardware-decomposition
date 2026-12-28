@@ -364,12 +364,12 @@ function inChassis(local) {
 const ibFront = /^(dac-1\/far|switch\/dac-)/;
 // Look past the released OSFP boot at the switch opening.
 const ibAngles = [-44, -13];
-// A patch cord can be moved to either RJ45 jack. Only a loose end on
+// A patch cord can be moved to any RJ45 jack. Only a loose end on
 // the loom uses its own numbered parking position.
 function secondLan(id, destination) {
-  if (!/^lan-\d+\/near$/.test(id)) return false;
+  if (!/^(lan|ipmi)-\d+\/near$/.test(id)) return false;
   const slot = destination && destination !== 'bench' ? destination : previous[1][id];
-  return slot === 'bench' ? id === 'lan-2/near' : slot === 'riser-1/lan2';
+  return slot === 'bench' ? id !== 'lan-1/near' : slot !== 'riser-1/lan1';
 }
 function benchFibreAngle(id, destination) {
   const slot = destination && destination !== 'bench' ? destination : previous[1][id];
@@ -387,11 +387,11 @@ function patchAngles(id, onCart) {
   if (onCart && patchJacks.has(id)) return [180, 7];
   if (ibFront.test(id)) return ibAngles;
   if (/^lc-\d+\/far$/.test(id) || id.startsWith('switch/lc-')) return [176, 8];
-  if (/^(lan-\d+\/near|riser-1\/lan\d+)$/.test(id)) return [195, 16];
+  if (/^((lan|ipmi)-\d+\/near|riser-1\/(lan\d+|ipmi))$/.test(id)) return [195, 16];
   // Sight between the parked RJ45 lead and the crossed LC pair. Use
   // the occupied cage, not the cable's number, to choose the approach.
   if (/^(lc-\d+\/near|sfp-\d+\/lc)$/.test(id))
-    return id.startsWith('sfp-') || previous[1][id] === 'sfp-1/lc' ? [173, 16] : [170, 16];
+    return id.startsWith('sfp-') || previous[1][id] === 'sfp-1/lc' ? [173, 16] : [170, 11];
   if (/^(?:ac-\d+\/near|psu-\d+\/ac)$/.test(id)) {
     const pulled = chassis.position.x < 300 && chassis.position.z > 0;
     // Each loose plug rests at a different level. Look between the
@@ -417,7 +417,7 @@ function focus(id) {
   const c = box.getCenter(new I()), local = c.clone().sub(chassis.position);
   const onTable = c.x > 325, inServer = inChassis(local);
   const external = patchTravel.has(id) || patchJacks.has(id) || remote.has(id);
-  const outerFace = /^(ocp|sfp|lan|lc|dac|ac|psu|riser|nic)-|\/aiom|\/port\d|\/lc$/.test(id);
+  const outerFace = /^(ocp|sfp|lan|ipmi|lc|dac|ac|psu|riser|nic)-|\/aiom|\/port\d|\/lc$/.test(id);
   const front = /^(drive|intake|trim)-|\/bay\d/.test(id);
   // The deck carries the chassis. Its top is completely covered at
   // the service stop, whereas the front lip is visible from below.
@@ -838,6 +838,8 @@ function placementSeat(id, choosing = aimed.has(id)) {
   return openings.get(id) || placementSeats.get(id);
 }
 function contactAnchor(slot, key) {
+  const localTrial = actionFrame?.entries.find(entry => entry.part === key && entry.atSeat);
+  if (localTrial) return projectPoint(localTrial.point.clone());
   // The boot moves away from the live contacts. The inlet belongs to
   // the actual PSU (or PDU outlet), even when the leads were swapped.
   if (remote.has(slot)) return projectPoint(new I(...remote.get(slot)));
@@ -888,7 +890,7 @@ function placementAngles(ids, box, loose) {
   if (all(/^rack\//)) return [-18, 19];
   if (all(ibFront)) return ibAngles;
   if (all(/^chassis\/trim|^trim-\d+\/hole|^cage-1\/(bay|intake)/)) return [0, 8];
-  if (all(/^(switch|pdu)\/|^chassis\/(psu|com|vga)|^jumper-\d+\/hole|\/aiom$|\/(ac|lc|osfp|lan\d|port\d)$/)) return [180, 9];
+  if (all(/^(switch|pdu)\/|^chassis\/(psu|com|vga)|^jumper-\d+\/hole|\/aiom$|\/(ac|lc|osfp|ipmi|lan\d|port\d)$/)) return [180, 9];
   if (all(/^daughter-1\/slot/) && (highlightId?.startsWith('blank-') ||
       ids.every(id => !slotFrames.has(id)))) return [180, 12];
   if (all(bottomSocket)) {
@@ -1167,6 +1169,7 @@ function closestSurface(ray, hidden) {
 function pick(x, y) {
   const closest = firstSurface(x, y);
   let distance = closest?.distance ?? Infinity, chosen = closest && hitId(closest);
+  const solid = chosen;
   // In placement mode the requested aperture wins over overlapping guides
   // and pins. Ordinary exploration still uses the closest solid as before.
   let target, nearest = Infinity;
@@ -1197,6 +1200,7 @@ function pick(x, y) {
   for (const [id, opening] of openings) {
     // A vacant bay is a virtual drop area. It must not swallow the
     // real plugs, keepers or smaller headers visible through the cutout.
+    if (id.startsWith('chassis/psu') && solid && solid !== 'chassis' && solid !== 'rack') continue;
     if (id.startsWith('fanframe-1/fan') && /^(wire-|main-1\/fan|fanframe-1\/socket)/.test(chosen)) continue;
     // The rear aperture is an empty plane, not a solid wall. A real
     // connector visible through it must remain clickable from the aisle.
@@ -1535,6 +1539,9 @@ return {
   transition(a, b, id, t) {
     if (id === 'chassis') foldForSlide(b);
     beginGuide(a, b, id, t);
+    // A detached host has no valid installation path through the chassis.
+    // Show the approach cue on its actual seat without moving a phantom part.
+    if (actionFrame?.entries.some(e => e.atSeat && e.part === id)) { repaint(); return; }
     place(a, b, id, t);
     protectManual(a, b);
     trackStroke(t);

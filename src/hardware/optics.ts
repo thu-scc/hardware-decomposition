@@ -26,22 +26,29 @@ export function optics(b:Blueprint){
   for(const [type,host,panel,ports] of [
     ['lc','sfp','光交换机 U41',[45,47]],
     ['lan','riser','以太网交换机 U40',[1,3]],
+    ['ipmi','riser','以太网交换机 U40',[25]],
     ['dac','nic','IB 交换机 U42 前侧',[1]]
   ] as const){
     for(let i=1;i<=ports.length;i++){
       const id=type+'-'+i,owner=host+'-'+(type==='lc'?i:1)
-      const name=type==='lc'?'LC 光纤 '+i:type==='lan'?'以太网线 '+i:'IB DAC'
-      const near=owner+'/'+(type==='lc'?'lc':type==='lan'?'lan'+i:'osfp')
+      const name=type==='lc'?'LC 光纤 '+i:type==='lan'?'以太网线 '+i:type==='ipmi'?'IPMI 管理网线':'IB DAC'
+      const port=type==='lc'?'lc':type==='lan'?'lan'+i:type==='ipmi'?'ipmi':'osfp'
+      const near=owner+'/'+port,group=type==='ipmi'?'management':'network'
       const far='switch/'+id
-      b.slot(near,b.name(owner)+' · '+(type==='lc'?'LC':type==='lan'?'LAN'+i:'OSFP'),type+'-near',owner)
-      b.slot(far,panel+' · '+ports[i-1]+' 口',type+'-far')
-      b.part(id+'/near',name+' 设备端',type+'-near',near,{group:'network'})
-      b.part(id+'/far',name+' 交换机端',type+'-far',far,{group:'network'})
-      b.cable(id,name,[id+'/near',id+'/far'],'network')
+      // Dedicated management bundle, same physical RJ45 connectors.
+      const accepts=(end:string)=>type==='lan'||type==='ipmi'?['lan-'+end,'ipmi-'+end]:type+'-'+end
+      const copper=type==='lan'||type==='ipmi'
+      b.slot(near,b.name(owner)+' · '+port.toUpperCase(),accepts('near'),owner,
+        copper?{preferredPeer:far,preferredKind:type+'-near'}:undefined)
+      b.slot(far,panel+' · '+ports[i-1]+' 口',accepts('far'),undefined,
+        copper?{preferredPeer:near,preferredKind:type+'-far'}:undefined)
+      b.part(id+'/near',name+' 设备端',type+'-near',near,{group})
+      b.part(id+'/far',name+' 交换机端',type+'-far',far,{group})
+      b.cable(id,name,[id+'/near',id+'/far'],group)
     }
   }
   b.rule('lc-near',c=>{if(!c.out)c.need(c.to.split('/')[0]+'/bail','closed','先收拢光模块拉环')})
-  for(const type of ['lan-near','dac-near'])b.rule(type,c=>{
+  for(const type of ['lan-near','ipmi-near','dac-near'])b.rule(type,c=>{
     if(!c.out)c.present(c.to.split('/')[0],'线缆到不了未就位的网卡')
   })
 }

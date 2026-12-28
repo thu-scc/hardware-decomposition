@@ -2,7 +2,6 @@ import {machine} from './machines/as4125.js'
 import {targets,groupNames} from './machines/goals.js'
 import {actionIntent,choices,completedAction,describePart,type Choice} from './machines/menu.js'
 import {menuCommands,selection,type MenuCommand,type Selection} from './machines/placement.js'
-import {execute} from './core/action.js'
 import {Session,type Result,type Attempt} from './core/session.js'
 import {plan,type Intent,type Goal,type Step} from './core/planner.js'
 import {type World} from './core/blueprint.js'
@@ -11,7 +10,7 @@ import {createView,type Action,type Hint} from './interaction/view.js'
 import {createStage,type Stage,type VisualItem} from './rendering/index.js'
 import {Player} from './animation/player.js'
 import {advance,lessonGoals,tasks,type Lesson} from './lessons/tasks.js'
-import {supply} from './hardware/enclosure.js'
+import {psuTrial,supply} from './hardware/enclosure.js'
 
 declare const MODEL_THUMBS:Record<string,string>
 const raid=new URL(location.href).searchParams.get('storage')!=='direct'
@@ -79,7 +78,7 @@ function startPlacement(items:Choice[]){
   const socket=picking.mode==='part'&&!multiplePorts?picking.subject:undefined
   // Loose ends may be split between a rack and a cart several metres
   // away. Keep the rack legible and name the off-camera coils separately.
-  const patch=picking.mode==='part'&&ids.every(id=>/^(ac|lan|lc|dac)-\d+\/(near|far)$/.test(id))
+  const patch=picking.mode==='part'&&ids.every(id=>/^(ac|lan|ipmi|lc|dac)-\d+\/(near|far)$/.test(id))
   // Never project the inlet of a PSU or transceiver resting on the
   // bench onto another unit in the rack, even if both accept this lead.
   const inlets=picking.mode==='slot'&&ids.every(id=>/^(sfp-\d+\/lc|psu-\d+\/ac|drive-\d+\/disk)$/.test(id))
@@ -96,7 +95,7 @@ function startPlacement(items:Choice[]){
       const card=slot?.accepts.includes('gpu-power')&&slot.owner
       const label=card?m.b.name(id)+' · '+m.b.name(session.world[card]):m.b.name(id)
       const offsite=other.has(id)?(inlets?'工作台':'理线车'):undefined
-      return {id,label,offsite,automatic:picking.targets.get(id)!.every(c=>c.auto)}
+      return {id,label,offsite}
     })
   })
   stage.aimTargets(framed,placing.socket)
@@ -160,24 +159,18 @@ function select(id:string|null,retry?:Choice){
   const kind=b.parts.get(id)?.kind
   const noTarget=kind==='gpu-power'?'没有可达的空闲 16 针接口。请先检查机内的 H100 和主板供电座。':
     kind==='gpu-feed'?'没有可用的配对供电座。请检查主板及同列的两个 8 针座。':'当前没有可用的操作。'
-  const note=raw.find(c=>c.blocked)?.blocked??noTarget
   const actions:Action[]=available.map(entry=>{
     const {id,label,auto}=entry
     const choice='run' in entry?entry.run:entry.pick[0]
     const goal=choice.goals[0]
     // During reassembly a lesson can still ask to undo a fastener.
     // Colour that stroke independently of the planner's overall intent.
-    const direction=goal.key==='system'||goal.key==='chassis/support'?'control':
+    const direction=!auto&&kind==='psu'&&goal.key===selected&&goal.to==='bench'&&psuTrial(b,s,goal.key)?'risk':
+      goal.key==='system'||goal.key==='chassis/support'?'control':
       id==='sample'||id==='repeat'?actionIntent(b,s,goal):choice.intent
     return {id,label,auto,direction}
   })
-  // The cover, bracket or screws may make a real attempt impossible.
-  // Offer the contact illustration separately from the safe removal plan.
-  if(!lesson&&kind==='gpu'&&s[id]!=='bench'&&supply(b,s).feeds&&
-     raw.some(c=>c.id==='direct|'+id+'=bench'&&c.blocked)){
-    actions.push({id:'live-contact',label:'模拟带电拔卡',auto:false,direction:'risk'})
-  }
-  ui.menu({...detail,id,actions,note:actions.length?undefined:note})
+  ui.menu({...detail,id,actions,note:actions.length?undefined:noTarget})
   ui.anchor(stage.anchor(id))
 }
 function refresh(id:string|null=selected,clearOffscreen=false,retry?:Choice){
@@ -250,61 +243,10 @@ function refreshAnchors(){
   ui.hints(points)
 }
 
-async function contactWarning(id:string,key:string,slot:string,level:'procedure'|'safety'|'physical',message:string,live:boolean){
+async function contactWarning(id:string,key:string,slot:string,level:'procedure'|'safety'|'physical',message:string,live:boolean,title?:string){
   contactProjection=()=>stage.contactAnchor(slot,key)??stage.targetPoint(id)??stage.anchor(key)
-  try{await ui.risk(level,message,contactProjection(),live,illustration?.signal)}
+  try{await ui.risk(level,message,contactProjection(),live,illustration?.signal,title)}
   finally{contactProjection=undefined}
-}
-
-// Illustrate the hazardous instant on an unobstructed drawing. Replay a
-// verified plan into local values to find the exact card and its real slot.
-// No preparation or electrical change is ever sent to the live session.
-async function illustrateContact(key:string){
-  const {b}=m,source=session.world
-  if(lesson||b.parts.get(key)?.kind!=='gpu'||source[key]==='bench'||!supply(b,source).feeds)return
-  const preparation=plan(b,source,[{key,to:'bench'}],'remove')
-  if(!preparation.ok){ui.notice(preparation.reason,'error');return}
-  let from=source
-  for(const {action} of preparation.steps){
-    const next=execute(b,from,action)
-    if(!next.ok)return
-    if(action.key!==key){from=next.world;continue}
-    const restore=stage.saveView()
-    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-    const fade=async(show:boolean)=>{
-      if(!reduced)await ui.canvas.animate([{opacity:show?0:1},{opacity:show?1:0}],{duration:180,easing:'ease-in-out'}).finished
-      ui.canvas.style.opacity=show?'':'0'
-    }
-    const message='H100 不支持带电插拔，可能损坏插槽或显卡。请关机并断开全部交流输入。'
-    const {signal}=illustration=new AbortController()
-    ui.menu(null);ui.hover(null);ui.hints([])
-    try{
-      ui.notice('带电拔卡模拟 · 示意图已移开上盖和固定件。按 Esc 退出。')
-      await fade(false)
-      if(signal.aborted)return
-      stage.render(from)
-      const reveal=async()=>{
-        await fade(true)
-        if(signal.aborted)return
-        await new Promise<void>(resolve=>{
-          const timer=setTimeout(resolve,reduced?350:580)
-          signal.addEventListener('abort',()=>{clearTimeout(timer);resolve()},{once:true})
-        })
-      }
-      await player.attempt(b,from,next.world,action,
-        id=>contactWarning(id,key,from[key],'safety',message,true),{reveal,signal})
-      await fade(false)
-    }finally{
-      try{
-        refresh(key)
-        restore(true)
-        await fade(true)
-      }finally{illustration=undefined}
-      if(signal.aborted)ui.notice('已退出模拟，装配状态未改变。')
-      else ui.notice('模拟结束，装配状态未改变。'+message,'error',true)
-    }
-    break
-  }
 }
 
 async function perform(goals:Goal[],intent:Intent,automatic:boolean,scope?:string){
@@ -319,21 +261,42 @@ async function perform(goals:Goal[],intent:Intent,automatic:boolean,scope?:strin
     if(automatic&&original)showHardware(original,params[0])
     return animate(...params)
   }
-  let illustrated=false,retry:Choice|undefined
-  const attempt:Attempt=async(from,preview,action,problem)=>{
+  let illustrated=false,cancelled=false,retry:Choice|undefined
+  const attempt:Attempt=async(from,preview,action,problem,issues)=>{
     illustrated=true
     ui.menu(null);ui.hints([]);ui.hover(null)
     const supplyState=supply(m.b,from)
     const live=problem.level==='safety'&&supplyState.feeds>0&&action.key!=='system'
     const kind=m.b.parts.get(action.key)?.kind
+    const trial=kind==='psu'&&action.to==='bench'?psuTrial(m.b,from,action.key):undefined
     const accelerator=kind==='gpu'||kind==='gpu-power'||kind==='gpu-feed'
-    const cause=live&&accelerator?
-      (supplyState.mode==='standby'?'关机后仍有待机供电。':'系统仍在运行。')+
-      '带电插拔'+(kind==='gpu'?'显卡':' GPU 供电线')+'可能损坏接口，请关机并断开全部交流输入。':
-      problem.reason
-    const slot=m.b.slots.has(action.to)?action.to:from[action.key]
-    await player.attempt(m.b,from,preview,action,
-      id=>contactWarning(id,action.key,slot,problem.level,cause,live))
+    const electrical=live&&!trial&&(accelerator||kind==='dimm'||kind==='ac-near'||kind==='ac-far')
+    const obstruction=issues.find(p=>p.level==='physical')
+    let cause=problem.reason
+    if(trial)cause=trial.effect
+    else if(live&&(accelerator||kind==='dimm')){
+      const part=kind==='dimm'?'内存':kind==='gpu'?'显卡':' GPU 供电线'
+      cause=(supplyState.mode==='standby'?'关机后仍有待机供电。':'系统仍在运行。')+
+        '带电插拔'+part+'可能损坏接口，请关机并断开全部交流输入。'
+    }else if(live&&obstruction)cause='请先关机并断开全部交流输入。'
+    const locks=issues.some(p=>p.choices.some(a=>/^dimm-\d+\/(front|rear)$/.test(a.key)))
+    if(kind==='dimm'&&locks){
+      const steps=[from['cover-1']!=='bench'?'取下上盖':'','打开该槽两端卡扣'].filter(Boolean)
+      cause=(live?cause:'')+'请先'+steps.join('，再')+'。'
+    }else if(obstruction&&!trial){
+      cause=(live?cause:'')+obstruction.reason
+    }
+    const slot=trial?action.key+'/ac':m.b.slots.has(action.to)?action.to:from[action.key]
+    const {signal}=illustration=new AbortController()
+    const restore=obstruction?stage.saveView():undefined
+    try{
+      await player.attempt(m.b,from,preview,action,
+        id=>contactWarning(id,action.key,slot,problem.level,cause,electrical,trial?.title),signal)
+    }finally{
+      illustration=undefined
+      if(restore)await restore(signal.aborted||matchMedia('(prefers-reduced-motion: reduce)').matches)
+    }
+    if(signal.aborted){cancelled=true;ui.notice('已退出模拟，装配状态未改变。');return}
     ui.notice('操作已回退 · '+cause,'error',true)
   }
   let result:Result
@@ -348,7 +311,7 @@ async function perform(goals:Goal[],intent:Intent,automatic:boolean,scope?:strin
         // Once the user has tried this particular slot, offer one safe
         // recovery right there. It belongs only to this transient menu.
         const {key,to}=goals[0]
-        if(!lesson&&m.b.slots.has(to)&&!m.b.parts.get(key)?.transit&&plan(m.b,source,goals,intent).ok){
+        if(!cancelled&&!lesson&&m.b.slots.has(to)&&!m.b.parts.get(key)?.transit&&plan(m.b,source,goals,intent).ok){
           retry={id:'recover',label:'按规范自动完成 · '+m.b.name(to),auto:true,intent,goals}
         }
         return false
@@ -491,7 +454,6 @@ async function dispatch(cmd:string,id=''){
       case 'reset':if(lesson)startTask(lesson.task.id);else preset('rack');break
       case 'preset':if(!workspace)preset(id);break
       case 'action':{
-        if(id==='live-contact'&&selected){await illustrateContact(selected);break}
         const entry=available.find(x=>x.id===id)
         if(!entry)break
         if('pick' in entry)startPlacement(entry.pick)

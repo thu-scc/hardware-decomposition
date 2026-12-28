@@ -125,16 +125,20 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
     for (const [i, id] of ids.entries()) {
       const part = moving[i] || id;
       const body = mounting ? targetBox(part)?.clone() : null;
-      const box = body || apertures[i] || targetBox(id)?.clone();
+      // Invalid attempts can target e.g. a PCIe slot on a detached board.
+      // A normal seated pose would send the part to the empty chassis.
+      const aperture = apertures[i];
+      const atSeat = contact && mounting && aperture && (!body || !body.clone().expandByScalar(45).intersectsBox(aperture));
+      const box = atSeat ? aperture : body || aperture || targetBox(id)?.clone();
       if (!box || box.isEmpty()) continue;
-      const node = bindings.get(mounting ? part : id);
+      const node = bindings.get(mounting && !atSeat ? part : id);
       const seat = recesses.get(node || joints.get(holes.get(id))?.g);
       seat?.node.updateWorldMatrix(true, false);
       const axis = seat?.axis.clone().transformDirection(seat.node.matrixWorld);
       const point = seat && node ? node.localToWorld(seat.axis.clone().multiplyScalar(seat.depth)) : box.getCenter(new I());
-      if (hasGrip(part)) inspectTip(part, point);
-      if (isBoardFeed(part)) connectorTip(part, point);
-      entries.push({ id, part, box, axis, node, point, seated: !!body });
+      if (!atSeat && hasGrip(part)) inspectTip(part, point);
+      if (!atSeat && isBoardFeed(part)) connectorTip(part, point);
+      entries.push({ id, part, box, axis, node, point, atSeat, seated: !!body && !atSeat });
       group.union(box);
     }
   } finally {
@@ -156,15 +160,19 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
   const server = inChassis(local);
   const view = server ? 'iso' : centre.x > 338 ? 'table' : 'rack';
   const first = entries[0].id;
+  const trialPlug = contact && definitions.get(first)?.kind === 'psu' && occupied.get(first + '/ac');
+  const extended = chassis.position.x < 300 && chassis.position.z >= 740;
   // A short live-contact stroke barely raises the card. Sight down its
   // own PCB, clear of the next cooler and the neighbouring NVLink pair.
-  const [yaw, tilt] = (contact && /^gpu-\d+$/.test(moving[0]) ?
+  const [yaw, tilt] = (trialPlug ? [180 + Math.sign(local.x) * (extended ? 50 : 35), extended ? 15 : 37] :
+    contact && /^gpu-\d+$/.test(moving[0]) ?
     [chassis.position.x < 300 ? -10 : 190, 68] :
     contact && definitions.get(moving[0])?.kind === 'bp-root' ? [90, 26] :
     contact && moving[0] === 'inlet-1/plug' ? [0, 20] :
     contact && coolerHeader(moving[0]) ? (local.x < 0 ? [150, 55] : [-150, 55]) :
     actionAngles(entries, group, view, destination, moving[0])).map(on);
   const boxes = entries.map(entry => actionBounds(entry, server));
+  if (trialPlug) boxes.push(targetBox(trialPlug).clone().translate(new I(0, 0, -drawOut.psu)));
   for (const entry of entries) if (entry.rest) boxes.push(entry.rest);
   // When working on a power harness, preserve the sight line to its
   // neighbouring disconnected leg, including a non-default pairing.
@@ -185,7 +193,7 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
   // Keep the fixed post and the moving catch in the same shot. The
   // opposite end of a telescoping rail is nearly a metre away.
   const rail = /^outer-([12])(?:\/(front|lock|middle|rear|reach))?$/.exec(moving[0]);
-  if (rail) {
+  if (rail && !(contact && rail[2] && prior[1]['outer-' + rail[1]] === 'bench')) {
     const d = rail[1] === '1' ? -1 : 1, pts = outer.points(d);
     const at = ([x, y, z], size) => new ln().setFromCenterAndSize(new I(x, y, z), new I(...size));
     const post = rail[2] === 'rear' || rail[2] === 'reach' ? pts.rearPost : pts.frontPost;
@@ -220,8 +228,10 @@ function frameAction(ids, { instant = false, contact = false, destination, movin
   // Aim at the jack when inserting, but keep the actual moving lead
   // opaque. A swapped plug need not have the same number as its jack.
   const owners = new Set(moving.map(id => definitions.get(id)?.owner).filter(Boolean));
+  if (trialPlug) owners.add(definitions.get(trialPlug)?.owner);
   const solids = new Set(routes.filter(mesh => owners.has(identifiers.get(mesh))));
   const protect = node => node?.traverse(m => { if (m.isMesh) solids.add(m); });
+  if (trialPlug) protect(bindings.get(trialPlug));
   if (rail && !['middle', 'lock'].includes(rail[2])) {
     const end = ['rear', 'reach'].includes(rail[2]) ? -1 : 1;
     protect(columns.get((rail[1] === '1' ? -1 : 1) + '/' + end));
@@ -329,7 +339,7 @@ function actionAngles(entries, group, view, destination, subject) {
   if (subject === 'h100/bracket') return [66, 25];
   if (/^sink-\d+\/tim$/.test(id)) return [0, 73];
   if (ibFront.test(id)) return ibAngles;
-  if (patchJacks.has(id) || /^(ac|lc|lan|dac)-|^(pdu|switch)\//.test(id)) return [multiple ? 180 : 193, multiple ? 7 : 12];
+  if (patchJacks.has(id) || /^(ac|lc|lan|ipmi|dac)-|^(pdu|switch)\//.test(id)) return [multiple ? 180 : 193, multiple ? 7 : 12];
   if (/^wire-\d+\/lock\/b$/.test(id)) return axis?.z < 0 ? [150, 7] : [29, 6];
   if (work === 'fan-socket') return multiple ? [90, 86] : [0, 82];
   if (axis) {

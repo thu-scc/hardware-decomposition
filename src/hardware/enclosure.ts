@@ -21,6 +21,23 @@ export const supply=(b:Blueprint,s:World)=>{
   const feeds=liveInputs(s,slot=>connected.get(slot)).length
   return {feeds,mode:!feeds?'isolated':s.system==='closed'?'running':'standby'}
 }
+// Preview only. The detached module is still connected to its own cord.
+// Neither the other inputs nor the server's load can be inferred from its bay.
+export function psuTrial(b:Blueprint,s:World,key:string){
+  const plug=b.occupancy(s).get(key+'/ac')
+  if(!plug)return
+  const {feeds,mode}=supply(b,s)
+  const powered=s[plug.split('/')[0]+'/far']!=='bench'
+  const last=powered&&feeds===1
+  const shutdown=last&&mode==='running'
+  const title=!powered?'线缆受拉风险':shutdown?'模拟突然掉电':last?'待机供电中断':feeds+' 路供电 → '+(feeds-1)+' 路'
+  const effect=!powered?'这根线的 PDU 端已断开，抽出时仍可能拉扯线缆。':
+    (shutdown?'最后一路被切断，系统突然掉电，未保存的数据可能丢失。':
+      last?'最后一路被切断，BMC 也会失去待机供电。':
+      mode==='running'?'剩余 '+(feeds-1)+' 路接手负载，容量不足时系统可能掉电。':'其余输入继续提供待机电源。')+
+    '抽出的模块仍接通市电。'
+  return {title,effect:effect+'请先拔下本模块的交流线。',powered,shutdown}
+}
 export function enclosure(b:Blueprint){
   const extend=(c:Context)=>{
     if(c.s.chassis!=='bench'&&c.s.chassis!=='rack/extended')c.need('chassis','rack/extended','先沿导轨拉出机箱，等待中轨锁定')
@@ -73,14 +90,18 @@ export function enclosure(b:Blueprint){
   for(const i of numbers(4)){
     const id='psu-'+i,wire='ac-'+i
     b.slot('chassis/psu'+i,'电源仓 '+i,'psu','chassis')
-    b.part(id,'电源模块 '+i,'psu','chassis/psu'+i,{group:'power',description:'抽出时按住释放舌。推入时锁舌会自动扣合。'})
+    b.part(id,'电源模块 '+i,'psu','chassis/psu'+i,{group:'power',description:'确认其余模块能承担负载，否则先关机。拔下本模块的交流线，再按住释放舌抽出。推入时锁舌自动扣合，锁定后再接线。'})
     b.slot(id+'/ac','PSU '+i+' 输入','ac-near',id)
     b.slot('pdu/ac'+i,'PDU '+pduOutlets[i-1],'ac-far')
     b.part(wire+'/near','AC '+i+' 机侧','ac-near',id+'/ac',{group:'power'})
     b.part(wire+'/far','AC '+i+' 供电端','ac-far','pdu/ac'+i,{group:'power'})
     b.cable(wire,'交流电源线 '+i,[wire+'/near',wire+'/far'],'power')
   }
-  b.rule('psu',c=>{if(c.out)c.empty(c.key+'/ac','先拔下本模块的交流输入');else c.present('main-1','先装回主板')})
+  b.rule('psu',c=>{
+    if(!c.out){c.present('main-1','先装回主板');return}
+    const plug=c.at(c.key+'/ac')
+    if(plug)c.need(plug,'bench','先拔下本模块的交流输入',c.s[plug.split('/')[0]+'/far']==='bench'?'procedure':'safety')
+  })
   // Either end breaks a feed. A redundant input can be serviced live.
   const disconnect=(c:Context,peer:string)=>{
     if(c.s.system==='open'||c.s[peer]==='bench')return

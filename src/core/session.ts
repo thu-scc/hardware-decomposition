@@ -1,13 +1,13 @@
 import {waves} from './waves.js'
 import type {Blueprint,World,Action,Problem} from './blueprint.js'
-import {execute} from './action.js'
+import {actions,execute} from './action.js'
 import {plan,type Goal,type Intent,type Step,type Plan} from './planner.js'
 
 export type Result={status:'complete'|'cancelled'|'stale'|'interrupted'}|{status:'blocked';reason:string;problem?:Problem}
 export type Animation=(from:World,to:World,step:Step,index:number,total:number,group:readonly Step[])=>Promise<void>
 // The preview is render-only. It never enters the planner, occupancy
 // cache for the live snapshot, or the committed state of this session.
-export type Attempt=(from:World,preview:World,action:Action,problem:Problem)=>Promise<void>
+export type Attempt=(from:World,preview:World,action:Action,problem:Problem,issues:readonly Problem[])=>Promise<void>
 export type Confirm=(removals:readonly string[])=>Promise<boolean>
 
 // The live snapshot can only be replaced by a validated load or one committed
@@ -63,9 +63,12 @@ export class Session {
           const result=execute(this.model,next,step.action)
           if(!result.ok){
             const {issues,changes}=result.check
-            const problem=issues.find(p=>p.level==='physical')??issues.find(p=>p.level==='safety')??issues[0]
-            if(attempt&&problem.level!=='physical')
-              await attempt(this.#world,Object.freeze({...this.#world,...changes}),step.action,problem)
+            const problem=issues.find(p=>p.level==='safety')??issues[0]
+            // Reachable controls and compatible, vacant seats support a reversible
+            // attempt even with covers, fasteners or other dependencies in place.
+            // Arbitrary IDs, conflicting occupancy and incompatible fits do not.
+            if(attempt&&actions(this.model,this.#world,step.action.key).some(a=>a.to===step.action.to))
+              await attempt(this.#world,Object.freeze({...this.#world,...changes}),step.action,problem,issues)
             return {status:'blocked',reason:problem.reason,problem}
           }
           next=result.world

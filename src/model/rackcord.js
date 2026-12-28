@@ -8,6 +8,7 @@ const rackLinks=[
  ...[1,2,3,4].map(n=>({id:'ac'+n,type:'ac',owner:'psu-'+n,name:'AC '+n,port:'PSU '+n,far:'PDU '+(n<3?'A':'B')+' · '+([1,4].includes(n)?12:13),nearKey:'ac/'+n,colour:0x26282e,r:4.75})),
  ...[1,2].map(n=>({id:'lan'+n,type:'lan',owner:'riser-1',name:'LAN '+n,port:'万兆电口 '+n,far:'U40 · '+(2*n-1)+' 口',nearKey:'riser-1/plug'+n,colour:n===1?0x286fbd:0x148695,r:2.79})),
  ...[1,2].map(n=>({id:'lc'+n,type:'lc',owner:'ocp-1',name:'LC '+n,port:'SFP28 · P'+n,far:'U41 · '+(43+2*n)+' 口',nearKey:'ocp-1/plug'+n,colour:n===1?0x23beba:0x47ccc8,r:1})),
+ {id:'ipmi1',type:'lan',owner:'riser-1',name:'IPMI 管理网线',port:'IPMI',far:'U40 · 25 口',nearKey:'riser-1/plug3',colour:0xf08a28,r:2.79},
  {id:'ib',type:'ib',owner:'nic-1',name:'IB DAC',port:'CX-7 · OSFP',far:'U42 前侧 · 1 号笼',nearKey:'nic-1/plug',colour:0x25272e,r:4.45}
 ];
 for(const item of rackLinks){
@@ -214,7 +215,7 @@ function rackLinksPanel(s){
 function patchTube(root,colour,r,key,preformed=false,dense=false){
  // Keep the free vertical run at its cut length when a connector is
  // released. Both ends and the straight lead-ins stay on their own axis.
- const nominal={'patch/lan1/near':1342,'patch/lan2/near':1388,
+ const nominal={'patch/lan1/near':1342,'patch/lan2/near':1388,'patch/ipmi1/near':1570,
    'patch/lc1/near':1470,'patch/lc1/far':1470.5,'patch/lc2/near':1416,'patch/lc2/far':1417}[key];
  function dress(path){
   if(!nominal)return path;
@@ -228,7 +229,7 @@ function patchTube(root,colour,r,key,preformed=false,dense=false){
   }
   // The enclosed raceway has a fixed depth. A freed copper patch
   // can bow farther than the fibres sharing the IB side of the frame.
-  let lo=0,hi=dense?(r===1?14:42):146;
+  let lo=0,hi=dense?(key==='patch/ipmi1/near'?6:r===1?14:42):146;
   for(let i=0;i<13;i++){
    const a=(lo+hi)*.5;let length=0;
    for(let j=1;j<samples.length;j++){
@@ -521,6 +522,7 @@ function cableHarness(frame,host,ports){
    near.position.y+=({ib:55,ac:-110,lc:-29,lan:41})[type]*move;
    if(type==='ac')near.position.x+=(n<=2?-1:1)*move*13;
    release(nearTabs,a,j.target,tab);release(farTabs,b,farJ.target);
+   const crossover=0;
    const tip=(p,x,y,z)=>new I(x,y,z).applyQuaternion(p.quaternion).add(p.position).toArray();
    if(type==='ac'){
     const [x,y,z]=tip(near,0,0,-48),[u,v,w]=tip(far,0,0,-51),side=Math.sign(u),outer=n===1||n===4;
@@ -533,13 +535,15 @@ function cableHarness(frame,host,ports){
      // Blend through the centre so the jacket never jumps between lanes.
      const crossRack=Ze(n<=2?u:-u,-40,40);
      const rackDepth=fs(-684-17*(n-1),n%2?-820:-840,crossRack);
-     const back=Math.min(rackDepth,w-42);
+     // When a module leaves with its lead attached, pay out the last
+     // turn behind the moving strain relief, never back through the plug.
+     const back=Math.min(rackDepth,w-42,z-129);
      // With the server on the bench, let the jacket drop onto the
      // mat and turn clear of the adjacent inlets before rising to the
      // PDU. Fade out the extra run as the loose plug returns to its rack.
      const bench=Ze(x,340,1190);
      if(bench){
-      const lane=z-94-15*n,low=y-17,edge=Math.min(x-70,1300-18*n);
+      const lane=Math.min(z,92)-94-15*n,low=y-17,edge=Math.min(x-70,1300-18*n);
       const bend=(ax,ay,az,bx,by,bz)=>[fs(ax,bx,bench),fs(ay,by,bench),fs(az,bz,bench)];
       run([[x,y,z],[x,y,z-19],bend(x,y,z-67,x,low,lane+30),bend(x,h,back+30,x,low,lane),
        bend(x,h,back,x-50,low,lane),bend(x,h,back,edge,low,lane),bend(x,h,back,edge-105,low,lane-64),
@@ -548,7 +552,7 @@ function cableHarness(frame,host,ports){
       return;
      }
      const bend=(u-x)*.3;
-     run([[x,y,z],[x,y,z-19],[x,h,z-62],[x,h,-581],[x,h,back+25],[x,h,back],
+     run([[x,y,z],[x,y,z-19],[x,h,z-62],[x,h,Math.min(-581,z-86)],[x,h,back+25],[x,h,back],
        [x+Kg(bend,-36,36),h,back],[u-Kg(bend,-42,42),h,back],
        [u,h,back],[u,v,back],[u,v,w-20],[u,v,w]]);
      return;
@@ -565,21 +569,28 @@ function cableHarness(frame,host,ports){
      (i?second:run)(points);
     }
    }else{
-    const fibre=type==='lc',sign=fibre?-1:1;
+    const fibre=type==='lc',management=id==='ipmi1',sign=fibre||management?-1:1;
     for(const d of fibre?[-1,1]:[0]){
      const [x,y,z]=tip(near,d*3.125,fibre?-.51:-.7,fibre?-28.6:-27.4);
      const [u,v,w]=tip(far,-d*3.125,fibre?-.51:-.7,fibre?-28.6:-27.4);
-     const lane=sign*(fibre?231+(n===2?12:0):218+(n===2?10:0)),rear=fibre?-661+n*17:-596-n*18;
+     const lane=management?-179:sign*(fibre?231+(n===2?12:0):218+(n===2?10:0)),rear=management?-569:fibre?-661+n*17:-596-n*18;
      const bottom=Math.min(rear-3*pull-2*move-(fibre?172*Ze(x,255,331):0),fibre?z-97:Infinity);
      // The LC lanes are 17 mm apart. Withdrawing one plug must not
      // shift its pair of fibres into the neighbouring vertical run.
      const top=rear-(fibre?(dense?6:25):n===1?8:32)*end;
-     const runHeight=(fibre?57:58)+(n-1)*15;
+     const runHeight=management?78:(fibre?57:58)+(n-1)*15;
      const offset=d*1.32,farX=u+d*3.125,nearX=x-d*3.125;
-     (d===1?second:run)([[x,y,z],[x,y,z-12],[x,y,z-27],[nearX+offset,y,z-61],
-       [nearX+offset,runHeight+offset,bottom+55],[nearX+20*sign,runHeight+offset,bottom],[lane-sign*57,runHeight+offset,bottom+offset],
+     const shoulder=nearX+offset-(management?10:0);
+     // A management lead patched across U40 to a business port passes
+     // underneath the LAN bundle. Clear the loose boot at the end jack.
+     const acrossBank=management?Ze(u,-30,70):0,lastJack=management?Ze(u,191,196):0;
+     (d===1?second:run)([[x,y,z],[x,y,z-12],[x,y+16*crossover,z-27],
+       [fs(shoulder,5,crossover),y+18*crossover,z-61+22*crossover],
+       [fs(shoulder,8,crossover),runHeight+offset,bottom+55],
+       [nearX+20*sign-35*crossover,runHeight+offset,bottom],[lane-sign*57,runHeight+offset,bottom+offset],
        [lane+offset,runHeight+4,bottom+offset],[lane+offset,runHeight+104,bottom+offset],[lane+offset,476,rear],[lane+offset,721,top],
-       [lane+offset,v-86,top],[farX+offset,v-16,top],[farX+offset,v+offset*1.94,w-106],
+       [lane+offset,v-86-125*acrossBank,top],[farX+offset+70*lastJack,v-16-125*acrossBank,top+20*acrossBank],
+       [farX+offset+26*lastJack,v+offset*1.94,w-106],
        [farX-offset,v+offset*1.82,w-59],[u,v,w-25],[u,v,w-10],[u,v,w]]);
     }
    }

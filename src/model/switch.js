@@ -349,7 +349,9 @@ function switchStack(parent,dense=false){
       const y=s*7.8,n=2*j+(s>0?1:2);
       if(lan){
        const fitted=dense&&j>=2&&j<=9;
-       jack(x,y,s,s===1&&j<2||fitted);
+       const management=s===1&&j>=12&&j<=20;
+       jack(x,y,s,s===1&&j<2||fitted||management);
+       if(management)locate(j===12?'ipmi1':'ipmiPort'+n,x,y,front);
        if(fitted)locate('lanPort'+n,x,y,front);
        if(s===1&&j<2)locate(j?'lan2':'lan1',x,y,front);
       }else{
@@ -366,9 +368,9 @@ function switchStack(parent,dense=false){
     for(let j=0;j<4;j++){
      const x=(1.5-j)*19.56;
      for(const s of xe){
-      const uplink=dense&&s===1&&j===(lan?0:3);
+      const uplink=dense&&s===1;
       bay(x,7.8*s,qsfp,s,uplink);
-      if(uplink)locate(kind+'Uplink',x,7.8*s,front);
+      if(uplink)locate(kind+'Uplink'+(49+j*2),x,7.8*s,front);
       arrow(x+s*4.33,lan?16.15:0,49+j*2+(s<0?1:0),s);
       for(let k=0;k<4;k++){
        const a=x+(k-1.5)*3.27,b=lan?-16.55:s*15.96;
@@ -390,7 +392,7 @@ function switchStack(parent,dense=false){
       if(i===0&&s===1)locate('ib',x,10,front);
       if(dense&&s===1){
        if(i>=1&&i<=4)locate('ibPort'+(2*i+1),x,10,front);
-       if(i===12)locate('ibUplink',x,10,front);
+       if(i>=12)locate('ibUplink'+(2*i+1),x,10,front);
       }
       text(x+4.97*s,.05,2*i+(s>0?1:2),2.96,pale);
       text(x+1.41*s,.05,s>0?'▲':'▼',2.39,pale);
